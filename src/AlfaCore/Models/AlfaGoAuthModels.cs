@@ -13,9 +13,17 @@ public sealed class AlfaGoLoginResponse
     public string TokenType { get; init; } = "Bearer";
     public DateTime ExpiresAtUtc { get; init; }
     public string Email { get; init; } = string.Empty;
+    public string Usuario { get; init; } = string.Empty;
     public string IdCliente { get; init; } = string.Empty;
     public string Cliente { get; init; } = string.Empty;
+    public AlfaGoVendedorDto? Vendedor { get; init; }
     public AlfaGoBaseSessionDto Base { get; init; } = new();
+}
+
+public sealed class AlfaGoVendedorDto
+{
+    public string Id { get; init; } = string.Empty;
+    public string Nombre { get; init; } = string.Empty;
 }
 
 public sealed class AlfaGoBaseSessionDto

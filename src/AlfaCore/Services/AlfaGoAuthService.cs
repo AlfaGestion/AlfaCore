@@ -89,9 +89,10 @@ public sealed class AlfaGoAuthService(
             await local.OpenAsync(ct);
             var localUser = await LoadLocalUserAsync(local, email, ct);
             if (localUser is null || !localUser.Activo || localUser.EsGrupo)
-                return Fail("USUARIO_LOCAL_NO_HABILITADO", "El usuario no está habilitado en la base seleccionada.", StatusCodes.Status403Forbidden);
-            if (!await HasPermissionAsync(local, localUser.Nombre, ct))
+                return Fail("USUARIO_LOCAL_NO_HABILITADO", "El usuario central existe, pero no está habilitado en esta base.", StatusCodes.Status403Forbidden);
+            if (!await HasPermissionAsync(local, localUser.Usuario, ct))
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
+            var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
 
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -100,15 +101,17 @@ public sealed class AlfaGoAuthService(
                 INSERT INTO dbo.ALFAGO_SESIONES (TokenHash, Email, IdCliente, IdBase, UsuarioLocal, ExpiraUtc)
                 VALUES (@TokenHash, @Email, @IdCliente, @IdBase, @UsuarioLocal, @ExpiraUtc);
                 """, new { TokenHash = tokenHash, Email = email, user.IdCliente, access.IdBase,
-                    UsuarioLocal = localUser.Nombre, ExpiraUtc = expires }, cancellationToken: ct));
+                    UsuarioLocal = localUser.Usuario, ExpiraUtc = expires }, cancellationToken: ct));
 
             return (new AlfaGoLoginResponse
             {
                 AccessToken = token,
                 ExpiresAtUtc = expires,
                 Email = email,
+                Usuario = localUser.Usuario,
                 IdCliente = user.IdCliente,
                 Cliente = access.Cliente.Trim(),
+                Vendedor = vendedor,
                 Base = new AlfaGoBaseSessionDto
                 {
                     IdBase = access.IdBase,
@@ -128,30 +131,32 @@ public sealed class AlfaGoAuthService(
         }
     }
 
-    private static async Task<LocalUser?> LoadLocalUserAsync(SqlConnection cn, string email, CancellationToken ct)
-    {
-        var hasActivo = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
-            SELECT CASE WHEN COL_LENGTH(N'dbo.TA_USUARIOS', N'Activo') IS NULL THEN 0 ELSE 1 END;
-            """, cancellationToken: ct)) == 1;
-        if (hasActivo)
-            return await cn.QuerySingleOrDefaultAsync<LocalUser>(new CommandDefinition("""
-                SELECT TOP (1) ISNULL(NOMBRE, '') AS Nombre, ISNULL(email_de, '') AS Email,
-                       CAST(CASE WHEN ISNULL(Activo, 1) = 1 THEN 1 ELSE 0 END AS bit) AS Activo,
-                       CAST(CASE WHEN ISNULL(EsGrupo, 0) = 1 THEN 1 ELSE 0 END AS bit) AS EsGrupo
-                FROM dbo.TA_USUARIOS
-                WHERE UPPER(LTRIM(RTRIM(email_de))) = UPPER(@Email)
-                  AND UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
-                ORDER BY NOMBRE;
-                """, new { Email = email, Sistema = SystemCode }, cancellationToken: ct));
-        return await cn.QuerySingleOrDefaultAsync<LocalUser>(new CommandDefinition("""
-            SELECT TOP (1) ISNULL(NOMBRE, '') AS Nombre, ISNULL(email_de, '') AS Email,
-                   CAST(1 AS bit) AS Activo,
-                   CAST(CASE WHEN ISNULL(EsGrupo, 0) = 1 THEN 1 ELSE 0 END AS bit) AS EsGrupo
-            FROM dbo.TA_USUARIOS
-            WHERE UPPER(LTRIM(RTRIM(email_de))) = UPPER(@Email)
-              AND UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
-            ORDER BY NOMBRE;
+    private static Task<LocalUser?> LoadLocalUserAsync(SqlConnection cn, string email, CancellationToken ct)
+        => cn.QuerySingleOrDefaultAsync<LocalUser>(new CommandDefinition("""
+            SELECT TOP (1)
+                LTRIM(RTRIM(u.NOMBRE)) AS Usuario,
+                LTRIM(RTRIM(ISNULL(u.IDVENDEDOR, ''))) AS IdVendedor,
+                CAST(CASE WHEN ISNULL(u.Activo, 1) = 1 THEN 1 ELSE 0 END AS bit) AS Activo,
+                CAST(CASE WHEN ISNULL(u.EsGrupo, 0) = 1 THEN 1 ELSE 0 END AS bit) AS EsGrupo
+            FROM dbo.TA_USUARIOS u
+            WHERE UPPER(LTRIM(RTRIM(ISNULL(u.SISTEMA, '')))) = @Sistema
+              AND LOWER(LTRIM(RTRIM(ISNULL(u.email_de, '')))) = LOWER(LTRIM(RTRIM(@Email)))
+              AND ISNULL(u.Activo, 1) = 1
+              AND ISNULL(u.EsGrupo, 0) = 0
+            ORDER BY u.NOMBRE;
             """, new { Email = email, Sistema = SystemCode }, cancellationToken: ct));
+
+    private static async Task<AlfaGoVendedorDto?> LoadVendedorAsync(SqlConnection cn, string idVendedor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(idVendedor))
+            return null;
+        return await cn.QuerySingleOrDefaultAsync<AlfaGoVendedorDto>(new CommandDefinition("""
+            SELECT TOP (1)
+                LTRIM(RTRIM(IdVendedor)) AS Id,
+                LTRIM(RTRIM(Nombre)) AS Nombre
+            FROM dbo.V_TA_VENDEDORES
+            WHERE LTRIM(RTRIM(IdVendedor)) = LTRIM(RTRIM(@IdVendedor));
+            """, new { IdVendedor = idVendedor }, cancellationToken: ct));
     }
 
     private static async Task<bool> HasPermissionAsync(SqlConnection cn, string userName, CancellationToken ct)
@@ -187,5 +192,5 @@ public sealed class AlfaGoAuthService(
     private sealed class CentralAccess { public string Email { get; init; } = ""; public int IdBase { get; init; } public bool Activo { get; init; } public string IdCliente { get; init; } = ""; public string NombreBase { get; init; } = ""; public string Cliente { get; init; } = ""; }
     private sealed class CentralBaseConfig { public bool Habilitado { get; init; } public string VersionApi { get; init; } = ""; public string Ddns { get; init; } = ""; }
     private sealed class CentralBaseCredentials { public string DbServer { get; init; } = ""; public string DbName { get; init; } = ""; public string DbUser { get; init; } = ""; public string DbPassword { get; init; } = ""; }
-    private sealed class LocalUser { public string Nombre { get; init; } = ""; public string Email { get; init; } = ""; public bool Activo { get; init; } public bool EsGrupo { get; init; } }
+    private sealed class LocalUser { public string Usuario { get; init; } = ""; public string IdVendedor { get; init; } = ""; public bool Activo { get; init; } public bool EsGrupo { get; init; } }
 }
