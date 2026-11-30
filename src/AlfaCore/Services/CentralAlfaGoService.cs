@@ -46,11 +46,10 @@ public sealed class CentralAlfaGoService(
             if (request.IdBase <= 0) throw new InvalidOperationException("La base seleccionada no es válida.");
             await using var cn = new SqlConnection(ConnectionString);
             await RequireSchemaAsync(cn, ct);
-            var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
             var version = (request.VersionApi ?? string.Empty).Trim();
             var ddns = (request.Ddns ?? string.Empty).Trim();
-            if (request.Habilitado && email.Length == 0)
-                throw new InvalidOperationException("Para habilitar Alfa GO, ingresá el email de la base.");
+            if (request.Habilitado && version is not ("v2" or "v3"))
+                throw new InvalidOperationException("Elegí la versión de API v2 o v3 para habilitar Alfa GO.");
             await cn.ExecuteAsync(new CommandDefinition("""
                 IF EXISTS (SELECT 1 FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase)
                     UPDATE dbo.ALFAGO_BASE_CONFIG
@@ -60,10 +59,10 @@ public sealed class CentralAlfaGoService(
                 ELSE
                     INSERT INTO dbo.ALFAGO_BASE_CONFIG (IdBase, Email, VersionApi, Ddns, Habilitado, UsuarioModificacion)
                     VALUES (@IdBase, @Email, @VersionApi, @Ddns, @Habilitado, @Usuario);
-                """, new { request.IdBase, Email = email, VersionApi = version, Ddns = ddns,
+                """, new { request.IdBase, Email = string.Empty, VersionApi = version, Ddns = ddns,
                     Habilitado = request.Habilitado, Usuario = user.CurrentUser?.UserName?.Trim() ?? "AlfaCore" }, cancellationToken: ct));
             await events.LogAuditAsync("Central", "AlfaGoGuardarConfiguracion", "ALFAGO_BASE_CONFIG", request.IdBase.ToString(),
-                "Configuración de Alfa GO actualizada para la base.", new { request.IdBase, Email = email, VersionApi = version, Ddns = ddns, request.Habilitado }, ct);
+                "Configuración de Alfa GO actualizada para la base.", new { request.IdBase, VersionApi = version, Ddns = ddns, request.Habilitado }, ct);
         }, ct);
 
     public Task<AlfaGoAccesoDto?> GetAccesoAsync(string email, CancellationToken ct = default)

@@ -249,7 +249,7 @@
                 <div class="adm-card__header">
                     <div>
                         <h3>Alfa GO</h3>
-                        <p>Habilitá Alfa GO por base y configurá el email, la versión de la API y el DDNS antes de asignarlo a los usuarios.</p>
+                        <p>Habilitá Alfa GO por base y elegí la versión de API que utilizará cada una. Actualmente están disponibles v2 y v3.</p>
                     </div>
                 </div>
                 @if (!HasSelectedClient)
@@ -688,13 +688,16 @@
         </div>
         <div class="adm-section">
             <h4>Alfa GO</h4>
-            <p class="adm-hint">Configuración de conexión para esta base. Un email de Alfa GO solo puede quedar asociado a una base.</p>
+            <p class="adm-hint">Activá Alfa GO para esta base y elegí la versión de API que va a utilizar.</p>
             <div class="adm-grid">
-                <AlfaInput Label="Email de Alfa GO" Value="@_alfaGoBaseConfig.Email" ValueChanged="v => _alfaGoBaseConfig.Email = v ?? string.Empty" />
-                <AlfaInput Label="Versión de la API" Value="@_alfaGoBaseConfig.VersionApi" ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty" Placeholder="Ej.: v1" />
-                <AlfaInput Label="DDNS" Value="@_alfaGoBaseConfig.Ddns" ValueChanged="v => _alfaGoBaseConfig.Ddns = v ?? string.Empty" Placeholder="Ej.: cliente.ddns.net" />
+                <AlfaSelect Label="Versión de la API"
+                            Required="true"
+                            Value="@_alfaGoBaseConfig.VersionApi"
+                            ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty"
+                            Options="AlfaGoApiVersionOptions"
+                            Placeholder="Elegí v2 o v3..." />
                 <div class="adm-flags">
-                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Alfa GO habilitado para esta base</AlfaCheckbox>
+                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Activar Alfa GO para esta base</AlfaCheckbox>
                 </div>
             </div>
         </div>
@@ -1344,6 +1347,9 @@
 
     private IReadOnlyList<AlfaSelectOption> AlfaGoBaseOptions
         => CurrentBases.Select(b => new AlfaSelectOption(b.IdBase.ToString(), $"{b.Nombre} · {b.DbName}")).ToArray();
+
+    private static readonly IReadOnlyList<AlfaSelectOption> AlfaGoApiVersionOptions =
+        [new("v2", "v2"), new("v3", "v3")];
 
     // Un módulo activo sin fila propia en ClienteModulos (ActivadoUtc null) solo puede venir
     // del override de cliente legacy — es la señal que tenemos disponible sin sumar otro campo.
