@@ -155,6 +155,8 @@ public sealed class CompraArticulo
     public string Codigo{get;set;}="";public string Descripcion{get;set;}="";public string Unidad{get;set;}="";
     public decimal Costo{get;set;}public decimal Tasa{get;set;}public bool Exento{get;set;}public bool NoStock{get;set;}public bool Especial{get;set;}
     public string Cuenta{get;set;}="";public decimal Stock{get;set;}public string Huella{get;set;}="";
+    /// <summary>Código que el proveedor de la carga le da al artículo (lista de compra o ficha); "" si no se conoce o no se pidió proveedor.</summary>
+    public string CodigoProveedor{get;set;}="";
     /// <summary>Código tal como está guardado en el maestro (con su alineación); solo para cruzar con el stock.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string IdCrudo{get;set;}="";
 }

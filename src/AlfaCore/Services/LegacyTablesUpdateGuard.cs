@@ -57,7 +57,9 @@ internal sealed class LegacyTablesUpdateGuard
         var sb = new StringBuilder();
         sb.AppendLine(DropSandboxSql());
         sb.AppendLine($"IF OBJECT_ID('tempdb..{WebPendientes}') IS NOT NULL DROP TABLE {WebPendientes};");
-        sb.AppendLine($"CREATE TABLE {WebPendientes} (Usuario nvarchar(100) NOT NULL, Sistema nvarchar(100) NOT NULL, Clave nvarchar(100) NOT NULL);");
+        // COLLATE DATABASE_DEFAULT: la temporal vive en tempdb; si el servidor tiene otra intercalación que la base
+        // (ej. FERNANDEZF2), compararla con ALFACORE_TAREAS_WEB falla con "conflicto de intercalación".
+        sb.AppendLine($"CREATE TABLE {WebPendientes} (Usuario nvarchar(100) COLLATE DATABASE_DEFAULT NOT NULL, Sistema nvarchar(100) COLLATE DATABASE_DEFAULT NOT NULL, Clave nvarchar(100) COLLATE DATABASE_DEFAULT NOT NULL);");
         // Solo lectura de las reales: la copia es la que van a usar los scripts.
         if (hasMenu)
             sb.AppendLine($"SELECT * INTO dbo.{SandboxPrefix}{MenuTable} FROM dbo.{MenuTable};");

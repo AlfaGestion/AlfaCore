@@ -227,9 +227,11 @@ public sealed partial class CompraCargaService
         var res=new Dictionary<string,decimal>(StringComparer.OrdinalIgnoreCase);
         foreach(var tanda in articulos.Select(a=>a.Codigo).Distinct(StringComparer.OrdinalIgnoreCase).Chunk(500))
             foreach(var e in await c.QueryAsync<EquivalenciaBulto>(Cmd("""
-                SELECT LTRIM(RTRIM(A.IDARTICULO)) Codigo,MAX(CONVERT(decimal(18,6),E.COEFICIENTE)) Coeficiente
+                SELECT LTRIM(RTRIM(A.IDARTICULO)) Codigo,MAX(CASE WHEN E.COEFICIENTE<1000000 THEN CONVERT(decimal(18,6),E.COEFICIENTE) END) Coeficiente
                 FROM dbo.V_MA_ARTICULOS A WITH(NOLOCK)
-                JOIN dbo.S_TA_EQUIV E WITH(NOLOCK) ON E.IDARTICULO=A.IDARTICULO AND E.COEFICIENTE>1
+                -- Un coeficiente de un millón o más no es un bulto sino un dato roto (FERNANDEZF2 tiene 5,6e13): se ignora
+                -- y el CASE evita el desbordamiento aunque el motor convierta antes de filtrar.
+                JOIN dbo.S_TA_EQUIV E WITH(NOLOCK) ON E.IDARTICULO=A.IDARTICULO AND E.COEFICIENTE>1 AND E.COEFICIENTE<1000000
                 CROSS APPLY(SELECT CASE WHEN LTRIM(RTRIM(ISNULL(A.UD_CPRA,'')))<>'' AND LTRIM(RTRIM(A.UD_CPRA))<>LTRIM(RTRIM(ISNULL(A.IDUNIDAD,'')))
                     THEN LTRIM(RTRIM(A.UD_CPRA)) ELSE @bulto END Compra,LTRIM(RTRIM(ISNULL(A.IDUNIDAD,''))) Unidad) U
                 WHERE LTRIM(RTRIM(A.IDARTICULO)) IN @codigos AND U.Compra<>U.Unidad

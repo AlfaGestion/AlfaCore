@@ -65,7 +65,9 @@ public partial class ComprasCarga
     private async Task FocoArticulo(string campo){try{await Js.InvokeVoidAsync("cargaDirecta.focus",_editorId+campo);}catch(JSDisconnectedException){}catch(InvalidOperationException){}}
     [JSInvokable] public Task BuscarArticuloDesdeTeclado()=>InvokeAsync(AbrirArticulos);
     [JSInvokable] public Task BuscarProveedorDesdeTeclado()=>InvokeAsync(AbrirProveedores);
-    private Task CodigoArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?ResolverCodigoArticulo():Task.CompletedTask;
+    // Tab hace lo mismo que Enter si hay un código escrito sin resolver; vacío o ya resuelto, Tab navega normal.
+    private Task CodigoArticuloKeyDown(KeyboardEventArgs e)=>
+        e.Key=="Enter"||e.Key=="Tab"&&!e.ShiftKey&&_nuevoArticulo is null&&_nuevoCodigo.Trim().Length>0?ResolverCodigoArticulo():Task.CompletedTask;
     private Task CantidadArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?FocoArticulo("-costo"):Task.CompletedTask;
     private Task CostoArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?AgregarArticulo():Task.CompletedTask;
     private Task ResolverCodigoArticulo()=>Operar(async ct=>
@@ -139,7 +141,7 @@ public partial class ComprasCarga
             _filas.Add(new(){Articulo=a.Codigo,ArticuloHuella=a.Huella,UnidadArticulo=a.Unidad,Cantidad=cantidad.Value,CostoUnitario=costo.Value,
                 CantidadTexto=NumeroTexto(cantidad.Value),CostoTexto=NumeroTexto(costo.Value),Descripcion=a.Descripcion,Cuenta=a.Cuenta,
                 Neto=NumeroTexto(CompraCargaPlanificador.Moneda(cantidad.Value*costo.Value)),Tratamiento=a.Exento?"Exento":"Gravado",
-                Tasa=NumeroTexto(a.Exento||_borrador.Letra=="C"?0:a.Tasa)});
+                Tasa=NumeroTexto(a.Exento||_borrador.Letra=="C"?0:a.Tasa),CodigoProveedor=a.CodigoProveedor});
             _nuevoArticulo=null;_nuevoCodigo="";_nuevaCantidad="1";_nuevoCosto="";
         });return FocoArticulo("-codigo");
     }

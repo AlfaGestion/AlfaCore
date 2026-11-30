@@ -16,7 +16,10 @@ public sealed partial class CompraCargaService
             return await LeerArticulosAsync(c,texto.Trim(),unidad,deposito,[],t,tasaPorDefecto:contexto.TasasFiscales.FirstOrDefault(),proveedor:proveedor);
         },ct);
 
-    /// <summary>Código exacto como V_mv_Cpra: primero IDARTICULO, luego código de barras y por último el código del artículo en el proveedor elegido.</summary>
+    /// <summary>
+    /// Código exacto como V_mv_Cpra: primero IDARTICULO, luego código de barras y por último el código del artículo en el proveedor elegido
+    /// (ficha del artículo si es su proveedor principal, o lista de compra del proveedor, donde se aprende al registrar).
+    /// </summary>
     public Task<CompraArticulo?> ResolverCodigoArticuloAsync(string codigo,string unidad,string deposito,string proveedor,int? baseEsperada=null,CancellationToken ct=default)
         =>Ejecutar<CompraArticulo?>(baseEsperada,"ResolverCodigoArticulo",async(c,t)=>
         {
@@ -27,12 +30,16 @@ public sealed partial class CompraCargaService
             string[] criterios=[
                 "LTRIM(RTRIM(a.IDARTICULO))=@codigo",
                 "LTRIM(RTRIM(ISNULL(a.CODIGOBARRA,'')))=@codigo",
-                "@proveedor<>'' AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@codigo"];
+                "@proveedor<>'' AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@codigo",
+                """
+                @proveedor<>'' AND EXISTS(SELECT 1 FROM dbo.V_MA_PRECIOS p WITH(NOLOCK) WHERE p.TipoLista='C' AND p.IDARTICULO=a.IDARTICULO
+                    AND LTRIM(RTRIM(ISNULL(p.CUENTAPROVEEDOR,'')))=@proveedor AND LTRIM(RTRIM(ISNULL(p.IDARTICULOPROVEEDOR,'')))=@codigo)
+                """];
             foreach(var criterio in criterios)
             {
                 var id=await c.QueryFirstOrDefaultAsync<string>(Cmd($"SELECT TOP(1) LTRIM(RTRIM(a.IDARTICULO)) FROM dbo.V_MA_ARTICULOS a WHERE ISNULL(a.SUSPENDIDO,0)=0 AND {criterio} ORDER BY a.IDARTICULO;",new{codigo,proveedor=(proveedor??"").Trim()},t,null));
                 if(id is null)continue;
-                return (await LeerArticulosAsync(c,"",unidad,deposito,[id],t,null,contexto.TasasFiscales.FirstOrDefault())).FirstOrDefault();
+                return (await LeerArticulosAsync(c,"",unidad,deposito,[id],t,null,contexto.TasasFiscales.FirstOrDefault(),proveedor:proveedor??"")).FirstOrDefault();
             }
             return null;
         },ct);
@@ -52,7 +59,8 @@ public sealed partial class CompraCargaService
                 OR ISNULL(a.IMPUESTOS,0)<>0 OR ISNULL(a.ITC,0)<>0 OR LTRIM(RTRIM(ISNULL(a.IdPercepcion,'')))<>''
                 OR LTRIM(RTRIM(ISNULL(a.Moneda,''))) NOT IN ('','1')
                 OR LTRIM(RTRIM(ISNULL(a.UD_STOCK,''))) NOT IN ('',LTRIM(RTRIM(a.IDUNIDAD))) THEN 1 ELSE 0 END) Especial,
-              CONVERT(decimal(18,4),0) Stock,a.IDARTICULO IdCrudo
+              CONVERT(decimal(18,4),0) Stock,a.IDARTICULO IdCrudo,
+              CASE WHEN @proveedor<>'' AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor THEN LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,''))) ELSE '' END CodigoProveedor
             FROM dbo.V_MA_ARTICULOS a WHERE ISNULL(a.SUSPENDIDO,0)=0 AND
               ((@porCodigo=1 AND LTRIM(RTRIM(a.IDARTICULO)) IN @codigos) OR (@porCodigo=0 AND
                 (@texto='' OR LTRIM(RTRIM(a.IDARTICULO)) LIKE @patron ESCAPE '\'
@@ -68,6 +76,18 @@ public sealed partial class CompraCargaService
                 GROUP BY s.IDArticulo;
                 """,new{ids=filas.Select(f=>f.IdCrudo).ToArray(),unidad,deposito},ct,tx))).ToDictionary(x=>x.Id,x=>x.Cantidad);
             foreach(var f in filas)if(stocks.TryGetValue(f.IdCrudo,out var cantidad))f.Stock=cantidad;
+        }
+        // Código del proveedor de la carga: el de su lista de compra manda sobre el de la ficha (que solo vale para el proveedor principal).
+        var cuentaProveedor=(proveedor??"").Trim();
+        if(cuentaProveedor.Length>0&&filas.Count>0)
+        {
+            var codigosLista=(await c.QueryAsync<(string Id,string Codigo)>(Cmd("""
+                SELECT p.IDARTICULO Id,MIN(LTRIM(RTRIM(p.IDARTICULOPROVEEDOR))) Codigo FROM dbo.V_MA_PRECIOS p WITH(NOLOCK)
+                WHERE p.TipoLista='C' AND p.IDARTICULO IN @ids AND LTRIM(RTRIM(ISNULL(p.CUENTAPROVEEDOR,'')))=@proveedor
+                  AND LTRIM(RTRIM(ISNULL(p.IDARTICULOPROVEEDOR,'')))<>''
+                GROUP BY p.IDARTICULO;
+                """,new{ids=filas.Select(f=>f.IdCrudo).ToArray(),proveedor=cuentaProveedor},ct,tx))).ToDictionary(x=>x.Id,x=>x.Codigo);
+            foreach(var f in filas)if(codigosLista.TryGetValue(f.IdCrudo,out var codigo))f.CodigoProveedor=codigo;
         }
         // Como V_mv_Cpra.frm (~12093): un artículo gravado sin alícuota en el maestro usa la general (PIVA).
         foreach(var a in filas)if(!a.Exento&&a.Tasa==0&&tasaPorDefecto>0)a.Tasa=tasaPorDefecto;
