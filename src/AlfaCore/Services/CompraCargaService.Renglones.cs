@@ -43,7 +43,6 @@ public sealed partial class CompraCargaService
     {
         var cantidad=decimal.Round(r.Cantidad,4);var costo=decimal.Round(r.Costo,4);
         var nota=new List<string>();
-        if(r.CodigoProveedor.Length>0)nota.Add("Cód. proveedor "+r.CodigoProveedor);
         if(r.Metodo.Length>0)nota.Add($"{r.Metodo} ({r.Puntaje:0})");
         if(r.UnidadesPorBulto>1)nota.Add($"{r.UnidadesPorBulto:0.####} u/bulto"+(r.OrigenBulto.Length>0?$" ({r.OrigenBulto})":""));
         if(r.Aviso.Length>0)nota.Add("⚠ "+r.Aviso);

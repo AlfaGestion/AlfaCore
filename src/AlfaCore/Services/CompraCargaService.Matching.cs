@@ -91,8 +91,7 @@ public sealed partial class CompraCargaService
 
     private sealed class ClaveValor{public string Clave{get;set;}="";public string Valor{get;set;}="";}
     private sealed class UdsRecordadas{public string Id{get;set;}="";public decimal Uds{get;set;}}
-    private static decimal? NumeroIa(string? t)
-        =>decimal.TryParse((t??"").Trim().Replace(',','.'),NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var n)?n:null;
+    private static decimal? NumeroIa(string? t)=>AlfaCore.Common.NumeroLeido.Parse(t);
 
     private static async Task<Dictionary<string,string>> ConfiguracionAsync(SqlConnection c,IEnumerable<string> claves,CancellationToken t,SqlTransaction? tx=null)
     {
@@ -111,8 +110,10 @@ public sealed partial class CompraCargaService
     internal static async Task<List<CompraRenglonResuelto>> ResolverRenglonesAsync(SqlConnection c,IReadOnlyList<InterfacesCompraIaDetalleItemDto> items,string proveedor,string unidad,string deposito,decimal tasaPorDefecto,CancellationToken t)
     {
         proveedor=(proveedor??"").Trim();
-        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor],t);
+        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto],t);
         var minimo=int.TryParse(config.GetValueOrDefault("SCOREBUSQUEDAARTICULO"),out var m)&&m>0?m:PuntajeMinimoPorDefecto;
+        var desvioCosto=NumeroIa(config.GetValueOrDefault(ClaveDesvioCosto)) is {} dc&&dc>1?dc:DesvioCostoPorDefecto;
+        var unidadBulto=config.GetValueOrDefault(ClaveUnidadBulto) is {Length:>0} ub?ub:"BL";
         var proveedores=new List<string>();
         if(proveedor.Length>0)proveedores.Add(proveedor);
         proveedores.AddRange((config.GetValueOrDefault("PROVEEDORESASOCIADOS_"+proveedor)??"").Split(',',';',' ').Select(x=>x.Trim()).Where(x=>x.Length>0));
@@ -159,14 +160,85 @@ public sealed partial class CompraCargaService
                 perdedor.Motivo="El artículo propuesto ya está en otro renglón con mejor coincidencia; confirmá si es el mismo.";
                 perdedor.Candidatos.Insert(0,new(perdedor.Articulo!,perdedor.Puntaje,perdedor.Metodo));perdedor.Articulo=null;perdedor.Puntaje=0;perdedor.Metodo="";
             }
+        var equivalencias=await UnidadesPorBultoMaestroAsync(c,resultado.Where(x=>x.Articulo is not null).Select(x=>x.Articulo!).ToList(),unidadBulto,t);
         foreach(var r in resultado.Where(x=>x.Articulo is not null))
-        {
-            CalcularBulto(r,memoria);
-            var calculado=CompraCargaPlanificador.Moneda(r.Cantidad*r.Costo);
-            if(r.Total is >0&&Math.Abs(r.Total.Value-calculado)>Math.Max(1m,r.Total.Value*0.001m))
-                r.Aviso=$"El renglón informa {r.Total:N2} y cantidad × costo da {calculado:N2}; revisalo contra el original.";
-        }
+            CompletarRenglon(r,memoria,equivalencias.GetValueOrDefault(r.Articulo!.Codigo),desvioCosto);
         return resultado;
+    }
+
+    /// <summary>Con el artículo ya elegido: corrige el error de miles, calcula bulto, cantidad y costo, y deja los avisos del renglón.</summary>
+    internal static void CompletarRenglon(CompraRenglonResuelto r,Dictionary<string,decimal> memoria,decimal equivalencia,decimal desvioCosto)
+    {
+        var correccion=CorregirMilesContraMaestro(r);
+        CalcularBulto(r,memoria,equivalencia);
+        var avisos=new List<string>();
+        if(correccion.Length>0)avisos.Add(correccion);
+        var calculado=CompraCargaPlanificador.Moneda(r.Cantidad*r.Costo);
+        if(r.Total is >0&&Math.Abs(r.Total.Value-calculado)>Math.Max(1m,r.Total.Value*0.001m))
+            avisos.Add($"El renglón informa {r.Total:N2} y cantidad × costo da {calculado:N2}; revisalo contra el original.");
+        if(DesvioContraMaestro(r.Costo,r.Articulo?.Costo??0,desvioCosto) is {Length:>0} desvio)avisos.Add(desvio);
+        r.Aviso=string.Join(" ",avisos);
+    }
+
+    /// <summary>Tolerancia de desvío de costo y unidades por bulto del maestro para un artículo, para resolver un renglón a mano.</summary>
+    internal static async Task<(decimal Desvio,decimal Equivalencia)> ReglasRenglonAsync(SqlConnection c,CompraArticulo a,CancellationToken t)
+    {
+        var config=await ConfiguracionAsync(c,[ClaveDesvioCosto,ClaveUnidadBulto],t);
+        var desvio=NumeroIa(config.GetValueOrDefault(ClaveDesvioCosto)) is {} dc&&dc>1?dc:DesvioCostoPorDefecto;
+        var eq=await UnidadesPorBultoMaestroAsync(c,[a],config.GetValueOrDefault(ClaveUnidadBulto) is {Length:>0} ub?ub:"BL",t);
+        return (desvio,eq.GetValueOrDefault(a.Codigo));
+    }
+
+    internal const string ClaveDesvioCosto="COMPRAS-IA-DESVIO-COSTO",ClaveUnidadBulto="UNIDADDEMEDIDA_BL";
+    internal const decimal DesvioCostoPorDefecto=3m;
+
+    /// <summary>
+    /// Error típico de lectura: el separador de miles tomado como decimal ("25.490" → 25,49). Si el costo leído es menos de 1/100 del costo
+    /// del maestro y por 1000 queda dentro de ±50 % de él, se corrige (y el total del renglón si estaba leído con el mismo error).
+    /// </summary>
+    internal static string CorregirMilesContraMaestro(CompraRenglonResuelto r)
+    {
+        var maestro=r.Articulo?.Costo??0m;var leido=r.CostoLeido;
+        if(maestro<=0||leido<=0||leido*100>maestro)return "";
+        var corregido=leido*1000;
+        if(corregido<maestro*0.5m||corregido>maestro*1.5m)return "";
+        if(r.Total is >0&&Math.Abs(r.Total.Value-leido*r.CantidadLeida)<=Math.Max(0.05m,r.Total.Value*0.02m))r.Total*=1000;
+        r.CostoLeido=corregido;
+        return $"Costo leído {leido:N2} corregido a {corregido:N2} (separador de miles; el costo del maestro es {maestro:N2}).";
+    }
+
+    /// <summary>Aviso si el costo por unidad del artículo se aparta del maestro más de <paramref name="veces"/> veces en cualquier sentido.</summary>
+    internal static string DesvioContraMaestro(decimal costo,decimal maestro,decimal veces)
+    {
+        if(costo<=0||maestro<=0)return "";
+        var razon=costo/maestro;
+        if(razon<=veces&&razon>=1/veces)return "";
+        return $"El costo ({costo:N2}) es {(razon>1?razon:1/razon):N1} veces {(razon>1?"mayor":"menor")} que el del maestro ({maestro:N2}): revisá cantidad, bulto y precio.";
+    }
+
+    private sealed class EquivalenciaBulto{public string Codigo{get;set;}="";public decimal Coeficiente{get;set;}}
+
+    /// <summary>
+    /// Unidades por bulto informadas en el maestro (S_TA_EQUIV, como el legacy V_MV_CPRA): la equivalencia entre la unidad de compra
+    /// del artículo (UD_CPRA, o la de bulto de UNIDADDEMEDIDA_BL) y su unidad. Se acepta en cualquiera de los dos sentidos de la tabla.
+    /// </summary>
+    private static async Task<Dictionary<string,decimal>> UnidadesPorBultoMaestroAsync(SqlConnection c,IReadOnlyList<CompraArticulo> articulos,string unidadBulto,CancellationToken t)
+    {
+        var res=new Dictionary<string,decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach(var tanda in articulos.Select(a=>a.Codigo).Distinct(StringComparer.OrdinalIgnoreCase).Chunk(500))
+            foreach(var e in await c.QueryAsync<EquivalenciaBulto>(Cmd("""
+                SELECT LTRIM(RTRIM(A.IDARTICULO)) Codigo,MAX(CONVERT(decimal(18,6),E.COEFICIENTE)) Coeficiente
+                FROM dbo.V_MA_ARTICULOS A WITH(NOLOCK)
+                JOIN dbo.S_TA_EQUIV E WITH(NOLOCK) ON E.IDARTICULO=A.IDARTICULO AND E.COEFICIENTE>1
+                CROSS APPLY(SELECT CASE WHEN LTRIM(RTRIM(ISNULL(A.UD_CPRA,'')))<>'' AND LTRIM(RTRIM(A.UD_CPRA))<>LTRIM(RTRIM(ISNULL(A.IDUNIDAD,'')))
+                    THEN LTRIM(RTRIM(A.UD_CPRA)) ELSE @bulto END Compra,LTRIM(RTRIM(ISNULL(A.IDUNIDAD,''))) Unidad) U
+                WHERE LTRIM(RTRIM(A.IDARTICULO)) IN @codigos AND U.Compra<>U.Unidad
+                  AND ((LTRIM(RTRIM(E.IDUNIDAD))=U.Compra AND LTRIM(RTRIM(E.IDUNIDAD_EQUIV))=U.Unidad)
+                    OR (LTRIM(RTRIM(E.IDUNIDAD))=U.Unidad AND LTRIM(RTRIM(E.IDUNIDAD_EQUIV))=U.Compra))
+                GROUP BY LTRIM(RTRIM(A.IDARTICULO));
+                """,new{codigos=tanda,bulto=unidadBulto},t)))
+                res[e.Codigo]=e.Coeficiente;
+        return res;
     }
     private static int RangoMetodo(string metodo)=>metodo switch{"Código de proveedor" or "Alias aprendido" or "Código de barras"=>2,"Código en la descripción"=>1,_=>0};
 
@@ -186,9 +258,10 @@ public sealed partial class CompraCargaService
 
     /// <summary>
     /// Unidades por bulto, en este orden: relación importe del renglón / (cantidad × neto) que informa la propia lectura; memoria del
-    /// operador por proveedor y artículo; "N x M" o "(24)" en la descripción; razón entre el costo leído y el del maestro (≥1,8 veces).
+    /// operador por proveedor y artículo; equivalencia del maestro (S_TA_EQUIV) si el costo leído corresponde a un bulto;
+    /// "N x M" o "(24)" en la descripción; razón entre el costo leído y el del maestro (≥1,8 veces). Sin ninguno, 1.
     /// </summary>
-    private static void CalcularBulto(CompraRenglonResuelto r,Dictionary<string,decimal> memoria)
+    internal static void CalcularBulto(CompraRenglonResuelto r,Dictionary<string,decimal> memoria,decimal equivalenciaMaestro=0)
     {
         var cantidad=r.CantidadLeida;var unitario=r.CostoLeido;var total=r.Total is >0?r.Total.Value:unitario*cantidad;
         r.UnidadesPorBulto=1;r.OrigenBulto="";
@@ -203,6 +276,9 @@ public sealed partial class CompraCargaService
         }
         decimal uds=1;string origen="";
         if(r.Articulo is not null&&memoria.TryGetValue(r.Articulo.Codigo,out var recordado)&&recordado>0){uds=recordado;origen="memoria del operador";}
+        // La factura puede venir en unidades aunque el artículo tenga bulto: se aplica si el costo leído está más cerca del bulto que de la unidad.
+        else if(equivalenciaMaestro>1&&(r.Articulo is not {Costo:>0} am||unitario<=0||
+            Math.Abs(unitario-am.Costo*equivalenciaMaestro)<Math.Abs(unitario-am.Costo))){uds=equivalenciaMaestro;origen="equivalencia del artículo";}
         else if(CompraArticuloTexto.BultoDesdeDescripcion(r.Descripcion) is {} d){uds=d.Unidades;origen=d.Origen.ToLowerInvariant();}
         else if(r.Articulo is not null&&r.Articulo.Costo>0&&unitario>=r.Articulo.Costo*1.8m)
         {

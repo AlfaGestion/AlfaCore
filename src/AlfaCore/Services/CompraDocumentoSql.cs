@@ -9,7 +9,7 @@ internal static class CompraDocumentoSql
     // El auxiliar puede faltar antes de aplicar Compras; no se referencia estáticamente en esas bases.
     internal const string PrefijoListado="""
         IF OBJECT_ID('tempdb..#ComprasRegistradas') IS NOT NULL DROP TABLE #ComprasRegistradas;
-        CREATE TABLE #ComprasRegistradas(DocumentoId bigint PRIMARY KEY,CompraId int,FechaHora datetime,Usuario nvarchar(100));
+        CREATE TABLE #ComprasRegistradas(DocumentoId bigint PRIMARY KEY,CompraId int,FechaHora datetime,Usuario nvarchar(100) COLLATE DATABASE_DEFAULT);
         IF OBJECT_ID(N'dbo.ALFACORE_COMPRA_OPERACION',N'U') IS NOT NULL
         EXEC(N'INSERT #ComprasRegistradas SELECT DocumentoId,CompraId,FechaHora,Usuario FROM dbo.ALFACORE_COMPRA_OPERACION WHERE DocumentoId IS NOT NULL;');
         """;

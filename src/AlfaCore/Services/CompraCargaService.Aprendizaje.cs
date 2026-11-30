@@ -34,8 +34,15 @@ public sealed partial class CompraCargaService
                         INSERT dbo.V_MA_PRECIOS(IDLISTA,NOMBRE,IDARTICULO,CONIVA,TIPOLISTA,COSTO,IDMONEDA,CUENTAPROVEEDOR,IDARTICULOPROVEEDOR,USUARIO)
                         VALUES(@lista,@nombre,@articulo,0,'C',@costo,@moneda,@cuenta,@codigo,@usuario);
                         """,new{lista=lista.Id,nombre=lista.Nombre,articulo=CodigoPk.Format(l.Articulo.Trim(),25),costo=l.CostoUnitario??0m,moneda=CodigoPk.Format("1",4),cuenta,codigo=codigoProveedor,usuario},t,tx));
-                else if(existente.Codigo.Length==0)
+                // El código de la grilla es el que el operador confirmó contra esta factura: reemplaza al anterior.
+                else if(!string.Equals(existente.Codigo,codigoProveedor.Trim(),StringComparison.OrdinalIgnoreCase))
                     await c.ExecuteAsync(Cmd("UPDATE dbo.V_MA_PRECIOS SET IDARTICULOPROVEEDOR=@codigo WHERE ID=@id;",new{codigo=codigoProveedor,id=existente.Id},t,tx));
+                // Ficha del artículo (CodigoArtProveedor): solo si este es su proveedor principal o no tiene uno. DesdeTrigger=1: no recalcula precios.
+                await c.ExecuteAsync(Cmd("""
+                    UPDATE dbo.V_MA_ARTICULOS SET CODIGOARTPROVEEDOR=@codigo,Usuario=@usuario,DesdeTrigger=1
+                    WHERE LTRIM(RTRIM(IDARTICULO))=@articulo AND LTRIM(RTRIM(ISNULL(CUENTAPROVEEDOR,''))) IN ('',@cuenta)
+                      AND LTRIM(RTRIM(ISNULL(CODIGOARTPROVEEDOR,'')))<>@codigoLimpio;
+                    """,new{codigo=codigoProveedor,codigoLimpio=codigoProveedor.Trim(),articulo=l.Articulo.Trim(),cuenta,usuario},t,tx));
             }
             foreach(var l in d.Lineas.Where(l=>l.Articulo.Length>0&&l.UnidadesPorBulto>1))
                 await c.ExecuteAsync(Cmd("""

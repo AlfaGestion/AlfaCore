@@ -103,10 +103,8 @@ public sealed partial class CompraCargaService
             if(a.Especial||a.Unidad.Length==0)throw new InvalidOperationException("Ese artículo requiere series, lotes, equivalencias u otros impuestos. Cargalo en su circuito específico.");
             var memoria=await UdsRecordadasAsync(c,proveedor,t);
             renglon.Articulo=a;renglon.Metodo="Elegido por el operador";renglon.Motivo="";renglon.Aviso="";renglon.Puntaje=renglon.Candidatos.FirstOrDefault(x=>x.Articulo.Codigo==a.Codigo)?.Puntaje??0;
-            CalcularBulto(renglon,memoria);
-            var calculado=CompraCargaPlanificador.Moneda(renglon.Cantidad*renglon.Costo);
-            if(renglon.Total is >0&&Math.Abs(renglon.Total.Value-calculado)>Math.Max(1m,renglon.Total.Value*0.001m))
-                renglon.Aviso=$"El renglón informa {renglon.Total:N2} y cantidad × costo da {calculado:N2}; revisalo contra el original.";
+            var (desvio,equivalencia)=await ReglasRenglonAsync(c,a,t);
+            CompletarRenglon(renglon,memoria,equivalencia,desvio);
             return renglon;
         },ct);
 

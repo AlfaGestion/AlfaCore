@@ -29,9 +29,14 @@ public partial class ComprasCarga
         await AplicarDocumentoAsync(p.Id,ct);_mostrarRecepcion=false;
     });
 
-    private async Task ArchivosElegidos(InputFileChangeEventArgs e)
+    /// <summary>Desde el diálogo: cada archivo (o grupo por nombre) es un comprobante distinto.</summary>
+    private Task ArchivosElegidos(InputFileChangeEventArgs e)=>LeerArchivosAsync(e,false);
+    /// <summary>Zona de la pantalla: los archivos son páginas de un solo comprobante y se cargan directo, sin abrir Recepción documental.</summary>
+    private Task ComprobanteSoltado(InputFileChangeEventArgs e)=>LeerArchivosAsync(e,true);
+
+    private async Task LeerArchivosAsync(InputFileChangeEventArgs e,bool unSoloComprobante)
     {
-        if(_busy||_leyendoArchivos||_disposed)return;
+        if(_busy||_leyendoArchivos||_disposed||!PuedeRecepcion)return;
         var archivos=e.GetMultipleFiles(MaximoArchivosLectura);
         if(archivos.Count==0)return;
         var subidos=new List<InterfacesCrearAdjuntoRequest>();
@@ -47,9 +52,16 @@ public partial class ComprasCarga
                     subidos.Add(new(){NombreArchivo=f.Name,MimeType=f.ContentType,TamanoBytes=f.Size,Contenido=ms,
                         ContentHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant()});
                 }
-                _resultadosLectura=await Servicio.LeerArchivosAsync(subidos,async m=>{_progresoLectura=m;await InvokeAsync(StateHasChanged);},_baseCargada,ct);
-                _pendientes=await Servicio.PendientesRecepcionAsync(_baseCargada,ct);
+                _resultadosLectura=await Servicio.LeerArchivosAsync(subidos,async m=>{_progresoLectura=m;await InvokeAsync(StateHasChanged);},_baseCargada,ct,unSoloComprobante);
                 var leidos=_resultadosLectura.Where(r=>r.Leido).ToList();
+                if(unSoloComprobante)
+                {
+                    if(leidos.Count==1)await AplicarDocumentoAsync(leidos[0].Documento,ct);
+                    else _feedback=AppUiMessage.Warning("No se pudo leer el comprobante",
+                        string.Join(" ",_resultadosLectura.Select(r=>r.Mensaje).Where(m=>m.Length>0).DefaultIfEmpty("La IA no pudo leer el documento."))+" Quedó en Recepción documental para reintentarlo.");
+                    return;
+                }
+                _pendientes=await Servicio.PendientesRecepcionAsync(_baseCargada,ct);
                 // Un solo documento leído: se completa la carga sin pasos intermedios. Con varios, queda elegir cuál cargar primero.
                 if(leidos.Count==1&&_resultadosLectura.Count==1){await AplicarDocumentoAsync(leidos[0].Documento,ct);_mostrarRecepcion=false;}
             }

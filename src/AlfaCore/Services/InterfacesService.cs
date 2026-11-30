@@ -4731,24 +4731,8 @@ public sealed partial class InterfacesService(
     }
 
     private static decimal? ParseFlexibleDecimal(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-
-        var normalized = value.Trim().Replace(" ", string.Empty);
-        if (normalized.Contains(',') && normalized.Contains('.'))
-        {
-            normalized = normalized.Replace(".", string.Empty).Replace(",", ".");
-        }
-        else if (normalized.Contains(','))
-        {
-            normalized = normalized.Replace(",", ".");
-        }
-
-        return decimal.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
-            : null;
-    }
+        // La IA a veces devuelve "25,490.00" (punto decimal): tomar siempre el último separador como decimal.
+        => AlfaCore.Common.NumeroLeido.Parse(value);
 
     private static DateTime? ParseFlexibleDate(string value)
     {

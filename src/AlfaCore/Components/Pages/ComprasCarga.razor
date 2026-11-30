@@ -25,6 +25,15 @@
     {
         <div class="compra-carga-layout">
             <div class="compra-carga-editor">
+                @if(PuedeRecepcion)
+                {
+                <div class="compra-soltar @(_leyendoArchivos?"compra-soltar--leyendo":string.Empty)">
+                    <InputFile @key="@("soltar-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" disabled="@(_busy||_leyendoArchivos)" aria-label="Arrastrá o elegí el comprobante para leerlo con IA" />
+                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                    @if(_leyendoArchivos){<span role="status"><strong>@_progresoLectura</strong> Puede tardar hasta un minuto.</span>}
+                    else{<span><strong>Arrastrá acá el comprobante o hacé clic para elegirlo</strong> · PDF o imágenes; si son varias páginas de la misma factura, soltalas juntas. Se lee con IA y se completa la carga@(_filas.Any(f=>f.Articulo.Length>0||f.Neto.Length>0)?" (reemplaza lo cargado)":"").</span>}
+                </div>
+                }
                 <section class="panel-card" aria-label="Datos del comprobante de compra">
                     <div class="compra-carga-campos">
                         <AlfaLookup TItem="CompraCargaProveedor" Label="Proveedor" Placeholder="Escribí código, nombre o CUIT" MinimumCharacters="0"
@@ -109,10 +118,13 @@
                     <div class="compra-grilla-titulo"><strong>Artículos</strong><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-search" Disabled="NuevaLineaBloqueada" OnClick="AbrirArticulos">Buscar artículo · F5</AlfaButton></div>
                     @if(_borrador.CompraOrigenId is not null){<p>Se cargaron las cantidades pendientes del origen. Podés reducirlas o quitar artículos para facturar una parte. El saldo queda pendiente para otra factura.</p>
                         @if(_borrador.CompraOrigenTipo=="OC"){<label class="compra-cerrar-saldo"><input type="checkbox" checked="@_borrador.CerrarSaldoOrigen" disabled="@(EdicionBloqueada)" @onchange="e=>Cambiar(()=>_borrador.CerrarSaldoOrigen=(bool)(e.Value??false))" /> Dar por finalizada la orden de compra aunque queden artículos pendientes</label>}}
-                    <div class="compra-carga-scroll"><table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th>Cantidad</th><th>Costo unitario neto</th><th>IVA %</th><th>IVA informado</th><th>Neto</th><th>Imputación</th><th></th></tr></thead><tbody>
+                    <div class="compra-carga-scroll"><table><thead><tr><th>Código</th><th>Descripción · cód. proveedor</th><th>Unidad</th><th title="Unidades por bulto: la cantidad y el costo quedan en la unidad del artículo">U/bulto</th><th>Cantidad</th><th>Costo unitario neto</th><th>IVA %</th><th>IVA informado</th><th>Neto</th><th>Imputación</th><th></th></tr></thead><tbody>
                     @foreach(var fila in FilasArticulos)
                     {
-                        <tr @key="fila"><td>@fila.Articulo</td><td>@fila.Descripcion@if(fila.Nota.Length>0){<small class="compra-nota">@fila.Nota</small>}</td><td>@fila.UnidadArticulo</td>
+                        <tr @key="fila"><td>@fila.Articulo</td><td>@fila.Descripcion
+                                <input class="compra-celda compra-codprov" aria-label="Código del proveedor para @fila.Articulo" title="Código que usa el proveedor en su factura. Al registrar se guarda en su lista de compra y en la ficha del artículo." placeholder="Cód. proveedor" maxlength="25" value="@fila.CodigoProveedor" @onchange="e=>Cambiar(()=>fila.CodigoProveedor=(e.Value?.ToString()??string.Empty).Trim())" disabled="@EdicionBloqueada" />
+                                @if(fila.Nota.Length>0){<small class="compra-nota">@fila.Nota</small>}</td><td>@fila.UnidadArticulo</td>
+                            <td><input class="compra-celda compra-bulto" aria-label="Unidades por bulto de @fila.Articulo" inputmode="decimal" value="@NumeroCompacto(fila.UnidadesPorBulto)" @onchange="e=>CambiarBulto(fila,e.Value?.ToString())" disabled="@(EdicionBloqueada||_borrador.CompraOrigenId is not null)" /></td>
                             <td><input class="compra-celda" aria-label="Cantidad a facturar de @fila.Articulo" inputmode="decimal" value="@CantidadTexto(fila)" @onchange="e=>Cambiar(()=>fila.CantidadTexto=e.Value?.ToString()??string.Empty)" disabled="@EdicionBloqueada" />@if(_borrador.CompraOrigenId is not null){<small>Pendiente: @fila.Cantidad.ToString("N4")</small>}</td>
                             <td><input class="compra-celda" aria-label="Costo de @fila.Articulo" inputmode="decimal" value="@CostoTexto(fila)" @onchange="e=>Cambiar(()=>fila.CostoTexto=e.Value?.ToString()??string.Empty)" disabled="@EdicionBloqueada" /></td>
                             <td>@fila.Tasa</td><td><AlfaInput Label="IVA del artículo" Type="number" Step="0.01" Value="@fila.Iva" ValueChanged="v=>Cambiar(()=>fila.Iva=v??string.Empty)" Placeholder="Calcular" Disabled="EdicionBloqueada" /></td><td class="numero">@Dinero(CompraCargaPlanificador.Moneda(NetoFila(fila)))</td>
@@ -122,7 +134,7 @@
                     @if(_borrador.CompraOrigenId is null)
                     {
                         <tr class="compra-articulo-nuevo"><td><input id="@(_editorId+"-codigo")" class="compra-celda" aria-label="Código del artículo" placeholder="Código, cód. proveedor o cantidad*código + Enter" value="@_nuevoCodigo" @oninput="e=>{_nuevoCodigo=e.Value?.ToString()??string.Empty;_nuevoArticulo=null;}" @onkeydown="CodigoArticuloKeyDown" disabled="@NuevaLineaBloqueada" /></td>
-                            <td>@(_nuevoArticulo?.Descripcion??(_proveedor is null?"Elegí el proveedor para cargar artículos":"Código → Enter → cantidad → costo → Enter"))</td><td>@_nuevoArticulo?.Unidad</td>
+                            <td>@(_nuevoArticulo?.Descripcion??(_proveedor is null?"Elegí el proveedor para cargar artículos":"Código → Enter → cantidad → costo → Enter"))</td><td>@_nuevoArticulo?.Unidad</td><td></td>
                             <td><input id="@(_editorId+"-cantidad")" class="compra-celda" aria-label="Cantidad nueva" inputmode="decimal" value="@_nuevaCantidad" @oninput="e=>_nuevaCantidad=e.Value?.ToString()??string.Empty" @onkeydown="CantidadArticuloKeyDown" disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" /></td>
                             <td><input id="@(_editorId+"-costo")" class="compra-celda" aria-label="Costo unitario nuevo" inputmode="decimal" value="@_nuevoCosto" @oninput="e=>_nuevoCosto=e.Value?.ToString()??string.Empty" @onkeydown="CostoArticuloKeyDown" disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" /></td><td colspan="4">@(_nuevoArticulo is {} art?$"IVA {art.Tasa:N2} % · Stock {art.Stock:N4}":"")</td>
                             <td><AlfaIconButton Icon="bi-plus-lg" Label="Agregar artículo" Disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" OnClick="AgregarArticulo" /></td></tr>

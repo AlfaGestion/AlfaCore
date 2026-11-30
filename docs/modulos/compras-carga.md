@@ -149,13 +149,28 @@ negocio salen de esos fuentes; lo que el legacy no tiene (importadas de ARCA, su
   esperar la cola). Un solo documento leído completa la carga solo; con varios se elige. Un archivo ya subido (mismo hash) reutiliza su documento.
 - Servicio: `CompraCargaService.Pendientes.cs` (`PendientesRecepcionAsync`, `LeerArchivosAsync`). Pantalla: `ComprasCarga.Recepcion.cs`.
 
+### Zona «Arrastrá acá el comprobante» (2026-11-30)
+- Arriba del formulario de `/compras/carga`: se sueltan (o eligen) uno o varios PDF/imágenes **del mismo comprobante**. Forman un único documento de
+  Recepción documental (`LeerArchivosAsync(..., unSoloComprobante: true)` → `InterfacesService.CreateAsync` con todos los adjuntos, sin agrupar por nombre),
+  la IA los lee juntos y la carga se completa sola, sin abrir Recepción documental. Si un archivo ya estaba subido en otro documento, avisa y no lo duplica.
+- El diálogo «Desde Recepción» sigue igual (cada archivo o grupo por nombre es un comprobante distinto).
+
+### Importes leídos y costo del maestro (2026-11-30)
+- `Common/NumeroLeido.Parse` interpreta formato argentino y anglosajón: con punto y coma, el último es el decimal (`25,490.00` = `25.490,00` = 25490). Antes
+  `25,490.00` se leía 25,49. Lo usan la lectura de compras (`InterfacesService.ParseFlexibleDecimal`) y el matching.
+- Con el artículo elegido (`CompletarRenglon`): si el costo leído es < 1/100 del maestro y × 1000 queda en ±50 % de él, se corrige como error de miles
+  (también el total del renglón si tenía el mismo error) y queda anotado; si el costo se aparta del maestro más de `COMPRAS-IA-DESVIO-COSTO` veces
+  (por defecto 3), se avisa en el renglón.
+- Grilla: el código del proveedor es editable bajo la descripción y hay columna **U/bulto** editable (cambia cantidad y costo conservando el neto).
+
 ### Renglones → artículos (`CompraCargaService.Matching.cs`, `CompraArticuloTexto.cs`, `CompraCargaService.Renglones.cs`)
 Réplica del motor con puntaje de `BuscarArticuloAutomaticoCompra`: código del proveedor (normalizado y comparado también como número sin ceros) o código de barras
 = 100; código dentro de la descripción = 70; descripción hasta 80 (palabras presentes × 80 / palabras); costo hasta 20; proveedor válido (+ asociados
 `PROVEEDORESASOCIADOS_<cuenta>`) 20. Aceptación: por código con total ≥ mínimo; por descripción exige palabra clave, descripción ≥ 35 y total ≥ mínimo.
 Mínimo = `SCOREBUSQUEDAARTICULO` (legacy, por defecto 60). Mejoras sobre el legacy: alias aprendidos (lista de compra del proveedor), tildes/Ñ, y si dos
 renglones caen en el mismo artículo gana el de mejor evidencia. El matcher externo de IA (`matcher_articulos_ia.exe`) no se porta.
-- **Unidades por bulto:** relación importe del renglón ÷ (cantidad × neto) que informa la lectura; memoria `IA_ProveedorArticuloUdsXBl`; «N x M», «x N» o «(24)»
+- **Unidades por bulto:** relación importe del renglón ÷ (cantidad × neto) que informa la lectura; memoria `IA_ProveedorArticuloUdsXBl`; **equivalencia del maestro** (`S_TA_EQUIV` entre `UD_CPRA` —o la unidad
+  `UNIDADDEMEDIDA_BL`— y la unidad del artículo, como V_MV_CPRA; se aplica si el costo leído está más cerca del bulto que de la unidad); «N x M», «x N» o «(24)»
   en la descripción; razón costo leído / costo del maestro (≥ 1,8 veces).
 - Los renglones sin artículo quedan en una sección propia: elegir candidato, Buscar, **Alta**, **Alta de todo lo nuevo**, pasar a concepto o descartar. No se
   puede registrar mientras haya renglones sin resolver.
@@ -163,7 +178,8 @@ renglones caen en el mismo artículo gana el de mejor evidencia. El matcher exte
   proveedor y, si no hay, de `COMPRAS-ALTA-RUBRO/TIPO/UNIDAD` o del primer valor de cada maestro. Retail: costo + seguro, `<cta>_UTILIDAD`, `<cta>_REDONDEO`,
   `<cta>_TODASLASLISTAS` como en `AltaEnTodasLasListasVenta`.
 - **Aprendizaje** (`CompraCargaService.Aprendizaje.cs`), después de confirmar la compra y sin afectarla si falla: código del proveedor en `V_MA_PRECIOS`
-  (lista de compra, como `altaListaCompraRapida`) y unidades por bulto en `IA_ProveedorArticuloUdsXBl`.
+  (lista de compra, como `altaListaCompraRapida`; si el operador lo cambió, se reemplaza) y en `V_MA_ARTICULOS.CODIGOARTPROVEEDOR` cuando ese proveedor es el
+  principal del artículo o no tiene uno (`DesdeTrigger=1`), y unidades por bulto en `IA_ProveedorArticuloUdsXBl`.
 
 ### Comprobantes importados de ARCA (nuevo, `CompraCargaService.Importadas.cs`)
 - Al cargar un comprobante cuyo proveedor, tipo, letra, sucursal y número ya están en `C_MV_CPTE` se **avisa siempre**: registrado por otra vía (no se duplica) o

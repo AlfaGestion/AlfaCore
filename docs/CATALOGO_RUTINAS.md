@@ -27,6 +27,14 @@ Criterio aplicado:
 - Datos que usa: ninguno (trabaja sobre la lista de medios que recibe; el código opcional sale de `MA_CUENTAS.CodigoOpcional`).
 - Observaciones: la usan la ventana de cobro directa (`CobranzaRapidaDialog`, módulo Cobranzas) y la Orden de Pago. Tests en `OrdenPagoListadoTests` y `CobranzaDirectaTests`.
 
+### NumeroLeido
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Common/NumeroLeido.cs`
+- Propósito: interpreta importes y cantidades leídos de documentos (IA, OCR, planillas) en formato argentino (`25.490,00`) o anglosajón (`25,490.00`): con ambos separadores el último es el decimal; uno solo repetido es de miles; uno solo una vez es el decimal. Admite `$`, `%`, espacios y negativos con `-` o paréntesis.
+- Datos que usa: ninguno.
+- Observaciones: lo usan la lectura de compras con IA (`InterfacesService.ParseFlexibleDecimal`) y el matching de renglones (`CompraCargaService.Matching`). Tests en `CompraLecturaImportesTests`.
+
 ### ConciliacionBancariaService
 
 - Tipo: Service

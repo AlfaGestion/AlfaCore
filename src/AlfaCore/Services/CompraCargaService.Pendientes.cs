@@ -35,8 +35,10 @@ public sealed partial class CompraCargaService
     /// <summary>
     /// Sube archivos a Recepción documental y los lee con IA en el momento (sin esperar la cola), así la carga se completa sola.
     /// Si un archivo ya fue subido antes, reutiliza ese documento en lugar de duplicarlo.
+    /// Con <paramref name="unSoloComprobante"/> todos los archivos son páginas del mismo comprobante: forman un único documento
+    /// (sin la agrupación por nombre del alta por lote) y la IA los lee juntos.
     /// </summary>
-    public Task<IReadOnlyList<CompraLecturaArchivo>> LeerArchivosAsync(IReadOnlyList<InterfacesCrearAdjuntoRequest> archivos,Func<string,Task>? progreso,int? baseEsperada=null,CancellationToken ct=default)
+    public Task<IReadOnlyList<CompraLecturaArchivo>> LeerArchivosAsync(IReadOnlyList<InterfacesCrearAdjuntoRequest> archivos,Func<string,Task>? progreso,int? baseEsperada=null,CancellationToken ct=default,bool unSoloComprobante=false)
         =>Ejecutar<IReadOnlyList<CompraLecturaArchivo>>(baseEsperada,"LeerArchivos",async(c,t)=>
         {
             if(archivos.Count is 0 or >20)throw new InvalidOperationException("Elegí entre 1 y 20 archivos.");
@@ -50,7 +52,19 @@ public sealed partial class CompraCargaService
             var documentosLeer=new List<(long Id,string Archivos,bool Repetido)>();
             foreach(var a in archivos.Where(a=>a.ContentHash.Length>0&&repetidos.ContainsKey(a.ContentHash)))
                 if(documentosLeer.All(d=>d.Id!=repetidos[a.ContentHash]))documentosLeer.Add((repetidos[a.ContentHash],a.NombreArchivo,true));
-            if(nuevos.Count>0)
+            if(unSoloComprobante)
+            {
+                // Páginas de un mismo comprobante: no se pueden repartir entre un documento existente y uno nuevo.
+                if(documentosLeer.Count>1)throw new InvalidOperationException($"Esos archivos ya están en distintos documentos de Recepción documental (#{string.Join(", #",documentosLeer.Select(d=>d.Id))}). Usalos desde «Desde Recepción».");
+                if(documentosLeer.Count==1&&nuevos.Count>0)throw new InvalidOperationException($"«{documentosLeer[0].Archivos}» ya está en el documento #{documentosLeer[0].Id} de Recepción documental. Quitalo de la selección o usá ese documento desde «Desde Recepción».");
+                if(nuevos.Count>0)
+                {
+                    if(progreso is not null)await progreso("Subiendo a Recepción documental…");
+                    var id=await documentos.CreateAsync(new(){IdTipoDocumento=tipo.IdTipoDocumento,UsuarioAccion=usuario,PcAccion=pc,Adjuntos=nuevos},baseEsperada,t);
+                    documentosLeer.Add((id,string.Join(", ",nuevos.Select(a=>a.NombreArchivo)),false));
+                }
+            }
+            else if(nuevos.Count>0)
             {
                 if(progreso is not null)await progreso("Subiendo a Recepción documental…");
                 var lote=await documentos.CreateLoteAsync(new(){IdTipoDocumento=tipo.IdTipoDocumento,UsuarioAccion=usuario,PcAccion=pc,Archivos=nuevos},baseEsperada,t);

@@ -32,6 +32,16 @@
 .compra-nrocpte input:nth-child(2){width:9.5rem}
 .compra-nrocpte .compra-letra{width:3rem;text-transform:uppercase}
 
+.compra-soltar{position:relative;display:flex;align-items:center;gap:12px;padding:14px 18px;border:2px dashed var(--alfa-border-default);border-radius:8px;color:var(--alfa-text-secondary);font-size:14px}
+.compra-soltar:hover,.compra-soltar:focus-within{border-color:var(--alfa-color-primary,#4d9aff);background:var(--alfa-bg-subtle,rgba(80,150,240,.07))}
+.compra-soltar strong{color:var(--alfa-text-primary)}
+.compra-soltar .bi{font-size:24px}
+/* El input cubre toda la zona: el navegador acepta soltar archivos y el clic abre el selector. */
+.compra-soltar ::deep input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.compra-soltar--leyendo{border-style:solid;border-color:var(--alfa-color-primary,#4d9aff)}
+.compra-soltar--leyendo ::deep input[type=file]{cursor:progress}
+.compra-codprov{display:block;margin-top:6px;max-width:16rem;padding:4px 8px;font-size:.9em}
+.compra-bulto{min-width:0;width:5rem;text-align:right}
 .compra-nota{display:block;opacity:.75;font-size:.85em;margin-top:2px}
 .compra-acciones-renglon{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .compra-alta-grilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}

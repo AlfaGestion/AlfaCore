@@ -26,8 +26,28 @@ public partial class ComprasCarga
         var valor=(texto??"").Trim().Replace(',','.');
         return decimal.TryParse(valor,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var n)?n:null;
     }
-    private static string CantidadTexto(FilaCompra f)=>f.CantidadTexto??NumeroTexto(f.Cantidad);
-    private static string CostoTexto(FilaCompra f)=>f.CostoTexto??NumeroTexto(f.CostoUnitario??(f.Cantidad>0&&NumeroGrilla(f.Neto) is {} neto?decimal.Round(neto/f.Cantidad,4):0));
+    // Sin ceros de relleno: "3.000" se leía como tres mil en la grilla.
+    private static string NumeroCompacto(decimal n)=>n.ToString("0.####",CultureInfo.InvariantCulture);
+    private static string CantidadTexto(FilaCompra f)=>f.CantidadTexto??NumeroCompacto(f.Cantidad);
+    private static string CostoTexto(FilaCompra f)=>f.CostoTexto??NumeroCompacto(f.CostoUnitario??(f.Cantidad>0&&NumeroGrilla(f.Neto) is {} neto?decimal.Round(neto/f.Cantidad,4):0));
+
+    /// <summary>
+    /// Cambia las unidades por bulto de un renglón conservando su neto: la cantidad (en unidades del artículo) se escala con el bulto
+    /// y el costo unitario en sentido inverso. Lo confirmado se recuerda para el proveedor al registrar.
+    /// </summary>
+    private void CambiarBulto(FilaCompra f,string? texto)
+    {
+        var nuevo=NumeroGrilla(texto);
+        if(nuevo is not (>0 and <=10000)){_feedback=AppUiMessage.Warning("Unidades por bulto","Ingresá un número mayor que cero (1 si el artículo no viene en bultos).");StateHasChanged();return;}
+        var anterior=f.UnidadesPorBulto>0?f.UnidadesPorBulto:1;
+        if(nuevo.Value==anterior)return;
+        Cambiar(()=>
+        {
+            if(NumeroGrilla(CantidadTexto(f)) is {} cantidad)f.CantidadTexto=NumeroCompacto(decimal.Round(cantidad/anterior*nuevo.Value,4));
+            if(NumeroGrilla(CostoTexto(f)) is {} costo)f.CostoTexto=NumeroCompacto(decimal.Round(costo*anterior/nuevo.Value,4));
+            f.UnidadesPorBulto=nuevo.Value;
+        });
+    }
     private decimal NetoFila(FilaCompra f)
     {
         if(f.Articulo.Length==0){var neto=NumeroGrilla(f.Neto)??0;return neto is >=0 and <=100000000000m?neto:0;}
