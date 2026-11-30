@@ -411,6 +411,7 @@ public class Program
         builder.Services.AddSingleton<IArticuloImagenFtpService, ArticuloImagenFtpService>();
         builder.Services.AddScoped<ICatalogoPublicoPdfService, CatalogoPublicoPdfService>();
         builder.Services.AddScoped<ICentralCompraIaService, CentralCompraIaService>();
+        builder.Services.AddScoped<ICentralMcpService, CentralMcpService>();
         builder.Services.AddScoped<IConversacionesHabilitacionService, ConversacionesHabilitacionService>();
         builder.Services.AddScoped<IWorkerAssignmentService, WorkerAssignmentService>();
         builder.Services.AddSingleton<InterfacesCompraIaWorkerState>();
@@ -435,6 +436,7 @@ public class Program
         builder.Services.AddScoped<IArticulosService, ArticulosService>();
         builder.Services.AddScoped<IListasPreciosService, ListasPreciosService>();
         builder.Services.AddScoped<IHistorialPreciosService, HistorialPreciosService>();
+        builder.Services.AddScoped<IPreciosBorradorService, PreciosBorradorService>();
         builder.Services.AddScoped<IPoliticasPreciosService, PoliticasPreciosService>();
         builder.Services.AddScoped<ICargaViajesService, CargaViajesService>();
         builder.Services.AddScoped<ICargaViajesValidator, CargaViajesValidator>();
