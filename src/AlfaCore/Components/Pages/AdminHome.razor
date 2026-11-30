@@ -531,55 +531,68 @@
     </Footer>
 </AlfaDialog>
 
-<AlfaDialog Open="@_showAlfaGoConfiguracion"
-            Title="Configurar Alfa GO"
-            Eyebrow="@SelectedClient?.RazonSocial"
-            Description="Elegí una base, su versión de API y los emails del cliente que podrán ingresar a Alfa GO."
-            ErrorMessage="@NullIfEmpty(_error)"
-            Loading="@_cargandoAlfaGoConfiguracion"
-            Size="@AlfaDialogSize.Lg"
-            OnClose="CerrarConfiguracionAlfaGo">
-    <ChildContent>
-        <div class="adm-grid">
-            <AlfaSelect Label="Base"
-                        Required="true"
-                        Value="@(_alfaGoConfigBaseId > 0 ? _alfaGoConfigBaseId.ToString() : string.Empty)"
-                        ValueChanged="CambiarBaseConfiguracionAlfaGoAsync"
-                        Options="AlfaGoBaseOptions"
-                        Placeholder="Elegí una base..." />
-            <AlfaSelect Label="Versión de la API"
-                        Required="true"
-                        Value="@_alfaGoConfigVersion"
-                        ValueChanged="v => _alfaGoConfigVersion = v ?? string.Empty"
-                        Options="AlfaGoApiVersionOptions"
-                        Placeholder="Elegí v2 o v3..." />
-        </div>
-        <div class="adm-section">
-            <h4>Usuarios habilitados</h4>
-            <p class="adm-hint">Seleccioná los emails del cliente que podrán usar esta base. Cada email solo puede quedar asociado a una base.</p>
-            @if (CurrentUsers.Count == 0)
-            {
-                <p class="adm-hint">Este cliente todavía no tiene usuarios centrales.</p>
-            }
-            else
-            {
-                <div class="adm-grid adm-grid--2">
-                    @foreach (var item in CurrentUsers)
-                    {
-                        <div class="adm-flags">
-                            <AlfaCheckbox Value="@_alfaGoConfigUsuarios.Contains(item.UserName)"
-                                          ValueChanged="v => CambiarUsuarioConfiguracionAlfaGo(item.UserName, v == true)">@item.UserName</AlfaCheckbox>
-                        </div>
-                    }
+@if (_showAlfaGoConfiguracion)
+{
+    <div class="alfa-dialog__backdrop">
+        <section class="alfa-dialog alfa-dialog--lg" role="dialog" aria-modal="true">
+            <header class="alfa-dialog__header">
+                <div class="alfa-dialog__heading">
+                    <span class="alfa-dialog__eyebrow">@SelectedClient?.RazonSocial</span>
+                    <h2>Configurar Alfa GO</h2>
+                    <p>Elegí una base, su versión de API y los emails del cliente que podrán ingresar a Alfa GO.</p>
                 </div>
+                <AlfaIconButton Icon="bi bi-x-lg" Label="Cerrar" Size="AlfaSize.Sm" OnClick="_ => CerrarConfiguracionAlfaGo()" />
+            </header>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alfa-dialog__error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>@_error</span></div>
             }
-        </div>
-    </ChildContent>
-    <Footer>
-        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_guardandoAlfaGoConfiguracion" OnClick="_ => CerrarConfiguracionAlfaGo()">Cancelar</AlfaButton>
-        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@(_guardandoAlfaGoConfiguracion || _alfaGoConfigBaseId <= 0)" OnClick="_ => GuardarConfiguracionAlfaGoAsync()">Guardar configuración</AlfaButton>
-    </Footer>
-</AlfaDialog>
+            <div class="alfa-dialog__body">
+                @if (_cargandoAlfaGoConfiguracion)
+                {
+                    <p class="adm-hint">Cargando bases y usuarios...</p>
+                }
+                else
+                {
+                    <div class="adm-grid">
+                        <AlfaSelect Label="Base" Required="true"
+                                    Value="@(_alfaGoConfigBaseId > 0 ? _alfaGoConfigBaseId.ToString() : string.Empty)"
+                                    ValueChanged="CambiarBaseConfiguracionAlfaGoAsync"
+                                    Options="AlfaGoBaseOptions" Placeholder="Elegí una base..." />
+                        <AlfaSelect Label="Versión de la API" Required="true"
+                                    Value="@_alfaGoConfigVersion"
+                                    ValueChanged="v => _alfaGoConfigVersion = v ?? string.Empty"
+                                    Options="AlfaGoApiVersionOptions" Placeholder="Elegí v2 o v3..." />
+                    </div>
+                    <div class="adm-section">
+                        <h4>Usuarios habilitados</h4>
+                        <p class="adm-hint">Seleccioná los emails del cliente que podrán usar esta base. Cada email solo puede quedar asociado a una base.</p>
+                        @if (CurrentUsers.Count == 0)
+                        {
+                            <p class="adm-hint">Este cliente todavía no tiene usuarios centrales.</p>
+                        }
+                        else
+                        {
+                            <div class="adm-grid adm-grid--2">
+                                @foreach (var item in CurrentUsers)
+                                {
+                                    <div class="adm-flags">
+                                        <AlfaCheckbox Value="@_alfaGoConfigUsuarios.Contains(item.UserName)"
+                                                      ValueChanged="v => CambiarUsuarioConfiguracionAlfaGo(item.UserName, v == true)">@item.UserName</AlfaCheckbox>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <footer class="alfa-dialog__footer">
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@(_guardandoAlfaGoConfiguracion || _cargandoAlfaGoConfiguracion)" OnClick="_ => CerrarConfiguracionAlfaGo()">Cancelar</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@(_guardandoAlfaGoConfiguracion || _cargandoAlfaGoConfiguracion || _alfaGoConfigBaseId <= 0)" OnClick="_ => GuardarConfiguracionAlfaGoAsync()">Guardar configuración</AlfaButton>
+            </footer>
+        </section>
+    </div>
+}
 
 <AlfaDialog Open="@(_showAlfaGoUsuario && _alfaGoUsuario is not null)"
             Title="Alfa GO"
@@ -2115,15 +2128,13 @@
     {
         if (!HasSelectedClient || !_alfaGoClienteHabilitado)
             return;
-        _showAlfaGoConfiguracion = false;
+        _showAlfaGoConfiguracion = true;
         _cargandoAlfaGoConfiguracion = true;
         _error = string.Empty;
         _message = string.Empty;
         _alfaGoConfigBaseId = CurrentBases.FirstOrDefault()?.IdBase ?? 0;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await CargarConfiguracionAlfaGoBaseAsync(timeout.Token);
-        if (string.IsNullOrWhiteSpace(_error))
-            _showAlfaGoConfiguracion = true;
     }
 
     private async Task CambiarBaseConfiguracionAlfaGoAsync(string? value)
