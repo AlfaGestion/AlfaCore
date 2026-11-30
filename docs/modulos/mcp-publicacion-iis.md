@@ -191,7 +191,7 @@ cada 15 min por mail, el código de un mail no sirve para otro y la pantalla no 
 | Olvidó la clave | `DELETE dbo.MCP_REFRESH_TOKEN WHERE UsuarioId IN (SELECT Id FROM dbo.MCP_USUARIO WHERE Usuario='x'); DELETE dbo.MCP_USUARIO WHERE Usuario='x'` y volver a crearlo (paso 4) |
 | Cambiar de base (pruebas → real) | Correr los scripts SQL en la base real y volver a correr `instalar_mcp_iis.ps1` con la nueva base |
 | Renovar el certificado | Automático (Certify, binding del paso 2). Revisar en Certify que la renovación no falle |
-| Actualizar la aplicación | `Stop-Website AlfaCoreMcp` → copiar la publicación (sin tocar `C:\ProgramData\AlfaCoreMcp`) → `Start-Website AlfaCoreMcp` |
+| Actualizar la aplicación | Desde la PC de desarrollo: `scripts\actualizar_mcp.bat` (publica, apaga solo el MCP con `app_offline.htm`, copia a `\\10.8.0.53\c\inetpub\AlfaCoreMcp` preservando `web.config` y `appsettings*.json`, lo enciende y prueba que responda). No toca IIS, AlfaCore ni `C:\ProgramData\AlfaCoreMcp`. Las vistas `dir` nuevas llegan con el deploy de AlfaCore |
 | **Respaldo** | Incluir `C:\ProgramData\AlfaCoreMcp\` (clave de firma y `*.totp-key`). Sin la clave de cifrado hay que reinscribir el segundo factor de todos |
 | Rotar la clave de firma | Detener el sitio, borrar `signing-key.pem`, iniciar (se genera una nueva). Todos vuelven a iniciar sesión |
 | Marcha atrás completa | `Stop-Website AlfaCoreMcp`; opcional `Remove-Website` / `Remove-WebAppPool` y baja del nombre en No-IP. AlfaCore no se ve afectado |
