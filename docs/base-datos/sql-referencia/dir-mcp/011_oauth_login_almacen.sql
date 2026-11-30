@@ -5,9 +5,9 @@
 --   sqlcmd -S <servidor> -f i:65001 -i 011_oauth_login_almacen.sql -v MCP_DB="<base_almacen>" MCP_AUTH_LOGIN="mcp_auth_rw" MCP_AUTH_PASSWORD="<contrasena fuerte>"
 -- Ejecutar DESPUES de 010 y en la misma base donde se crearon las tablas MCP_*.
 --
--- :setvar MCP_DB "<base_almacen>"
--- :setvar MCP_AUTH_LOGIN "mcp_auth_rw"
--- :setvar MCP_AUTH_PASSWORD "<contrasena fuerte>"
+--:setvar MCP_DB "ALFA_CENTRAL"
+--:setvar MCP_AUTH_LOGIN "mcp_auth_rw"
+--:setvar MCP_AUTH_PASSWORD "COMPLETAR LA CLAVE"
 SET NOCOUNT ON;
 GO
 IF LEFT(N'$(MCP_AUTH_LOGIN)', 2) = N'$' + N'('
