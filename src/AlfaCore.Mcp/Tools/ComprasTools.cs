@@ -12,7 +12,7 @@ namespace AlfaCore.Mcp.Tools;
 public sealed class ComprasTools(ToolRunner runner, SqlExecutor sql)
 {
     private const string FiltroCompras = "Fecha >= @Desde AND Fecha < @Hasta AND (@IncluirProformas = 1 OR EsProforma = 0)";
-    private static string[] AgruparPor => ["mes", "dia", "proveedor", "tipo", "comprobante"];
+    private static string[] AgruparPor => ["mes", "dia", "proveedor", "tipo", "comprobante", "unidad"];
 
     private static string Criterio(McpRuntimeSettings cfg) =>
         "Fuente: libro de IVA compras (incluye gastos cargados en contabilidad, como liquidaciones de tarjeta y gastos bancarios)" +
@@ -57,12 +57,12 @@ public sealed class ComprasTools(ToolRunner runner, SqlExecutor sql)
     // ------------------------------------------------------------------------------------------------------------------
     [McpServerTool(Name = "compras_resumen", Title = "Resumen de compras", ReadOnly = true, Idempotent = true)]
     [Description("Resumen de compras y gastos con IVA de un período: neto, IVA, percepciones, total y comprobantes, agrupado por mes, día, proveedor, " +
-                 "tipo de comprobante o comprobante. Usarla para '¿cuánto compré este mes?', 'compras por proveedor', 'IVA compras de octubre' o, " +
+                 "tipo de comprobante, comprobante o unidad de negocio (con su nombre). Usarla para '¿cuánto compré este mes?', 'compras por proveedor', 'IVA compras de octubre' o, " +
                  "con 'proveedor', '¿qué le compré a X?'. Las notas de crédito restan. Devuelve los totales del período completo.")]
     public Task<ToolResponse> ComprasResumen(
         [Description("Fecha inicial inclusive, AAAA-MM-DD.")] string desde,
         [Description("Fecha final inclusive, AAAA-MM-DD.")] string hasta,
-        [Description("Cómo agrupar: mes, dia, proveedor, tipo o comprobante. Por defecto: mes.")] string? agrupar_por = null,
+        [Description("Cómo agrupar: mes, dia, proveedor, tipo, comprobante o unidad (unidad de negocio). Por defecto: mes.")] string? agrupar_por = null,
         [Description("Opcional: código exacto de UN proveedor (obtenerlo con buscar_proveedores).")] string? proveedor = null,
         CancellationToken ct = default)
         => runner.RunAsync("compras_resumen", new { desde, hasta, agrupar_por, proveedor }, async cfg =>
@@ -74,6 +74,7 @@ public sealed class ComprasTools(ToolRunner runner, SqlExecutor sql)
                 "dia" => ("CONVERT(char(10), Fecha, 120)", "Grupo ASC"),
                 "proveedor" => ("ProveedorCodigo + N' - ' + ProveedorNombre", "Total DESC"),
                 "tipo" => ("Tc + N' - ' + TipoComprobante", "Total DESC"),
+                "unidad" => ("UnidadNegocio + ISNULL(N' - ' + un.UnidadNombre, N'')", "Total DESC"),
                 "comprobante" => ("CONVERT(char(10), Fecha, 120) + N' ' + Tc + N' ' + Comprobante + N' ' + ProveedorNombre", "Grupo ASC"),
                 _ => ("AnioMes", "Grupo ASC")
             };
@@ -96,7 +97,7 @@ public sealed class ComprasTools(ToolRunner runner, SqlExecutor sql)
                 """;
             var res = await sql.QueryAsync(cfg, $"""
                 SELECT {expr} AS Grupo, {importes}
-                FROM dir.vw_Compras
+                FROM dir.vw_Compras{(grupo == "unidad" ? NegocioTools.JoinUnidad : "")}
                 WHERE {filtro}
                 GROUP BY {expr}
                 ORDER BY {orden}

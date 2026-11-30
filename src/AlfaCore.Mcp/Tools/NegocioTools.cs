@@ -14,7 +14,9 @@ public sealed class NegocioTools(ToolRunner runner, SqlExecutor sql)
 {
     private const string FiltroVentas = "Fecha >= @Desde AND Fecha < @Hasta AND (@IncluirProformas = 1 OR EsProforma = 0)";
 
-    private static string[] AgruparPor => ["dia", "mes", "vendedor", "rubro", "cliente", "articulo", "comprobante"];
+    private static string[] AgruparPor => ["dia", "mes", "vendedor", "rubro", "cliente", "articulo", "comprobante", "unidad"];
+    /// <summary>Nombre de la unidad de negocio (dir.vw_UnidadesNegocio, update 2026-11-30-040); solo se une al agrupar por unidad.</summary>
+    internal const string JoinUnidad = " LEFT JOIN dir.vw_UnidadesNegocio un ON un.UnidadCodigo = UnidadNegocio";
     private static string[] CriteriosRanking => ["ganancia", "cantidad", "facturacion"];
 
     private static string Criterio(McpRuntimeSettings cfg) =>
@@ -53,7 +55,7 @@ public sealed class NegocioTools(ToolRunner runner, SqlExecutor sql)
 
     // ------------------------------------------------------------------------------------------------------------------
     [McpServerTool(Name = "ventas_resumen", Title = "Resumen de ventas", ReadOnly = true, Idempotent = true)]
-    [Description("Resumen de ventas (neto sin IVA), costo, margen y cantidad de comprobantes de un período, agrupado por día, mes, vendedor, rubro, cliente, artículo o comprobante. " +
+    [Description("Resumen de ventas (neto sin IVA), costo, margen y cantidad de comprobantes de un período, agrupado por día, mes, vendedor, rubro, cliente, artículo, comprobante o unidad de negocio (con su nombre). " +
                  "Usarla para preguntas como 'ventas del mes', 'ventas por vendedor' o 'ventas por rubro'. Las notas de crédito restan. " +
                  "Con 'cliente' o 'articulo' se limita a un cliente o artículo: '¿qué le vendí a X este año por mes?', '¿qué facturas le hice a X en octubre?' " +
                  "(agrupar_por=comprobante), '¿cómo vendió el artículo Y por mes?'. " +
@@ -61,7 +63,7 @@ public sealed class NegocioTools(ToolRunner runner, SqlExecutor sql)
     public Task<ToolResponse> VentasResumen(
         [Description("Fecha inicial inclusive, formato AAAA-MM-DD (ej. 2026-10-01).")] string desde,
         [Description("Fecha final inclusive, formato AAAA-MM-DD (ej. 2026-10-31).")] string hasta,
-        [Description("Cómo agrupar: dia, mes, vendedor, rubro, cliente, articulo o comprobante. Por defecto: mes.")] string? agrupar_por = null,
+        [Description("Cómo agrupar: dia, mes, vendedor, rubro, cliente, articulo, comprobante o unidad (unidad de negocio). Por defecto: mes.")] string? agrupar_por = null,
         [Description(DescCliente)] string? cliente = null,
         [Description(DescArticulo)] string? articulo = null,
         CancellationToken ct = default)
@@ -78,6 +80,7 @@ public sealed class NegocioTools(ToolRunner runner, SqlExecutor sql)
                 "rubro" => ("RubroNombre", "Ventas DESC"),
                 "articulo" => ("ArticuloCodigo + N' - ' + ISNULL(ArticuloDescripcion, N'')", "Ventas DESC"),
                 "comprobante" => ("CONVERT(char(10), Fecha, 120) + N' ' + Tc + N' ' + Comprobante", "Grupo ASC"),
+                "unidad" => ("UnidadNegocio + ISNULL(N' - ' + un.UnidadNombre, N'')", "Ventas DESC"),
                 _ => ("ClienteCodigo + N' - ' + ISNULL(ClienteNombre, N'')", "Ventas DESC")
             };
             var p = ParamsVentas(d, h, cfg, cliente, articulo);
@@ -89,7 +92,7 @@ public sealed class NegocioTools(ToolRunner runner, SqlExecutor sql)
                        CAST(SUM(Margen) AS decimal(18,2)) AS Margen,
                        CAST(CASE WHEN SUM(NetoSinIva) = 0 THEN NULL ELSE 100.0 * SUM(Margen) / SUM(NetoSinIva) END AS decimal(9,2)) AS MargenPct,
                        COUNT(DISTINCT Tc + N'|' + Comprobante) AS Comprobantes
-                FROM dir.vw_Ventas
+                FROM dir.vw_Ventas{(grupo == "unidad" ? JoinUnidad : "")}
                 WHERE {Filtro(p)}
                 GROUP BY {expr}
                 ORDER BY {orden}
