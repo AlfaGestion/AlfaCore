@@ -231,6 +231,8 @@
                                             <div class="adm-row-actions">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-stars"
                                                             Disabled="@(!_mcpEstado.EsquemaListo)" OnClick="_ => AbrirMcpUsuario(item)">Consultas IA</AlfaButton>
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-phone"
+                                                            OnClick="_ => AbrirAlfaGoUsuarioAsync(item)">Alfa GO</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditUserAsync(item)">Editar</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => DeleteUserAsync(item)">Eliminar</AlfaButton>
                                             </div>
@@ -481,6 +483,28 @@
         {
             <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@_planModalBusy" OnClick="_ => ConfirmarPlanAsync()">@(_planModalItem?.IdPlan is null ? "Contratar" : "Cambiar")</AlfaButton>
         }
+    </Footer>
+</AlfaDialog>
+
+<AlfaDialog Open="@(_showAlfaGoUsuario && _alfaGoUsuario is not null)"
+            Title="Alfa GO"
+            Eyebrow="@_alfaGoUsuario?.UserName"
+            Description="Elegí la única base que podrá usar este email en Alfa GO. La base debe estar habilitada en la configuración de Alfa GO."
+            ErrorMessage="@NullIfEmpty(_error)"
+            Loading="@_guardandoAlfaGoUsuario"
+            OnClose="CerrarAlfaGoUsuario">
+    <ChildContent>
+        <AlfaSelect Label="Base autorizada"
+                    Required="true"
+                    Value="@(_alfaGoBaseSeleccionada > 0 ? _alfaGoBaseSeleccionada.ToString() : string.Empty)"
+                    ValueChanged="v => _alfaGoBaseSeleccionada = int.TryParse(v, out var id) ? id : 0"
+                    Options="AlfaGoBaseOptions"
+                    Placeholder="Elegí una base..." />
+        <p class="adm-hint">La contraseña se administra desde el usuario central. No se usa la contraseña legacy de TA_USUARIOS.</p>
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_guardandoAlfaGoUsuario" OnClick="_ => CerrarAlfaGoUsuario()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@(_guardandoAlfaGoUsuario || _alfaGoBaseSeleccionada <= 0)" OnClick="_ => GuardarAlfaGoUsuarioAsync()">Habilitar Alfa GO</AlfaButton>
     </Footer>
 </AlfaDialog>
 
@@ -916,7 +940,7 @@
 
     // Avisos: el éxito siempre va como notificación; el error, si hay un diálogo abierto, se
     // muestra dentro del diálogo (ErrorMessage) para no duplicarlo.
-    private bool AnyEditorOpen => _showClientEditor || _showUserEditor || _showBaseEditor || _showResetClienteModal || _showSyncConfigModal;
+    private bool AnyEditorOpen => _showClientEditor || _showUserEditor || _showBaseEditor || _showAlfaGoUsuario || _showResetClienteModal || _showSyncConfigModal;
 
     private AppUiMessage? Feedback
         => !string.IsNullOrWhiteSpace(_error) && !AnyEditorOpen
@@ -1214,6 +1238,10 @@
     private bool _showLookupPanel;
     private bool _showUserEditor;
     private bool _showBaseEditor;
+    private bool _showAlfaGoUsuario;
+    private bool _guardandoAlfaGoUsuario;
+    private AdminUserDto? _alfaGoUsuario;
+    private int _alfaGoBaseSeleccionada;
     private bool _showSyncConfigModal;
     private bool _editingUser;
     private bool _editingBase;
@@ -1270,6 +1298,9 @@
             .ToArray();
 
     private bool HasSelectedClient => !string.IsNullOrWhiteSpace(_selectedClientId);
+
+    private IReadOnlyList<AlfaSelectOption> AlfaGoBaseOptions
+        => CurrentBases.Select(b => new AlfaSelectOption(b.IdBase.ToString(), $"{b.Nombre} · {b.DbName}")).ToArray();
 
     // Un módulo activo sin fila propia en ClienteModulos (ActivadoUtc null) solo puede venir
     // del override de cliente legacy — es la señal que tenemos disponible sin sumar otro campo.
@@ -1899,6 +1930,60 @@
             _error = ex is AlfaCore.Services.AppUserFacingException userFacing
                 ? userFacing.UserMessage
                 : ex.Message;
+        }
+    }
+
+    private async Task AbrirAlfaGoUsuarioAsync(AdminUserDto item)
+    {
+        _alfaGoUsuario = item;
+        _alfaGoBaseSeleccionada = 0;
+        _showAlfaGoUsuario = true;
+        _error = string.Empty;
+        _message = string.Empty;
+        try
+        {
+            var acceso = await AlfaGoSvc.GetAccesoAsync(item.UserName);
+            if (acceso?.Activo == true && CurrentBases.Any(b => b.IdBase == acceso.IdBase))
+                _alfaGoBaseSeleccionada = acceso.IdBase;
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+        }
+    }
+
+    private void CerrarAlfaGoUsuario()
+    {
+        if (_guardandoAlfaGoUsuario)
+            return;
+        _showAlfaGoUsuario = false;
+        _alfaGoUsuario = null;
+        _alfaGoBaseSeleccionada = 0;
+    }
+
+    private async Task GuardarAlfaGoUsuarioAsync()
+    {
+        if (_alfaGoUsuario is null || _alfaGoBaseSeleccionada <= 0)
+            return;
+        _guardandoAlfaGoUsuario = true;
+        _error = string.Empty;
+        _message = string.Empty;
+        try
+        {
+            await AlfaGoSvc.AsociarEmailBaseDesdeAdministracionAsync(
+                _alfaGoUsuario.UserName,
+                _alfaGoUsuario.IdCliente,
+                _alfaGoBaseSeleccionada);
+            _message = $"Alfa GO habilitado para {_alfaGoUsuario.UserName}.";
+            CerrarAlfaGoUsuario();
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+        }
+        finally
+        {
+            _guardandoAlfaGoUsuario = false;
         }
     }
 

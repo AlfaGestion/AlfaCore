@@ -8,6 +8,8 @@ public interface ICentralAlfaGoService
 {
     Task<AlfaGoBaseConfigDto?> GetBaseConfigAsync(int idBase, CancellationToken ct = default);
     Task GuardarBaseConfigAsync(GuardarAlfaGoBaseConfigRequest request, CancellationToken ct = default);
+    Task<AlfaGoAccesoDto?> GetAccesoAsync(string email, CancellationToken ct = default);
+    Task<AlfaGoAsociacionResult> AsociarEmailBaseDesdeAdministracionAsync(string email, string idCliente, int idBase, CancellationToken ct = default);
     Task<AlfaGoAsociacionResult> AsociarEmailBaseAsync(string email, string idCliente, int idBase, CancellationToken ct = default);
     Task DesactivarEmailBaseAsync(string email, int idBase, CancellationToken ct = default);
 }
@@ -64,7 +66,30 @@ public sealed class CentralAlfaGoService(
                 "Configuración de Alfa GO actualizada para la base.", new { request.IdBase, Email = email, VersionApi = version, Ddns = ddns, request.Habilitado }, ct);
         }, ct);
 
+    public Task<AlfaGoAccesoDto?> GetAccesoAsync(string email, CancellationToken ct = default)
+        => LoggedAsync("ConsultarAcceso", async () =>
+        {
+            EnsureAdmin();
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            return await cn.QuerySingleOrDefaultAsync<AlfaGoAccesoDto>(new CommandDefinition("""
+                SELECT TOP (1) a.Email, a.IdBase, ISNULL(b.nombre, '') AS NombreBase, a.Activo
+                FROM dbo.ALFAGO_ACCESO a LEFT JOIN dbo.bases b ON b.id = a.IdBase
+                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email);
+                """, new { Email = email.Trim() }, cancellationToken: ct));
+        }, ct);
+
+    public Task<AlfaGoAsociacionResult> AsociarEmailBaseDesdeAdministracionAsync(string email, string idCliente, int idBase, CancellationToken ct = default)
+        => LoggedAsync("AsociarEmailBaseAdministracion", async () =>
+        {
+            EnsureAdmin();
+            return await AsociarEmailBaseCoreAsync(email, idCliente, idBase, ct);
+        }, ct);
+
     public Task<AlfaGoAsociacionResult> AsociarEmailBaseAsync(string email, string idCliente, int idBase, CancellationToken ct = default)
+        => AsociarEmailBaseCoreAsync(email, idCliente, idBase, ct);
+
+    private Task<AlfaGoAsociacionResult> AsociarEmailBaseCoreAsync(string email, string idCliente, int idBase, CancellationToken ct = default)
         => LoggedAsync("AsociarEmailBase", async () =>
         {
             var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
@@ -73,6 +98,19 @@ public sealed class CentralAlfaGoService(
                 throw new InvalidOperationException("No se pudo determinar el email, cliente o base de Alfa GO.");
             await using var cn = new SqlConnection(ConnectionString);
             await RequireSchemaAsync(cn, ct);
+            var userBelongs = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(1) FROM dbo.users
+                WHERE UPPER(LTRIM(RTRIM([user]))) = UPPER(@Email)
+                  AND UPPER(LTRIM(RTRIM(idcliente))) = UPPER(@Cliente);
+                """, new { Email = normalized, Cliente = cliente }, cancellationToken: ct));
+            if (userBelongs == 0)
+                throw new InvalidOperationException("El email no pertenece al cliente central indicado.");
+            var baseEnabled = await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase AND Habilitado = 1)
+                                 THEN 1 ELSE 0 END AS bit);
+                """, new { IdBase = idBase }, cancellationToken: ct));
+            if (!baseEnabled)
+                throw new InvalidOperationException("La base no tiene Alfa GO habilitado en Administración.");
             var baseRow = await cn.QuerySingleOrDefaultAsync<(string IdCliente, string Nombre)>(new CommandDefinition("""
                 SELECT LTRIM(RTRIM(idcliente)), ISNULL(nombre, '') FROM dbo.bases WHERE id = @IdBase;
                 """, new { IdBase = idBase }, cancellationToken: ct));

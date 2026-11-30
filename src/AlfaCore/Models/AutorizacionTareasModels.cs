@@ -15,6 +15,8 @@ public sealed class AutorizacionTareasDto
     public string PermisosSistema { get; init; } = string.Empty;
     public string Usuario { get; init; } = string.Empty;
     public string Email { get; init; } = string.Empty;
+    public bool AlfaGoCuentaExistente { get; init; }
+    public string AlfaGoCuentaCliente { get; init; } = string.Empty;
     public bool Administrador { get; init; }
     public bool VerProforma { get; init; } = true;
     public string UNegocio { get; init; } = string.Empty;

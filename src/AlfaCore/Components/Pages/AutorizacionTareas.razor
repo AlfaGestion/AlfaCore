@@ -285,6 +285,13 @@
                     <div class="field field--full">
                         <label>Email</label>
                         <input type="email" @bind="_alfaGoEmail" autocomplete="username" maxlength="150" />
+                        @if (_alfaGoCuentaExistente)
+                        {
+                            <small class="autorizacion-modal__existing-account">
+                                Ya existe una cuenta AlfaCore para este cliente@(string.IsNullOrWhiteSpace(_alfaGoCuentaCliente) ? string.Empty : $" ({_alfaGoCuentaCliente})").
+                                Se puede usar esta misma cuenta y no se cambiará su contraseña.
+                            </small>
+                        }
                     </div>
                     <div class="field field--full">
                         <label>Contraseña de Alfa GO</label>
@@ -342,6 +349,8 @@
     private int? _idPerfil;
     private int? _originalIdPerfil;
     private string _alfaGoEmail = string.Empty;
+    private bool _alfaGoCuentaExistente;
+    private string _alfaGoCuentaCliente = string.Empty;
     private string _alfaGoPassword = string.Empty;
     private string _alfaGoPasswordConfirmation = string.Empty;
     private bool _alfaGoModalOpen;
@@ -490,6 +499,8 @@
             _currentUserAdministrador = dto.Administrador;
             _currentUserVerProforma = dto.VerProforma;
             _alfaGoEmail = dto.Email;
+            _alfaGoCuentaExistente = dto.AlfaGoCuentaExistente;
+            _alfaGoCuentaCliente = dto.AlfaGoCuentaCliente;
             _alfaGoPassword = string.Empty;
             _alfaGoPasswordConfirmation = string.Empty;
             _alfaGoModalError = null;

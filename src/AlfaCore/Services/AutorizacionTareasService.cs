@@ -84,6 +84,7 @@ public sealed class AutorizacionTareasService(
                 throw new InvalidOperationException("La base activa no tiene completas las tablas web de menú o permisos.");
 
             var userData = await LoadUserDataAsync(cn, sistemaPermisos, usuario, token);
+            var alfaGoSuggestion = await TryResolveAlfaGoSuggestionAsync(userData.Email, token);
             var unidadesNegocio = await LoadUnidadesNegocioAsync(cn, token);
             var cajas = await LoadCajasAsync(cn, token);
             var depositos = await LoadDepositosAsync(cn, token);
@@ -104,7 +105,9 @@ public sealed class AutorizacionTareasService(
                 MenuSistema = menuSistema.Trim().ToUpperInvariant(),
                 PermisosSistema = sistemaPermisos.Trim().ToUpperInvariant(),
                 Usuario = usuario.Trim(),
-                Email = userData.Email.Trim(),
+                Email = alfaGoSuggestion?.UserName.Trim() ?? userData.Email.Trim(),
+                AlfaGoCuentaExistente = alfaGoSuggestion is not null,
+                AlfaGoCuentaCliente = alfaGoSuggestion?.Cliente.Trim() ?? string.Empty,
                 Administrador = userData.Administrador,
                 VerProforma = userData.VerProforma,
                 UNegocio = unidadNegocio,
@@ -1161,6 +1164,39 @@ public sealed class AutorizacionTareasService(
         }
 
         throw new InvalidOperationException("No se pudo determinar el estado de la cuenta de Alfa GO.");
+    }
+
+    private async Task<CentralAlfaGoUserRow?> TryResolveAlfaGoSuggestionAsync(string emailLocal, CancellationToken ct)
+    {
+        try
+        {
+            var idCliente = appUserSession.CurrentUser?.IdCliente?.Trim() ?? string.Empty;
+            var centralLogin = appUserSession.CurrentUser?.CentralLogin?.Trim() ?? string.Empty;
+            var candidates = new[] { emailLocal.Trim(), centralLogin }
+                .Where(x => x.Contains('@', StringComparison.Ordinal))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            if (idCliente.Length == 0 || candidates.Length == 0)
+                return null;
+
+            var cs = configuration.GetConnectionString("AlfaCentral");
+            if (string.IsNullOrWhiteSpace(cs)) return null;
+            await using var central = new SqlConnection(cs);
+            await central.OpenAsync(ct);
+            return await central.QueryFirstOrDefaultAsync<CentralAlfaGoUserRow>(new CommandDefinition("""
+                SELECT TOP (1) u.[user] AS UserName,
+                       LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
+                       ISNULL(c.nombre, '') AS Cliente
+                FROM dbo.users u LEFT JOIN dbo.Clientes c ON c.idcliente = u.idcliente
+                WHERE UPPER(LTRIM(RTRIM(u.[user]))) IN @Emails
+                  AND UPPER(LTRIM(RTRIM(u.idcliente))) = UPPER(@IdCliente)
+                ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(u.[user]))) = UPPER(@EmailLocal) THEN 0 ELSE 1 END;
+                """, new { Emails = candidates, IdCliente = idCliente, EmailLocal = emailLocal.Trim() }, cancellationToken: ct));
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static async Task UpdateUserEmailAsync(
