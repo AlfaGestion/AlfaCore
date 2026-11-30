@@ -245,6 +245,49 @@
                 }
             </section>
 
+            <section class="adm-card" aria-label="Alfa GO">
+                <div class="adm-card__header">
+                    <div>
+                        <h3>Alfa GO</h3>
+                        <p>Habilitá Alfa GO por base y configurá el email, la versión de la API y el DDNS antes de asignarlo a los usuarios.</p>
+                    </div>
+                </div>
+                @if (!HasSelectedClient)
+                {
+                    <AlfaEmptyState Title="Seleccioná un cliente" Message="Las configuraciones de Alfa GO se administran por base." />
+                }
+                else if (CurrentBases.Count == 0)
+                {
+                    <AlfaEmptyState Title="Sin bases para este cliente" Message="Registrá una base antes de configurar Alfa GO." />
+                }
+                else
+                {
+                    <div class="adm-table-wrap">
+                        <table class="adm-table">
+                            <thead>
+                                <tr>
+                                    <th>Base</th>
+                                    <th>Servidor</th>
+                                    <th class="adm-actions-col">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in CurrentBases)
+                                {
+                                    <tr>
+                                        <td><strong>@item.Nombre</strong><small>ID @item.IdBase · @item.DbName</small></td>
+                                        <td>@item.DbServer</td>
+                                        <td class="adm-actions-col">
+                                            <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-phone" OnClick="_ => EditBaseAsync(item)">Configurar Alfa GO</AlfaButton>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
             <section class="adm-card" aria-label="Bases registradas">
                 <div class="adm-card__header">
                     <div>
