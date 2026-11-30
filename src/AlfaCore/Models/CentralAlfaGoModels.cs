@@ -31,6 +31,12 @@ public sealed class GuardarAlfaGoBaseConfigRequest
     public bool Habilitado { get; set; }
 }
 
+public sealed class AlfaGoClienteConfigDto
+{
+    public string IdCliente { get; init; } = string.Empty;
+    public bool Habilitado { get; init; }
+}
+
 public sealed class AlfaGoAccesoDto
 {
     public string Email { get; init; } = string.Empty;

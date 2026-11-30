@@ -1,6 +1,6 @@
 -- Ejecutar manualmente en ALFA_CENTRAL. No colocar en App_Data/updates:
 -- el actualizador de AlfaCore ejecuta esos scripts sobre las bases de cada cliente.
--- Alfa GO: una base activa por email, configuración por base y sesiones persistentes.
+-- Alfa GO: habilitación por cliente, configuración por base, usuarios y sesiones persistentes.
 SET NOCOUNT ON;
 IF OBJECT_ID(N'dbo.bases', N'U') IS NULL OR OBJECT_ID(N'dbo.users', N'U') IS NULL
     THROW 51000, 'ABORTADO: esta no parece ALFA_CENTRAL.', 1;
@@ -15,6 +15,18 @@ BEGIN
         Ddns nvarchar(250) NOT NULL CONSTRAINT DF_ALFAGO_BASE_CONFIG_Ddns DEFAULT (N''),
         Habilitado bit NOT NULL CONSTRAINT DF_ALFAGO_BASE_CONFIG_Habilitado DEFAULT (0),
         FechaAlta datetime NOT NULL CONSTRAINT DF_ALFAGO_BASE_CONFIG_FechaAlta DEFAULT (GETUTCDATE()),
+        FechaModificacion datetime NULL,
+        UsuarioModificacion nvarchar(100) NULL
+    );
+END;
+
+IF OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ALFAGO_CLIENTE_CONFIG
+    (
+        IdCliente nvarchar(50) NOT NULL CONSTRAINT PK_ALFAGO_CLIENTE_CONFIG PRIMARY KEY,
+        Habilitado bit NOT NULL CONSTRAINT DF_ALFAGO_CLIENTE_CONFIG_Habilitado DEFAULT (0),
+        FechaAlta datetime NOT NULL CONSTRAINT DF_ALFAGO_CLIENTE_CONFIG_FechaAlta DEFAULT (GETUTCDATE()),
         FechaModificacion datetime NULL,
         UsuarioModificacion nvarchar(100) NULL
     );

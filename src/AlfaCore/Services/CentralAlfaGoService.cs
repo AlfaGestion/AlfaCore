@@ -8,7 +8,10 @@ public interface ICentralAlfaGoService
 {
     Task<AlfaGoBaseConfigDto?> GetBaseConfigAsync(int idBase, CancellationToken ct = default);
     Task GuardarBaseConfigAsync(GuardarAlfaGoBaseConfigRequest request, CancellationToken ct = default);
+    Task<AlfaGoClienteConfigDto?> GetClienteConfigAsync(string idCliente, CancellationToken ct = default);
+    Task GuardarClienteConfigAsync(string idCliente, bool habilitado, CancellationToken ct = default);
     Task<AlfaGoAccesoDto?> GetAccesoAsync(string email, CancellationToken ct = default);
+    Task<IReadOnlyList<AlfaGoAccesoDto>> GetAccesosBaseAsync(int idBase, CancellationToken ct = default);
     Task<AlfaGoAsociacionResult> AsociarEmailBaseDesdeAdministracionAsync(string email, string idCliente, int idBase, CancellationToken ct = default);
     Task<AlfaGoAsociacionResult> AsociarEmailBaseAsync(string email, string idCliente, int idBase, CancellationToken ct = default);
     Task DesactivarEmailBaseAsync(string email, int idBase, CancellationToken ct = default);
@@ -68,6 +71,43 @@ public sealed class CentralAlfaGoService(
                 "Configuración de Alfa GO actualizada para la base.", new { request.IdBase, VersionApi = version, Ddns = ddns, request.Habilitado }, ct);
         }, ct);
 
+    public Task<AlfaGoClienteConfigDto?> GetClienteConfigAsync(string idCliente, CancellationToken ct = default)
+        => LoggedAsync("ConsultarConfiguracionCliente", async () =>
+        {
+            EnsureAdmin();
+            var cliente = (idCliente ?? string.Empty).Trim();
+            if (cliente.Length == 0) return null;
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            return await cn.QuerySingleOrDefaultAsync<AlfaGoClienteConfigDto>(new CommandDefinition("""
+                SELECT IdCliente, Habilitado
+                FROM dbo.ALFAGO_CLIENTE_CONFIG
+                WHERE UPPER(LTRIM(RTRIM(IdCliente))) = UPPER(@IdCliente);
+                """, new { IdCliente = cliente }, cancellationToken: ct));
+        }, ct);
+
+    public Task GuardarClienteConfigAsync(string idCliente, bool habilitado, CancellationToken ct = default)
+        => LoggedAsync("GuardarConfiguracionCliente", async () =>
+        {
+            EnsureAdmin();
+            var cliente = (idCliente ?? string.Empty).Trim();
+            if (cliente.Length == 0) throw new InvalidOperationException("El cliente seleccionado no es válido.");
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            await cn.ExecuteAsync(new CommandDefinition("""
+                IF EXISTS (SELECT 1 FROM dbo.ALFAGO_CLIENTE_CONFIG WHERE UPPER(LTRIM(RTRIM(IdCliente))) = UPPER(@IdCliente))
+                    UPDATE dbo.ALFAGO_CLIENTE_CONFIG
+                    SET Habilitado = @Habilitado, FechaModificacion = GETUTCDATE(), UsuarioModificacion = @Usuario
+                    WHERE UPPER(LTRIM(RTRIM(IdCliente))) = UPPER(@IdCliente);
+                ELSE
+                    INSERT INTO dbo.ALFAGO_CLIENTE_CONFIG (IdCliente, Habilitado, UsuarioModificacion)
+                    VALUES (@IdCliente, @Habilitado, @Usuario);
+                """, new { IdCliente = cliente, Habilitado = habilitado,
+                    Usuario = user.CurrentUser?.UserName?.Trim() ?? "AlfaCore" }, cancellationToken: ct));
+            await events.LogAuditAsync("Central", "AlfaGoGuardarConfiguracionCliente", "ALFAGO_CLIENTE_CONFIG", cliente,
+                "Configuración de Alfa GO actualizada para el cliente.", new { IdCliente = cliente, Habilitado = habilitado }, ct);
+        }, ct);
+
     public Task<AlfaGoAccesoDto?> GetAccesoAsync(string email, CancellationToken ct = default)
         => LoggedAsync("ConsultarAcceso", async () =>
         {
@@ -79,6 +119,21 @@ public sealed class CentralAlfaGoService(
                 FROM dbo.ALFAGO_ACCESO a LEFT JOIN dbo.bases b ON b.id = a.IdBase
                 WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email);
                 """, new { Email = email.Trim() }, cancellationToken: ct));
+        }, ct);
+
+    public Task<IReadOnlyList<AlfaGoAccesoDto>> GetAccesosBaseAsync(int idBase, CancellationToken ct = default)
+        => LoggedAsync("ConsultarAccesosBase", async () =>
+        {
+            EnsureAdmin();
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            var rows = await cn.QueryAsync<AlfaGoAccesoDto>(new CommandDefinition("""
+                SELECT a.Email, a.IdBase, ISNULL(b.nombre, '') AS NombreBase, a.Activo
+                FROM dbo.ALFAGO_ACCESO a LEFT JOIN dbo.bases b ON b.id = a.IdBase
+                WHERE a.IdBase = @IdBase AND a.Activo = 1
+                ORDER BY a.Email;
+                """, new { IdBase = idBase }, cancellationToken: ct));
+            return (IReadOnlyList<AlfaGoAccesoDto>)rows.ToArray();
         }, ct);
 
     public Task<AlfaGoAsociacionResult> AsociarEmailBaseDesdeAdministracionAsync(string email, string idCliente, int idBase, CancellationToken ct = default)
@@ -163,7 +218,10 @@ public sealed class CentralAlfaGoService(
             SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
                               AND OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
             """, cancellationToken: ct));
-        if (!ready) throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL el script 2026-11-30-002__alfa_central_alfago.sql.");
+        var clienteConfigReady = await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
+            """, cancellationToken: ct));
+        if (!ready || !clienteConfigReady) throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL la configuración actualizada de Alfa GO.");
     }
 
     private async Task<T> LoggedAsync<T>(string action, Func<Task<T>> operation, CancellationToken ct)
