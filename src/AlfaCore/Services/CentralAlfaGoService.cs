@@ -29,7 +29,7 @@ public sealed class CentralAlfaGoService(
             EnsureAdmin();
             await using var cn = new SqlConnection(ConnectionString);
             await RequireSchemaAsync(cn, ct);
-            return await cn.QuerySingleOrDefaultAsync<AlfaGoBaseConfigDto>(new CommandDefinition("""
+            var config = await cn.QuerySingleOrDefaultAsync<AlfaGoBaseConfigDto>(new CommandDefinition("""
                 SELECT b.id AS IdBase, LTRIM(RTRIM(b.idcliente)) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
                        ISNULL(c.Email, '') AS Email, ISNULL(c.VersionApi, '') AS VersionApi,
@@ -37,6 +37,9 @@ public sealed class CentralAlfaGoService(
                 FROM dbo.bases b LEFT JOIN dbo.ALFAGO_BASE_CONFIG c ON c.IdBase = b.id
                 WHERE b.id = @IdBase;
                 """, new { IdBase = idBase }, cancellationToken: ct));
+            if (config is not null)
+                config.Ddns = AlfaGoApiDefaults.BuildUrl(config.VersionApi);
+            return config;
         }, ct);
 
     public Task GuardarBaseConfigAsync(GuardarAlfaGoBaseConfigRequest request, CancellationToken ct = default)
@@ -47,9 +50,9 @@ public sealed class CentralAlfaGoService(
             await using var cn = new SqlConnection(ConnectionString);
             await RequireSchemaAsync(cn, ct);
             var version = (request.VersionApi ?? string.Empty).Trim();
-            var ddns = (request.Ddns ?? string.Empty).Trim();
             if (request.Habilitado && version is not ("v2" or "v3"))
                 throw new InvalidOperationException("Elegí la versión de API v2 o v3 para habilitar Alfa GO.");
+            var ddns = AlfaGoApiDefaults.BuildUrl(version);
             await cn.ExecuteAsync(new CommandDefinition("""
                 IF EXISTS (SELECT 1 FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase)
                     UPDATE dbo.ALFAGO_BASE_CONFIG

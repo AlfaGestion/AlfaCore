@@ -114,7 +114,9 @@ public sealed class AlfaGoAuthService(
                     IdBase = access.IdBase,
                     Nombre = access.NombreBase.Trim(),
                     VersionApi = config.VersionApi.Trim(),
-                    Ddns = config.Ddns.Trim()
+                    Ddns = string.IsNullOrWhiteSpace(config.Ddns)
+                        ? AlfaGoApiDefaults.BuildUrl(config.VersionApi)
+                        : config.Ddns.Trim()
                 }
             }, null);
         }
