@@ -86,6 +86,8 @@ Un perfil es un grupo de permisos con nombre (por ejemplo **Vendedor** o **Admin
 
 En **Seguridad → Autorización de tareas**, consultá el usuario, elegí el perfil en **Perfil** y grabá. Cada usuario tiene un perfil como máximo; además puede tener opciones propias.
 
+La opción **Habilitar Alfa GO** es un permiso explícito: Alfa GO queda disponible únicamente para los usuarios a quienes se les tilda esta opción, ya sea directamente o mediante un perfil. Al activarla se abre una ventana para cargar el email y una contraseña independiente del sistema legacy; esa cuenta se crea o actualiza en `ALFA_CENTRAL`. El email se verifica para que no esté repetido en la base activa ni en otro cliente de la base central.
+
 **Cambiar o eliminar un perfil**
 
 - Elegí el perfil en la lista, cambiá lo que necesites y pulsá **Grabar**: se aplica en el momento a todos sus usuarios (la pantalla dice quiénes lo tienen).

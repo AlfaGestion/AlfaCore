@@ -1,6 +1,7 @@
 @page "/seguridad/autorizacion-tareas"
 @page "/{idweb}/{idbase:int}/seguridad/autorizacion-tareas"
 @using AlfaCore.Models
+@using AlfaCore.Services
 @inject AlfaCore.Services.IAutorizacionTareasService AutorizacionSvc
 @inject AlfaCore.Services.IAppUiOperationService UiOps
 @inject AlfaCore.Services.IPageHeaderService PageHeader
@@ -209,6 +210,14 @@
                             }
                         </div>
 
+                        <label class="auth-toggle auth-toggle--alfago">
+                            <input type="checkbox"
+                                   checked="@TieneAlfaGoAutorizado()"
+                                   @onchange="OnAlfaGoChanged"
+                                   disabled="@(!_treeLoaded || _loadingTree)" />
+                            <span>Habilitar Alfa GO</span>
+                        </label>
+
                         <div class="field field--full">
                             <label>Unidad de negocio</label>
                             <select class="@GetCodeSelectClass(_selectedUNegocio)"
@@ -257,6 +266,47 @@
             </aside>
         </div>
     </section>
+
+    @if (_alfaGoModalOpen)
+    {
+        <div class="autorizacion-modal-backdrop" @onclick="CancelarAlfaGoModal">
+            <section class="autorizacion-modal" role="dialog" aria-modal="true" aria-labelledby="alfago-modal-title" @onclick:stopPropagation="true">
+                <header class="autorizacion-modal__header">
+                    <div>
+                        <span class="autorizacion-modal__eyebrow">Alfa GO</span>
+                        <h3 id="alfago-modal-title">Cuenta de Alfa GO</h3>
+                    </div>
+                    <button type="button" class="autorizacion-modal__close" @onclick="CancelarAlfaGoModal" aria-label="Cerrar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </header>
+                <div class="autorizacion-modal__body">
+                    <p>La cuenta de Alfa GO usa una contraseña independiente de la contraseña del sistema legacy.</p>
+                    <div class="field field--full">
+                        <label>Email</label>
+                        <input type="email" @bind="_alfaGoEmail" autocomplete="username" maxlength="150" />
+                    </div>
+                    <div class="field field--full">
+                        <label>Contraseña de Alfa GO</label>
+                        <input type="password" @bind="_alfaGoPassword" autocomplete="new-password" maxlength="100" />
+                        <small>Si el email ya tiene una cuenta en tu cliente, se asociará sin cambiar su contraseña. Para una cuenta nueva, usá al menos 8 caracteres.</small>
+                    </div>
+                    <div class="field field--full">
+                        <label>Repetir contraseña</label>
+                        <input type="password" @bind="_alfaGoPasswordConfirmation" autocomplete="new-password" maxlength="100" />
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_alfaGoModalError))
+                    {
+                        <div class="autorizacion-modal__error" role="alert">@_alfaGoModalError</div>
+                    }
+                </div>
+                <footer class="autorizacion-modal__actions">
+                    <button type="button" class="btn btn--ghost" @onclick="CancelarAlfaGoModal">Cancelar</button>
+                    <button type="button" class="btn btn--primary" @onclick="ConfirmarAlfaGoModalAsync">Continuar</button>
+                </footer>
+            </section>
+        </div>
+    }
 </div>
 
 @code {
@@ -291,6 +341,11 @@
     private List<PerfilWebResumenDto> _perfiles = [];
     private int? _idPerfil;
     private int? _originalIdPerfil;
+    private string _alfaGoEmail = string.Empty;
+    private string _alfaGoPassword = string.Empty;
+    private string _alfaGoPasswordConfirmation = string.Empty;
+    private bool _alfaGoModalOpen;
+    private string? _alfaGoModalError;
 
     /// <summary>Opciones del menú tildadas (sin contar los permisos que se dan solo si se tildan).</summary>
     private int CantidadOpcionesMenu => CountMenuKeys(_tree);
@@ -434,6 +489,10 @@
             _depositos = (dto.Depositos ?? Array.Empty<AutorizacionCatalogoItemDto>()).ToList();
             _currentUserAdministrador = dto.Administrador;
             _currentUserVerProforma = dto.VerProforma;
+            _alfaGoEmail = dto.Email;
+            _alfaGoPassword = string.Empty;
+            _alfaGoPasswordConfirmation = string.Empty;
+            _alfaGoModalError = null;
             _selectedUNegocio = ResolveUnidadNegocio(dto.UNegocio);
             _selectedIdCaja = ResolveOptionalCatalogValue(dto.IdCaja, CajasDisponibles);
             _selectedIdDeposito = ResolveOptionalCatalogValue(dto.IdDeposito, DepositosDisponibles);
@@ -490,6 +549,9 @@
             UNegocio = _selectedUNegocio,
             IdCaja = _selectedIdCaja,
             IdDeposito = _selectedIdDeposito,
+            AlfaGoEmail = _alfaGoEmail,
+            AlfaGoPassword = _alfaGoPassword,
+            AlfaGoPasswordConfirmation = _alfaGoPasswordConfirmation,
             TareasSeleccionadas = selectedKeys
         }), "No se pudo guardar la autorización.");
 
@@ -499,6 +561,8 @@
             return;
         }
 
+        var alfaGo = result.Value;
+
         _originalTree = MenuAutorizacionArbol.CloneTree(_tree);
         _originalAdministrador = _currentUserAdministrador;
         _originalVerProforma = _currentUserVerProforma;
@@ -506,12 +570,21 @@
         _originalIdCaja = _selectedIdCaja;
         _originalIdDeposito = _selectedIdDeposito;
         _originalIdPerfil = _idPerfil;
+        _alfaGoPassword = string.Empty;
+        _alfaGoPasswordConfirmation = string.Empty;
         _restringido = CantidadOpcionesMenu > 0;
         _dirty = false;
         RebuildVisibleTree();
-        SetFeedback(AppUiMessage.Success("Permisos actualizados", _restringido
+        var mensaje = _restringido
             ? $"Se guardaron los permisos de {_selectedUser}: ve solo las {CantidadOpcionesMenu} opciones tildadas."
-            : $"Se guardaron los permisos de {_selectedUser}: no tiene opciones cargadas, ve todo el menú web."));
+            : $"Se guardaron los permisos de {_selectedUser}: no tiene opciones cargadas, ve todo el menú web.";
+        if (alfaGo is not null)
+        {
+            mensaje += alfaGo.CuentaExistente
+                ? $" Alfa GO quedó asociado a la cuenta existente: {alfaGo.Email} · Cliente {alfaGo.IdCliente}{(string.IsNullOrWhiteSpace(alfaGo.Cliente) ? string.Empty : $" · {alfaGo.Cliente}")}."
+                : $" Se creó la cuenta de Alfa GO: {alfaGo.Email} · Cliente {alfaGo.IdCliente}.";
+        }
+        SetFeedback(AppUiMessage.Success("Permisos actualizados", mensaje));
     }
 
     private void CancelarCambios()
@@ -523,6 +596,10 @@
         _selectedIdCaja = _originalIdCaja;
         _selectedIdDeposito = _originalIdDeposito;
         _idPerfil = _originalIdPerfil;
+        _alfaGoPassword = string.Empty;
+        _alfaGoPasswordConfirmation = string.Empty;
+        _alfaGoModalError = null;
+        _alfaGoModalOpen = false;
         _dirty = false;
         _copyFromUser = string.Empty;
         RebuildVisibleTree();
@@ -549,7 +626,54 @@
         if (!_treeLoaded)
             return Task.CompletedTask;
 
+        if (request.Checked && string.Equals(request.Clave, PermisosWebCatalogo.AlfaGo, StringComparison.OrdinalIgnoreCase))
+        {
+            _alfaGoEmail = _alfaGoEmail.Trim();
+            _alfaGoPassword = string.Empty;
+            _alfaGoPasswordConfirmation = string.Empty;
+            _alfaGoModalError = null;
+            _alfaGoModalOpen = true;
+            return Task.CompletedTask;
+        }
+
         MenuAutorizacionArbol.Toggle(_tree, _visibleTree, request.Clave, request.Checked);
+        if (!request.Checked && string.Equals(request.Clave, PermisosWebCatalogo.AlfaGo, StringComparison.OrdinalIgnoreCase))
+        {
+            _alfaGoPassword = string.Empty;
+            _alfaGoPasswordConfirmation = string.Empty;
+        }
+        MarkDirty();
+        return Task.CompletedTask;
+    }
+
+    private void CancelarAlfaGoModal()
+    {
+        _alfaGoModalOpen = false;
+        _alfaGoModalError = null;
+        _alfaGoPassword = string.Empty;
+        _alfaGoPasswordConfirmation = string.Empty;
+    }
+
+    private Task ConfirmarAlfaGoModalAsync()
+    {
+        var email = _alfaGoEmail.Trim();
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            _alfaGoModalError = "Ingresá el email de Alfa GO.";
+            return Task.CompletedTask;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_alfaGoPassword)
+            && !string.Equals(_alfaGoPassword, _alfaGoPasswordConfirmation, StringComparison.Ordinal))
+        {
+            _alfaGoModalError = "Las contraseñas no coinciden.";
+            return Task.CompletedTask;
+        }
+
+        MenuAutorizacionArbol.Toggle(_tree, _visibleTree, PermisosWebCatalogo.AlfaGo, true);
+        _alfaGoEmail = email;
+        _alfaGoModalOpen = false;
+        _alfaGoModalError = null;
         MarkDirty();
         return Task.CompletedTask;
     }
@@ -663,12 +787,23 @@
     private bool TieneComprobanteAutorizado(string clave)
         => MenuAutorizacionArbol.Find(_tree, clave)?.Autorizado == true;
 
+    private bool TieneAlfaGoAutorizado()
+        => MenuAutorizacionArbol.Find(_tree, PermisosWebCatalogo.AlfaGo)?.Autorizado == true;
+
     private Task OnComprobanteChanged(string clave, ChangeEventArgs args)
     {
         var marcado = args.Value is bool b
             ? b
             : string.Equals(Convert.ToString(args.Value), "true", StringComparison.OrdinalIgnoreCase);
         return ToggleAuthorizationAsync(new MenuAutorizacionToggleRequest { Clave = clave, Checked = marcado });
+    }
+
+    private Task OnAlfaGoChanged(ChangeEventArgs args)
+    {
+        var marcado = args.Value is bool b
+            ? b
+            : string.Equals(Convert.ToString(args.Value), "true", StringComparison.OrdinalIgnoreCase);
+        return ToggleAuthorizationAsync(new MenuAutorizacionToggleRequest { Clave = PermisosWebCatalogo.AlfaGo, Checked = marcado });
     }
 
     private Task OnCajaChanged(ChangeEventArgs args)
@@ -732,9 +867,17 @@
     private void RebuildVisibleTree()
     {
         _visibleTree = MenuAutorizacionArbol.Filter(_tree, _searchText);
+        RemoveAlfaGoFromVisibleTree(_visibleTree);
         _visibleTreeCount = MenuAutorizacionArbol.Count(_visibleTree);
         _authorizedCount = MenuAutorizacionArbol.AuthorizedKeys(_tree).Count();
         MenuAutorizacionArbol.NormalizePartial(_visibleTree);
+    }
+
+    private static void RemoveAlfaGoFromVisibleTree(List<MenuAutorizacionItemDto> items)
+    {
+        items.RemoveAll(item => string.Equals(item.Clave, PermisosWebCatalogo.AlfaGo, StringComparison.OrdinalIgnoreCase));
+        foreach (var item in items)
+            RemoveAlfaGoFromVisibleTree(item.Hijos);
     }
 
     private string ResolveUnidadNegocio(string? value)

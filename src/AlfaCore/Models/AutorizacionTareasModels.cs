@@ -14,6 +14,7 @@ public sealed class AutorizacionTareasDto
     public string MenuSistema { get; init; } = string.Empty;
     public string PermisosSistema { get; init; } = string.Empty;
     public string Usuario { get; init; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
     public bool Administrador { get; init; }
     public bool VerProforma { get; init; } = true;
     public string UNegocio { get; init; } = string.Empty;
@@ -37,6 +38,14 @@ public sealed class AutorizacionTareasDto
     public bool PerfilesDisponibles { get; init; }
 
     public IReadOnlyList<PerfilWebResumenDto> Perfiles { get; init; } = [];
+}
+
+public sealed class AlfaGoAccountResultDto
+{
+    public bool CuentaExistente { get; init; }
+    public string Email { get; init; } = string.Empty;
+    public string IdCliente { get; init; } = string.Empty;
+    public string Cliente { get; init; } = string.Empty;
 }
 
 /// <summary>Perfil de permisos (Seguridad &gt; Perfiles): un grupo de opciones que se asigna a usuarios.</summary>
@@ -73,6 +82,10 @@ public sealed class GuardarAutorizacionTareasRequest
     public string MenuSistema { get; init; } = string.Empty;
     public string PermisosSistema { get; init; } = string.Empty;
     public string Usuario { get; init; } = string.Empty;
+    /// <summary>Credenciales independientes de Alfa GO. Nunca se toma la contraseña de TA_USUARIOS.</summary>
+    public string AlfaGoEmail { get; init; } = string.Empty;
+    public string AlfaGoPassword { get; init; } = string.Empty;
+    public string AlfaGoPasswordConfirmation { get; init; } = string.Empty;
     public bool Administrador { get; init; }
     public bool VerProforma { get; init; } = true;
     public string UNegocio { get; init; } = string.Empty;

@@ -1,0 +1,29 @@
+namespace AlfaCore.Models;
+
+public sealed class AlfaGoLoginRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public int? IdBase { get; set; }
+}
+
+public sealed class AlfaGoLoginResponse
+{
+    public string AccessToken { get; init; } = string.Empty;
+    public string TokenType { get; init; } = "Bearer";
+    public DateTime ExpiresAtUtc { get; init; }
+    public string Email { get; init; } = string.Empty;
+    public string IdCliente { get; init; } = string.Empty;
+    public string Cliente { get; init; } = string.Empty;
+    public AlfaGoBaseSessionDto Base { get; init; } = new();
+}
+
+public sealed class AlfaGoBaseSessionDto
+{
+    public int IdBase { get; init; }
+    public string Nombre { get; init; } = string.Empty;
+    public string VersionApi { get; init; } = string.Empty;
+    public string Ddns { get; init; } = string.Empty;
+}
+
+public sealed record AlfaGoLoginFailure(string Code, string Message, int StatusCode);

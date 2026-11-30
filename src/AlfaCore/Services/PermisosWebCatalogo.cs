@@ -47,6 +47,9 @@ public static class PermisosWebCatalogo
     /// <summary>Seguridad &gt; Perfiles de permisos.</summary>
     public const string PerfilesMenu = "D015-WEB-PERFILES";
 
+    /// <summary>Habilita Alfa GO para el usuario.</summary>
+    public const string AlfaGo = "D015-WEB-ALFAGO";
+
     /// <summary>Seguridad &gt; Accesos a Conversaciones (quién ve todos los números y quién atiende cada número).</summary>
     public const string AccesosConversacionesMenu = "D015-WEB-ACCESOS-CONV";
 
@@ -70,6 +73,9 @@ public static class PermisosWebCatalogo
         new(ConversacionesVerTodos, Conversaciones, "Ver todos los números",
             "Ver y responder las conversaciones de todos los números de WhatsApp. Se da solo si se tilda.",
             Explicito: true, PermisoWebAlmacen.ConversacionesVerTodos),
+        new(AlfaGo, "D0150", "Habilitar Alfa GO",
+            "Permite que el usuario utilice Alfa GO. Se da solo si se tilda.",
+            Explicito: true, PermisoWebAlmacen.Explicitos),
         new(PuntoVentaComprobanteFactura, PuntoVentaComprobantes, "EFC · Factura electrónica",
             "Habilita Factura electrónica en el Punto de Venta.", false, PermisoWebAlmacen.Tareas),
         new(PuntoVentaComprobanteProforma, PuntoVentaComprobantes, "FP · Factura proforma",

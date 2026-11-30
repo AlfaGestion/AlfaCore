@@ -1,6 +1,7 @@
 using AlfaCore.Models;
 using Dapper;
 using Microsoft.Data.SqlClient;
+using System.Net.Mail;
 
 namespace AlfaCore.Services;
 
@@ -18,7 +19,8 @@ public sealed class AutorizacionTareasService(
     ISessionService sessionService,
     IAppEventService appEvents,
     ICentralAdminService centralAdminService,
-    IAppUserSessionService appUserSession) : IAutorizacionTareasService
+    IAppUserSessionService appUserSession,
+    ICentralAlfaGoService centralAlfaGoService) : IAutorizacionTareasService
 {
     private const string ModuleName = "AutorizacionTareas";
     private const string DefaultUnidadNegocioVisual = "1";
@@ -102,6 +104,7 @@ public sealed class AutorizacionTareasService(
                 MenuSistema = menuSistema.Trim().ToUpperInvariant(),
                 PermisosSistema = sistemaPermisos.Trim().ToUpperInvariant(),
                 Usuario = usuario.Trim(),
+                Email = userData.Email.Trim(),
                 Administrador = userData.Administrador,
                 VerProforma = userData.VerProforma,
                 UNegocio = unidadNegocio,
@@ -118,7 +121,7 @@ public sealed class AutorizacionTareasService(
             };
         }, "No se pudo cargar la autorización de tareas.", ct);
 
-    public Task GuardarAutorizacionAsync(GuardarAutorizacionTareasRequest request, CancellationToken ct = default)
+    public Task<AlfaGoAccountResultDto?> GuardarAutorizacionAsync(GuardarAutorizacionTareasRequest request, CancellationToken ct = default)
         => ExecuteLoggedAsync(ModuleName, "GuardarAutorizacion", async token =>
         {
             if (request is null)
@@ -171,11 +174,48 @@ public sealed class AutorizacionTareasService(
                     .Where(x => managedKeys.Contains(x) && (!clavesPerfil.Contains(x) || actuales.Propias.Contains(x))),
                 StringComparer.OrdinalIgnoreCase);
             var expandedSelection = ExpandSelectionWithAncestors(selected, menu.ParentByKey, managedKeys);
+            string? alfaGoEmailActual = null;
+            string? alfaGoEmailNuevo = null;
+            AlfaGoAccountResultDto? alfaGoResult = null;
+
+            if (selected.Contains(PermisosWebCatalogo.AlfaGo) || clavesPerfil.Contains(PermisosWebCatalogo.AlfaGo))
+            {
+                var userData = await LoadUserDataAsync(cn, request.PermisosSistema, request.Usuario, token);
+                var alfaGoEmail = string.IsNullOrWhiteSpace(request.AlfaGoEmail)
+                    ? userData.Email.Trim()
+                    : request.AlfaGoEmail.Trim();
+
+                alfaGoResult = await EnsureAlfaGoAccountAsync(
+                    cn,
+                    request.PermisosSistema,
+                    request.Usuario,
+                    userData.Email,
+                    alfaGoEmail,
+                    request.AlfaGoPassword,
+                    request.AlfaGoPasswordConfirmation,
+                    token);
+                var idBase = sessionService.GetActiveSession()?.BaseId ?? 0;
+                await centralAlfaGoService.AsociarEmailBaseAsync(alfaGoResult.Email, alfaGoResult.IdCliente, idBase, token);
+                if (!string.Equals(userData.Email.Trim(), alfaGoResult.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                    await centralAlfaGoService.DesactivarEmailBaseAsync(userData.Email, idBase, token);
+                alfaGoEmailActual = userData.Email;
+                alfaGoEmailNuevo = alfaGoEmail;
+            }
+            else
+            {
+                var emailParaDesactivar = request.AlfaGoEmail?.Trim();
+                if (string.IsNullOrWhiteSpace(emailParaDesactivar))
+                    emailParaDesactivar = (await LoadUserDataAsync(cn, request.PermisosSistema, request.Usuario, token)).Email.Trim();
+                await centralAlfaGoService.DesactivarEmailBaseAsync(emailParaDesactivar, sessionService.GetActiveSession()?.BaseId ?? 0, token);
+            }
 
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
 
             try
             {
+                if (alfaGoEmailActual is not null && alfaGoEmailNuevo is not null)
+                    await UpdateUserEmailAsync(cn, tx, request.PermisosSistema, request.Usuario, alfaGoEmailActual, alfaGoEmailNuevo, token);
+
                 await UpdateUserAssignmentsAsync(
                     cn,
                     tx,
@@ -222,6 +262,7 @@ public sealed class AutorizacionTareasService(
                         Editor
                     },
                     token);
+                return alfaGoResult;
             }
             catch
             {
@@ -968,6 +1009,7 @@ public sealed class AutorizacionTareasService(
         var sql = $"""
             SELECT TOP (1)
                 ISNULL(NOMBRE, '') AS Nombre,
+                ISNULL(email_de, '') AS Email,
                 {(hasAdministrador ? "CASE WHEN ISNULL(Administrador, 0) = 0 THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END" : "CAST(0 AS bit)")} AS Administrador,
                 {(hasIdCaja ? "ISNULL(IDCAJA, '')" : "''")} AS IdCaja,
                 {(hasUNegocio ? "ISNULL(UNegocio, '')" : "''")} AS UNegocio,
@@ -988,6 +1030,169 @@ public sealed class AutorizacionTareasService(
             throw new InvalidOperationException("El usuario seleccionado ya no existe en TA_USUARIOS.");
 
         return user;
+    }
+
+    private async Task<AlfaGoAccountResultDto> EnsureAlfaGoAccountAsync(
+        SqlConnection cn,
+        string sistemaPermisos,
+        string usuario,
+        string emailActual,
+        string emailNuevo,
+        string password,
+        string passwordConfirmation,
+        CancellationToken ct)
+    {
+        var email = emailNuevo.Trim();
+
+        if (string.IsNullOrWhiteSpace(email))
+            throw new AutorizacionReglaException("Para habilitar Alfa GO, el usuario debe tener un email cargado en Usuarios.");
+
+        if (!MailAddress.TryCreate(email, out var parsedEmail)
+            || !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AutorizacionReglaException("Para habilitar Alfa GO, el email del usuario debe tener un formato válido.");
+        }
+
+        const string localSql = """
+            SELECT COUNT(1)
+            FROM dbo.TA_USUARIOS
+            WHERE UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+              AND UPPER(LTRIM(RTRIM(NOMBRE))) <> @Usuario
+              AND UPPER(LTRIM(RTRIM(ISNULL(email_de, '')))) = @Email;
+            """;
+
+        var localDuplicate = await cn.ExecuteScalarAsync<int>(new CommandDefinition(localSql, new
+        {
+            Sistema = sistemaPermisos.Trim().ToUpperInvariant(),
+            Usuario = usuario.Trim().ToUpperInvariant(),
+            Email = email.ToUpperInvariant()
+        }, cancellationToken: ct));
+
+        if (localDuplicate > 0)
+            throw new AutorizacionReglaException($"No se puede habilitar Alfa GO: el email {email} ya está asignado a otro usuario de la base activa.");
+
+        var centralConnectionString = configuration.GetConnectionString("AlfaCentral");
+        if (string.IsNullOrWhiteSpace(centralConnectionString))
+            throw new AutorizacionReglaException("No se puede habilitar Alfa GO porque no está configurada la conexión con la base central.");
+
+        await using var central = new SqlConnection(centralConnectionString);
+        await central.OpenAsync(ct);
+
+        const string centralSql = """
+            SELECT u.[user] AS UserName,
+                   LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
+                   ISNULL(c.nombre, '') AS Cliente
+            FROM dbo.users u
+            LEFT JOIN dbo.Clientes c ON c.idcliente = u.idcliente
+            WHERE UPPER(LTRIM(RTRIM(u.[user]))) IN @Emails;
+            """;
+
+        var idCliente = appUserSession.CurrentUser?.IdCliente?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(idCliente))
+            throw new AutorizacionReglaException("No se pudo determinar el cliente central de la base activa.");
+
+        var emails = new[] { email, emailActual.Trim() }
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var centralUsers = (await central.QueryAsync<CentralAlfaGoUserRow>(new CommandDefinition(centralSql, new
+        {
+            Emails = emails
+        }, cancellationToken: ct))).ToArray();
+
+        if (centralUsers.Length > 1)
+            throw new AutorizacionReglaException("No se puede habilitar Alfa GO: el usuario tiene más de una cuenta central asociada a esos emails.");
+
+        var centralUser = centralUsers.SingleOrDefault();
+        if (centralUser is not null && !string.Equals(centralUser.IdCliente, idCliente, StringComparison.OrdinalIgnoreCase))
+            throw new AutorizacionReglaException($"No se puede habilitar Alfa GO: el email {email} ya pertenece a otro cliente en la base central.");
+
+        // Una cuenta existente del mismo cliente se asocia. Si el email fue editado, se actualiza
+        // solamente el identificador de acceso; la contraseña central se conserva.
+        if (centralUser is not null)
+        {
+            if (!string.Equals(centralUser.UserName.Trim(), email, StringComparison.OrdinalIgnoreCase))
+            {
+                await central.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.users
+                    SET [user] = @Email
+                    WHERE UPPER(LTRIM(RTRIM([user]))) = @ExistingEmail;
+                    """, new
+                {
+                    Email = email,
+                    ExistingEmail = centralUser.UserName.Trim().ToUpperInvariant()
+                }, cancellationToken: ct));
+            }
+
+            return new AlfaGoAccountResultDto
+            {
+                CuentaExistente = true,
+                Email = email,
+                IdCliente = centralUser.IdCliente.Trim(),
+                Cliente = centralUser.Cliente.Trim()
+            };
+        }
+
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            throw new AutorizacionReglaException("Ingresá una contraseña de Alfa GO para crear el usuario central.");
+        }
+
+        if (!string.Equals(password, passwordConfirmation, StringComparison.Ordinal))
+            throw new AutorizacionReglaException("Las contraseñas de Alfa GO no coinciden.");
+
+        if (password.Length < 8)
+            throw new AutorizacionReglaException("La contraseña de Alfa GO debe tener al menos 8 caracteres.");
+
+        if (centralUser is null)
+        {
+            await central.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.users ([user], password, idcliente)
+                VALUES (@Email, @Password, @IdCliente);
+                """, new { Email = email, Password = password, IdCliente = idCliente }, cancellationToken: ct));
+            return new AlfaGoAccountResultDto
+            {
+                CuentaExistente = false,
+                Email = email,
+                IdCliente = idCliente,
+                Cliente = string.Empty
+            };
+        }
+
+        throw new InvalidOperationException("No se pudo determinar el estado de la cuenta de Alfa GO.");
+    }
+
+    private static async Task UpdateUserEmailAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        string sistemaPermisos,
+        string usuario,
+        string emailActual,
+        string emailNuevo,
+        CancellationToken ct)
+    {
+        if (string.Equals(emailActual.Trim(), emailNuevo.Trim(), StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await cn.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.TA_USUARIOS
+            SET email_de = @Email
+            WHERE UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+              AND UPPER(LTRIM(RTRIM(NOMBRE))) = @Usuario;
+            """, new
+        {
+            Email = emailNuevo.Trim(),
+            Sistema = sistemaPermisos.Trim().ToUpperInvariant(),
+            Usuario = usuario.Trim().ToUpperInvariant()
+        }, tx, cancellationToken: ct));
+    }
+
+    private sealed class CentralAlfaGoUserRow
+    {
+        public string UserName { get; init; } = string.Empty;
+        public string IdCliente { get; init; } = string.Empty;
+        public string Cliente { get; init; } = string.Empty;
     }
 
     private static async Task<IReadOnlyList<AutorizacionCatalogoItemDto>> LoadUnidadesNegocioAsync(SqlConnection cn, CancellationToken ct)
@@ -1265,6 +1470,7 @@ public sealed class AutorizacionTareasService(
     private sealed class UsuarioAutorizacionRow
     {
         public string Nombre { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
         public bool Administrador { get; init; }
         public bool VerProforma { get; init; } = true;
         public string IdCaja { get; init; } = string.Empty;

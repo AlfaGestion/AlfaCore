@@ -19,7 +19,7 @@ public interface ICentralAdminService
 
     Task<IReadOnlyList<AdminBaseDto>> GetBasesAsync(CancellationToken ct = default);
     Task<AdminBaseDto?> GetBaseAsync(int idBase, CancellationToken ct = default);
-    Task CreateBaseAsync(CrearBaseRequest request, CancellationToken ct = default);
+    Task<int> CreateBaseAsync(CrearBaseRequest request, CancellationToken ct = default);
     Task UpdateBaseAsync(CrearBaseRequest request, CancellationToken ct = default);
     Task DeleteBaseAsync(int idBase, CancellationToken ct = default);
 

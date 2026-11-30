@@ -1,5 +1,83 @@
 /* ── Layout ──────────────────────────────────────────────────────────── */
 
+.autorizacion-page .autorizacion-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, .6);
+}
+
+.autorizacion-page .autorizacion-modal {
+    width: min(100%, 34rem);
+    max-height: min(90vh, 42rem);
+    overflow: auto;
+    border: 1px solid var(--alfa-border-default, rgba(148, 163, 184, .25));
+    border-radius: var(--alfa-radius-md, 8px);
+    background: var(--alfa-bg-surface, #172033);
+    box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, .35);
+}
+
+.autorizacion-page .autorizacion-modal__header,
+.autorizacion-page .autorizacion-modal__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.15rem;
+}
+
+.autorizacion-page .autorizacion-modal__header {
+    border-bottom: 1px solid var(--alfa-border-default, rgba(148, 163, 184, .2));
+}
+
+.autorizacion-page .autorizacion-modal__header h3 {
+    margin: .2rem 0 0;
+}
+
+.autorizacion-page .autorizacion-modal__eyebrow {
+    color: var(--alfa-accent, #55b6ff);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.autorizacion-page .autorizacion-modal__close {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.autorizacion-page .autorizacion-modal__body {
+    display: grid;
+    gap: 1rem;
+    padding: 1.15rem;
+}
+
+.autorizacion-page .autorizacion-modal__body p {
+    margin: 0;
+    color: rgba(194, 211, 230, .78);
+    line-height: 1.5;
+}
+
+.autorizacion-page .autorizacion-modal__error {
+    padding: .7rem .8rem;
+    border: 1px solid rgba(248, 113, 113, .4);
+    border-radius: var(--alfa-radius-sm, 6px);
+    background: rgba(127, 29, 29, .25);
+    color: #fecaca;
+}
+
+.autorizacion-page .autorizacion-modal__actions {
+    justify-content: flex-end;
+    border-top: 1px solid var(--alfa-border-default, rgba(148, 163, 184, .2));
+}
+
 .autorizacion-page .auth-admin-shell {
     display: grid;
     gap: 1.25rem;

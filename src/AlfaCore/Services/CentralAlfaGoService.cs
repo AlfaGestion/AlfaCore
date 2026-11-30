@@ -1,0 +1,142 @@
+using AlfaCore.Models;
+using Dapper;
+using Microsoft.Data.SqlClient;
+
+namespace AlfaCore.Services;
+
+public interface ICentralAlfaGoService
+{
+    Task<AlfaGoBaseConfigDto?> GetBaseConfigAsync(int idBase, CancellationToken ct = default);
+    Task GuardarBaseConfigAsync(GuardarAlfaGoBaseConfigRequest request, CancellationToken ct = default);
+    Task<AlfaGoAsociacionResult> AsociarEmailBaseAsync(string email, string idCliente, int idBase, CancellationToken ct = default);
+    Task DesactivarEmailBaseAsync(string email, int idBase, CancellationToken ct = default);
+}
+
+public sealed class CentralAlfaGoService(
+    IConfiguration configuration,
+    IAppUserSessionService user,
+    IAppEventService events) : ICentralAlfaGoService
+{
+    private const string ModuleName = "AlfaGo";
+    private string ConnectionString => configuration.GetConnectionString("AlfaCentral")
+        ?? throw new InvalidOperationException("No se configuró la conexión central.");
+
+    public Task<AlfaGoBaseConfigDto?> GetBaseConfigAsync(int idBase, CancellationToken ct = default)
+        => LoggedAsync("ConsultarConfiguracionBase", async () =>
+        {
+            EnsureAdmin();
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            return await cn.QuerySingleOrDefaultAsync<AlfaGoBaseConfigDto>(new CommandDefinition("""
+                SELECT b.id AS IdBase, LTRIM(RTRIM(b.idcliente)) AS IdCliente,
+                       ISNULL(b.nombre, '') AS NombreBase,
+                       ISNULL(c.Email, '') AS Email, ISNULL(c.VersionApi, '') AS VersionApi,
+                       ISNULL(c.Ddns, '') AS Ddns, ISNULL(c.Habilitado, 0) AS Habilitado
+                FROM dbo.bases b LEFT JOIN dbo.ALFAGO_BASE_CONFIG c ON c.IdBase = b.id
+                WHERE b.id = @IdBase;
+                """, new { IdBase = idBase }, cancellationToken: ct));
+        }, ct);
+
+    public Task GuardarBaseConfigAsync(GuardarAlfaGoBaseConfigRequest request, CancellationToken ct = default)
+        => LoggedAsync("GuardarConfiguracionBase", async () =>
+        {
+            EnsureAdmin();
+            if (request.IdBase <= 0) throw new InvalidOperationException("La base seleccionada no es válida.");
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var version = (request.VersionApi ?? string.Empty).Trim();
+            var ddns = (request.Ddns ?? string.Empty).Trim();
+            if (request.Habilitado && email.Length == 0)
+                throw new InvalidOperationException("Para habilitar Alfa GO, ingresá el email de la base.");
+            await cn.ExecuteAsync(new CommandDefinition("""
+                IF EXISTS (SELECT 1 FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase)
+                    UPDATE dbo.ALFAGO_BASE_CONFIG
+                    SET Email = @Email, VersionApi = @VersionApi, Ddns = @Ddns,
+                        Habilitado = @Habilitado, FechaModificacion = GETUTCDATE(), UsuarioModificacion = @Usuario
+                    WHERE IdBase = @IdBase;
+                ELSE
+                    INSERT INTO dbo.ALFAGO_BASE_CONFIG (IdBase, Email, VersionApi, Ddns, Habilitado, UsuarioModificacion)
+                    VALUES (@IdBase, @Email, @VersionApi, @Ddns, @Habilitado, @Usuario);
+                """, new { request.IdBase, Email = email, VersionApi = version, Ddns = ddns,
+                    Habilitado = request.Habilitado, Usuario = user.CurrentUser?.UserName?.Trim() ?? "AlfaCore" }, cancellationToken: ct));
+            await events.LogAuditAsync("Central", "AlfaGoGuardarConfiguracion", "ALFAGO_BASE_CONFIG", request.IdBase.ToString(),
+                "Configuración de Alfa GO actualizada para la base.", new { request.IdBase, Email = email, VersionApi = version, Ddns = ddns, request.Habilitado }, ct);
+        }, ct);
+
+    public Task<AlfaGoAsociacionResult> AsociarEmailBaseAsync(string email, string idCliente, int idBase, CancellationToken ct = default)
+        => LoggedAsync("AsociarEmailBase", async () =>
+        {
+            var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+            var cliente = (idCliente ?? string.Empty).Trim();
+            if (normalized.Length == 0 || cliente.Length == 0 || idBase <= 0)
+                throw new InvalidOperationException("No se pudo determinar el email, cliente o base de Alfa GO.");
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            var baseRow = await cn.QuerySingleOrDefaultAsync<(string IdCliente, string Nombre)>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(idcliente)), ISNULL(nombre, '') FROM dbo.bases WHERE id = @IdBase;
+                """, new { IdBase = idBase }, cancellationToken: ct));
+            if (string.IsNullOrWhiteSpace(baseRow.IdCliente)) throw new InvalidOperationException("La base activa no existe en la base central.");
+            if (!string.Equals(baseRow.IdCliente.Trim(), cliente, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La base activa no pertenece al cliente central del usuario.");
+
+            var existing = await cn.QuerySingleOrDefaultAsync<AlfaGoAccesoDto>(new CommandDefinition("""
+                SELECT a.Email, a.IdBase, ISNULL(b.nombre, '') AS NombreBase, a.Activo
+                FROM dbo.ALFAGO_ACCESO a JOIN dbo.bases b ON b.id = a.IdBase
+                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email);
+                """, new { Email = normalized }, cancellationToken: ct));
+            if (existing is not null && existing.IdBase != idBase && existing.Activo)
+                throw new InvalidOperationException($"El email {normalized} ya está asociado a la base {existing.NombreBase}. Un email de Alfa GO solo puede usar una base.");
+
+            await cn.ExecuteAsync(new CommandDefinition("""
+                IF EXISTS (SELECT 1 FROM dbo.ALFAGO_ACCESO WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email))
+                    UPDATE dbo.ALFAGO_ACCESO SET Email = @Email, IdBase = @IdBase, Activo = 1, FechaModificacion = GETUTCDATE()
+                    WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email);
+                ELSE
+                    INSERT INTO dbo.ALFAGO_ACCESO (Email, IdBase, Activo) VALUES (@Email, @IdBase, 1);
+                """, new { Email = normalized, IdBase = idBase }, cancellationToken: ct));
+            return new AlfaGoAsociacionResult(true, idBase, baseRow.Nombre.Trim());
+        }, ct);
+
+    public Task DesactivarEmailBaseAsync(string email, int idBase, CancellationToken ct = default)
+        => LoggedAsync("DesactivarEmailBase", async () =>
+        {
+            var normalized = (email ?? string.Empty).Trim();
+            if (normalized.Length == 0 || idBase <= 0) return;
+            await using var cn = new SqlConnection(ConnectionString);
+            await RequireSchemaAsync(cn, ct);
+            await cn.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.ALFAGO_ACCESO SET Activo = 0, FechaModificacion = GETUTCDATE()
+                WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email) AND IdBase = @IdBase;
+                """, new { Email = normalized, IdBase = idBase }, cancellationToken: ct));
+        }, ct);
+
+    private void EnsureAdmin()
+    {
+        if (user.CurrentUser?.SuperAdmin != true)
+            throw new InvalidOperationException("Solo un administrador central puede configurar Alfa GO.");
+    }
+
+    private static async Task RequireSchemaAsync(SqlConnection cn, CancellationToken ct)
+    {
+        var ready = await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
+                              AND OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
+            """, cancellationToken: ct));
+        if (!ready) throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL el script 2026-11-30-002__alfa_central_alfago.sql.");
+    }
+
+    private async Task<T> LoggedAsync<T>(string action, Func<Task<T>> operation, CancellationToken ct)
+    {
+        try { return await operation(); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            var message = ex is InvalidOperationException or ArgumentException ? ex.Message : "No se pudo completar la operación de Alfa GO.";
+            var incident = await events.LogErrorAsync(ModuleName, action, ex, message, ct: ct);
+            throw new AppUserFacingException(message, incident, ex);
+        }
+    }
+    private Task LoggedAsync(string action, Func<Task> operation, CancellationToken ct)
+        => LoggedAsync<object?>(action, async () => { await operation(); return null; }, ct);
+}

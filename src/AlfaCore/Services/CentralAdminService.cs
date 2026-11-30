@@ -311,7 +311,7 @@ public sealed class CentralAdminService(
     public Task<AdminBaseDto?> GetBaseAsync(int idBase, CancellationToken ct = default)
         => QueryBaseAsync("WHERE id = @IdBase", new { IdBase = idBase }, ct);
 
-    public async Task CreateBaseAsync(CrearBaseRequest request, CancellationToken ct = default)
+    public async Task<int> CreateBaseAsync(CrearBaseRequest request, CancellationToken ct = default)
     {
         var normalizedIdCliente = NormalizeKey(request.IdCliente);
         var nombre = NormalizeText(request.Nombre);
@@ -355,6 +355,7 @@ public sealed class CentralAdminService(
 
         if (newId <= 0)
             throw new AppUserFacingException("No se pudo crear la base.", "ADMIN_BASE_INSERT");
+        return newId;
     }
 
     public async Task UpdateBaseAsync(CrearBaseRequest request, CancellationToken ct = default)

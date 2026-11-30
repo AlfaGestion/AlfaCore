@@ -8,6 +8,7 @@
 @inject AlfaCore.Services.ICentralAdminService AdminSvc
 @inject AlfaCore.Services.ICentralCompraIaService CompraIaSvc
 @inject AlfaCore.Services.ICentralMcpService McpSvc
+@inject AlfaCore.Services.ICentralAlfaGoService AlfaGoSvc
 @inject AlfaCore.Services.IConversacionesHabilitacionService ConversacionesHabilitacionSvc
 @inject AlfaCore.Services.IWorkerAssignmentService WorkerAssignmentSvc
 @inject AlfaCore.Services.IPlanesService PlanesSvc
@@ -618,6 +619,18 @@
                        Placeholder="@_baseForm.IdCliente"
                        HelpText="Es la misma para todas las bases del cliente. Se carga en Propiedades de consola → Registro del sistema de escritorio." />
         </div>
+        <div class="adm-section">
+            <h4>Alfa GO</h4>
+            <p class="adm-hint">Configuración de conexión para esta base. Un email de Alfa GO solo puede quedar asociado a una base.</p>
+            <div class="adm-grid">
+                <AlfaInput Label="Email de Alfa GO" Value="@_alfaGoBaseConfig.Email" ValueChanged="v => _alfaGoBaseConfig.Email = v ?? string.Empty" />
+                <AlfaInput Label="Versión de la API" Value="@_alfaGoBaseConfig.VersionApi" ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty" Placeholder="Ej.: v1" />
+                <AlfaInput Label="DDNS" Value="@_alfaGoBaseConfig.Ddns" ValueChanged="v => _alfaGoBaseConfig.Ddns = v ?? string.Empty" Placeholder="Ej.: cliente.ddns.net" />
+                <div class="adm-flags">
+                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Alfa GO habilitado para esta base</AlfaCheckbox>
+                </div>
+            </div>
+        </div>
     </ChildContent>
     <Footer>
         <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CancelBaseEditor()">Cancelar</AlfaButton>
@@ -1185,6 +1198,7 @@
     private readonly List<AlfaCore.Models.PlanDto> _planModalOpciones = [];
     private readonly CrearClienteRequest _clientForm = new();
     private readonly CrearBaseRequest _baseForm = new();
+    private readonly GuardarAlfaGoBaseConfigRequest _alfaGoBaseConfig = new();
     private string _baseLicencia = string.Empty;
     private bool _clientFtpClaveCargada;
 
@@ -1902,6 +1916,11 @@
         _baseForm.DbName = string.Empty;
         _baseForm.DbUser = string.Empty;
         _baseForm.DbPassword = string.Empty;
+        _alfaGoBaseConfig.IdBase = 0;
+        _alfaGoBaseConfig.Email = string.Empty;
+        _alfaGoBaseConfig.VersionApi = string.Empty;
+        _alfaGoBaseConfig.Ddns = string.Empty;
+        _alfaGoBaseConfig.Habilitado = false;
         _baseLicencia = SelectedClientLicencia;
         _error = string.Empty;
         _message = string.Empty;
@@ -1935,7 +1954,12 @@
         _baseForm.DbUser = item.DbUser;
         _baseForm.DbPassword = item.DbPassword;
         _baseLicencia = SelectedClientLicencia;
-        await Task.CompletedTask;
+        var config = await AlfaGoSvc.GetBaseConfigAsync(item.IdBase);
+        _alfaGoBaseConfig.IdBase = item.IdBase;
+        _alfaGoBaseConfig.Email = config?.Email ?? string.Empty;
+        _alfaGoBaseConfig.VersionApi = config?.VersionApi ?? string.Empty;
+        _alfaGoBaseConfig.Ddns = config?.Ddns ?? string.Empty;
+        _alfaGoBaseConfig.Habilitado = config?.Habilitado ?? false;
     }
 
     private async Task SaveBaseAsync()
@@ -1955,7 +1979,12 @@
             if (_editingBase)
                 await AdminSvc.UpdateBaseAsync(_baseForm);
             else
-                await AdminSvc.CreateBaseAsync(_baseForm);
+                _alfaGoBaseConfig.IdBase = await AdminSvc.CreateBaseAsync(_baseForm);
+
+            if (_editingBase)
+                _alfaGoBaseConfig.IdBase = _baseForm.IdBase ?? 0;
+            if (_alfaGoBaseConfig.IdBase > 0)
+                await AlfaGoSvc.GuardarBaseConfigAsync(_alfaGoBaseConfig);
 
             // Licencia del cliente: se crea (= la cuenta) si no tenía, o se cambia si la editaron.
             var licenciaActual = SelectedClientLicencia;

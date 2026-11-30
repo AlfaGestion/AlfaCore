@@ -412,6 +412,8 @@ public class Program
         builder.Services.AddScoped<ICatalogoPublicoPdfService, CatalogoPublicoPdfService>();
         builder.Services.AddScoped<ICentralCompraIaService, CentralCompraIaService>();
         builder.Services.AddScoped<ICentralMcpService, CentralMcpService>();
+        builder.Services.AddScoped<ICentralAlfaGoService, CentralAlfaGoService>();
+        builder.Services.AddScoped<IAlfaGoAuthService, AlfaGoAuthService>();
         builder.Services.AddScoped<IConversacionesHabilitacionService, ConversacionesHabilitacionService>();
         builder.Services.AddScoped<IWorkerAssignmentService, WorkerAssignmentService>();
         builder.Services.AddSingleton<InterfacesCompraIaWorkerState>();
@@ -662,6 +664,16 @@ public class Program
         });
         app.UseRateLimiter();
         app.UseAntiforgery();
+
+        app.MapPost("/api/alfago/login", async (AlfaGoLoginRequest request, IAlfaGoAuthService auth, CancellationToken ct) =>
+        {
+            var result = await auth.LoginAsync(request, ct);
+            if (result.Response is not null)
+                return Results.Ok(result.Response);
+
+            var failure = result.Failure!;
+            return Results.Json(new { error = failure.Code, message = failure.Message }, statusCode: failure.StatusCode);
+        }).DisableAntiforgery();
 
         // Fachada temporal de wsAlfa. Las rutas públicas se mantienen iguales mientras la
         // implementación Python se migra por módulos a AlfaCore.
