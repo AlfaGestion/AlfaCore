@@ -1357,6 +1357,10 @@ public sealed class AutorizacionTareasService(
         {
             throw;
         }
+        catch (AppUserFacingException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             var incidentId = await appEvents.LogErrorAsync(module, action, ex, userMessage, null, AppEventSeverity.Error, ct);
@@ -1376,6 +1380,10 @@ public sealed class AutorizacionTareasService(
             await operation(ct);
         }
         catch (AutorizacionReglaException)
+        {
+            throw;
+        }
+        catch (AppUserFacingException)
         {
             throw;
         }

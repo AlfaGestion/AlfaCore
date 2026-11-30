@@ -180,6 +180,21 @@
                                     <strong>@_clienteModulos.Count(m => m.EstaActivo)</strong>
                                 </div>
                             </div>
+                            <div class="adm-section adm-section--compact">
+                                <div class="adm-card__header">
+                                    <div>
+                                        <h4>Alfa GO del cliente</h4>
+                                        <p class="adm-hint">Habilitá Alfa GO para este cliente. Después podés elegir las bases y los usuarios autorizados.</p>
+                                    </div>
+                                    @if (_alfaGoClienteHabilitado)
+                                    {
+                                        <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-phone" OnClick="_ => AbrirConfiguracionAlfaGo()">Configurar bases y usuarios</AlfaButton>
+                                    }
+                                </div>
+                                <div class="adm-flags">
+                                    <AlfaCheckbox Value="@_alfaGoClienteHabilitado" ValueChanged="CambiarAlfaGoClienteAsync">Habilitar Alfa GO para este cliente</AlfaCheckbox>
+                                </div>
+                            </div>
                             <div class="adm-danger-zone">
                                 <div>
                                     <strong>Reset completo (solo cuentas de prueba)</strong>
@@ -231,8 +246,6 @@
                                             <div class="adm-row-actions">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-stars"
                                                             Disabled="@(!_mcpEstado.EsquemaListo)" OnClick="_ => AbrirMcpUsuario(item)">Consultas IA</AlfaButton>
-                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-phone"
-                                                            OnClick="_ => AbrirAlfaGoUsuarioAsync(item)">Alfa GO</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditUserAsync(item)">Editar</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => DeleteUserAsync(item)">Eliminar</AlfaButton>
                                             </div>
@@ -242,6 +255,38 @@
                             </tbody>
                         </table>
                     </div>
+                }
+            </section>
+
+            <section class="adm-card" aria-label="Alfa GO">
+                <div class="adm-card__header">
+                    <div>
+                        <h3>Alfa GO</h3>
+                        <p>Configurá las bases y los usuarios autorizados para el cliente seleccionado.</p>
+                    </div>
+                    @if (HasSelectedClient && _alfaGoClienteHabilitado)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi bi-phone" OnClick="_ => AbrirConfiguracionAlfaGo()">Configurar bases y usuarios</AlfaButton>
+                    }
+                </div>
+                @if (!HasSelectedClient)
+                {
+                    <AlfaEmptyState Title="Seleccioná un cliente" Message="Las configuraciones de Alfa GO se administran por base." />
+                }
+                else if (CurrentBases.Count == 0)
+                {
+                    <AlfaEmptyState Title="Sin bases para este cliente" Message="Registrá una base antes de configurar Alfa GO." />
+                }
+                else
+                {
+                    @if (!_alfaGoClienteHabilitado)
+                    {
+                        <AlfaEmptyState Title="Alfa GO no está habilitado" Message="Marcá “Habilitar Alfa GO para este cliente” para configurar sus bases y usuarios." />
+                    }
+                    else
+                    {
+                        <p class="adm-hint adm-card__note">Usá “Configurar bases y usuarios” para seleccionar la base, la versión v2/v3 y los emails autorizados.</p>
+                    }
                 }
             </section>
 
@@ -486,6 +531,69 @@
     </Footer>
 </AlfaDialog>
 
+@if (_showAlfaGoConfiguracion)
+{
+    <div class="alfa-dialog__backdrop">
+        <section class="alfa-dialog alfa-dialog--lg" role="dialog" aria-modal="true">
+            <header class="alfa-dialog__header">
+                <div class="alfa-dialog__heading">
+                    <span class="alfa-dialog__eyebrow">@SelectedClient?.RazonSocial</span>
+                    <h2>Configurar Alfa GO</h2>
+                    <p>Elegí una base, su versión de API y los emails del cliente que podrán ingresar a Alfa GO.</p>
+                </div>
+                <AlfaIconButton Icon="bi bi-x-lg" Label="Cerrar" Size="AlfaSize.Sm" OnClick="_ => CerrarConfiguracionAlfaGo()" />
+            </header>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alfa-dialog__error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>@_error</span></div>
+            }
+            <div class="alfa-dialog__body">
+                @if (_cargandoAlfaGoConfiguracion)
+                {
+                    <p class="adm-hint">Cargando bases y usuarios...</p>
+                }
+                else
+                {
+                    <div class="adm-grid">
+                        <AlfaSelect Label="Base"
+                                    Value="@(_alfaGoConfigBaseId > 0 ? _alfaGoConfigBaseId.ToString() : string.Empty)"
+                                    ValueChanged="CambiarBaseConfiguracionAlfaGoAsync"
+                                    Options="AlfaGoBaseOptions" Placeholder="Elegí una base..." />
+                        <AlfaSelect Label="Versión de la API"
+                                    Value="@_alfaGoConfigVersion"
+                                    ValueChanged="v => _alfaGoConfigVersion = v ?? string.Empty"
+                                    Options="AlfaGoApiVersionOptions" Placeholder="Elegí v2 o v3..." />
+                    </div>
+                    <div class="adm-section">
+                        <h4>Usuarios habilitados</h4>
+                        <p class="adm-hint">Seleccioná los emails del cliente que podrán usar esta base. Cada email solo puede quedar asociado a una base.</p>
+                        @if (CurrentUsers.Count == 0)
+                        {
+                            <p class="adm-hint">Este cliente todavía no tiene usuarios centrales.</p>
+                        }
+                        else
+                        {
+                            <div class="adm-grid adm-grid--2">
+                                @foreach (var item in CurrentUsers)
+                                {
+                                    <div class="adm-flags">
+                                        <AlfaCheckbox Value="@_alfaGoConfigUsuarios.Contains(item.UserName)"
+                                                      ValueChanged="v => CambiarUsuarioConfiguracionAlfaGo(item.UserName, v == true)">@item.UserName</AlfaCheckbox>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <footer class="alfa-dialog__footer">
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@(_guardandoAlfaGoConfiguracion || _cargandoAlfaGoConfiguracion)" OnClick="_ => CerrarConfiguracionAlfaGo()">Cancelar</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@(_guardandoAlfaGoConfiguracion || _cargandoAlfaGoConfiguracion || _alfaGoConfigBaseId <= 0)" OnClick="_ => GuardarConfiguracionAlfaGoAsync()">Guardar configuración</AlfaButton>
+            </footer>
+        </section>
+    </div>
+}
+
 <AlfaDialog Open="@(_showAlfaGoUsuario && _alfaGoUsuario is not null)"
             Title="Alfa GO"
             Eyebrow="@_alfaGoUsuario?.UserName"
@@ -645,13 +753,16 @@
         </div>
         <div class="adm-section">
             <h4>Alfa GO</h4>
-            <p class="adm-hint">Configuración de conexión para esta base. Un email de Alfa GO solo puede quedar asociado a una base.</p>
+            <p class="adm-hint">Activá Alfa GO para esta base y elegí la versión de API que va a utilizar.</p>
             <div class="adm-grid">
-                <AlfaInput Label="Email de Alfa GO" Value="@_alfaGoBaseConfig.Email" ValueChanged="v => _alfaGoBaseConfig.Email = v ?? string.Empty" />
-                <AlfaInput Label="Versión de la API" Value="@_alfaGoBaseConfig.VersionApi" ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty" Placeholder="Ej.: v1" />
-                <AlfaInput Label="DDNS" Value="@_alfaGoBaseConfig.Ddns" ValueChanged="v => _alfaGoBaseConfig.Ddns = v ?? string.Empty" Placeholder="Ej.: cliente.ddns.net" />
+                <AlfaSelect Label="Versión de la API"
+                            Required="true"
+                            Value="@_alfaGoBaseConfig.VersionApi"
+                            ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty"
+                            Options="AlfaGoApiVersionOptions"
+                            Placeholder="Elegí v2 o v3..." />
                 <div class="adm-flags">
-                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Alfa GO habilitado para esta base</AlfaCheckbox>
+                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Activar Alfa GO para esta base</AlfaCheckbox>
                 </div>
             </div>
         </div>
@@ -940,7 +1051,7 @@
 
     // Avisos: el éxito siempre va como notificación; el error, si hay un diálogo abierto, se
     // muestra dentro del diálogo (ErrorMessage) para no duplicarlo.
-    private bool AnyEditorOpen => _showClientEditor || _showUserEditor || _showBaseEditor || _showAlfaGoUsuario || _showResetClienteModal || _showSyncConfigModal;
+    private bool AnyEditorOpen => _showClientEditor || _showUserEditor || _showBaseEditor || _showAlfaGoUsuario || _showAlfaGoConfiguracion || _showResetClienteModal || _showSyncConfigModal;
 
     private AppUiMessage? Feedback
         => !string.IsNullOrWhiteSpace(_error) && !AnyEditorOpen
@@ -1239,6 +1350,13 @@
     private bool _showUserEditor;
     private bool _showBaseEditor;
     private bool _showAlfaGoUsuario;
+    private bool _showAlfaGoConfiguracion;
+    private bool _cargandoAlfaGoConfiguracion;
+    private bool _guardandoAlfaGoConfiguracion;
+    private bool _alfaGoClienteHabilitado;
+    private int _alfaGoConfigBaseId;
+    private string _alfaGoConfigVersion = string.Empty;
+    private readonly HashSet<string> _alfaGoConfigUsuarios = new(StringComparer.OrdinalIgnoreCase);
     private bool _guardandoAlfaGoUsuario;
     private AdminUserDto? _alfaGoUsuario;
     private int _alfaGoBaseSeleccionada;
@@ -1301,6 +1419,9 @@
 
     private IReadOnlyList<AlfaSelectOption> AlfaGoBaseOptions
         => CurrentBases.Select(b => new AlfaSelectOption(b.IdBase.ToString(), $"{b.Nombre} · {b.DbName}")).ToArray();
+
+    private static readonly IReadOnlyList<AlfaSelectOption> AlfaGoApiVersionOptions =
+        [new("v2", "v2"), new("v3", "v3")];
 
     // Un módulo activo sin fila propia en ClienteModulos (ActivadoUtc null) solo puede venir
     // del override de cliente legacy — es la señal que tenemos disponible sin sumar otro campo.
@@ -1396,6 +1517,7 @@
     private void ClearSelection()
     {
         _selectedClientId = null;
+        _alfaGoClienteHabilitado = false;
         _newClientDraft = true;
         _clienteModulos.Clear();
         ResetClientForm();
@@ -1416,6 +1538,11 @@
 
         _baseForm.IdCliente = client.IdCliente;
         _userForm.IdCliente = client.IdCliente;
+        try
+        {
+            _alfaGoClienteHabilitado = (await AlfaGoSvc.GetClienteConfigAsync(client.IdCliente))?.Habilitado == true;
+        }
+        catch (AlfaCore.Services.AppUserFacingException ex) { _error = ex.UserMessage; }
 
         CancelUserEditor();
         CancelBaseEditor();
@@ -1933,23 +2060,13 @@
         }
     }
 
-    private async Task AbrirAlfaGoUsuarioAsync(AdminUserDto item)
+    private void AbrirAlfaGoUsuario(AdminUserDto item)
     {
         _alfaGoUsuario = item;
         _alfaGoBaseSeleccionada = 0;
         _showAlfaGoUsuario = true;
         _error = string.Empty;
         _message = string.Empty;
-        try
-        {
-            var acceso = await AlfaGoSvc.GetAccesoAsync(item.UserName);
-            if (acceso?.Activo == true && CurrentBases.Any(b => b.IdBase == acceso.IdBase))
-                _alfaGoBaseSeleccionada = acceso.IdBase;
-        }
-        catch (Exception ex)
-        {
-            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
-        }
     }
 
     private void CerrarAlfaGoUsuario()
@@ -1984,6 +2101,144 @@
         finally
         {
             _guardandoAlfaGoUsuario = false;
+        }
+    }
+
+    private async Task CambiarAlfaGoClienteAsync(bool? value)
+    {
+        if (!HasSelectedClient)
+            return;
+        var habilitado = value == true;
+        try
+        {
+            _error = string.Empty;
+            await AlfaGoSvc.GuardarClienteConfigAsync(_selectedClientId!, habilitado);
+            _alfaGoClienteHabilitado = habilitado;
+            _message = habilitado ? "Alfa GO habilitado para este cliente." : "Alfa GO deshabilitado para este cliente.";
+            if (!habilitado)
+                CerrarConfiguracionAlfaGo();
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+        }
+    }
+
+    private async Task AbrirConfiguracionAlfaGo()
+    {
+        if (!HasSelectedClient || !_alfaGoClienteHabilitado)
+            return;
+        _showAlfaGoConfiguracion = true;
+        _cargandoAlfaGoConfiguracion = true;
+        _error = string.Empty;
+        _message = string.Empty;
+        _alfaGoConfigBaseId = CurrentBases.FirstOrDefault()?.IdBase ?? 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await CargarConfiguracionAlfaGoBaseAsync(timeout.Token);
+    }
+
+    private async Task CambiarBaseConfiguracionAlfaGoAsync(string? value)
+    {
+        _alfaGoConfigBaseId = int.TryParse(value, out var id) ? id : 0;
+        await CargarConfiguracionAlfaGoBaseAsync();
+    }
+
+    private async Task CargarConfiguracionAlfaGoBaseAsync(CancellationToken ct = default)
+    {
+        if (_alfaGoConfigBaseId <= 0)
+        {
+            _alfaGoConfigVersion = string.Empty;
+            _alfaGoConfigUsuarios.Clear();
+            _cargandoAlfaGoConfiguracion = false;
+            return;
+        }
+
+        _cargandoAlfaGoConfiguracion = true;
+        try
+        {
+            var configTask = AlfaGoSvc.GetBaseConfigAsync(_alfaGoConfigBaseId, ct);
+            var accesosTask = AlfaGoSvc.GetAccesosBaseAsync(_alfaGoConfigBaseId, ct);
+            await Task.WhenAll(configTask, accesosTask);
+            _alfaGoConfigVersion = (await configTask)?.VersionApi ?? string.Empty;
+            _alfaGoConfigUsuarios.Clear();
+            var emailsDelCliente = CurrentUsers.Select(u => u.UserName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var acceso in await accesosTask)
+            {
+                if (acceso.Activo && emailsDelCliente.Contains(acceso.Email))
+                    _alfaGoConfigUsuarios.Add(acceso.Email.Trim());
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex is OperationCanceledException
+                ? "No se pudo cargar la configuración de Alfa GO porque ALFA_CENTRAL no respondió a tiempo."
+                : ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+        }
+        finally
+        {
+            _cargandoAlfaGoConfiguracion = false;
+        }
+    }
+
+    private void CambiarUsuarioConfiguracionAlfaGo(string email, bool seleccionado)
+    {
+        if (seleccionado)
+            _alfaGoConfigUsuarios.Add(email.Trim());
+        else
+            _alfaGoConfigUsuarios.Remove(email.Trim());
+    }
+
+    private void CerrarConfiguracionAlfaGo()
+    {
+        if (_guardandoAlfaGoConfiguracion)
+            return;
+        _showAlfaGoConfiguracion = false;
+        _alfaGoConfigBaseId = 0;
+        _alfaGoConfigVersion = string.Empty;
+        _alfaGoConfigUsuarios.Clear();
+    }
+
+    private async Task GuardarConfiguracionAlfaGoAsync()
+    {
+        if (_selectedClientId is null || _alfaGoConfigBaseId <= 0)
+            return;
+        if (_alfaGoConfigVersion is not ("v2" or "v3"))
+        {
+            _error = "Elegí la versión de API v2 o v3.";
+            return;
+        }
+
+        _guardandoAlfaGoConfiguracion = true;
+        _error = string.Empty;
+        try
+        {
+            await AlfaGoSvc.GuardarBaseConfigAsync(new GuardarAlfaGoBaseConfigRequest
+            {
+                IdBase = _alfaGoConfigBaseId,
+                VersionApi = _alfaGoConfigVersion,
+                Habilitado = true
+            });
+
+            var accesosActuales = await AlfaGoSvc.GetAccesosBaseAsync(_alfaGoConfigBaseId);
+            foreach (var acceso in accesosActuales)
+            {
+                if (!_alfaGoConfigUsuarios.Contains(acceso.Email))
+                    await AlfaGoSvc.DesactivarEmailBaseAsync(acceso.Email, _alfaGoConfigBaseId);
+            }
+
+            foreach (var email in _alfaGoConfigUsuarios)
+                await AlfaGoSvc.AsociarEmailBaseDesdeAdministracionAsync(email, _selectedClientId, _alfaGoConfigBaseId);
+
+            _message = "Configuración de Alfa GO guardada.";
+            CerrarConfiguracionAlfaGo();
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+        }
+        finally
+        {
+            _guardandoAlfaGoConfiguracion = false;
         }
     }
 
