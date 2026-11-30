@@ -127,8 +127,16 @@ OAuth: `IA_MCP_OAUTH_ACCESS_TOKEN_MIN`, `_REFRESH_DIAS`, `_CODIGO_SEG`, `_MAX_IN
 | `deuda_proveedores(minimo, top)` | a quién le debemos: facturas impagas, créditos a favor, deuda neta, vencido |
 | `ficha_proveedor(proveedor)` | datos, deuda, compras 12 meses y comprobantes abiertos |
 | `compras_articulo(articulo, desde, hasta, top)` | historial de compras de un artículo: proveedor, costo unitario, último costo, promedio ponderado |
+| `soporte_resumen(desde, hasta)` | tablero de atención: tickets creados/cerrados/abiertos, consultas, % y mediana de respuesta, esperando ahora, encuestas y horas (update 2026-11-30-041) |
+| `soporte_por_tecnico(desde, hasta)` | por persona: tickets cerrados y asignados, mensajes enviados, horas y encuestas |
+| `tickets_listado(estado: abiertos\|cerrados\|todos, desde, hasta, cliente, tecnico, texto, top)` / `ticket_detalle(numero)` | tickets y la línea de tiempo de uno (actividad, estados, mensajes, partes de horas) |
+| `conversaciones_listado(desde, hasta, cliente, tecnico, solo_esperando, texto, top)` / `conversacion_detalle(id_conversacion, cantidad, desde)` | conversaciones de WhatsApp/web/redes (sin el chat interno) y sus mensajes |
+| `buscar_en_soporte(texto, desde, hasta, top)` | palabras en mensajes y tickets |
+| `encuestas_satisfaccion(desde, hasta, solo_malas)` / `partes_horas_resumen(desde, hasta, agrupar_por, cliente)` | calificaciones con comentarios; horas por cliente, técnico, tipo, mes, ticket o estado |
 | `describir_esquema()` | vistas y columnas de `dir` (llamarla antes de `consultar_sql`) |
 | `consultar_sql(sql, max_filas)` | SELECT libre, una sentencia, solo `dir.*`, con tope de filas |
+
+Soporte: los textos (mensajes, descripciones, comentarios) solo se ven si `IA_MCP_SOPORTE_TEXTOS` no es `NO` (por defecto `SI`); las vistas nunca exponen teléfonos, tokens, adjuntos ni costo por hora, ni el chat interno del equipo. Los tiempos de respuesta son de reloj (no hábiles).
 
 Fechas siempre `AAAA-MM-DD`. Toda respuesta incluye `Criterio`, `Totales` del período completo y `Advertencias`.
 

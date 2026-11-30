@@ -130,7 +130,8 @@ builder.Services
     {
         options.ServerInfo = new() { Name = "alfacore-dir", Version = "0.2.0" };
         options.ServerInstructions =
-            "Consulta de solo lectura sobre la base de gestión de la empresa (ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock). " +
+            "Consulta de solo lectura sobre la base de gestión de la empresa (ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock) " +
+            "y del servicio de atención al cliente (tickets, conversaciones de WhatsApp / web / redes, encuestas de satisfacción y horas de soporte: empezar por soporte_resumen). " +
             "Para un cliente, proveedor o artículo puntual, buscar primero su código con buscar_clientes / buscar_proveedores / buscar_articulos. " +
             "Los importes de ventas son netos de IVA, en pesos, con las notas de crédito restando. " +
             "Para fechas relativas ('este mes', 'el mes pasado') calcular primero el rango AAAA-MM-DD. " +
