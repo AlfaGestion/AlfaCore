@@ -1,4 +1,6 @@
--- Ejecutar en ALFA_CENTRAL. Alfa GO: una base activa por email y configuración por base.
+-- Ejecutar manualmente en ALFA_CENTRAL. No colocar en App_Data/updates:
+-- el actualizador de AlfaCore ejecuta esos scripts sobre las bases de cada cliente.
+-- Alfa GO: una base activa por email, configuración por base y sesiones persistentes.
 SET NOCOUNT ON;
 IF OBJECT_ID(N'dbo.bases', N'U') IS NULL OR OBJECT_ID(N'dbo.users', N'U') IS NULL
     THROW 51000, 'ABORTADO: esta no parece ALFA_CENTRAL.', 1;
