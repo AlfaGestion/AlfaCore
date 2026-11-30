@@ -7,6 +7,14 @@ public sealed class AlfaGoLoginRequest
     public int? IdBase { get; set; }
 }
 
+public sealed class AlfaGoLoginSistemaRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public int IdBase { get; set; }
+    public string Usuario { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+}
+
 public sealed class AlfaGoLoginResponse
 {
     public string AccessToken { get; init; } = string.Empty;
@@ -34,4 +42,16 @@ public sealed class AlfaGoBaseSessionDto
     public string Ddns { get; init; } = string.Empty;
 }
 
-public sealed record AlfaGoLoginFailure(string Code, string Message, int StatusCode);
+public sealed class AlfaGoBaseReferenceDto
+{
+    public int IdBase { get; init; }
+    public string Nombre { get; init; } = string.Empty;
+}
+
+public sealed record AlfaGoLoginFailure(
+    string Code,
+    string Message,
+    int StatusCode,
+    string? Email = null,
+    int? IdBase = null,
+    AlfaGoBaseReferenceDto? Base = null);

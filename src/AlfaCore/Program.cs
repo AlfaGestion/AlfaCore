@@ -674,7 +674,21 @@ public class Program
                 return Results.Ok(result.Response);
 
             var failure = result.Failure!;
-            return Results.Json(new { error = failure.Code, message = failure.Message }, statusCode: failure.StatusCode);
+            return Results.Json(new { error = failure.Code, message = failure.Message, email = failure.Email,
+                idBase = failure.IdBase, @base = failure.Base }, statusCode: failure.StatusCode,
+                options: new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        }).DisableAntiforgery();
+
+        app.MapPost("/api/alfago/login-sistema", async (AlfaGoLoginSistemaRequest request, IAlfaGoAuthService auth, CancellationToken ct) =>
+        {
+            var result = await auth.LoginSistemaAsync(request, ct);
+            if (result.Response is not null)
+                return Results.Ok(result.Response);
+
+            var failure = result.Failure!;
+            return Results.Json(new { error = failure.Code, message = failure.Message, email = failure.Email,
+                idBase = failure.IdBase, @base = failure.Base }, statusCode: failure.StatusCode,
+                options: new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         }).DisableAntiforgery();
 
         // Fachada temporal de wsAlfa. Las rutas públicas se mantienen iguales mientras la
