@@ -195,13 +195,6 @@
                                     <AlfaCheckbox Value="@_alfaGoClienteHabilitado" ValueChanged="CambiarAlfaGoClienteAsync">Habilitar Alfa GO para este cliente</AlfaCheckbox>
                                 </div>
                             </div>
-                            <div class="adm-danger-zone">
-                                <div>
-                                    <strong>Reset completo (solo cuentas de prueba)</strong>
-                                    <p>Borra módulos, usuarios, bases y el registro oficial (CUIT) para reusar los mismos datos en un alta de prueba nueva.</p>
-                                </div>
-                                <AlfaButton Variant="AlfaButtonVariant.Danger" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => OpenResetClienteModal()">Reset completo</AlfaButton>
-                            </div>
                         </div>
                     }
                 </section>
@@ -493,6 +486,27 @@
                     }
                 }
             </section>
+
+            @if (HasSelectedClient)
+            {
+                <section class="adm-card adm-card--danger" aria-label="Zona de riesgo">
+                    <div class="adm-card__header">
+                        <div>
+                            <h3><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Zona de riesgo</h3>
+                            <p>Acciones irreversibles sobre el cliente seleccionado. Usar solo con cuentas de prueba.</p>
+                        </div>
+                    </div>
+                    <div class="adm-card__body">
+                        <div class="adm-danger-zone">
+                            <div>
+                                <strong>Reset completo del cliente</strong>
+                                <p>Elimina la(s) base(s) de datos del cliente en SQL Server, sus usuarios, módulos, bases registradas, el registro oficial (CUIT) y todo lo referente a la cuenta. No se puede deshacer y siempre pide confirmación.</p>
+                            </div>
+                            <AlfaButton Variant="AlfaButtonVariant.Danger" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => OpenResetClienteModal()">Reset completo</AlfaButton>
+                        </div>
+                    </div>
+                </section>
+            }
         }
     </div>
 </div>
@@ -775,22 +789,23 @@
 
 <AlfaDialog Open="@_showResetClienteModal"
             Title="Reset completo de cliente de prueba"
-            Eyebrow="Acción irreversible"
-            Description="Solo para cuentas de prueba: esta acción no se puede deshacer."
+            Eyebrow="Zona de riesgo · acción irreversible"
+            Description="Solo para cuentas de prueba. Elimina la base de datos, los usuarios y todo lo referente al cliente. No se puede deshacer."
             ErrorMessage="@NullIfEmpty(_error)"
             Loading="@_resetClienteBusy"
             OnClose="CancelResetCliente">
     <ChildContent>
         <div class="adm-section">
-            <p class="adm-danger-text">Va a borrar, para <code>@_selectedClientId</code>:</p>
+            <p class="adm-danger-text">Va a eliminar definitivamente, para <code>@_selectedClientId</code> (@SelectedClient?.RazonSocial):</p>
             <ul class="adm-reset-list">
-                <li>Pruebas de módulos activas</li>
+                <li>Módulos y pruebas de módulos</li>
                 <li>Usuarios centrales (@CurrentUsers.Count)</li>
                 <li>Bases registradas (@CurrentBases.Count)</li>
                 <li>El registro oficial (CUIT) en ALFANET2007</li>
+                <li>Todo lo referente a la cuenta en ALFA_CENTRAL</li>
             </ul>
             <AlfaCheckbox Value="@_resetClienteEliminarBaseFisica" ValueChanged="v => _resetClienteEliminarBaseFisica = v == true">
-                También borrar la(s) base(s) física(s) de SQL Server y su login (libera espacio en disco).
+                Eliminar también la(s) base(s) de datos de SQL Server y su login (recomendado: libera espacio en disco).
             </AlfaCheckbox>
             <AlfaInput Label="@($"Para confirmar, escribí el ID de cliente ({_selectedClientId})")"
                        Value="@_resetClienteConfirmText"
@@ -2380,7 +2395,8 @@
             return;
 
         _resetClienteConfirmText = string.Empty;
-        _resetClienteEliminarBaseFisica = false;
+        // El reset completo elimina también la base física por defecto; se puede destildar en el diálogo.
+        _resetClienteEliminarBaseFisica = true;
         _resetClienteBusy = false;
         _message = string.Empty;
         _error = string.Empty;

@@ -464,6 +464,14 @@
     border-radius: var(--alfa-radius-8, 8px);
 }
 
+.adm-card--danger {
+    border-color: color-mix(in srgb, var(--alfa-danger, #eb5759) 45%, transparent);
+}
+
+.adm-card--danger .adm-card__header h3 {
+    color: var(--alfa-danger, #eb5759);
+}
+
 .adm-danger-zone strong {
     color: var(--alfa-text-primary, #f5f5f7);
     font-size: 13px;
