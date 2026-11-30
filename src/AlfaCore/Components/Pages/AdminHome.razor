@@ -2115,12 +2115,15 @@
     {
         if (!HasSelectedClient || !_alfaGoClienteHabilitado)
             return;
-        _showAlfaGoConfiguracion = true;
+        _showAlfaGoConfiguracion = false;
         _cargandoAlfaGoConfiguracion = true;
         _error = string.Empty;
         _message = string.Empty;
         _alfaGoConfigBaseId = CurrentBases.FirstOrDefault()?.IdBase ?? 0;
-        await CargarConfiguracionAlfaGoBaseAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await CargarConfiguracionAlfaGoBaseAsync(timeout.Token);
+        if (string.IsNullOrWhiteSpace(_error))
+            _showAlfaGoConfiguracion = true;
     }
 
     private async Task CambiarBaseConfiguracionAlfaGoAsync(string? value)
@@ -2129,7 +2132,7 @@
         await CargarConfiguracionAlfaGoBaseAsync();
     }
 
-    private async Task CargarConfiguracionAlfaGoBaseAsync()
+    private async Task CargarConfiguracionAlfaGoBaseAsync(CancellationToken ct = default)
     {
         if (_alfaGoConfigBaseId <= 0)
         {
@@ -2142,8 +2145,8 @@
         _cargandoAlfaGoConfiguracion = true;
         try
         {
-            var configTask = AlfaGoSvc.GetBaseConfigAsync(_alfaGoConfigBaseId);
-            var accesosTask = AlfaGoSvc.GetAccesosBaseAsync(_alfaGoConfigBaseId);
+            var configTask = AlfaGoSvc.GetBaseConfigAsync(_alfaGoConfigBaseId, ct);
+            var accesosTask = AlfaGoSvc.GetAccesosBaseAsync(_alfaGoConfigBaseId, ct);
             await Task.WhenAll(configTask, accesosTask);
             _alfaGoConfigVersion = (await configTask)?.VersionApi ?? string.Empty;
             _alfaGoConfigUsuarios.Clear();
@@ -2156,7 +2159,9 @@
         }
         catch (Exception ex)
         {
-            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+            _error = ex is OperationCanceledException
+                ? "No se pudo cargar la configuración de Alfa GO porque ALFA_CENTRAL no respondió a tiempo."
+                : ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
         }
         finally
         {
