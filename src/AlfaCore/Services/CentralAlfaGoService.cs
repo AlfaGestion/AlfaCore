@@ -161,7 +161,7 @@ public sealed class CentralAlfaGoService(
             SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
                               AND OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
             """, cancellationToken: ct));
-        if (!ready) throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL el script 2026-11-30-002__alfa_central_alfago.sql.");
+        if (!ready) throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL el script docs/base-datos/sql-referencia/2026-11-30-002__alfa_central_alfago.sql.");
     }
 
     private async Task<T> LoggedAsync<T>(string action, Func<Task<T>> operation, CancellationToken ct)
