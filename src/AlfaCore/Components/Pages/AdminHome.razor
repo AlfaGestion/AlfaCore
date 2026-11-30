@@ -232,7 +232,7 @@
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-stars"
                                                             Disabled="@(!_mcpEstado.EsquemaListo)" OnClick="_ => AbrirMcpUsuario(item)">Consultas IA</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-phone"
-                                                            OnClick="_ => AbrirAlfaGoUsuarioAsync(item)">Alfa GO</AlfaButton>
+                                                            OnClick="_ => AbrirAlfaGoUsuario(item)">Alfa GO</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditUserAsync(item)">Editar</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => DeleteUserAsync(item)">Eliminar</AlfaButton>
                                             </div>
@@ -1933,23 +1933,13 @@
         }
     }
 
-    private async Task AbrirAlfaGoUsuarioAsync(AdminUserDto item)
+    private void AbrirAlfaGoUsuario(AdminUserDto item)
     {
         _alfaGoUsuario = item;
         _alfaGoBaseSeleccionada = 0;
         _showAlfaGoUsuario = true;
         _error = string.Empty;
         _message = string.Empty;
-        try
-        {
-            var acceso = await AlfaGoSvc.GetAccesoAsync(item.UserName);
-            if (acceso?.Activo == true && CurrentBases.Any(b => b.IdBase == acceso.IdBase))
-                _alfaGoBaseSeleccionada = acceso.IdBase;
-        }
-        catch (Exception ex)
-        {
-            _error = ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
-        }
     }
 
     private void CerrarAlfaGoUsuario()
