@@ -555,11 +555,11 @@
                 else
                 {
                     <div class="adm-grid">
-                        <AlfaSelect Label="Base" Required="true"
+                        <AlfaSelect Label="Base"
                                     Value="@(_alfaGoConfigBaseId > 0 ? _alfaGoConfigBaseId.ToString() : string.Empty)"
                                     ValueChanged="CambiarBaseConfiguracionAlfaGoAsync"
                                     Options="AlfaGoBaseOptions" Placeholder="Elegí una base..." />
-                        <AlfaSelect Label="Versión de la API" Required="true"
+                        <AlfaSelect Label="Versión de la API"
                                     Value="@_alfaGoConfigVersion"
                                     ValueChanged="v => _alfaGoConfigVersion = v ?? string.Empty"
                                     Options="AlfaGoApiVersionOptions" Placeholder="Elegí v2 o v3..." />
