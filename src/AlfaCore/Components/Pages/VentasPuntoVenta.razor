@@ -3,12 +3,14 @@
 @inherits SaaSRoutePageBase
 @implements IAsyncDisposable
 @using QRCoder
+@using AlfaCore.Services
 @inject AlfaCore.Services.IPuntoVentaService PuntoVentaSvc
 @inject AlfaCore.Services.IPuntoVentaCartStateService CartState
 @inject AlfaCore.Services.IPuntoVentaPedidoService PedidoSvc
 @inject AlfaCore.Services.IPuntoVentaAnticiposService AnticiposSvc
 @inject AlfaCore.Services.ICotizacionDocumentService CotizacionDocumentSvc
 @inject AlfaCore.Services.IPuntoVentaSalonService SalonSvc
+@inject AlfaCore.Services.PuntoVentaAdicionalesService AdicionalesSvc
 @inject AlfaCore.Services.IPuntoVentaConfigService PosConfigSvc
 @inject AlfaCore.Services.IPuntoVentaTurnoService TurnoSvc
 @inject AlfaCore.Services.IFacturaDocumentService FacturaDocumentSvc
@@ -7105,6 +7107,7 @@
                                 @foreach (var article in _catalog.Articulos)
                                 {
                                     var quantity = GetMobileArticleQuantity(article.IdArticulo);
+                                    var variasLineas = _cartItems.Count(x => x.IdArticulo == article.IdArticulo) > 1;
                                     <article class="pos-mobile-product @(quantity > 0 ? "pos-mobile-product--selected" : string.Empty)">
                                         <button type="button" class="pos-mobile-product__select" @onclick="() => AddToCart(article)" aria-label="Agregar @article.Descripcion">
                                             <div class="pos-mobile-product__image">
@@ -7132,10 +7135,11 @@
                                             </span>
                                         </button>
                                         <div class="pos-mobile-product__quantity" @onclick:stopPropagation="true">
-                                            <button type="button" @onclick="() => ChangeMobileArticleQuantity(article, -1m)" aria-label="Disminuir cantidad">−</button>
+                                            <button type="button" disabled="@variasLineas" @onclick="() => ChangeMobileArticleQuantity(article, -1m)" aria-label="Disminuir cantidad">−</button>
                                             <input type="number" min="0" step="0.01" inputmode="decimal"
                                                    @key="quantity"
                                                    value="@(quantity > 0 ? FmtQuantityInput(quantity) : "0")"
+                                                   readonly="@variasLineas"
                                                    @onchange="eventArgs => SetMobileArticleQuantity(article, eventArgs)"
                                                    aria-label="Cantidad de @article.Descripcion" />
                                             <button type="button" @onclick="() => ChangeMobileArticleQuantity(article, 1m)" aria-label="Aumentar cantidad">+</button>
@@ -7173,6 +7177,10 @@
                                         <div class="pos-mobile-cart-line__info">
                                             <strong>@(string.IsNullOrWhiteSpace(item.Descripcion) ? "Artículo sin descripción" : item.Descripcion)</strong>
                                             <span>Código: @item.IdArticulo · @FmtMoney(item.PrecioUnitario) ud.</span>
+                                            @foreach (var adicional in item.Adicionales)
+                                            {
+                                                <span>– @adicional.Texto</span>
+                                            }
                                             @if (item.EsPrecioOferta)
                                             {
                                                 <span class="pos-line__offer"><i class="bi bi-lightning-charge-fill"></i> Precio oferta</span>
@@ -7180,10 +7188,10 @@
                                         </div>
                                         <strong class="pos-mobile-cart-line__subtotal">@FmtMoney(item.Subtotal)</strong>
                                         <div class="pos-mobile-cart-line__quantity">
-                                            <button type="button" @onclick="() => ChangeQty(item.IdArticulo, -1m)" aria-label="Disminuir cantidad">−</button>
+                                            <button type="button" @onclick="() => ChangeQty(item, -1m)" aria-label="Disminuir cantidad">−</button>
                                             <input type="number" min="0" step="0.01" inputmode="decimal" @key="item.Cantidad" value="@FmtQuantityInput(item.Cantidad)" @onchange="eventArgs => SetCartItemQuantity(item, eventArgs)" aria-label="Cantidad de @item.Descripcion" />
-                                            <button type="button" @onclick="() => ChangeQty(item.IdArticulo, 1m)" aria-label="Aumentar cantidad">+</button>
-                                            <button type="button" class="pos-mobile-cart-line__remove" @onclick="() => RemoveItem(item.IdArticulo)" aria-label="Eliminar artículo"><i class="bi bi-trash3"></i></button>
+                                            <button type="button" @onclick="() => ChangeQty(item, 1m)" aria-label="Aumentar cantidad">+</button>
+                                            <button type="button" class="pos-mobile-cart-line__remove" @onclick="() => RemoveItem(item)" aria-label="Eliminar artículo"><i class="bi bi-trash3"></i></button>
                                         </div>
                                     </article>
                                 }
@@ -7249,12 +7257,12 @@
                                         }
                                         <div class="pos-line__controls" @onclick:stopPropagation="true">
                                             <button type="button" title="Disminuir cantidad"
-                                                    @onclick="() => ChangeQty(item.IdArticulo, -1m)">
+                                                    @onclick="() => ChangeQty(item, -1m)">
                                                 <i class="bi bi-dash"></i>
                                             </button>
                                             <strong>@FmtQty(item.Cantidad)</strong>
                                             <button type="button" title="Aumentar cantidad"
-                                                    @onclick="() => ChangeQty(item.IdArticulo, 1m)">
+                                                    @onclick="() => ChangeQty(item, 1m)">
                                                 <i class="bi bi-plus"></i>
                                             </button>
                                             <button type="button" class="pos-line__remove" title="Eliminar artículo"
@@ -7265,6 +7273,10 @@
                                         @if (!string.IsNullOrWhiteSpace(item.Observaciones))
                                         {
                                             <div class="pos-line__observation"><i class="bi bi-chat-left-text"></i> @item.Observaciones</div>
+                                        }
+                                        @foreach (var adicional in item.Adicionales)
+                                        {
+                                            <div class="pos-line__observation">– @adicional.Texto</div>
                                         }
                                     </div>
                                 </div>
@@ -7582,6 +7594,13 @@
             </div>
         </div>
     </section>
+}
+
+@if (_articuloAdicionales is { } articuloAdicionales)
+{
+    <SelectorAdicionales Articulo="@articuloAdicionales.Descripcion" Grupos="@_gruposAdicionales"
+                         PrecioBase="@articuloAdicionales.PrecioUnitario" Cantidad="@_cantidadAdicionales"
+                         OnConfirm="ConfirmarAdicionales" OnCancel="CerrarAdicionales" />
 }
 
 @if (_manualArticlePending is not null)
@@ -9993,9 +10012,12 @@
                         // al agregar, el carrito arranca vacío.
                         itemsACargar = EsCierrePedido
                             ? _pedidoContexto.Items
-                                .GroupBy(i => new { IdArticulo = i.IdArticulo.Trim(), i.Precio, i.TasaIva, i.Exento })
+                                .GroupBy(i => new { IdArticulo = i.IdArticulo.Trim(), i.Precio, i.TasaIva, i.Exento, i.Observaciones,
+                                    IdLinea = i.Adicionales.Count > 0 ? i.Id : 0,
+                                    Combinacion = PuntoVentaAdicionalesService.ClaveCombinacion(i.Adicionales) })
                                 .Select(g => new PuntoVentaPedidoItemDto
                                 {
+                                    Id = g.Key.IdLinea,
                                     IdArticulo = g.Key.IdArticulo,
                                     Descripcion = g.First().Descripcion,
                                     Presentacion = g.First().Presentacion,
@@ -10003,7 +10025,9 @@
                                     Cantidad = g.Sum(x => x.Cantidad),
                                     TasaIva = g.Key.TasaIva,
                                     Exento = g.Key.Exento,
-                                    Familia = g.First().Familia
+                                    Familia = g.First().Familia,
+                                    Observaciones = g.Key.Observaciones,
+                                    Adicionales = g.First().Adicionales
                                 })
                                 .ToList()
                             : [];
@@ -10021,7 +10045,9 @@
                             TasaIva = item.TasaIva,
                             Exento = item.Exento,
                             Familia = item.Familia,
-                            Observaciones = item.Observaciones
+                            Observaciones = item.Observaciones,
+                            Adicionales = item.Adicionales,
+                            IdLineaPedidoSalon = EsPedidoSalon && item.Id > 0 ? item.Id : null
                         });
                     }
 
@@ -10119,7 +10145,9 @@
             Cantidad = x.Cantidad,
             TasaIva = x.TasaIva,
             Exento = x.Exento,
-            Familia = x.Familia
+            Familia = x.Familia,
+            Observaciones = x.Observaciones,
+            Adicionales = x.Adicionales
         }).ToList();
 
         if (EsPedidoSalon)
@@ -10812,7 +10840,80 @@
             Pagina = pagina
         };
 
-    private void AddToCart(PuntoVentaArticleDto article, decimal? cantidad = null)
+    private PuntoVentaArticleDto? _articuloAdicionales;
+    private IReadOnlyList<PuntoVentaGrupoAdicional> _gruposAdicionales = [];
+    private decimal _cantidadAdicionales;
+    private bool _cargandoAdicionales;
+
+    private async Task AddToCart(PuntoVentaArticleDto article, decimal? cantidad = null)
+    {
+        if (_articuloAdicionales is not null || _cargandoAdicionales)
+            return;
+        if (EsPedidoSalon && !EsCierrePedido && !EsArticuloManual(article.IdArticulo))
+        {
+            _pedidoError = null;
+            _cargandoAdicionales = true;
+            try
+            {
+                var grupos = await AdicionalesSvc.GetGruposAsync(article.IdArticulo);
+                if (grupos.Count > 0)
+                {
+                    var unidades = cantidad ?? 1m;
+                    if (!cantidad.HasValue && _ingresoRapidoPendiente is { } ingreso && !_settings.ConfirmarCantidadPrecio)
+                    {
+                        if (ingreso.Modo == PosIngresoRapidoModo.Importe)
+                        {
+                            _pedidoError = "Ingresá la cantidad para elegir los adicionales de este artículo.";
+                            ConsumirIngresoRapido();
+                            return;
+                        }
+                        if (!PosIngresoRapidoCalculador.TryCalcularCantidad(ingreso, article.PrecioUnitario, out unidades, out var error))
+                        {
+                            _pedidoError = error;
+                            return;
+                        }
+                    }
+                    if (article.PrecioUnitario <= 0 || unidades <= 0)
+                    {
+                        _pedidoError = "El artículo con adicionales requiere precio y cantidad mayores que cero.";
+                        return;
+                    }
+                    _articuloAdicionales = article;
+                    _gruposAdicionales = grupos;
+                    _cantidadAdicionales = unidades;
+                    _needScanFocus = false;
+                    return;
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                _pedidoError = ex.Message;
+                return;
+            }
+            finally
+            {
+                _cargandoAdicionales = false;
+            }
+        }
+        AgregarArticuloSinSelector(article, cantidad);
+    }
+
+    private void ConfirmarAdicionales((IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales, string Observacion) seleccion)
+    {
+        if (_articuloAdicionales is not { } articulo)
+            return;
+        AddToCartCore(articulo, _cantidadAdicionales, seleccion.Adicionales, seleccion.Observacion);
+        ConsumirIngresoRapido();
+        CerrarAdicionales();
+    }
+
+    private void CerrarAdicionales()
+    {
+        _articuloAdicionales = null;
+        _gruposAdicionales = [];
+    }
+
+    private void AgregarArticuloSinSelector(PuntoVentaArticleDto article, decimal? cantidad)
     {
         var ingresoRapidoAplicado = false;
         var cantidadFinal = cantidad ?? 1m;
@@ -10986,47 +11087,37 @@
     private int? _cartScrollToIndex;
 
     private decimal GetMobileArticleQuantity(string idArticulo)
-        => _cartItems.FirstOrDefault(x => string.Equals(x.IdArticulo, idArticulo, StringComparison.OrdinalIgnoreCase))?.Cantidad ?? 0m;
+        => _cartItems.Where(x => string.Equals(x.IdArticulo, idArticulo, StringComparison.OrdinalIgnoreCase)).Sum(x => x.Cantidad);
 
-    private void ChangeMobileArticleQuantity(PuntoVentaArticleDto article, decimal delta)
+    private async Task ChangeMobileArticleQuantity(PuntoVentaArticleDto article, decimal delta)
     {
         var current = GetMobileArticleQuantity(article.IdArticulo);
-        if (current <= 0m && delta > 0m)
+        if (delta > 0m && (current <= 0m || EsPedidoSalon && !EsCierrePedido))
         {
-            AddToCart(article);
+            await AddToCart(article);
             return;
         }
 
+        if (_cartItems.Count(x => x.IdArticulo == article.IdArticulo) > 1)
+            return;
         ChangeQty(article.IdArticulo, delta);
     }
 
-    private void SetMobileArticleQuantity(PuntoVentaArticleDto article, ChangeEventArgs args)
+    private async Task SetMobileArticleQuantity(PuntoVentaArticleDto article, ChangeEventArgs args)
     {
-        SetCartQuantity(article.IdArticulo, args.Value?.ToString(), article);
+        var lineas = _cartItems.Where(x => x.IdArticulo == article.IdArticulo).Take(2).ToArray();
+        if (lineas.Length == 1)
+            SetCartItemQuantity(lineas[0], args);
+        else if (lineas.Length == 0 && TryParseMoney(args.Value?.ToString(), out var cantidad) && cantidad > 0)
+            await AddToCart(article, cantidad);
     }
 
     private void SetCartItemQuantity(PuntoVentaCartItemDto item, ChangeEventArgs args)
     {
-        SetCartQuantity(item.IdArticulo, args.Value?.ToString(), null);
-    }
-
-    private void SetCartQuantity(string idArticulo, string? value, PuntoVentaArticleDto? article)
-    {
-        if (!TryParseMoney(value, out var quantity) || quantity <= 0m)
-        {
-            RemoveItem(idArticulo);
-            return;
-        }
-
-        var existing = _cartItems.FirstOrDefault(x => string.Equals(x.IdArticulo, idArticulo, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-        {
-            existing.Cantidad = quantity;
-            return;
-        }
-
-        if (article is not null)
-            AddToCart(article, quantity);
+        if (!TryParseMoney(args.Value?.ToString(), out var quantity) || quantity <= 0m)
+            RemoveItem(item);
+        else
+            item.Cantidad = quantity;
     }
 
     private async Task HandleMobileSearchKeyDown(KeyboardEventArgs args)
@@ -11053,11 +11144,17 @@
         _mobileScrollToTop = true;
     }
 
-    private void AddToCartCore(PuntoVentaArticleDto article, decimal cantidad = 1m)
+    private void AddToCartCore(PuntoVentaArticleDto article, decimal cantidad = 1m,
+        IReadOnlyList<PuntoVentaAdicionalAplicado>? adicionales = null, string observacion = "")
     {
+        adicionales ??= [];
+        var combinacion = PuntoVentaAdicionalesService.ClaveCombinacion(adicionales);
+        var precio = article.PrecioUnitario + adicionales.Sum(a => a.PrecioAplicado);
         _chargeSuccess = null;
         var existing = _cartItems.FirstOrDefault(x => x.IdArticulo == article.IdArticulo
-            && string.IsNullOrWhiteSpace(x.Observaciones));
+            && x.Observaciones == observacion
+            && PuntoVentaAdicionalesService.ClaveCombinacion(x.Adicionales) == combinacion
+            && (!EsPedidoSalon || x.PrecioUnitario == precio && x.TasaIva == article.TasaIva && x.Exento == article.Exento));
         if (existing is not null)
         {
             existing.Cantidad += cantidad;
@@ -11071,13 +11168,15 @@
             IdArticulo = article.IdArticulo,
             Descripcion = article.Descripcion,
             Presentacion = article.Presentacion,
-            PrecioUnitario = article.PrecioUnitario,
+            PrecioUnitario = precio,
             PrecioOriginal = article.PrecioOriginal,
             EsPrecioOferta = article.EsPrecioOferta,
             Cantidad = cantidad,
             TasaIva = article.TasaIva,
             Exento = article.Exento,
-            Familia = article.Familia
+            Familia = article.Familia,
+            Observaciones = observacion,
+            Adicionales = adicionales
         });
     }
 
@@ -11370,15 +11469,11 @@
                     AbrirModalClaveCancelar(
                         "Cantidad negativa",
                         "Ingresá la clave para cargar una cantidad negativa.",
-                        () =>
-                        {
-                            AddToCart(art, cantidadIngresada ? cantidad : null);
-                            return Task.CompletedTask;
-                        });
+                        () => AddToCart(art, cantidadIngresada ? cantidad : null));
                 }
                 else
                 {
-                    AddToCart(art, cantidadIngresada ? cantidad : null);
+                    await AddToCart(art, cantidadIngresada ? cantidad : null);
                 }
             }
             else
@@ -11521,14 +11616,14 @@
         {
             foreach (var item in _cartItems.ToList())
             {
-                if (EsArticuloManual(item.IdArticulo))
+                if (EsArticuloManual(item.IdArticulo) || EsCierrePedido && EsPedidoSalon && item.Adicionales.Count > 0)
                     continue;
 
                 var article = await PuntoVentaSvc.GetArticuloPorCodigoAsync(item.IdArticulo, _cuentaCliente, _idPuntoVentaActual);
                 if (article is null || article.PrecioUnitario <= 0m)
                     continue;
 
-                item.PrecioUnitario = article.PrecioUnitario;
+                item.PrecioUnitario = article.PrecioUnitario + item.Adicionales.Sum(a => a.PrecioAplicado);
                 item.PrecioOriginal = article.PrecioOriginal;
                 item.EsPrecioOferta = article.EsPrecioOferta;
                 item.TasaIva = article.TasaIva;
@@ -12422,7 +12517,15 @@
     }
 
     private Task HandleSaveShortcutAsync()
-        => _showChargeModal ? ConfirmChargeAsync(false) : OpenChargeModalAsync();
+    {
+        if (_articuloAdicionales is not null || _cargandoAdicionales)
+            return Task.CompletedTask;
+        if (_showChargeModal)
+            return ConfirmChargeAsync(false);
+        return _pedidoContexto is not null && !EsCierrePedido
+            ? GuardarPedidoDesdeCarritoAsync()
+            : OpenChargeModalAsync();
+    }
 
     private Task HandleClearCartShortcutAsync()
     {
@@ -12434,7 +12537,9 @@
 
     private Task HandleEscapeShortcutAsync()
     {
-        if (_showClaveCancelarModal)
+        if (_articuloAdicionales is not null)
+            CerrarAdicionales();
+        else if (_showClaveCancelarModal)
             CerrarModalClaveCancelar();
         else if (_showPublicQrModal)
             ClosePublicQrModal();
@@ -12476,10 +12581,37 @@
         return Task.CompletedTask;
     }
 
+    private async Task<string?> RevisarCobroSalonAsync()
+    {
+        if (!EsPedidoSalon || !EsCierrePedido || _pedidoContexto is null)
+            return null;
+
+        try
+        {
+            var pedido = await PedidoSvc.GetPedidoByIdAsync(_pedidoContexto.Id);
+            if (pedido?.ComprobanteEnRevision is { } comprobante)
+                return $"El comprobante {comprobante} de esta mesa ya se generó. Revisá el cobro antes de continuar.";
+            if (pedido is null || !PuntoVentaSalonMesaEstadoKeys.Abiertos.Contains(pedido.Estado.Trim()))
+                return "La mesa ya fue cobrada o liberada. Actualizá el salón.";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
     private async Task OpenChargeModalAsync()
     {
         if (!_cartItems.Any())
             return;
+
+        _chargeError = await RevisarCobroSalonAsync();
+        if (_chargeError is not null)
+        {
+            _pedidoError = _chargeError;
+            return;
+        }
 
         if (_idPuntoVentaActual > 0 && _turnoActual is null)
         {
@@ -13026,6 +13158,9 @@
 
         try
         {
+            _chargeError = await RevisarCobroSalonAsync();
+            if (_chargeError is not null)
+                return;
             await PuntoVentaSvc.ValidarPrerequisitosCobroAsync(_tipoComprobanteSeleccionado);
         }
         catch (Exception ex)
@@ -13411,6 +13546,7 @@
                 .Select(x => new PuntoVentaCartItemDto
                 {
                     OrigenLineaId = x.OrigenLineaId,
+                    IdLineaPedidoSalon = x.IdLineaPedidoSalon,
                     IdArticulo = x.IdArticulo,
                     Descripcion = x.Descripcion,
                     Presentacion = x.Presentacion,
@@ -13421,7 +13557,8 @@
                     TasaIva = x.TasaIva,
                     Exento = x.Exento,
                     Familia = x.Familia,
-                    Observaciones = x.Observaciones
+                    Observaciones = x.Observaciones,
+                    Adicionales = x.Adicionales
                 })
                 .ToList();
 
@@ -13441,6 +13578,7 @@
 
             var saleRequest = new PuntoVentaSaleRequestDto
             {
+                IdPedidoSalon = EsPedidoSalon && EsCierrePedido ? _pedidoContexto?.Id : null,
                 IdNotaPedidoEdicion = _editandoNotaPedidoId,
                 CuentaCliente = !string.IsNullOrEmpty(_cuentaCliente) ? _cuentaCliente : _settings.CuentaConsumidorFinal,
                 ClienteEventual = _clienteEventual is null
@@ -13526,7 +13664,7 @@
                 }
             }
 
-            if (_pedidoContexto is not null)
+            if (_pedidoContexto is not null && !result.PedidoSalonCerrado)
             {
                 try
                 {

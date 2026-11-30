@@ -371,6 +371,18 @@ Horas de desarrollo, pruebas y ajuste técnico. El tiempo de respuesta de provee
 
 Primero validar grabación, impresoras y fiscalización sobre copia de una base representativa. Luego activar Salón y Mostrador por configuración, publicar carta en una sucursal piloto y sumar la segunda después de verificar precios, enrutamiento, cobros, reintentos y visibilidad por punto. Deshabilitar la entrada pública desde configuración durante una incidencia y conservar las operaciones en curso para conciliarlas.
 
+### Verificación inicial de la etapa 1
+
+En la base aislada de pruebas se aplicaron dos veces las actualizaciones `2026-11-30-003__ventas_pos_adicionales_estructura.sql` y `2026-11-30-004__ventas_pos_identidad_linea_comprobante.sql`. El alta SQL de una proforma creó dos líneas del mismo artículo a $8.500 cada una ($7.024,7934 sin IVA por línea), con IDs y secuencias distintos. Cada opción y observación quedó asociada a su línea. Se verificó con `DATALENGTH` que la cabecera no agregó relleno final a `TC` ni `CUENTA`. El rollback revirtió la cabecera, las líneas y los datos de ensayo. Las migraciones quedaron instaladas en la copia.
+
+El selector compartido quedó integrado a la carga de mesas en Mostrador. Salón vuelve a resolver las opciones y el precio antes de grabar el detalle y conserva las opciones por renglón en la misma transacción. La vista de la mesa, la precuenta, cocina y la comandera muestran las opciones guardadas. La carga del carrito para cobrar la mesa conserva las combinaciones distintas aunque tengan el mismo precio.
+
+La solapa **Ventas → Configuración → Adicionales** administra grupos, opciones, precios, orden y artículos asignados. Las bajas son lógicas para los grupos y las opciones ya guardadas. El servicio revalida los límites y detecta cambios concurrentes. La habilitación de Salón se guarda en `POS-ADICIONALES-HABILITADO` y requiere un administrador central o un superadministrador de una sesión autorizada. Mostrador autónomo, Delivery y carta QR quedan pendientes.
+
+El cierre de una mesa con adicionales guarda el comprobante, los renglones y sus opciones en una misma transacción. Si falla una línea, se revierte la cabecera y todo su detalle. Una vez generado el comprobante, el registro de la operación impide emitir otro para la misma mesa. La confirmación final vincula el comprobante y cierra la mesa. Si el circuito se interrumpe después de la grabación y antes de confirmar, AlfaCore muestra el comprobante para revisar y bloquea la repetición. Queda pendiente la recuperación automática de CAE, asiento y cobranza.
+
+`PuntoVentaAdicionalesSqlTests` reproduce el ensayo SQL en una copia con las migraciones, una proforma de referencia y precios configurados con IVA. La segunda prueba usa los servicios de Salón, Cocina y Punto de Venta, con catálogo temporal y precio base de ensayo. Verifica el rechazo de un renglón sin recargo, dos opciones de $8.500 en una comanda, la reversión al fallar una línea, el vínculo de ambas opciones al remito de $17.000 y el bloqueo de un cierre repetido. Ambas pruebas pasaron en la base aislada. Se habilitan con `ALFACORE_TEST_SQL` y el nombre explícito de la base en `ALFACORE_POS_ADICIONALES_TEST_DB`. El cierre de ensayo por remito deja pendientes la prueba con CAE y cobranza, y la lectura desde el ejecutable VB6.
+
 ## 5. Riesgos y decisiones antes de implementar
 
 | Tema | Decisión pendiente |

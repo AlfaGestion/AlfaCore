@@ -1,0 +1,39 @@
+.acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem;
+    align-items: center;
+    margin-bottom: .75rem;
+}
+
+.acciones label,
+.campos label {
+    display: grid;
+    gap: .25rem;
+}
+
+.tabla-contenedor { overflow-x: auto; }
+.grupos { width: 100%; border-collapse: collapse; }
+.grupos :is(th, td) { border-bottom: 1px solid var(--alfa-border-default); padding: .45rem .55rem; text-align: left; }
+.paginador { margin-top: .75rem; }
+
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: .65rem;
+    align-items: end;
+}
+
+.opcion {
+    margin-bottom: .65rem;
+    padding: .65rem;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-sm);
+}
+
+.opcion details { margin-top: .5rem; }
+.opcion .acciones { margin: .5rem 0 0; }
+.articulo { margin-top: .5rem; }
+.articulo span { flex: 1 1 14rem; }
+.orden { width: 6rem; }

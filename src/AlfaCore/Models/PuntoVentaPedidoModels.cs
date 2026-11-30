@@ -27,6 +27,7 @@ public static class PuntoVentaPedidoEstadoKeys
 public sealed class PuntoVentaPedidoItemDto
 {
     public int Id { get; set; }
+    public IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales { get; set; } = [];
     public string IdArticulo { get; set; } = string.Empty;
     public string Descripcion { get; set; } = string.Empty;
     public string IdUnidad { get; set; } = string.Empty;
@@ -43,6 +44,7 @@ public sealed class PuntoVentaPedidoItemDto
 public sealed class PuntoVentaPedidoDto
 {
     public int Id { get; set; }
+    public string? ComprobanteEnRevision { get; set; }
     public string Tc { get; set; } = string.Empty;
     public string IdComprobante { get; set; } = string.Empty;
     public int IdPuntoVenta { get; set; }

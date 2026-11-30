@@ -188,6 +188,10 @@ public sealed class PuntoVentaCocinaService(
         var lineas = (await cn.QueryAsync<PuntoVentaCocinaLineaDto>(new CommandDefinition(
             LineasSelect, new { Ids = comandas.Select(c => c.IdComanda).ToList() }, cancellationToken: ct))).ToList();
 
+        var adicionales = await PuntoVentaAdicionalesService.CargarAplicadosAsync(cn, null, lineas.Select(l => l.Id), ct);
+        foreach (var linea in lineas)
+            linea.Adicionales = adicionales[linea.Id].ToArray();
+
         foreach (var comanda in comandas)
         {
             comanda.Lineas = lineas

@@ -165,6 +165,9 @@ public sealed class PuntoVentaSalonService(
             ORDER BY ID;
             """, new { Id = idPedido }, tx, cancellationToken: ct))).ToList();
 
+        var adicionales = await PuntoVentaAdicionalesService.CargarAplicadosAsync(cn, tx, detalle.Lineas.Select(l => l.Id), ct);
+        foreach (var linea in detalle.Lineas)
+            linea.Adicionales = adicionales[linea.Id].ToArray();
         return detalle;
     }
 
@@ -343,8 +346,46 @@ public sealed class PuntoVentaSalonService(
                 var estadoMesa = await RequireAbiertaAsync(cn, tx, idPedido, token);
                 await RequireNoAgotadosAsync(cn, tx, idPedido, validos.Select(i => i.IdArticulo), token);
 
+                var habilitado = await PuntoVentaAdicionalesService.HabilitadoAsync(cn, tx, token);
+                var catalogo = new Dictionary<string, IReadOnlyList<PuntoVentaGrupoAdicional>>(StringComparer.OrdinalIgnoreCase);
+                var precios = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+                var contexto = habilitado
+                    ? await cn.QuerySingleAsync<(int Punto, string Cliente)>(new CommandDefinition("""
+                        SELECT IDPUNTOVENTA, ISNULL(IDCLIENTE, '') FROM dbo.POS_PEDIDO WHERE ID = @Id;
+                        """, new { Id = idPedido }, tx, cancellationToken: token))
+                    : default;
                 foreach (var item in validos)
-                    await InsertLineaAsync(cn, tx, idPedido, item, PuntoVentaSalonLineaEstadoKeys.Pendiente, origenNormalizado, usuario, token);
+                {
+                    var articulo = item.IdArticulo.Trim();
+                    if (!catalogo.TryGetValue(articulo, out var grupos))
+                    {
+                        grupos = await PuntoVentaAdicionalesService.CargarGruposAsync(cn, tx, articulo, token, habilitado);
+                        catalogo.Add(articulo, grupos);
+                    }
+                    if (!PuntoVentaAdicionalesService.TryResolver(grupos, item.Adicionales.Select(a => a.IdItem),
+                            out var aplicados, out var error))
+                        throw new InvalidOperationException($"{item.Descripcion}: {error}");
+
+                    if (grupos.Count > 0)
+                    {
+                        if (!precios.TryGetValue(articulo, out var precioBase))
+                        {
+                            var producto = await puntoVentaService.GetArticuloPorCodigoAsync(articulo, contexto.Cliente.Trim(), contexto.Punto, token);
+                            if (producto is null || producto.PrecioUnitario <= 0)
+                                throw new InvalidOperationException($"No hay un precio vigente para {item.Descripcion}.");
+                            precioBase = producto.PrecioUnitario;
+                            precios.Add(articulo, precioBase);
+                        }
+                        if (precioBase + aplicados.Sum(a => a.PrecioAplicado) != item.Precio
+                            || PuntoVentaAdicionalesService.ClaveCombinacion(aplicados) != PuntoVentaAdicionalesService.ClaveCombinacion(item.Adicionales))
+                            throw new InvalidOperationException($"Cambió el precio o las opciones de {item.Descripcion}. Volvé a elegir el artículo.");
+                    }
+
+                    var idLinea = await InsertLineaAsync(cn, tx, idPedido, item, PuntoVentaSalonLineaEstadoKeys.Pendiente,
+                        origenNormalizado, usuario, token);
+                    if (aplicados.Count > 0)
+                        await PuntoVentaAdicionalesService.GuardarAplicadosAsync(cn, tx, idLinea, aplicados, token);
+                }
 
                 await AsignarDestinosAsync(cn, tx, idPedido, token);
 
@@ -457,6 +498,9 @@ public sealed class PuntoVentaSalonService(
                 if (linea.Estado == PuntoVentaSalonLineaEstadoKeys.Pendiente)
                 {
                     // Nunca salio a cocina: se borra sin dejar rastro.
+                    if (await PuntoVentaAdicionalesService.HayTablaDetalleAsync(cn, tx, token))
+                        await cn.ExecuteAsync(new CommandDefinition(
+                            "DELETE FROM dbo.POS_PEDIDO_DET_OPC WHERE IDLINEA = @Id;", new { Id = idLinea }, tx, cancellationToken: token));
                     await cn.ExecuteAsync(new CommandDefinition(
                         "DELETE FROM dbo.POS_PEDIDO_DET WHERE ID = @Id;", new { Id = idLinea }, tx, cancellationToken: token));
                 }
@@ -745,6 +789,14 @@ public sealed class PuntoVentaSalonService(
             throw new InvalidOperationException("No se encontró la mesa indicada.");
         if (!PuntoVentaSalonMesaEstadoKeys.Abiertos.Contains(estado.Trim()))
             throw new InvalidOperationException("La mesa ya fue cobrada o liberada. Actualizá el salón.");
+        if (await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            IF OBJECT_ID(N'dbo.POS_VENTA_OPERACION', N'U') IS NULL
+                SELECT CONVERT(bit, 0);
+            ELSE
+                SELECT CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.POS_VENTA_OPERACION WHERE IDPEDIDO = @Id)
+                    THEN 1 ELSE 0 END);
+            """, new { Id = idPedido }, tx, cancellationToken: ct)))
+            throw new InvalidOperationException("Esta mesa tiene un comprobante en proceso. Revisá el cobro antes de modificarla.");
         return estado.Trim();
     }
 
@@ -768,14 +820,15 @@ public sealed class PuntoVentaSalonService(
         Observaciones = "Cubiertos"
     };
 
-    private static Task InsertLineaAsync(SqlConnection cn, SqlTransaction tx, int idPedido, PuntoVentaPedidoItemDto item, string estado, string origen, string usuario, CancellationToken ct)
-        => cn.ExecuteAsync(new CommandDefinition("""
+    private static Task<int> InsertLineaAsync(SqlConnection cn, SqlTransaction tx, int idPedido, PuntoVentaPedidoItemDto item, string estado, string origen, string usuario, CancellationToken ct)
+        => cn.ExecuteScalarAsync<int>(new CommandDefinition("""
             INSERT INTO dbo.POS_PEDIDO_DET
                 (IDPEDIDO, IDARTICULO, DESCRIPCION, IDUNIDAD, PRESENTACION, CANTIDAD, PRECIO, TASAIVA, EXENTO, FAMILIA, OBSERVACIONES,
                  ESTADO, ORIGEN, USUARIO, FECHAHORA_ALTA, FECHAHORA_ENVIO)
             VALUES
                 (@IdPedido, @IdArticulo, @Descripcion, @IdUnidad, @Presentacion, @Cantidad, @Precio, @TasaIva, @Exento, @Familia, @Observaciones,
                  @Estado, @Origen, @Usuario, GETDATE(), CASE WHEN @Estado = 'PENDIENTE' THEN NULL ELSE GETDATE() END);
+            SELECT CONVERT(int, SCOPE_IDENTITY());
             """, new
         {
             IdPedido = idPedido,

@@ -110,6 +110,10 @@
                                         <span class="cocina-linea__cant">@PuntoVentaSalonTickets.FmtQty(linea.Cantidad)</span>
                                         <span class="cocina-linea__desc">
                                             @linea.Descripcion
+                                            @foreach (var adicional in linea.Adicionales)
+                                            {
+                                                <small>– @adicional.Texto</small>
+                                            }
                                             @if (!string.IsNullOrWhiteSpace(linea.Observaciones))
                                             {
                                                 <small>@linea.Observaciones</small>

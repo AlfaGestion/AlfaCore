@@ -96,6 +96,7 @@ public sealed class PuntoVentaSalonMesaDto
 public sealed class PuntoVentaSalonLineaDto
 {
     public int Id { get; set; }
+    public IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales { get; set; } = [];
     public string IdArticulo { get; set; } = string.Empty;
     public string Descripcion { get; set; } = string.Empty;
     public decimal Cantidad { get; set; }
@@ -167,6 +168,7 @@ public sealed class PuntoVentaCocinaComandaDto
 public sealed class PuntoVentaCocinaLineaDto
 {
     public int Id { get; set; }
+    public IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales { get; set; } = [];
     public int IdComanda { get; set; }
     public string IdArticulo { get; set; } = string.Empty;
     public string Descripcion { get; set; } = string.Empty;

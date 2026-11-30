@@ -1,0 +1,74 @@
+@using AlfaCore.Services
+
+<AlfaDialog Open="true" Title="Adicionales" Description="@Articulo"
+            ErrorMessage="@_error" OnClose="@OnCancel">
+    <ChildContent>
+        @foreach (var grupo in Grupos)
+        {
+            <fieldset class="opciones">
+                <legend>@(grupo.EsQuitar ? $"Quitar · {grupo.Nombre}" : grupo.Nombre)</legend>
+                @foreach (var opcion in grupo.Opciones)
+                {
+                    <AlfaCheckbox @key="opcion.Id" Value="@_seleccion.Contains(opcion.Id)"
+                                  ValueChanged="marcado => Seleccionar(grupo, opcion.Id, marcado == true)">
+                        @opcion.Descripcion
+                        @if (!grupo.EsQuitar && opcion.Precio != 0)
+                        {
+                            <span>+ @PuntoVentaSalonTickets.FmtMoney(opcion.Precio)</span>
+                        }
+                    </AlfaCheckbox>
+                }
+                <small>@grupo.Minimo a @grupo.Maximo por unidad</small>
+            </fieldset>
+        }
+        <label class="observacion">
+            Observación
+            <textarea @bind="_observacion" rows="2" maxlength="250"></textarea>
+        </label>
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="@(() => OnCancel.InvokeAsync())">Cancelar</AlfaButton>
+        <AlfaButton OnClick="ConfirmarAsync">Agregar · @PuntoVentaSalonTickets.FmtMoney(PrecioTotal)</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    [Parameter, EditorRequired] public string Articulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<PuntoVentaGrupoAdicional> Grupos { get; set; } = [];
+    [Parameter] public decimal PrecioBase { get; set; }
+    [Parameter] public decimal Cantidad { get; set; }
+    [Parameter] public EventCallback<(IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales, string Observacion)> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly HashSet<int> _seleccion = [];
+    private string _observacion = string.Empty;
+    private string _error = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        foreach (var grupo in Grupos.Where(g => !g.EsQuitar))
+            _seleccion.UnionWith(grupo.Opciones.Where(o => o.Predeterminado).Take(grupo.Maximo).Select(o => o.Id));
+    }
+
+    private decimal PrecioTotal => Cantidad * (PrecioBase + Grupos.Where(g => !g.EsQuitar)
+        .SelectMany(g => g.Opciones).Where(o => _seleccion.Contains(o.Id)).Sum(o => o.Precio));
+
+    private void Seleccionar(PuntoVentaGrupoAdicional grupo, int id, bool marcado)
+    {
+        _error = string.Empty;
+        if (marcado)
+        {
+            if (grupo.EsUnico)
+                _seleccion.ExceptWith(grupo.Opciones.Select(o => o.Id));
+            _seleccion.Add(id);
+        }
+        else
+            _seleccion.Remove(id);
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (PuntoVentaAdicionalesService.TryResolver(Grupos, _seleccion, out var aplicados, out _error))
+            await OnConfirm.InvokeAsync((aplicados, _observacion.Trim()));
+    }
+}

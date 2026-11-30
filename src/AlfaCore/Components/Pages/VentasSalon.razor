@@ -258,6 +258,10 @@
                                 <span class="salon-linea__cant">@FmtQty(linea.Cantidad)</span>
                                 <span class="salon-linea__desc">
                                     @linea.Descripcion
+                                    @foreach (var adicional in linea.Adicionales)
+                                    {
+                                        <small>– @adicional.Texto</small>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(linea.Observaciones) && linea.Observaciones != "Cubiertos")
                                     {
                                         <small>@linea.Observaciones</small>

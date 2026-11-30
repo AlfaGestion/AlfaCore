@@ -1,0 +1,443 @@
+@using AlfaCore.Services
+@inject ConfiguracionAdicionalesService Servicio
+@inject IAppUiOperationService UiOps
+
+<AlfaNotification Message="@_aviso" OnDismiss="() => _aviso = null" />
+
+@if (_cargando)
+{
+    <p role="status">Cargando adicionales…</p>
+}
+else if (!_disponible)
+{
+    @if (_aviso is null)
+    {
+        <p>La base activa requiere las actualizaciones de adicionales.</p>
+    }
+    <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="RecargarAsync">Volver a consultar</AlfaButton>
+}
+else
+{
+    <section class="panel-card">
+        <div class="acciones">
+            <span>@(_habilitado ? "Adicionales habilitados en Salón" : "Adicionales deshabilitados en Salón")</span>
+            @if (_puedeEditar)
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="@_ocupado"
+                            OnClick="() => _confirmarHabilitacion = true">@(_habilitado ? "Deshabilitar" : "Habilitar")</AlfaButton>
+            }
+        </div>
+        <form class="acciones" @onsubmit="BuscarAsync" @onsubmit:preventDefault>
+            <label>
+                Buscar grupo
+                <input class="cfgarca-input" @bind="_texto" maxlength="100" />
+            </label>
+            <AlfaButton Type="submit" Variant="AlfaButtonVariant.Secondary" Disabled="@_ocupado">Buscar</AlfaButton>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_ocupado" OnClick="AbrirVista">Configurar vista</AlfaButton>
+            @if (_puedeEditar)
+            {
+                <AlfaButton Icon="bi bi-plus-lg" Disabled="@_ocupado" OnClick="Nuevo">Nuevo grupo</AlfaButton>
+            }
+        </form>
+
+        @if (_grupos.Items.Count > 0)
+        {
+            <div class="tabla-contenedor">
+                <table class="grupos">
+                    <thead>
+                        <tr>
+                            @foreach (var columna in _vista.Columnas)
+                            {
+                                <th scope="col">@Titulo(columna)</th>
+                            }
+                            <th scope="col">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ string? modoAnterior = null; }
+                        @foreach (var grupo in _grupos.Items)
+                        {
+                            @if (_vista.AgruparPorModo && modoAnterior != grupo.Modo)
+                            {
+                                <tr><th scope="rowgroup" colspan="@(_vista.Columnas.Count + 1)">@Modo(grupo.Modo)</th></tr>
+                                modoAnterior = grupo.Modo;
+                            }
+                            <tr @key="grupo.Id">
+                                @foreach (var columna in _vista.Columnas)
+                                {
+                                    <td>@Celda(grupo, columna)</td>
+                                }
+                                <td><AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_ocupado"
+                                                OnClick="() => EditarAsync(grupo.Id)">@(_puedeEditar ? "Editar" : "Ver")</AlfaButton></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p role="status">No se encontraron grupos.</p>
+        }
+
+        @if (_grupos.Total > 0)
+        {
+            <div class="acciones paginador">
+                <span>@_grupos.Total grupos · Página @_grupos.PageNumber de @_grupos.TotalPages</span>
+                <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Disabled="@(_ocupado || !_grupos.HasPrev)"
+                            OnClick="() => ListarAsync(_grupos.PageNumber - 1)">Anterior</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Disabled="@(_ocupado || !_grupos.HasNext)"
+                            OnClick="() => ListarAsync(_grupos.PageNumber + 1)">Siguiente</AlfaButton>
+            </div>
+        }
+    </section>
+}
+
+@if (_grupo is { } grupoActual)
+{
+    <AlfaDialog Open="true" Title="@(grupoActual.Id == 0 ? "Nuevo grupo" : grupoActual.Nombre)"
+                Size="AlfaDialogSize.Lg" Loading="@_ocupado" ErrorMessage="@_errorEdicion" OnClose="CerrarEditor">
+        <ChildContent>
+            <fieldset disabled="@(!_puedeEditar || _ocupado)">
+                <div class="campos">
+                    <label>Nombre <input class="cfgarca-input" @bind="grupoActual.Nombre" maxlength="100" /></label>
+                    <label>Modo
+                        <select class="cfgarca-select" @bind="grupoActual.Modo">
+                            <option value="AGREGAR">Agregar</option>
+                            <option value="QUITAR">Quitar</option>
+                        </select>
+                    </label>
+                    <label>Selección
+                        <select class="cfgarca-select" @bind="grupoActual.Tipo" @bind:after="AjustarTipo">
+                            <option value="UNICA">Única</option>
+                            <option value="MULTIPLE">Múltiple</option>
+                        </select>
+                    </label>
+                    <label>Mínimo <input class="cfgarca-input" type="number" min="0" @bind="grupoActual.Minimo" /></label>
+                    <label>Máximo <input class="cfgarca-input" type="number" min="1" @bind="grupoActual.Maximo" disabled="@(grupoActual.Tipo == "UNICA")" /></label>
+                    <AlfaCheckbox Value="@grupoActual.Activo" ValueChanged="v => grupoActual.Activo = v == true">Grupo activo</AlfaCheckbox>
+                </div>
+                <h3>Opciones</h3>
+                @for (var i = 0; i < grupoActual.Opciones.Count; i++)
+                {
+                    var indice = i;
+                    var opcion = grupoActual.Opciones[i];
+                    <div class="opcion" @key="opcion">
+                        <div class="campos">
+                            <label>Descripción <input class="cfgarca-input" @bind="opcion.Descripcion" maxlength="120" /></label>
+                            @if (grupoActual.Modo == "AGREGAR")
+                            {
+                                <label>Precio adicional <input class="cfgarca-input" type="number" step="0.0001" min="0" @bind="opcion.Precio" /></label>
+                                <AlfaCheckbox Value="@opcion.Predeterminado" ValueChanged="v => opcion.Predeterminado = v == true">Inicial</AlfaCheckbox>
+                            }
+                            <AlfaCheckbox Value="@opcion.Activo" ValueChanged="v => opcion.Activo = v == true">Activa</AlfaCheckbox>
+                        </div>
+                        <details>
+                            <summary>Artículo vinculado</summary>
+                            <div class="campos">
+                                <label>Código <input class="cfgarca-input" @bind="opcion.ArticuloVinculado" maxlength="25" /></label>
+                                <label>Cantidad <input class="cfgarca-input" type="number" step="0.0001" min="0" @bind="opcion.CantidadVinculada" /></label>
+                            </div>
+                        </details>
+                        @if (_puedeEditar)
+                        {
+                            <div class="acciones">
+                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(indice == 0)"
+                                            OnClick="() => Mover(grupoActual.Opciones, indice, -1)">Subir</AlfaButton>
+                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(indice == grupoActual.Opciones.Count - 1)"
+                                            OnClick="() => Mover(grupoActual.Opciones, indice, 1)">Bajar</AlfaButton>
+                                @if (opcion.Id == 0)
+                                {
+                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm"
+                                                OnClick="() => grupoActual.Opciones.Remove(opcion)">Quitar</AlfaButton>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                @if (_puedeEditar)
+                {
+                    <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="() => grupoActual.Opciones.Add(new())">Agregar opción</AlfaButton>
+                }
+                <h3>Artículos asignados</h3>
+                @if (_puedeEditar)
+                {
+                    <AlfaLookup TItem="ArticuloAdicionalConfiguracion" Label="Buscar por código o descripción" MinimumCharacters="1"
+                                SearchFunc="Servicio.BuscarArticulosAsync" ItemKey="a => a.Codigo" SelectedItemChanged="AsignarArticulo"
+                                @bind-SearchText="_buscarArticulo">
+                        <ItemTemplate Context="articulo">@articulo.Codigo · @articulo.Descripcion</ItemTemplate>
+                    </AlfaLookup>
+                }
+                @foreach (var articulo in grupoActual.Articulos)
+                {
+                    <div class="acciones articulo" @key="articulo.Codigo">
+                        <span>@articulo.Codigo · @articulo.Descripcion</span>
+                        <label>Orden <input class="cfgarca-input orden" type="number" min="0" max="32767" @bind="articulo.Orden" /></label>
+                        @if (_puedeEditar)
+                        {
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm"
+                                        OnClick="() => grupoActual.Articulos.Remove(articulo)">Desasignar</AlfaButton>
+                        }
+                    </div>
+                }
+            </fieldset>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="@_ocupado" OnClick="CerrarEditor">@(_puedeEditar ? "Cancelar" : "Cerrar")</AlfaButton>
+            @if (_puedeEditar)
+            {
+                <AlfaButton Loading="@_ocupado" OnClick="GuardarGrupoAsync">Guardar grupo</AlfaButton>
+            }
+        </Footer>
+    </AlfaDialog>
+}
+
+@if (_confirmarHabilitacion)
+{
+    <AlfaDialog Open="true" Title="@(_habilitado ? "Deshabilitar adicionales" : "Habilitar adicionales")"
+                ErrorMessage="@_errorEdicion" Loading="@_ocupado" OnClose="CerrarHabilitacion">
+        <ChildContent>
+            <p>@(_habilitado ? "Las ventas nuevas de Salón dejarán de pedir opciones. Se conserva lo que ya se guardó." : "Salón mostrará el selector para los artículos con grupos activos.")</p>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="@_ocupado" OnClick="CerrarHabilitacion">Cancelar</AlfaButton>
+            <AlfaButton Loading="@_ocupado" OnClick="GuardarHabilitacionAsync">Confirmar</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+}
+
+@if (_columnasEdicion is { } columnas)
+{
+    <AlfaDialog Open="true" Title="Configurar vista" Size="AlfaDialogSize.Sm"
+                Loading="@_ocupado" ErrorMessage="@_errorEdicion" OnClose="CerrarVista">
+        <ChildContent>
+            @for (var i = 0; i < columnas.Count; i++)
+            {
+                var indice = i;
+                var columna = columnas[i];
+                <div class="acciones" @key="columna">
+                    <AlfaCheckbox Value="@_visibles.Contains(columna)"
+                                  ValueChanged="v => CambiarVisibilidad(columna, v == true)">@Titulo(columna)</AlfaCheckbox>
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(indice == 0)"
+                                OnClick="() => Mover(columnas, indice, -1)">Subir</AlfaButton>
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(indice == columnas.Count - 1)"
+                                OnClick="() => Mover(columnas, indice, 1)">Bajar</AlfaButton>
+                </div>
+            }
+            <AlfaCheckbox Value="@_agruparEdicion" ValueChanged="v => _agruparEdicion = v == true">Agrupar por modo</AlfaCheckbox>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="@_ocupado" OnClick="CerrarVista">Cancelar</AlfaButton>
+            <AlfaButton Loading="@_ocupado" OnClick="GuardarVistaAsync">Guardar vista</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+}
+
+@code {
+    private const int TamanoPagina = 50;
+    private bool _cargando = true, _disponible, _habilitado, _puedeEditar, _ocupado, _confirmarHabilitacion, _agruparEdicion;
+    private string _texto = "", _filtroAplicado = "", _buscarArticulo = "";
+    private string? _errorEdicion;
+    private AppUiMessage? _aviso;
+    private PagedResult<GrupoAdicionalListado> _grupos = new();
+    private VistaAdicionales _vista = new(VistaAdicionales.ColumnasDisponibles, false);
+    private GrupoAdicionalConfiguracion? _grupo;
+    private List<string>? _columnasEdicion;
+    private HashSet<string> _visibles = [];
+
+    protected override Task OnInitializedAsync() => RecargarAsync();
+
+    private async Task RecargarAsync()
+    {
+        _cargando = true;
+        _aviso = null;
+        try
+        {
+            var resultado = await UiOps.RunAsync(() => Servicio.EstadoAsync(), "No se pudo cargar la configuración de adicionales.");
+            if (!resultado.Success)
+            {
+                _aviso = resultado.Feedback;
+                return;
+            }
+            (_disponible, _habilitado, _puedeEditar) = resultado.Value;
+            if (!_disponible)
+                return;
+            var vista = await UiOps.RunAsync(() => Servicio.ObtenerVistaAsync(), "No se pudo cargar la vista.");
+            if (vista.Success && vista.Value is not null)
+                _vista = vista.Value;
+            else
+                _aviso = vista.Feedback;
+            await ListarAsync(1);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private async Task ListarAsync(int pagina)
+    {
+        if (_ocupado || pagina < 1)
+            return;
+        _ocupado = true;
+        try
+        {
+            var resultado = await UiOps.RunAsync(
+                () => Servicio.ListarAsync(_filtroAplicado, pagina, TamanoPagina, _vista.AgruparPorModo), "No se pudieron listar los grupos.");
+            if (resultado.Success && resultado.Value is not null)
+                _grupos = resultado.Value;
+            else
+                _aviso = resultado.Feedback;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private Task BuscarAsync()
+    {
+        if (_ocupado)
+            return Task.CompletedTask;
+        _filtroAplicado = _texto.Trim();
+        return ListarAsync(1);
+    }
+
+    private void Nuevo()
+    {
+        _errorEdicion = null;
+        _buscarArticulo = "";
+        _grupo = new() { Opciones = [new()] };
+    }
+
+    private async Task EditarAsync(int id)
+    {
+        _errorEdicion = null;
+        _buscarArticulo = "";
+        _ocupado = true;
+        try
+        {
+            var resultado = await UiOps.RunAsync(() => Servicio.ObtenerAsync(id), "No se pudo abrir el grupo.");
+            if (resultado.Success)
+                _grupo = resultado.Value;
+            else
+                _aviso = resultado.Feedback;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private void AjustarTipo()
+    {
+        if (_grupo is { Tipo: "UNICA" } grupo)
+        {
+            grupo.Maximo = 1;
+            grupo.Minimo = Math.Min(grupo.Minimo, 1);
+        }
+    }
+
+    private void AsignarArticulo(ArticuloAdicionalConfiguracion? articulo)
+    {
+        if (_grupo is null || articulo is null)
+            return;
+        if (_grupo.Articulos.All(a => !string.Equals(a.Codigo, articulo.Codigo, StringComparison.OrdinalIgnoreCase)))
+            _grupo.Articulos.Add(articulo);
+        _buscarArticulo = "";
+    }
+
+    private void CerrarEditor() { _grupo = null; _errorEdicion = null; }
+    private void CerrarHabilitacion() { _confirmarHabilitacion = false; _errorEdicion = null; }
+    private void CerrarVista() { _columnasEdicion = null; _errorEdicion = null; }
+
+    private async Task GuardarGrupoAsync()
+    {
+        if (_grupo is not { } actual || !_puedeEditar || _ocupado)
+            return;
+        if (await GuardarAsync(async () => { await Servicio.GuardarGrupoAsync(actual); }))
+        {
+            CerrarEditor();
+            _aviso = AppUiMessage.Success("Grupo guardado", actual.Nombre);
+            await ListarAsync(_grupos.PageNumber == 0 ? 1 : _grupos.PageNumber);
+        }
+    }
+
+    private async Task GuardarHabilitacionAsync()
+    {
+        if (_puedeEditar && await GuardarAsync(async () => _habilitado = await Servicio.GuardarHabilitacionAsync(!_habilitado, _habilitado)))
+            CerrarHabilitacion();
+    }
+
+    private void AbrirVista()
+    {
+        _errorEdicion = null;
+        _columnasEdicion = _vista.Columnas.Concat(VistaAdicionales.ColumnasDisponibles.Except(_vista.Columnas)).ToList();
+        _visibles = _vista.Columnas.ToHashSet();
+        _agruparEdicion = _vista.AgruparPorModo;
+    }
+
+    private void CambiarVisibilidad(string columna, bool visible)
+    {
+        if (visible)
+            _visibles.Add(columna);
+        else
+            _visibles.Remove(columna);
+    }
+
+    private async Task GuardarVistaAsync()
+    {
+        if (_columnasEdicion is null)
+            return;
+        if (_visibles.Count == 0)
+        {
+            _errorEdicion = "Dejá al menos una columna visible.";
+            return;
+        }
+        var vista = new VistaAdicionales(_columnasEdicion.Where(_visibles.Contains).ToArray(), _agruparEdicion);
+        if (await GuardarAsync(async () => _vista = await Servicio.GuardarVistaAsync(vista)))
+        {
+            CerrarVista();
+            await ListarAsync(1);
+        }
+    }
+
+    private async Task<bool> GuardarAsync(Func<Task> accion)
+    {
+        if (_ocupado)
+            return false;
+        _errorEdicion = null;
+        _ocupado = true;
+        try
+        {
+            var resultado = await UiOps.RunAsync(accion, "No se pudieron guardar los cambios.");
+            if (!resultado.Success)
+                _errorEdicion = resultado.Feedback?.Message ?? "No se pudieron guardar los cambios.";
+            return resultado.Success;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private static void Mover<T>(List<T> lista, int indice, int delta)
+    {
+        var destino = indice + delta;
+        if (destino >= 0 && destino < lista.Count)
+            (lista[indice], lista[destino]) = (lista[destino], lista[indice]);
+    }
+
+    private static string Titulo(string columna) => columna switch
+    {
+        "nombre" => "Grupo", "modo" => "Modo", "opciones" => "Opciones activas", "articulos" => "Artículos", _ => "Estado"
+    };
+
+    private static string Celda(GrupoAdicionalListado grupo, string columna) => columna switch
+    {
+        "nombre" => grupo.Nombre, "modo" => Modo(grupo.Modo), "opciones" => grupo.Opciones.ToString(),
+        "articulos" => grupo.Articulos.ToString(), _ => grupo.Activo ? "Activo" : "Inactivo"
+    };
+
+    private static string Modo(string modo) => modo == "QUITAR" ? "Quitar" : "Agregar";
+}

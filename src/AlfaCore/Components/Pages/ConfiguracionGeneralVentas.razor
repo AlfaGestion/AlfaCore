@@ -30,6 +30,11 @@
 
     <AlfaTabs Items="@SubtabItems" ActiveKey="@_subtab" ActiveKeyChanged="k => SeleccionarSubtab(k ?? SubtabPortal)" AriaLabel="Configuración de ventas" />
 
+    @if (_subtab == SubtabAdicionales)
+    {
+        <ConfiguracionAdicionalesPanel @key="SessionSvc.GetActiveSession()?.Id" />
+    }
+
     @if (_subtab == SubtabCarga)
     {
         <ConfiguracionCargaComprobantesPanel @ref="_cargaPanel" OnNavegar="SeleccionarSubtab" Busqueda="@_buscarOpcion" />
@@ -779,6 +784,7 @@
             if (SubtabItems.Any(x => x.Key == Tab))
             {
                 _subtab = Tab!;
+                UpdatePageHeader();
                 if (_subtab == SubtabMail && _mail is null) _ = CargarMailAsync();
             }
         }
@@ -786,6 +792,7 @@
 
     private const string SubtabPortal = "portal";
     private const string SubtabPuntoVenta = "puntoventa";
+    private const string SubtabAdicionales = "adicionales";
     private const string SubtabFactura = "factura";
     private const string SubtabPadron = "padron";
     private const string SubtabMercadoPago = "mercadopago";
@@ -856,6 +863,7 @@
         new(SubtabCarga, "Carga de comprobantes"),
         new(SubtabPortal, "Portal del Cliente"),
         new(SubtabPuntoVenta, "Punto de Venta"),
+        new(SubtabAdicionales, "Adicionales"),
         new(SubtabFactura, "Facturación electrónica"),
         new(SubtabPadron, "Padrón ARCA"),
         new(SubtabMail, "Mail de facturación"),
@@ -1083,7 +1091,7 @@
         Breadcrumb = ["Ventas", "Configuración"],
         ShellMode = PageHeaderShellMode.AlfaDesignPilot,
         TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "configuracion"),
-        Actions =
+        Actions = _subtab == SubtabAdicionales ? [] :
         [
             new PageHeaderAction
             {

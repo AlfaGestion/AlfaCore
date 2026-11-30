@@ -102,6 +102,8 @@ public sealed class PuntoVentaArticleDto
 public sealed class PuntoVentaCartItemDto
 {
     public Guid LineaId { get; set; } = Guid.NewGuid();
+    public IReadOnlyList<PuntoVentaAdicionalAplicado> Adicionales { get; set; } = [];
+    public int? IdLineaPedidoSalon { get; set; }
     /// <summary>Renglón de una NP cuando la factura se carga desde el mismo POS.</summary>
     public int? OrigenLineaId { get; set; }
     public string IdArticulo { get; set; } = string.Empty;
@@ -264,6 +266,7 @@ public sealed class PuntoVentaPaymentLineDto
 
 public sealed class PuntoVentaSaleRequestDto
 {
+    public int? IdPedidoSalon { get; set; }
     /// <summary>Id de una NP existente cuando se están guardando sus modificaciones.</summary>
     public int? IdNotaPedidoEdicion { get; set; }
     public int? IdNotaPedidoOrigen { get; set; }
@@ -308,6 +311,7 @@ public sealed class PuntoVentaSaleResultDto
 {
     public int IdComprobante { get; init; }
     public int IdCobranza { get; init; }
+    public bool PedidoSalonCerrado { get; init; }
     public string TipoComprobante { get; init; } = string.Empty;
     public string Sucursal { get; init; } = string.Empty;
     public string Numero { get; init; } = string.Empty;

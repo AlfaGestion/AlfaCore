@@ -1,0 +1,24 @@
+.opciones {
+    display: grid;
+    gap: .35rem;
+    margin: 0 0 1rem;
+    padding: .65rem;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+}
+
+.observacion {
+    display: grid;
+    gap: .35rem;
+}
+
+.observacion textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: .5rem;
+    resize: vertical;
+    color: inherit;
+    background: var(--alfa-bg-surface);
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-sm);
+}

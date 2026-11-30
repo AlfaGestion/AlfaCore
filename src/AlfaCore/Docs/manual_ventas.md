@@ -75,6 +75,12 @@ Opciones de la carga de comprobantes: precios, IVA, descuentos, proforma y fecha
 
 Qué ve el cliente en el portal de autogestión (cuenta corriente, comprobantes, pedidos) y cómo ingresa.
 
+### Adicionales de Salón
+
+En **Ventas → Configuración → Adicionales**, elegí **Nuevo grupo**. Usá **Agregar** para opciones que se suman al pedido, con o sin recargo, o **Quitar** para ingredientes incluidos que el cliente puede retirar. Un mínimo de **0** hace que el grupo sea opcional. En **Artículos asignados**, buscá cada producto por código o descripción y seleccioná **Guardar grupo**.
+
+Para retirar una opción que ya usaste, desmarcá **Activa**. Los comprobantes y comandas ya guardados conservan sus datos. **Habilitar** activa el selector en Salón para los artículos asignados a grupos activos. Guardar grupos y cambiar la habilitación requiere permisos de administración.
+
 ## Pedidos del Portal Cliente
 
 El cliente puede consultar sus pedidos registrados y usar [[bi:plus-lg]] **Nuevo pedido** para cargar una Nota de pedido con la pantalla de Carga directa. [[bi:file-earmark-excel]] **Exportar Excel** baja la lista y [[bi:eye]] **Ver comprobante** abre un pedido.

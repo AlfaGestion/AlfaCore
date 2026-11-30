@@ -81,6 +81,17 @@ public sealed class PuntoVentaPedidoService(
         if (pedido is null)
             return null;
 
+        if (pedido.Modalidad.Trim() == PuntoVentaPedidoModalidadKeys.Salon)
+        {
+            pedido.ComprobanteEnRevision = await cn.ExecuteScalarAsync<string?>(new CommandDefinition("""
+                IF OBJECT_ID(N'dbo.POS_VENTA_OPERACION', N'U') IS NOT NULL
+                    SELECT COALESCE(LTRIM(RTRIM(c.TC)) + N' ' + LTRIM(RTRIM(c.IDCOMPROBANTE)), N'en proceso')
+                    FROM dbo.POS_VENTA_OPERACION o
+                    LEFT JOIN dbo.V_MV_CPTE c ON c.ID = o.IDCPTE
+                    WHERE o.IDPEDIDO = @Id AND o.ETAPA <> N'COMPLETA';
+                """, new { Id = id }, cancellationToken: ct));
+        }
+
         const string itemsSql = """
             SELECT
                 ID, IDARTICULO AS IdArticulo, ISNULL(DESCRIPCION, '') AS Descripcion,
@@ -94,6 +105,9 @@ public sealed class PuntoVentaPedidoService(
 
         var items = await cn.QueryAsync<PuntoVentaPedidoItemDto>(new CommandDefinition(itemsSql, new { Id = id }, cancellationToken: ct));
         pedido.Items = items.ToList();
+        var adicionales = await PuntoVentaAdicionalesService.CargarAplicadosAsync(cn, null, pedido.Items.Select(i => i.Id), ct);
+        foreach (var item in pedido.Items)
+            item.Adicionales = adicionales[item.Id].ToArray();
         pedido.Total = pedido.Items.Sum(i => i.Subtotal);
         return pedido;
     }
@@ -165,7 +179,7 @@ public sealed class PuntoVentaPedidoService(
                             OBSERVACIONES = @Observaciones,
                             USUARIO = @Usuario,
                             FECHAHORA_MODIFICACION = GETDATE()
-                        WHERE ID = @Id;
+                        WHERE ID = @Id AND MODALIDAD <> 'SALON';
                         """;
                     var affected = await cn.ExecuteAsync(new CommandDefinition(updateSql, new
                     {
@@ -183,7 +197,7 @@ public sealed class PuntoVentaPedidoService(
                     }, transaction: (SqlTransaction)tx, cancellationToken: token));
 
                     if (affected <= 0)
-                        throw new InvalidOperationException("No se encontró el pedido para actualizar.");
+                        throw new InvalidOperationException("No se encontró un pedido de delivery o retiro para actualizar.");
 
                     await cn.ExecuteAsync(new CommandDefinition(
                         "DELETE FROM dbo.POS_PEDIDO_DET WHERE IDPEDIDO = @Id;",

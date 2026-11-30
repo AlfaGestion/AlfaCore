@@ -38,6 +38,37 @@ public sealed class PuntoVentaSalonTicketsTests
     }
 
     [Fact]
+    public void Precuenta_separa_combinaciones_con_el_mismo_precio()
+    {
+        var detalle = Detalle();
+        detalle.Lineas[0].Adicionales = [new() { IdItem = 1, Descripcion = "Ketchup", Accion = "QUITAR" }];
+        detalle.Lineas[1].Adicionales = [new() { IdItem = 2, Descripcion = "Mostaza", Accion = "QUITAR" }];
+
+        var html = PuntoVentaSalonTickets.BuildHtml("Bar", detalle);
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "Cerveza").Count);
+        Assert.Contains("SIN Ketchup", html);
+        Assert.Contains("SIN Mostaza", html);
+    }
+
+    [Fact]
+    public void Adicionales_exigen_minimo_y_quitar_no_suma_al_precio()
+    {
+        PuntoVentaGrupoAdicional[] grupos =
+        [
+            new(1, "Tamaño", true, false, 1, 1, [new(1, "Grande", 500m, false, null, null)]),
+            new(2, "Salsas", false, true, 0, 1, [new(2, "Ketchup", 100m, false, null, null)])
+        ];
+
+        Assert.False(PuntoVentaAdicionalesService.TryResolver(grupos, [2], out _, out _));
+        Assert.False(PuntoVentaAdicionalesService.TryResolver(grupos, [1, 1], out _, out _));
+        Assert.False(PuntoVentaAdicionalesService.TryResolver(grupos, [1, 999], out _, out _));
+        Assert.True(PuntoVentaAdicionalesService.TryResolver(grupos, [2, 1], out var aplicados, out _));
+        Assert.Equal(500m, aplicados.Sum(o => o.PrecioAplicado));
+        Assert.Equal("SIN Ketchup", aplicados[1].Texto);
+    }
+
+    [Fact]
     public void Comandas_salen_sin_precios_con_aclaracion_y_corte_entre_tickets()
     {
         var comandas = new[]
@@ -46,7 +77,8 @@ public sealed class PuntoVentaSalonTicketsTests
             {
                 IdComanda = 7, Destino = PuntoVentaSalonDestinoKeys.Cocina, NombreMesa = "Mesa 2", NombreSector = "Terraza",
                 FechaHora = new DateTime(2026, 11, 14, 21, 5, 0), Mozo = "Lucia",
-                Lineas = [new() { Descripcion = "Rabas <xl>", Cantidad = 2, Observaciones = "sin limon" }]
+                Lineas = [new() { Descripcion = "Rabas <xl>", Cantidad = 2, Observaciones = "sin limon",
+                    Adicionales = [new() { IdItem = 1, Descripcion = "Salsa <picante>", Accion = "QUITAR" }] }]
             },
             new PuntoVentaCocinaComandaDto
             {
@@ -60,6 +92,7 @@ public sealed class PuntoVentaSalonTicketsTests
         Assert.Contains("COCINA · #7", html);
         Assert.Contains("BARRA · #8", html);
         Assert.Contains("Rabas &lt;xl&gt;", html);
+        Assert.Contains("SIN Salsa &lt;picante&gt;", html);
         Assert.Contains("&gt; sin limon", html);
         Assert.Contains("21:05", html);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "class=\"corte\""));

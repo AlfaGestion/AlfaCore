@@ -498,6 +498,8 @@ public class Program
         builder.Services.AddSingleton<PortalClientePedidosExcelExporter>();
         builder.Services.AddScoped<IPuntoVentaCartStateService, PuntoVentaCartStateService>();
         builder.Services.AddScoped<IPuntoVentaConfigService, PuntoVentaConfigService>();
+        builder.Services.AddScoped<PuntoVentaAdicionalesService>();
+        builder.Services.AddScoped<ConfiguracionAdicionalesService>();
         builder.Services.AddScoped<IPuntoVentaConfigValidator, PuntoVentaConfigValidator>();
         builder.Services.AddScoped<IPuntoVentaPedidoService, PuntoVentaPedidoService>();
         builder.Services.AddScoped<IPuntoVentaPedidoValidator, PuntoVentaPedidoValidator>();

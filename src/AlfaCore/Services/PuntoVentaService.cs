@@ -10,7 +10,7 @@ using System.Text;
 
 namespace AlfaCore.Services;
 
-public sealed class PuntoVentaService(
+public sealed partial class PuntoVentaService(
     IConfiguration configuration,
     ISessionService sessionService,
     IAppUserSessionService appUserSession,
@@ -587,32 +587,32 @@ public sealed class PuntoVentaService(
             }
             ComprobanteCreadoRow comprobante;
             var comprobanteExistente = false;
-            try
-            {
-                comprobante = await EjecutarEtapaVentaAsync(
-                    "crear la cabecera de la factura",
-                    () => CreateReceiptAsync(
-                        cn,
-                        cliente,
-                        request.Vendedor.Trim(),
-                        request.Fecha == default ? DateTime.Today : request.Fecha,
-                        request.Observaciones.Trim(),
-                        tc,
-                        sucursal,
-                        letra,
-                        numeroComprobante,
-                        token,
-                        request.IdNotaPedidoOrigen,
-                        request.ComprobanteNotaPedidoOrigen));
-            }
-            catch (InvalidOperationException ex) when (EsDuplicadoComprobante(ex) && !string.IsNullOrWhiteSpace(numeroComprobante))
-            {
-                if (request.Progreso is not null)
-                    await request.Progreso("La factura ya estaba iniciada. Recuperando el comprobante...");
+            Task<ComprobanteCreadoRow> CrearCabeceraAsync(SqlTransaction? tx) => CreateReceiptAsync(
+                cn, cliente, request.Vendedor.Trim(), request.Fecha == default ? DateTime.Today : request.Fecha,
+                request.Observaciones.Trim(), tc, sucursal, letra, numeroComprobante, token,
+                request.IdNotaPedidoOrigen, request.ComprobanteNotaPedidoOrigen, tx);
 
-                comprobante = await LoadComprobanteByKeysAsync(cn, tc, sucursal, numeroComprobante!, letra, token)
-                    ?? throw new InvalidOperationException("ARCA devolvió un número que ya existe, pero no se pudo recuperar la cabecera de la factura.", ex);
-                comprobanteExistente = true;
+            var ventaSalon = await EjecutarEtapaVentaAsync("guardar el comprobante con adicionales",
+                () => GrabarComprobanteSalonAsync(cn, request, items, CrearCabeceraAsync, token));
+            if (ventaSalon is not null)
+            {
+                comprobante = ventaSalon.Comprobante;
+            }
+            else
+            {
+                try
+                {
+                    comprobante = await EjecutarEtapaVentaAsync("crear la cabecera de la factura", () => CrearCabeceraAsync(null));
+                }
+                catch (InvalidOperationException ex) when (EsDuplicadoComprobante(ex) && !string.IsNullOrWhiteSpace(numeroComprobante))
+                {
+                    if (request.Progreso is not null)
+                        await request.Progreso("La factura ya estaba iniciada. Recuperando el comprobante...");
+
+                    comprobante = await LoadComprobanteByKeysAsync(cn, tc, sucursal, numeroComprobante!, letra, token)
+                        ?? throw new InvalidOperationException("ARCA devolvió un número que ya existe, pero no se pudo recuperar la cabecera de la factura.", ex);
+                    comprobanteExistente = true;
+                }
             }
 
             // Si el comprobante quedó creado por un intento anterior que AFIP rechazó,
@@ -634,13 +634,13 @@ public sealed class PuntoVentaService(
             // Un cliente eventual usa la cuenta de consumidor final para la
             // imputación, pero sus datos deben quedar en la cabecera del
             // comprobante para que salgan en la factura/PDF y se envíen a ARCA.
-            if (request.ClienteEventual is not null)
+            if (request.ClienteEventual is not null && ventaSalon is null)
                 await EjecutarEtapaVentaAsync(
                     "actualizar los datos del cliente eventual",
                     () => ApplyEventualCustomerDataAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, request.ClienteEventual, token));
 
-            var comprobanteTieneItems = comprobanteExistente
-                && await ReceiptHasItemsAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, token);
+            var comprobanteTieneItems = ventaSalon is not null || (comprobanteExistente
+                && await ReceiptHasItemsAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, token));
             if (!comprobanteTieneItems)
             {
                 if (request.Progreso is not null) await request.Progreso("Guardando los artículos de la factura...");
@@ -791,6 +791,9 @@ public sealed class PuntoVentaService(
 
             if (request.Progreso is not null) await request.Progreso("Finalizando la operación...");
 
+            if (ventaSalon is not null)
+                await CompletarVentaSalonAsync(cn, ventaSalon, idCobranza, token);
+
             await appEvents.LogAuditAsync(
                 ModuleName,
                 "CreateSale",
@@ -815,6 +818,7 @@ public sealed class PuntoVentaService(
             {
                 IdComprobante = comprobante.IdComprobante,
                 IdCobranza = idCobranza,
+                PedidoSalonCerrado = ventaSalon is not null,
                 TipoComprobante = comprobante.Tc,
                 Sucursal = comprobante.Sucursal,
                 Numero = comprobante.Numero,
@@ -2249,12 +2253,14 @@ public sealed class PuntoVentaService(
         string? numeroOverride,
         CancellationToken ct,
         int? idNotaPedidoOrigen = null,
-        string? comprobanteNotaPedidoOrigen = null)
+        string? comprobanteNotaPedidoOrigen = null,
+        SqlTransaction? tx = null)
     {
         await using var cmd = new SqlCommand("dbo.sp_web_Alta_Comprobante", cn)
         {
             CommandType = System.Data.CommandType.StoredProcedure,
-            CommandTimeout = SaleCommandTimeoutSeconds
+            CommandTimeout = SaleCommandTimeoutSeconds,
+            Transaction = tx
         };
 
         cmd.Parameters.AddWithValue("@pCliente", cliente);
@@ -2296,7 +2302,7 @@ public sealed class PuntoVentaService(
         ComprobanteCreadoRow? row;
         try
         {
-            row = await LoadComprobanteAsync(cn, idComprobante, ct);
+            row = await LoadComprobanteAsync(cn, idComprobante, ct, tx);
         }
         catch (Exception ex)
         {
@@ -2313,7 +2319,7 @@ public sealed class PuntoVentaService(
                 UPDATE dbo.V_MV_CPTE
                    SET TCORIGEN = 'NP', COMPROBANTEORIGEN = @ComprobanteOrigen
                  WHERE ID = @Id;
-                """, new { Id = idComprobante, ComprobanteOrigen = comprobanteNotaPedidoOrigen.Trim() }, cancellationToken: ct));
+                """, new { Id = idComprobante, ComprobanteOrigen = comprobanteNotaPedidoOrigen.Trim() }, tx, cancellationToken: ct));
         }
 
         return row;
@@ -2388,7 +2394,7 @@ public sealed class PuntoVentaService(
         string idComprobante,
         string tc,
         PuntoVentaClienteEventualDto cliente,
-        CancellationToken ct)
+        CancellationToken ct, SqlTransaction? tx = null)
     {
         await using var cmd = new SqlCommand(
             """
@@ -2442,7 +2448,8 @@ public sealed class PuntoVentaService(
               AND v.IDCOMPROBANTE = @IdComprobante;
             """, cn)
         {
-            CommandTimeout = SaleCommandTimeoutSeconds
+            CommandTimeout = SaleCommandTimeoutSeconds,
+            Transaction = tx
         };
         cmd.Parameters.AddWithValue("@IdComprobante", idComprobante);
         cmd.Parameters.AddWithValue("@Tc", tc);
@@ -2602,7 +2609,7 @@ public sealed class PuntoVentaService(
             $"La base activa no tiene los procedimientos del POS requeridos: {string.Join(", ", missing)}. Aplicá los updates SQL del punto de venta antes de cobrar.");
     }
 
-    private async Task AddReceiptItemAsync(SqlConnection cn, int idComprobante, PuntoVentaCartItemDto item, CancellationToken ct, SqlTransaction? tx = null)
+    private async Task<int> AddReceiptItemAsync(SqlConnection cn, int idComprobante, PuntoVentaCartItemDto item, CancellationToken ct, SqlTransaction? tx = null)
     {
         // sp_web_CpteInsumos no valida que el artículo exista: con un código inexistente el INSERT
         // falla por DESCRIPCION NULL y su CATCH hace ROLLBACK dos veces, tapando la causa real con
@@ -2644,17 +2651,19 @@ public sealed class PuntoVentaService(
             ConvertToInt(resultadoParam.Value),
             Convert.ToString(mensajeParam.Value) ?? $"No se pudo grabar el artículo {item.IdArticulo}.");
 
+        var idLinea = ConvertToInt(idParam.Value);
         if (!string.IsNullOrWhiteSpace(item.Observaciones))
         {
             var tieneObservaciones = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", ct, tx);
             if (tieneObservaciones)
                 await cn.ExecuteAsync(new CommandDefinition(
                     "UPDATE dbo.V_MV_CPTEINSUMOS SET OBSERVACIONES = @Observaciones WHERE ID = @IdLinea;",
-                    new { IdLinea = ConvertToInt(idParam.Value), Observaciones = item.Observaciones.Trim() },
+                    new { IdLinea = idLinea, Observaciones = item.Observaciones.Trim() },
                     tx,
                     commandTimeout: SaleCommandTimeoutSeconds,
                     cancellationToken: ct));
         }
+        return idLinea;
     }
 
     private static async Task<bool> ExisteColumnaAsync(
@@ -3111,7 +3120,7 @@ public sealed class PuntoVentaService(
                 && descripcion.Contains("EF", StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<ComprobanteCreadoRow?> LoadComprobanteAsync(SqlConnection cn, int idComprobante, CancellationToken ct)
+    private async Task<ComprobanteCreadoRow?> LoadComprobanteAsync(SqlConnection cn, int idComprobante, CancellationToken ct, SqlTransaction? tx = null)
         => await cn.QuerySingleOrDefaultAsync<ComprobanteCreadoRow>(new CommandDefinition(
             """
             SELECT TOP (1)
@@ -3125,6 +3134,7 @@ public sealed class PuntoVentaService(
             WHERE ID = @IdComprobante;
             """,
             new { IdComprobante = idComprobante },
+            transaction: tx,
             commandTimeout: SaleCommandTimeoutSeconds,
             cancellationToken: ct));
 

@@ -35,6 +35,7 @@ public static class PuntoVentaSalonTickets
         {
             var lineas = string.Join(string.Empty, c.Lineas.Select(l =>
                 $"<div class=\"item\"><b>{FmtQty(l.Cantidad)}</b> {E(l.Descripcion)}"
+                + string.Concat(l.Adicionales.Select(a => $"<div class=\"obs\">– {E(a.Texto)}</div>"))
                 + (string.IsNullOrWhiteSpace(l.Observaciones) ? string.Empty : $"<div class=\"obs\">&gt; {E(l.Observaciones)}</div>")
                 + "</div>"));
             var mozo = string.IsNullOrWhiteSpace(c.Mozo) ? string.Empty : $" · Mozo: {E(c.Mozo)}";
@@ -71,8 +72,11 @@ public static class PuntoVentaSalonTickets
 
         var filas = detalle.Lineas
             .Where(l => l.Estado != PuntoVentaSalonLineaEstadoKeys.Anulado)
-            .GroupBy(l => new { IdArticulo = l.IdArticulo.Trim(), l.Precio })
-            .Select(g => $"<tr><td>{FmtQty(g.Sum(x => x.Cantidad))}</td><td>{E(g.First().Descripcion)}</td><td class=\"r\">{FmtMoney(g.Sum(x => x.Subtotal))}</td></tr>");
+            .GroupBy(l => new { IdArticulo = l.IdArticulo.Trim(), l.Precio, l.Observaciones,
+                Combinacion = PuntoVentaAdicionalesService.ClaveCombinacion(l.Adicionales) })
+            .Select(g => $"<tr><td>{FmtQty(g.Sum(x => x.Cantidad))}</td><td>{E(g.First().Descripcion)}"
+                + string.Concat(g.First().Adicionales.Select(a => $"<br>– {E(a.Texto)}"))
+                + $"</td><td class=\"r\">{FmtMoney(g.Sum(x => x.Subtotal))}</td></tr>");
 
         var mozo = string.IsNullOrWhiteSpace(detalle.MozoNombre) ? detalle.Mozo : detalle.MozoNombre;
         var datos = DateTime.Now.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)

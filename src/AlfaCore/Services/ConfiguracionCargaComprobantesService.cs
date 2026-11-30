@@ -157,8 +157,13 @@ public sealed class ConfiguracionCargaComprobantesService(ISessionService sessio
             SELECT CLAVE,VALOR,CONVERT(nvarchar(max),ValorAux) ValorAux FROM dbo.TA_CONFIGURACION
             WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN @Claves;
             """,new { Claves = Definiciones.Select(x=>x.Clave.ToUpperInvariant()).ToArray() },tx,cancellationToken:ct))).ToList();
-    private static Task<bool> EsAdministradorAsync(SqlConnection cn, string usuario, SqlTransaction? tx, CancellationToken ct)
-        => cn.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT CONVERT(bit,ISNULL(AdminCentral,0)) FROM dbo.TA_USUARIOS WHERE UPPER(LTRIM(RTRIM(NOMBRE)))=UPPER(@Usuario)",new { Usuario = usuario },tx,cancellationToken:ct));
+    internal static Task<bool> EsAdministradorAsync(SqlConnection cn, string usuario, SqlTransaction? tx, CancellationToken ct,
+        string? sistema = null)
+        => cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT CONVERT(bit, ISNULL(AdminCentral, 0)) FROM dbo.TA_USUARIOS
+            WHERE UPPER(LTRIM(RTRIM(NOMBRE))) = UPPER(@Usuario)
+              AND (@Sistema IS NULL OR UPPER(LTRIM(RTRIM(SISTEMA))) = UPPER(@Sistema));
+            """, new { Usuario = usuario, Sistema = sistema }, tx, cancellationToken: ct));
     private void AsegurarContexto(Guid id, string usuario)
     {
         if (!TenantDataAccessGuard.TryGetAuthorizedSession(sessions,users,out var actual) || actual != id || users.GetCurrentUserName().Trim() != usuario)

@@ -55,6 +55,12 @@ Si entraste por error o no querés mandar nada, tocá [[bi:arrow-left]] **Volver
 
 Cada vez que agregás es una **ronda** nueva: lo que ya se mandó a la cocina no se toca.
 
+### Elegir adicionales
+
+Si el artículo tiene opciones configuradas, se abre **Adicionales**. Elegí las opciones de cada grupo y, si hace falta, escribí una observación para la cocina. En los grupos **Quitar**, marcá los ingredientes que querés retirar. El botón **Agregar** muestra el importe para la cantidad seleccionada.
+
+Para preparar dos unidades de forma distinta, agregá una con cada combinación. En el carrito podés cambiar la cantidad o quitar cada renglón por separado. **Esc** cierra el selector y descarta la selección en curso.
+
 ## Enviar a cocina y barra
 
 Lo que se carga y todavía no salió aparece como **Sin enviar**. Tocá **Enviar a cocina/barra** para mandarlo. Se arma una comanda para cada destino: lo de cocina va a la cocina y lo de barra a la barra.
