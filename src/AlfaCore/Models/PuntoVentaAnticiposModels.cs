@@ -5,6 +5,7 @@ namespace AlfaCore.Models;
 
 public sealed class PuntoVentaNpListadoFiltro
 {
+    public string TipoComprobante { get; init; } = "NP";
     public string Buscar { get; init; } = string.Empty;
     public string Estado { get; init; } = string.Empty;
     public DateTime? Desde { get; init; }
@@ -81,7 +82,32 @@ public sealed class PuntoVentaNpAnticiposDto
         }
     }
     public IReadOnlyList<ComprobanteAccionDto> Acciones { get; init; } = [];
+    public IReadOnlyList<PuntoVentaNpVersionDto> Versiones { get; init; } = [];
     public IReadOnlyList<PuntoVentaNpItemDto> Items { get; init; } = [];
+}
+
+public sealed class PuntoVentaNpVersionDto
+{
+    public long IdVersion { get; init; }
+    public int NumeroVersion { get; init; }
+    public string Usuario { get; init; } = string.Empty;
+    public DateTime FechaHora { get; init; }
+    public decimal ImporteAnterior { get; init; }
+    public decimal ImporteNuevo { get; init; }
+    public IReadOnlyList<PuntoVentaNpVersionDetalleDto> Detalles { get; init; } = [];
+}
+
+public sealed class PuntoVentaNpVersionDetalleDto
+{
+    public long IdVersion { get; init; }
+    public string TipoDato { get; init; } = string.Empty;
+    public string Operacion { get; init; } = string.Empty;
+    public string Campo { get; init; } = string.Empty;
+    public string ClaveLinea { get; init; } = string.Empty;
+    public string IdArticulo { get; init; } = string.Empty;
+    public string Descripcion { get; init; } = string.Empty;
+    public string ValorAnterior { get; init; } = string.Empty;
+    public string ValorNuevo { get; init; } = string.Empty;
 }
 
 public sealed class PuntoVentaNpItemDto

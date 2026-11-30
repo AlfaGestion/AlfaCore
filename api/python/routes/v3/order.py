@@ -130,6 +130,55 @@ class ViewOrder(MasterView):
         digest = hashlib.sha1(raw.encode("utf-8")).hexdigest().upper()
         return f"OD{digest[: self.MARKER_LEN - 2]}"
 
+    def _resolve_account(self, account: str, seller: str) -> tuple[str, str]:
+        """Devuelve (cuenta_real, mensaje_error).
+
+        La app puede mandar el id local de un cliente dado de alta en el celular
+        (ej. '71') en lugar del codigo real. Si la cuenta no existe se busca por la
+        marca 'id_app N' que deja el alta de clientes en MA_CUENTASADIC.WEB.
+        Si no se puede determinar un unico cliente se rechaza el pedido.
+        """
+        account = str(account or "").strip()
+        safe_account = self._escape_sql_text(account)
+        safe_seller = self._escape_sql_text(seller)
+
+        sql = f"""
+        SET NOCOUNT ON;
+        SELECT 0 AS ORIGEN, LTRIM(RTRIM(v.CODIGO)) AS CODIGO, LTRIM(ISNULL(v.IdVendedor, '')) AS VENDEDOR
+        FROM VT_CLIENTES v WITH (NOLOCK)
+        WHERE v.CODIGO = '{safe_account}'
+        UNION ALL
+        SELECT 1, LTRIM(RTRIM(v.CODIGO)), LTRIM(ISNULL(v.IdVendedor, ''))
+        FROM MA_CUENTASADIC a WITH (NOLOCK)
+        INNER JOIN VT_CLIENTES v WITH (NOLOCK) ON v.CODIGO = a.CODIGO
+        WHERE LTRIM(RTRIM(a.WEB)) = 'id_app {safe_account}'
+          AND NOT EXISTS (SELECT 1 FROM VT_CLIENTES x WITH (NOLOCK) WHERE x.CODIGO = '{safe_account}');
+        """
+        rows, error = exec_customer_sql(sql, " al validar la cuenta del pedido", self.token_global, True)
+        if error:
+            return "", "No se pudo validar el cliente del pedido. Intente nuevamente."
+
+        rows = rows or []
+        direct = [r for r in rows if int(r[0]) == 0]
+        if direct:
+            return str(direct[0][1]), ""
+
+        by_app = [r for r in rows if int(r[0]) == 1]
+        if len(by_app) > 1 and safe_seller:
+            by_app = [r for r in by_app if str(r[2] or "").strip() == str(seller).strip()] or by_app
+        if len(by_app) == 1:
+            return str(by_app[0][1]), ""
+
+        if len(by_app) > 1:
+            return "", (
+                f"El cliente {account} del pedido coincide con varios clientes dados de alta desde la app. "
+                "Revise el cliente y vuelva a enviar el pedido."
+            )
+        return "", (
+            f"El cliente {account} del pedido no existe en el sistema. "
+            "Sincronice primero el cliente nuevo y vuelva a enviar el pedido."
+        )
+
     def _normalize_sale_condition(self, sale_condition: str) -> str:
         value = str(sale_condition or "").strip()
         normalized = value.lower()
@@ -486,6 +535,18 @@ class ViewOrder(MasterView):
                     stage="VALIDACION_CUENTA",
                 )
                 return set_response(None, 400, "El pedido no tiene cuenta de cliente. No se puede generar el comprobante.")
+
+            original_account = str(account).strip()
+            resolved_account, account_error = self._resolve_account(original_account, order.get("seller", ""))
+            if account_error:
+                self._log_failed_order(index, order, "", account_error, stage="VALIDACION_CUENTA")
+                self.log(f"Pedido rechazado. {account_error}")
+                return set_response(None, 400, account_error)
+            if resolved_account != original_account:
+                self.log(
+                    f"Pedido con cuenta local de la app {original_account} grabado en la cuenta {resolved_account}."
+                )
+            account = resolved_account
 
             date_raw = order.get("date", datetime.now().strftime("%d/%m/%Y"))
             date = self._normalize_date_only(date_raw)

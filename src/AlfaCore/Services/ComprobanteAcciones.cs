@@ -7,6 +7,7 @@ namespace AlfaCore.Services;
 internal static class ComprobanteAcciones
 {
     internal const string Alta = "A";
+    internal const string Modificacion = "M";
     internal const string Baja = "B";
     internal const string Impresion = "IM";
 

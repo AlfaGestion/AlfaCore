@@ -5,6 +5,7 @@ namespace AlfaCore.Services;
 public interface IPuntoVentaAnticiposService
 {
     Task<PuntoVentaNpPaginaDto> BuscarNotasPedidoAsync(PuntoVentaNpListadoFiltro filtro, CancellationToken ct = default);
-    Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default);
-    Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoParaFacturarAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default);
+    Task<int> ContarPendientesAsync(string tipoComprobante, string sucursal, CancellationToken ct = default);
+    Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP");
+    Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoParaFacturarAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP");
 }

@@ -1,6 +1,9 @@
 using AlfaCore.Models;
 using Dapper;
 using Microsoft.Data.SqlClient;
+using System.Globalization;
+using System.Net;
+using System.Text;
 
 namespace AlfaCore.Services;
 
@@ -124,6 +127,140 @@ public sealed class CotizacionDocumentService(
         var html = renderer.RenderCotizacion(definition, data, template.CssCustom, await templates.GetGeneralThemeAsync(ct), template.Nombre);
         if (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80") html = await pdfService.PrepareHtmlAsync(html, ct);
         return new DocumentRenderResult { Html = html, IdTemplate = template.IdTemplate, TipoDocumento = template.TipoDocumento, UNegocio = template.UNegocio };
+    }
+
+    public async Task<DocumentRenderResult> RenderNotaPedidoComercialAsync(int idComprobante, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(ct);
+
+            var header = await cn.QuerySingleOrDefaultAsync<NotaPedidoComercialHeader>(new CommandDefinition("""
+                SELECT TOP (1)
+                    ID AS Id,
+                    LTRIM(RTRIM(IDCOMPROBANTE)) AS IdComprobante,
+                    FECHA AS Fecha,
+                    FECHAENTREGA AS FechaEntrega,
+                    LTRIM(RTRIM(ISNULL(NOMBRE, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(TELEFONO, ''))) AS Telefono,
+                    LTRIM(RTRIM(ISNULL(DOMICILIO, ''))) AS Domicilio,
+                    LTRIM(RTRIM(ISNULL(LOCALIDAD, ''))) AS Localidad,
+                    LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) AS Observaciones,
+                    CONVERT(decimal(18,2), ISNULL(IMPORTE, 0)) AS Total
+                FROM dbo.V_MV_CPTE
+                WHERE ID = @Id AND UPPER(LTRIM(RTRIM(TC))) = N'NP';
+                """, new { Id = idComprobante }, cancellationToken: ct));
+            if (header is null)
+                throw new InvalidOperationException("La nota de pedido indicada no existe.");
+
+            var lines = (await cn.QueryAsync<NotaPedidoComercialLine>(new CommandDefinition("""
+                SELECT
+                    ISNULL(LTRIM(RTRIM(IDARTICULO)), '') AS IdArticulo,
+                    ISNULL(DESCRIPCION, '') AS Descripcion,
+                    CONVERT(decimal(18,4), ISNULL(CANTIDAD, 0)) AS Cantidad,
+                    CONVERT(decimal(18,2), CASE WHEN ISNULL(CANTIDAD, 0) = 0 THEN ISNULL(IMPORTE, 0)
+                        ELSE ISNULL(TOTAL, IMPORTE) / NULLIF(CANTIDAD, 0) END) AS Precio,
+                    CONVERT(decimal(18,2), ISNULL(TOTAL, IMPORTE)) AS Importe,
+                    ISNULL(LTRIM(RTRIM(CONVERT(nvarchar(max), OBSERVACIONES))), '') AS Observaciones
+                FROM dbo.V_MV_CPTEINSUMOS
+                WHERE UPPER(LTRIM(RTRIM(TC))) = N'NP'
+                  AND UPPER(LTRIM(RTRIM(IDCOMPROBANTE))) = UPPER(LTRIM(RTRIM(@Comprobante)))
+                  AND ISNULL(IDCOMPLEMENTO, 0) = 0
+                ORDER BY ISNULL(SECUENCIA, 0), ISNULL(ID, 0);
+                """, new { Comprobante = header.IdComprobante }, cancellationToken: ct))).AsList();
+
+            var anticipos = await cn.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+                SELECT CONVERT(decimal(18,2), ISNULL(SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END), 0))
+                FROM dbo.V_MV_CPTE
+                WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
+                  AND (LTRIM(RTRIM(ISNULL(PRVENTA, ''))) = @Comprobante
+                    OR LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) = @Observacion);
+                """, new { Comprobante = header.IdComprobante, Observacion = $"Cob.NP {header.IdComprobante}" }, cancellationToken: ct));
+
+            var version = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT CASE WHEN OBJECT_ID(N'dbo.ALFACORE_NP_VERSIONES', N'U') IS NULL THEN 0
+                    ELSE ISNULL((SELECT MAX(NUMERO_VERSION) FROM dbo.ALFACORE_NP_VERSIONES WHERE ID_NOTA_PEDIDO = @Id), 0) END;
+                """, new { Id = header.Id }, cancellationToken: ct));
+
+            var html = ConstruirTicketComercial(header, lines, anticipos, version);
+            return new DocumentRenderResult
+            {
+                Html = await pdfService.PrepareHtmlAsync(html, ct),
+                TipoDocumento = TiposDocumentoCore.NotaPedido
+            };
+        }
+        catch (AppUserFacingException) { throw; }
+        catch (Exception ex)
+        {
+            var incidentId = await appEvents.LogErrorAsync("Documentos", "RenderNotaPedidoComercial", ex,
+                "No se pudo generar el ticket comercial de la nota de pedido.", new { IdComprobante = idComprobante }, ct: ct);
+            throw new AppUserFacingException("No se pudo generar el ticket comercial de la nota de pedido.", incidentId, ex);
+        }
+    }
+
+    private static string ConstruirTicketComercial(
+        NotaPedidoComercialHeader header,
+        IReadOnlyList<NotaPedidoComercialLine> lines,
+        decimal anticipos,
+        int version)
+    {
+        static string E(string value) => WebUtility.HtmlEncode(value ?? string.Empty);
+        static string M(decimal value) => value.ToString("N2", CultureInfo.GetCultureInfo("es-AR"));
+        static string Q(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+        var sb = new StringBuilder();
+        var modalidad = string.IsNullOrWhiteSpace(header.Domicilio) ? "Retiro" : "Envío";
+        var saldo = Math.Max(header.Total - anticipos, 0m);
+        sb.Append("<!doctype html><html lang='es'><head><meta charset='utf-8'><title>Nota de pedido ");
+        sb.Append(E(header.IdComprobante));
+        sb.Append("</title><style>@page{size:80mm auto;margin:0}body{width:80mm;margin:0;font-family:Arial,sans-serif;color:#111;font-size:10px}.ticket{padding:4mm;box-sizing:border-box}h1{font-size:15px;text-align:center;margin:0 0 3mm}.line{border-top:1px dashed #777;margin:3mm 0}.row{display:flex;justify-content:space-between;gap:3mm;margin:1.5mm 0}.items{margin-top:3mm}.item{padding:2mm 0;border-bottom:1px dotted #aaa}.item strong{display:block}.item small{display:block;margin-top:1mm}.money{text-align:right;white-space:nowrap}.total{font-size:12px;font-weight:bold;border-top:1px solid #111;padding-top:2mm}.muted{color:#555;font-size:9px}.footer{text-align:center;margin-top:4mm;border-top:1px dashed #777;padding-top:2mm;font-size:9px}</style></head><body><main class='ticket'>");
+        sb.Append("<h1>NOTA DE PEDIDO</h1>");
+        sb.Append($"<div class='row'><span>N.º</span><strong>{E(header.IdComprobante)}</strong></div>");
+        sb.Append($"<div class='row'><span>Emisión</span><strong>{header.Fecha:dd/MM/yyyy HH:mm}</strong></div>");
+        sb.Append($"<div class='row'><span>Entrega</span><strong>{(header.FechaEntrega.HasValue ? header.FechaEntrega.Value.ToString("dd/MM/yyyy HH:mm") : "A coordinar")}</strong></div>");
+        sb.Append($"<div class='row'><span>Cliente</span><strong>{E(header.Cliente)}</strong></div>");
+        if (!string.IsNullOrWhiteSpace(header.Telefono)) sb.Append($"<div class='row'><span>Teléfono</span><strong>{E(header.Telefono)}</strong></div>");
+        sb.Append($"<div class='row'><span>Modalidad</span><strong>{modalidad}</strong></div>");
+        if (!string.IsNullOrWhiteSpace(header.Domicilio)) sb.Append($"<div class='row'><span>Dirección</span><strong>{E(header.Domicilio)}{(string.IsNullOrWhiteSpace(header.Localidad) ? string.Empty : $" · {E(header.Localidad)}")}</strong></div>");
+        sb.Append("<div class='line'></div><div class='items'>");
+        foreach (var line in lines)
+        {
+            sb.Append($"<div class='item'><strong>{Q(line.Cantidad)} · {E(line.Descripcion)}</strong><div class='row'><span>{E(line.IdArticulo)}</span><span class='money'>{M(line.Importe)}</span></div>");
+            if (!string.IsNullOrWhiteSpace(line.Observaciones)) sb.Append($"<small>{E(line.Observaciones)}</small>");
+            sb.Append("</div>");
+        }
+        sb.Append("</div>");
+        if (!string.IsNullOrWhiteSpace(header.Observaciones)) sb.Append($"<p><strong>Observaciones:</strong> {E(header.Observaciones)}</p>");
+        sb.Append($"<div class='row total'><span>Total</span><span class='money'>$ {M(header.Total)}</span></div>");
+        sb.Append($"<div class='row'><span>Anticipos</span><span class='money'>$ {M(anticipos)}</span></div>");
+        sb.Append($"<div class='row total'><span>Saldo</span><span class='money'>$ {M(saldo)}</span></div>");
+        if (version > 0) sb.Append($"<p class='muted'>MODIFICACIÓN N.º {version}</p>");
+        sb.Append("<div class='footer'>Precios finales con IVA incluido · sin IVA discriminado</div></main></body></html>");
+        return sb.ToString();
+    }
+
+    private sealed class NotaPedidoComercialHeader
+    {
+        public int Id { get; init; }
+        public string IdComprobante { get; init; } = string.Empty;
+        public DateTime Fecha { get; init; }
+        public DateTime? FechaEntrega { get; init; }
+        public string Cliente { get; init; } = string.Empty;
+        public string Telefono { get; init; } = string.Empty;
+        public string Domicilio { get; init; } = string.Empty;
+        public string Localidad { get; init; } = string.Empty;
+        public string Observaciones { get; init; } = string.Empty;
+        public decimal Total { get; init; }
+    }
+
+    private sealed class NotaPedidoComercialLine
+    {
+        public string IdArticulo { get; init; } = string.Empty;
+        public string Descripcion { get; init; } = string.Empty;
+        public decimal Cantidad { get; init; }
+        public decimal Precio { get; init; }
+        public decimal Importe { get; init; }
+        public string Observaciones { get; init; } = string.Empty;
     }
 
     private async Task<CotizacionDocumentData> BuildDataAsync(CotizacionVersionDetailDto detail, CancellationToken ct)

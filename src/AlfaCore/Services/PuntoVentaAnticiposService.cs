@@ -16,6 +16,7 @@ public sealed class PuntoVentaAnticiposService(
         => ExecuteLoggedAsync("BuscarNotasPedido", async token =>
         {
             var buscar = (filtro.Buscar ?? string.Empty).Trim();
+            var tipoComprobante = NormalizarTipoConsulta(filtro.TipoComprobante);
             var estado = (filtro.Estado ?? string.Empty).Trim().ToUpperInvariant();
             var pagina = Math.Max(1, filtro.Pagina);
             var tamano = Math.Clamp(filtro.TamanoPagina <= 0 ? 20 : filtro.TamanoPagina, 1, 50);
@@ -44,7 +45,7 @@ public sealed class PuntoVentaAnticiposService(
                         CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
                         CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                     FROM dbo.V_MV_CPTE c
-                    WHERE LTRIM(RTRIM(c.TC)) = 'NP'
+                    WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
                       AND (@IncluirAnuladas = 1 OR ISNULL(c.ANULADA, 0) = 0)
                       AND (@Buscar = '' OR LTRIM(RTRIM(c.IDCOMPROBANTE)) LIKE @BuscarLike
                            OR LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) LIKE @BuscarLike
@@ -89,6 +90,7 @@ public sealed class PuntoVentaAnticiposService(
             {
                 Buscar = buscar,
                 BuscarLike = $"%{buscar.Replace("%", "[%]").Replace("_", "[_]")}%",
+                TipoComprobante = tipoComprobante,
                 Estado = estado,
                 Desde = filtro.Desde?.Date,
                 Hasta = filtro.Hasta?.Date,
@@ -163,6 +165,30 @@ public sealed class PuntoVentaAnticiposService(
             };
         }, "No se pudieron consultar los encargos.", ct);
 
+    public Task<int> ContarPendientesAsync(string tipoComprobante, string sucursal, CancellationToken ct = default)
+        => ExecuteLoggedAsync("ContarPendientes", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            return await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(1)
+                FROM dbo.V_MV_CPTE
+                WHERE LTRIM(RTRIM(TC)) = @TipoComprobante
+                  AND ISNULL(ANULADA, 0) = 0
+                  AND ISNULL(BLOQUEADA, 0) = 0
+                  AND ISNULL(FINALIZADA, 0) = 0
+                  AND ISNULL(CERRADA, 0) = 0
+                  AND (@Sucursal = '' OR LTRIM(RTRIM(ISNULL(SUCURSAL, ''))) = @Sucursal);
+                """, new
+            {
+                TipoComprobante = NormalizarTipoConsulta(tipoComprobante),
+                Sucursal = (sucursal ?? string.Empty).Trim()
+            }, cancellationToken: token));
+        }, "No se pudieron consultar los pendientes.", ct);
+
+    private static string NormalizarTipoConsulta(string? tipoComprobante)
+        => string.Equals(tipoComprobante?.Trim(), "RM", StringComparison.OrdinalIgnoreCase) ? "RM" : "NP";
+
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
         ? sessionService.GetConnectionString()
         : configuration.GetConnectionString("AlfaGestion")
@@ -184,11 +210,12 @@ public sealed class PuntoVentaAnticiposService(
             cancellationToken: ct)) == 1;
     }
 
-    public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default)
+    public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP")
         => ExecuteLoggedAsync("GetNotaPedido", async token =>
         {
             var comprobante = (idComprobante ?? string.Empty).Trim();
             var cuentaNormalizada = (cuenta ?? string.Empty).Trim();
+            var tipo = NormalizarTipoConsulta(tipoComprobante);
             if (comprobante.Length == 0)
                 return null;
 
@@ -241,7 +268,7 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.TC)) = 'NP'
+                WHERE LTRIM(RTRIM(c.TC)) = '{tipo}'
                   AND LTRIM(RTRIM(c.IDCOMPROBANTE)) = @Comprobante
                   AND (@Cuenta = '' OR LTRIM(RTRIM(c.CUENTA)) = @Cuenta)
                 ORDER BY c.ID DESC;
@@ -267,7 +294,7 @@ public sealed class PuntoVentaAnticiposService(
                     {presentacionSql} AS Presentacion,
                     {observacionesLineaSql} AS Observaciones
                 FROM dbo.V_MV_CPTEINSUMOS i
-                WHERE LTRIM(RTRIM(i.TC)) = 'NP'
+                WHERE LTRIM(RTRIM(i.TC)) = '{tipo}'
                   AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = @Comprobante
                   AND ISNULL(i.IDCOMPLEMENTO, 0) = @IdComplemento
                 ORDER BY i.SECUENCIA, i.ID;
@@ -376,6 +403,52 @@ public sealed class PuntoVentaAnticiposService(
                 acciones = Array.Empty<ComprobanteAccionDto>();
             }
 
+            IReadOnlyList<PuntoVentaNpVersionDto> versiones = Array.Empty<PuntoVentaNpVersionDto>();
+            try
+            {
+                var existeVersionado = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT CASE WHEN OBJECT_ID(N'dbo.ALFACORE_NP_VERSIONES', N'U') IS NULL THEN 0 ELSE 1 END;",
+                    cancellationToken: token)) == 1;
+                if (existeVersionado)
+                {
+                    var versionesRows = (await cn.QueryAsync<PuntoVentaNpVersionDto>(new CommandDefinition("""
+                        SELECT ID_VERSION AS IdVersion, NUMERO_VERSION AS NumeroVersion,
+                               LTRIM(RTRIM(USUARIO)) AS Usuario, FECHAHORA AS FechaHora,
+                               IMPORTE_ANTERIOR AS ImporteAnterior, IMPORTE_NUEVO AS ImporteNuevo
+                        FROM dbo.ALFACORE_NP_VERSIONES
+                        WHERE ID_NOTA_PEDIDO = @Id AND LTRIM(RTRIM(TC)) = 'NP'
+                        ORDER BY NUMERO_VERSION DESC;
+                        """, new { Id = cabecera.Id }, cancellationToken: token))).AsList();
+                    var detalles = (await cn.QueryAsync<PuntoVentaNpVersionDetalleDto>(new CommandDefinition("""
+                        SELECT d.ID_VERSION AS IdVersion, LTRIM(RTRIM(d.TIPO_DATO)) AS TipoDato,
+                               LTRIM(RTRIM(d.OPERACION)) AS Operacion, LTRIM(RTRIM(d.CAMPO)) AS Campo,
+                               LTRIM(RTRIM(ISNULL(d.CLAVE_LINEA, ''))) AS ClaveLinea,
+                               LTRIM(RTRIM(ISNULL(d.IDARTICULO, ''))) AS IdArticulo,
+                               LTRIM(RTRIM(ISNULL(d.DESCRIPCION, ''))) AS Descripcion,
+                               ISNULL(CONVERT(nvarchar(max), d.VALOR_ANTERIOR), '') AS ValorAnterior,
+                               ISNULL(CONVERT(nvarchar(max), d.VALOR_NUEVO), '') AS ValorNuevo
+                        FROM dbo.ALFACORE_NP_VERSIONES_DETALLE d
+                        INNER JOIN dbo.ALFACORE_NP_VERSIONES v ON v.ID_VERSION = d.ID_VERSION
+                        WHERE v.ID_NOTA_PEDIDO = @Id AND LTRIM(RTRIM(v.TC)) = 'NP'
+                        ORDER BY d.ID_DETALLE;
+                        """, new { Id = cabecera.Id }, cancellationToken: token))).AsList();
+                    versiones = versionesRows.Select(x => new PuntoVentaNpVersionDto
+                    {
+                        IdVersion = x.IdVersion,
+                        NumeroVersion = x.NumeroVersion,
+                        Usuario = x.Usuario,
+                        FechaHora = x.FechaHora,
+                        ImporteAnterior = x.ImporteAnterior,
+                        ImporteNuevo = x.ImporteNuevo,
+                        Detalles = detalles.Where(d => d.IdVersion == x.IdVersion).ToList()
+                    }).ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "No se pudo leer el versionado de la NP {Comprobante}; se continúa sin versiones.", cabecera.IdComprobante);
+            }
+
             var aplicacionesPorCobranza = aplicaciones
                 .GroupBy(x => (Tc: x.TcCobranza, Id: x.IdCobranza), StringTupleComparer.Instance)
                 .ToDictionary(x => x.Key, x => (IReadOnlyList<NpAplicacion>)x.ToList(), StringTupleComparer.Instance);
@@ -449,15 +522,17 @@ public sealed class PuntoVentaAnticiposService(
                 EstadoAnticipos = total.Estado,
                 EstadoProduccion = EstadoProduccion(cabecera, items),
                 Acciones = acciones,
+                Versiones = versiones,
                 Items = items
             };
         }, "No se pudieron consultar los anticipos de la nota de pedido.", ct);
 
-    public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoParaFacturarAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default)
+    public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoParaFacturarAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP")
         => ExecuteLoggedAsync("GetNotaPedidoParaFacturar", async token =>
         {
             var comprobante = (idComprobante ?? string.Empty).Trim();
             var cuentaNormalizada = (cuenta ?? string.Empty).Trim();
+            var tipo = NormalizarTipoConsulta(tipoComprobante);
             if (comprobante.Length == 0)
                 return null;
 
@@ -469,7 +544,7 @@ public sealed class PuntoVentaAnticiposService(
                 ? "LTRIM(RTRIM(ISNULL(i.OBSERVACIONES, N'')))"
                 : "CONVERT(nvarchar(4000), N'')";
 
-            const string cabeceraSql = """
+            var cabeceraSql = $"""
                 SELECT TOP (1)
                     c.ID,
                     CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
@@ -483,7 +558,7 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.TC)) = 'NP'
+                WHERE LTRIM(RTRIM(c.TC)) = '{tipo}'
                   AND LTRIM(RTRIM(c.IDCOMPROBANTE)) = @Comprobante
                   AND (@Cuenta = '' OR LTRIM(RTRIM(c.CUENTA)) = @Cuenta)
                 ORDER BY c.ID DESC;
@@ -507,7 +582,7 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(nvarchar(100), N'') AS Presentacion,
                     {observacionesLineaSql} AS Observaciones
                 FROM dbo.V_MV_CPTEINSUMOS i
-                WHERE LTRIM(RTRIM(i.TC)) = 'NP'
+                WHERE LTRIM(RTRIM(i.TC)) = '{tipo}'
                   AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = @Comprobante
                   AND ISNULL(i.IDCOMPLEMENTO, 0) = @IdComplemento
                 ORDER BY i.SECUENCIA, i.ID;

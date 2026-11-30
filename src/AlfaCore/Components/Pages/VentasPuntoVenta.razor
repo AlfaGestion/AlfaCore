@@ -273,7 +273,8 @@
         display: flex;
         align-items: center;
         gap: 1rem;
-        flex-wrap: wrap;
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
         justify-content: flex-end;
     }
 
@@ -706,10 +707,18 @@
     /* TOP es la acción destacada; Todos necesita un estado propio para no
        confundirse con TOP cuando queda seleccionado. */
     .pos-catalog__rubro--todos.is-active {
-        background: var(--color-panel-strong);
+        background: color-mix(in srgb, var(--color-primary) 18%, var(--color-panel-strong));
         border-color: var(--color-primary);
         color: var(--color-text);
         box-shadow: inset 0 0 0 1px var(--color-primary);
+    }
+
+    /* "Todos" conserva su estado propio, pero acompaña la paleta del POS
+       cuando no está seleccionado en lugar de quedar como un bloque negro. */
+    .pos-catalog__rubro--todos:not(.is-active) {
+        background: color-mix(in srgb, var(--color-primary) 12%, var(--color-panel-strong));
+        border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+        color: var(--color-text);
     }
 
     .pos-select {
@@ -4076,8 +4085,23 @@
     }
 
     .pos-encargos-filters { display: grid; gap: 0.7rem; }
-    .pos-encargos-filters__primary { display: grid; grid-template-columns: minmax(18rem, 1fr); gap: 0.65rem; align-items: end; }
-    .pos-encargos-filters__secondary { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) auto auto; gap: 0.65rem; align-items: end; }
+    .pos-encargos-filter-box { display: grid; gap: .65rem; width: 100%; }
+    .pos-encargos-filter-box__title { display: flex; align-items: center; gap: .45rem; color: var(--alfa-text-primary); font-size: .82rem; font-weight: 700; }
+    .pos-encargos-filter-box__title i { color: var(--alfa-accent); }
+    .pos-encargos-filter-box__grid { display: grid; grid-template-columns: minmax(18rem, 1.8fr) minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(9rem, .8fr) auto; gap: .65rem; align-items: end; }
+    .pos-encargos-filter-box__grid .pos-encargos-filter--search { min-width: 0; }
+    .pos-encargos-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .7rem; min-width: 0; padding: .35rem 0; }
+    .pos-encargos-toolbar__actions, .pos-encargos-toolbar__status { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+    .pos-encargos-toolbar__status { margin-left: auto; color: var(--alfa-text-secondary); font-size: .76rem; white-space: nowrap; }
+    .pos-encargos-toolbar__status strong { color: var(--alfa-text-primary); }
+    .pos-encargos-toolbar .btn { min-height: 2rem; padding: .25rem .6rem; font-size: .74rem; }
+    .pos-encargos-toolbar__pager { display: inline-flex; align-items: center; gap: .35rem; }
+    .pos-encargos-toolbar__pager button { width: 2rem; min-height: 2rem; padding: 0; }
+    .pos-encargos-toolbar__search { display: flex; align-items: center; gap: .35rem; min-width: 16rem; flex: 1 1 24rem; }
+    .pos-encargos-toolbar__search input { min-width: 0; width: 100%; min-height: 2rem; padding: .3rem .55rem; border: 1px solid var(--alfa-border-default); border-radius: .45rem; background: var(--alfa-bg-input, var(--alfa-bg-surface)); color: var(--alfa-text-primary); font-size: .76rem; }
+    .pos-encargos-toolbar__search input:focus { border-color: var(--alfa-accent); outline: 2px solid color-mix(in srgb, var(--alfa-accent) 22%, transparent); }
+    .pos-encargos-toolbar__filter-button { display: inline-flex; align-items: center; justify-content: center; width: 2rem; min-height: 2rem; border: 1px solid var(--alfa-border-default); border-radius: .45rem; background: transparent; color: var(--alfa-text-secondary); cursor: pointer; }
+    .pos-encargos-toolbar__filter-button.is-active, .pos-encargos-toolbar__filter-button:hover { border-color: var(--alfa-accent); color: var(--alfa-accent); }
     .pos-encargos-filters .pos-settings-modal__check-field { position: relative; display: flex; align-items: center; min-height: 2.5rem; padding: 0 0.6rem; border: 1px solid var(--color-border); border-radius: 0.65rem; background: var(--color-input); }
     .pos-encargos-switch__input { position: absolute; opacity: 0; pointer-events: none; }
     .pos-encargos-switch { width: 2.15rem; height: 1.2rem; display: inline-flex; align-items: center; padding: 0.15rem; margin-right: 0.45rem; border-radius: 999px; background: var(--color-border); transition: background .15s ease; }
@@ -4238,13 +4262,14 @@
 
     /* Consulta de pedidos: adaptación visual local a AlfaDesign v1. */
     .pos-encargos-modal {
-        width: 100vw;
-        height: 100vh;
-        max-height: 100vh;
+        width: min(96vw, 1500px);
+        height: min(92vh, 980px);
+        max-height: 92vh;
+        grid-template-rows: auto auto auto auto minmax(0, 1fr);
         background: var(--alfa-bg-surface);
         border: 1px solid var(--alfa-border-default);
         color: var(--alfa-text-primary);
-        border-radius: 0;
+        border-radius: var(--alfa-radius-md, 20px);
         box-shadow: var(--alfa-shadow-lg, 0 18px 50px rgba(0, 0, 0, .28));
     }
 
@@ -4252,16 +4277,24 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: .65rem;
+        align-self: start;
+        height: auto;
     }
     .pos-encargos-kpi {
-        padding: .7rem .85rem;
+        min-height: 0;
+        padding: .45rem .65rem;
         border: 1px solid var(--alfa-border-default);
         border-radius: var(--alfa-radius-sm, 10px);
         background: var(--alfa-bg-surface-raised, var(--alfa-bg-surface));
     }
-    .pos-encargos-kpi span { display: block; color: var(--alfa-text-secondary); font-size: .72rem; }
-    .pos-encargos-kpi strong { display: block; margin-top: .2rem; color: var(--alfa-text-primary); font-size: 1.05rem; }
+    .pos-encargos-kpi span { display: block; color: var(--alfa-text-secondary); font-size: .68rem; line-height: 1.1; }
+    .pos-encargos-kpi strong { display: block; margin-top: .12rem; color: var(--alfa-text-primary); font-size: .92rem; line-height: 1.1; }
+    .pos-encargos-modal .pos-reprint-list { max-height: none; }
     .pos-encargos-kpi--accent { border-color: color-mix(in srgb, var(--alfa-accent) 55%, var(--alfa-border-default)); }
+    .pos-pending-alerts { display: flex; align-items: center; gap: .4rem; min-width: 0; flex: 0 0 auto; }
+    .pos-pending-alert { display: inline-flex; align-items: center; gap: .3rem; min-height: 2rem; padding: .25rem .55rem; border: 1px solid color-mix(in srgb, var(--color-primary) 58%, var(--color-border)); border-radius: 999px; background: color-mix(in srgb, var(--color-primary) 15%, var(--color-panel-strong)); color: var(--color-text); font-size: .7rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .pos-pending-alert:hover, .pos-pending-alert:focus-visible { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 28%, var(--color-panel-strong)); color: var(--color-text); outline: none; }
+    .pos-pending-alert strong { color: var(--color-primary); font-variant-numeric: tabular-nums; }
     .pos-charge-modal__mode {
         margin: .2rem 0 0;
         color: var(--alfa-accent);
@@ -4272,6 +4305,11 @@
     @@media (max-width: 760px) {
         .pos-encargos-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .pos-encargos-modal { width: calc(100vw - 1rem); height: calc(100vh - 1rem); max-height: calc(100vh - 1rem); }
+        .pos-encargos-filter-box__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pos-encargos-filter-box__grid .pos-encargos-filter--search { grid-column: 1 / -1; }
+        .pos-encargos-toolbar { flex-wrap: wrap; }
+        .pos-encargos-toolbar__search { order: 3; flex-basis: 100%; }
+        .pos-encargos-toolbar__status { margin-left: 0; }
     }
 
     .pos-encargos-modal .pos-settings-modal__header { border-bottom-color: var(--alfa-border-default); }
@@ -6337,6 +6375,42 @@
             grid-column: auto;
         }
     }
+    /* Escritorio: todos los bloques del encabezado deben permanecer en una sola fila.
+       La grilla compacta anterior tenía solo dos columnas y hacía caer el menú al agregar
+       los indicadores de pendientes. */
+    @@media (min-width: 961px) {
+        .pos-topbar {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: .65rem;
+        }
+
+        .pos-topbar__brand {
+            flex: 1 1 20rem;
+            min-width: 15rem;
+        }
+
+        .pos-topbar__document {
+            flex: 0 0 auto;
+            min-width: 0;
+        }
+
+        .pos-pending-alerts {
+            flex: 0 0 auto;
+        }
+
+        .pos-topbar__customer {
+            flex: 0 1 24rem;
+            min-width: 12rem;
+            max-width: 24rem;
+        }
+
+        .pos-topbar__actions {
+            flex: 0 0 auto;
+            width: auto;
+            flex-wrap: nowrap;
+        }
+    }
 </style>
 
 <script>
@@ -6405,6 +6479,22 @@
         } catch (e) {
             console.error("alfaPosPrintPdfBytes", e);
         }
+    };
+
+    window.alfaPosDownloadText = function (fileName, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType || "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+    };
+
+    window.alfaPosPrintOrders = function () {
+        window.print();
     };
 
     window.alfaPosCatalogNearBottom = function (element) {
@@ -6490,6 +6580,16 @@
                 return;
             }
 
+            if (!event.ctrlKey && !event.altKey && !event.metaKey && event.key === "F8") {
+                event.preventDefault();
+                event.stopPropagation();
+                const trigger = document.getElementById("pos-remitos-shortcut-trigger");
+                if (trigger) {
+                    trigger.click();
+                }
+                return;
+            }
+
             if (event.ctrlKey && !event.altKey && !event.metaKey) {
                 const comprobanteTriggers = {
                     a: "pos-comprobante-fc-shortcut-trigger",
@@ -6559,6 +6659,7 @@
     <button id="pos-arca-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="HandleArcaShortcutAsync" tabindex="-1" aria-hidden="true"></button>
     <button id="pos-clients-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="HandleClientsShortcutAsync" tabindex="-1" aria-hidden="true"></button>
     <button id="pos-orders-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="OpenNpAnticiposModalAsync" tabindex="-1" aria-hidden="true"></button>
+    <button id="pos-remitos-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="OpenRemitosModalAsync" tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-fc-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("FC")' tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-nc-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("NC")' tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-fp-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("FP")' tabindex="-1" aria-hidden="true"></button>
@@ -6613,10 +6714,23 @@
                     {
                         <button type="button" class="pos-topbar__quick-document @(_tipoComprobanteSeleccionado == acceso.Codigo ? "is-active" : string.Empty)"
                                 title="@acceso.Descripcion"
+                                disabled="@(_editandoNotaPedidoId is > 0 && !string.Equals(acceso.Codigo, "NP", StringComparison.OrdinalIgnoreCase))"
                                 @onclick="() => SeleccionarTipoComprobante(acceso.Codigo)">@acceso.Etiqueta</button>
                     }
                 </div>
             </div>
+
+            @if (EsMostradorProduccion)
+            {
+                <div class="pos-pending-alerts" aria-label="Comprobantes pendientes">
+                    <button type="button" class="pos-pending-alert" @onclick="OpenNpAnticiposModalAsync" title="Consultar notas de pedido pendientes (F9)">
+                        <i class="bi bi-receipt"></i> NP pendientes <strong>@_npPendientesCount</strong>
+                    </button>
+                    <button type="button" class="pos-pending-alert" @onclick="OpenRemitosModalAsync" title="Consultar remitos pendientes (F8)">
+                        <i class="bi bi-file-earmark-text"></i> Remitos pendientes <strong>@_remitosPendientesCount</strong>
+                    </button>
+                </div>
+            }
 
             <div class="pos-topbar__customer" title="@CustomerSummaryTooltip()" aria-live="polite">
                 <div class="pos-topbar__customer-main">
@@ -6685,6 +6799,10 @@
                                 <button type="button" class="pos-topbar__menu-item" @onclick="OpenNpAnticiposModalAsync">
                                     <i class="bi bi-receipt"></i>
                                     Consultar pedidos <kbd>F9</kbd>
+                                </button>
+                                <button type="button" class="pos-topbar__menu-item" @onclick="OpenRemitosModalAsync">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                    Consultar remitos <kbd>F8</kbd>
                                 </button>
                                 <button type="button" class="pos-topbar__menu-item" @onclick="OpenProductionMonitorAsync">
                                     <i class="bi bi-kanban"></i>
@@ -7552,6 +7670,7 @@
                         <textarea @bind="_npObservacionesInput" maxlength="500" placeholder="Indicaciones"></textarea>
                     </label>
                 </section>
+
             </div>
         }
         else
@@ -7994,24 +8113,42 @@
     <section class="pos-settings-modal pos-reprint-modal pos-encargos-modal" aria-label="Consultar pedidos">
         <div class="pos-settings-modal__header">
             <div>
-                <h3>@(_npVistaProduccion ? "Producción" : "Consultar pedidos")</h3>
+                <h3>@(_npVistaProduccion ? "Producción" : _npConsultaTipo == "RM" ? "Consultar remitos" : "Consultar pedidos")</h3>
                 <p>@(_npVistaProduccion
                     ? "Monitor de NP comerciales pendientes, con avance de preparación y entrega. Solo lectura; se actualiza cada 30 segundos."
-                    : "Consultá y revisá tus últimos encargos. Esta pantalla es solo de lectura.")</p>
+                    : _npConsultaTipo == "RM" ? "Consultá y revisá los remitos pendientes de esta sucursal." : "Consultá y revisá tus últimos pedidos.")</p>
             </div>
             <button type="button" class="pos-settings-modal__close" @onclick="CloseNpAnticiposModal">X</button>
         </div>
 
-        <div class="pos-reprint-filters pos-encargos-filters">
-            <div class="pos-encargos-filters__primary">
-            <label class="pos-encargos-filter--search">
-                <span>Buscar en todo</span>
-                <input class="pos-settings-modal__input" type="text" value="@_npAnticiposIdComprobante"
-                       @oninput="OnNpAnticiposIdChanged" @onkeydown="HandleNpAnticiposKeyDown"
-                       placeholder="Comprobante, cliente, DNI/CUIT o teléfono" autocomplete="off" />
-            </label>
+        <div class="pos-encargos-toolbar" aria-label="Acciones de consulta">
+            <div class="pos-encargos-toolbar__actions">
+                <button type="button" class="btn btn--secondary" @onclick="ExportarConsultaPedidosAsync" disabled="@(_npAnticiposLoading || _npAnticiposListado is null)"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+                <button type="button" class="btn btn--secondary" @onclick="ImprimirConsultaPedidosAsync" disabled="@(_npAnticiposLoading || _npAnticiposListado is null)"><i class="bi bi-printer"></i> PDF</button>
+                <button type="button" class="btn btn--secondary" @onclick="ActualizarEncargosAsync" disabled="@_npAnticiposLoading"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
             </div>
-            <div class="pos-encargos-filters__secondary">
+            <div class="pos-encargos-toolbar__search">
+                <button type="button" class="pos-encargos-toolbar__filter-button @(_npFiltrosAbiertos ? "is-active" : string.Empty)" @onclick="ToggleNpFiltros" title="Mostrar filtros" aria-label="Mostrar filtros" aria-expanded="@_npFiltrosAbiertos"><i class="bi bi-funnel-fill"></i></button>
+                <input type="search" value="@_npAnticiposIdComprobante" @oninput="OnNpAnticiposIdChanged" @onkeydown="HandleNpAnticiposKeyDown" placeholder="Cliente, cuenta o número" autocomplete="off" />
+            </div>
+            <div class="pos-encargos-toolbar__status">
+                <span><strong>@(_npAnticiposListado?.Total ?? 0)</strong> comprobantes</span>
+                @if (_npAnticiposListado is { TotalPaginas: > 1 })
+                {
+                    <span class="pos-encargos-toolbar__pager">
+                        <button type="button" class="btn btn--secondary" title="Página anterior" @onclick="() => CambiarPaginaEncargosAsync(-1)" disabled="@(_npAnticiposLoading || _npAnticiposPagina <= 1)"><i class="bi bi-chevron-left"></i></button>
+                        <span>@_npAnticiposPagina / @_npAnticiposListado.TotalPaginas</span>
+                        <button type="button" class="btn btn--secondary" title="Página siguiente" @onclick="() => CambiarPaginaEncargosAsync(1)" disabled="@(_npAnticiposLoading || !_npAnticiposListado.TieneSiguiente)"><i class="bi bi-chevron-right"></i></button>
+                    </span>
+                }
+            </div>
+        </div>
+
+        @if (_npFiltrosAbiertos)
+        {
+        <div class="pos-reprint-filters pos-encargos-filters pos-encargos-filter-box">
+            <div class="pos-encargos-filter-box__title"><i class="bi bi-funnel"></i><span>Filtros de consulta</span></div>
+            <div class="pos-encargos-filter-box__grid">
             <label>
                 <span>Fecha desde</span>
                 <input class="pos-settings-modal__input" type="date" @bind="_npFechaDesdeInput" />
@@ -8031,10 +8168,14 @@
                     <option value="ANULADA">Anulada</option>
                 </select>
             </label>
+            <label class="pos-settings-modal__check-field">
+                <input type="checkbox" @bind="_npIncluirAnuladasInput" />
+                <span>Incluir anuladas</span>
+            </label>
             <button type="button" class="btn btn--primary" @onclick="BuscarEncargosDesdeFiltrosAsync" disabled="@_npAnticiposLoading">Buscar</button>
-            <button type="button" class="btn btn--secondary" @onclick="ActualizarEncargosAsync" disabled="@_npAnticiposLoading" title="Actualizar listado"><i class="bi bi-arrow-clockwise"></i></button>
             </div>
         </div>
+        }
 
         @if (_npAnticiposResultado is null && _npAnticiposListado is { } resumenPedidos)
         {
@@ -8047,8 +8188,11 @@
             <div class="pos-encargos-kpis" aria-label="Resumen de pedidos visibles">
                 <div class="pos-encargos-kpi"><span>Pedidos pendientes visibles</span><strong>@totalPedidos</strong></div>
                 <div class="pos-encargos-kpi"><span>Importe comercial</span><strong>@FmtMoney(importePedidos)</strong></div>
-                <div class="pos-encargos-kpi pos-encargos-kpi--accent"><span>Señas verificadas</span><strong>@FmtMoney(senasPedidos)</strong></div>
-                <div class="pos-encargos-kpi"><span>Saldo verificado</span><strong>@FmtMoney(saldoPedidos)</strong></div>
+                @if (_npConsultaTipo == "NP")
+                {
+                    <div class="pos-encargos-kpi pos-encargos-kpi--accent"><span>Señas verificadas</span><strong>@FmtMoney(senasPedidos)</strong></div>
+                    <div class="pos-encargos-kpi"><span>Saldo verificado</span><strong>@FmtMoney(saldoPedidos)</strong></div>
+                }
             </div>
         }
 
@@ -8076,8 +8220,11 @@
                                 <th>Comprobante</th>
                                 <th>Cliente</th>
                                 <th class="pos-encargos-table__number">Total</th>
-                                <th class="pos-encargos-table__number">Seña</th>
-                                <th class="pos-encargos-table__number">Saldo</th>
+                                @if (_npConsultaTipo == "NP")
+                                {
+                                    <th class="pos-encargos-table__number">Seña</th>
+                                    <th class="pos-encargos-table__number">Saldo</th>
+                                }
                                 <th>Estado</th>
                                 <th>Fecha de entrega</th>
                                 <th aria-label="Acciones"></th>
@@ -8086,18 +8233,23 @@
                         <tbody>
                             @foreach (var encargo in _npAnticiposListado!.Items)
                             {
-                                var puedeFacturar = PuedeFacturarEncargo(encargo);
-                                <tr class="pos-encargos-table__row" @ondblclick="() => FacturarEncargoDesdeListado(encargo)" title="Doble clic para cargar en el POS y facturar">
+                                var puedeFacturar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
+                                var puedeEditar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
+                                <tr class="pos-encargos-table__row" @ondblclick="() => AbrirEncargoDesdeDobleClickAsync(encargo)" title="Doble clic para abrir el comprobante">
                                     <td>@(encargo.Fecha?.ToString("dd/MM/yyyy") ?? "-")</td>
                                     <td><strong>@encargo.IdComprobante</strong></td>
                                     <td>@DisplayValueOrDash(encargo.Cliente)</td>
                                     <td class="pos-encargos-table__number">@FmtMoney(encargo.ImporteComercial)</td>
-                                    <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(encargo.TotalAnticiposVigentes ?? 0m) : PuntoVentaAnticiposEstados.NoVerificado)</td>
-                                    <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(Math.Max(encargo.ImporteComercial - (encargo.TotalAnticiposVigentes ?? 0m), 0m)) : PuntoVentaAnticiposEstados.NoVerificado)</td>
+                                    @if (_npConsultaTipo == "NP")
+                                    {
+                                        <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(encargo.TotalAnticiposVigentes ?? 0m) : PuntoVentaAnticiposEstados.NoVerificado)</td>
+                                        <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(Math.Max(encargo.ImporteComercial - (encargo.TotalAnticiposVigentes ?? 0m), 0m)) : PuntoVentaAnticiposEstados.NoVerificado)</td>
+                                    }
                                     <td><span class="pos-encargo-state @EstadoEncargoCss(encargo.EstadoComprobante)">@EstadoEncargoTexto(encargo.EstadoComprobante)</span></td>
                                     <td>@(encargo.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "A coordinar")</td>
                                     <td class="pos-encargos-table__actions">
                                         <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
+                                        <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
                                     </td>
                                 </tr>
@@ -8161,14 +8313,16 @@
                     <button type="button" class="btn btn--secondary" @onclick="() => ImprimirTicketProduccionAsync(np)" disabled="@_npPrinting">
                         <i class="bi bi-card-checklist"></i> Ticket de producción
                     </button>
-                    @if (!string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                    @if (_npConsultaTipo == "NP"
+                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
                         <button type="button" class="btn btn--secondary" @onclick="() => EditarNotaPedidoAsync(np)">
                             <i class="bi bi-pencil"></i> Editar pedido
                         </button>
                     }
-                    @if (!string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                    @if (_npConsultaTipo == "NP"
+                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
                         <button type="button" class="btn btn--primary" @onclick="() => FacturarEncargoDesdeDetalleAsync(np)">
@@ -8301,6 +8455,39 @@
                                 <article class="pos-encargo-cobranza pos-encargo-action">
                                     <div class="pos-encargo-cobranza__top"><strong>@DisplayValueOrDash(accion.TipoAccion)</strong><span>@(accion.FechaHora?.ToString("dd/MM/yyyy HH:mm") ?? "-")</span></div>
                                     <div class="pos-encargo-cobranza__bottom"><span>@DisplayValueOrDash(accion.Usuario)</span><span>@DisplayValueOrDash(accion.Comentario)</span></div>
+                                </article>
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="pos-encargo-section pos-encargo-section--history">
+                    <div class="pos-encargo-section__heading">
+                        <div>
+                            <h4>Versiones de la nota</h4>
+                            <p>Las consultas y reimpresiones no generan versiones.</p>
+                        </div>
+                        <span class="pos-encargo-section__count">@np.Versiones.Count</span>
+                    </div>
+                    @if (np.Versiones.Count == 0)
+                    {
+                        <div class="pos-encargo-empty">No hay modificaciones versionadas.</div>
+                    }
+                    else
+                    {
+                        <div class="pos-encargo-cobranzas">
+                            @foreach (var version in np.Versiones)
+                            {
+                                <article class="pos-encargo-cobranza">
+                                    <div class="pos-encargo-cobranza__top">
+                                        <strong>MODIFICACIÓN N.º @version.NumeroVersion</strong>
+                                        <span>@version.FechaHora.ToString("dd/MM/yyyy HH:mm")</span>
+                                    </div>
+                                    <div class="pos-encargo-cobranza__bottom">
+                                        <span>Usuario: @DisplayValueOrDash(version.Usuario)</span>
+                                        <span>Total: @FmtMoney(version.ImporteAnterior) → @FmtMoney(version.ImporteNuevo)</span>
+                                        <span>@version.Detalles.Count cambios</span>
+                                    </div>
                                 </article>
                             }
                         </div>
@@ -9374,6 +9561,10 @@
     private bool _npAnticiposLoading;
     private string _npAnticiposIdComprobante = string.Empty;
     private string _npAnticiposCuenta = string.Empty;
+    private string _npConsultaTipo = "NP";
+    private bool _npFiltrosAbiertos;
+    private int _npPendientesCount;
+    private int _remitosPendientesCount;
     private int? _editandoNotaPedidoId;
     private DateTime? _npFechaDesdeInput;
     private DateTime? _npFechaHastaInput;
@@ -9640,6 +9831,7 @@
             }
 
             _idPuntoVentaActual = _pedidoContexto?.IdPuntoVenta ?? IdPuntoVentaQuery ?? 0;
+            await ActualizarPendientesPosAsync();
             _familias = await PuntoVentaSvc.GetFamiliasAsync();
             _rubros = await PuntoVentaSvc.GetRubrosAsync(_idPuntoVentaActual);
             // Igual que el catálogo gráfico de VB6: si existe una lista Top configurada,
@@ -10879,11 +11071,15 @@
         CloseCartItemModal();
     }
 
-    private void VaciarCarrito()
+    private async Task VaciarCarritoAsync()
     {
         _cartItems.Clear();
         _paymentLines.Clear();
         _chargeSuccess = null;
+        _facturandoNotaPedidoId = null;
+        _facturandoNotaPedidoComprobante = string.Empty;
+        _editandoNotaPedidoId = null;
+        await SetClienteConsumidorFinal();
     }
 
     private async Task HandleScanKeyAsync(KeyboardEventArgs e)
@@ -11179,9 +11375,9 @@
         Nav.NavigateTo(RouteCtx.BuildRoute("/ventas/punto-venta"));
     }
 
-    private void ConfirmClearCart()
+    private async Task ConfirmClearCart()
     {
-        VaciarCarrito();
+        await VaciarCarritoAsync();
         _showClearCartConfirm = false;
     }
 
@@ -11263,6 +11459,19 @@
         if (!EsMostradorProduccion)
             return;
 
+        await OpenConsultaPendientesAsync("NP");
+    }
+
+    private async Task OpenRemitosModalAsync()
+    {
+        if (!EsMostradorProduccion)
+            return;
+
+        await OpenConsultaPendientesAsync("RM");
+    }
+
+    private async Task OpenConsultaPendientesAsync(string tipoComprobante)
+    {
         _showPosMenu = false;
         _showNpAnticiposModal = true;
         _npAnticiposError = null;
@@ -11271,6 +11480,8 @@
         StopNpMonitorRefresh();
         _npAnticiposIdComprobante = string.Empty;
         _npAnticiposCuenta = string.Empty;
+        _npConsultaTipo = tipoComprobante == "RM" ? "RM" : "NP";
+        _npFiltrosAbiertos = false;
         _npVistaProduccion = false;
         // F9 debe mostrar los pendientes sin limitarse únicamente a los de hoy.
         // La fecha queda disponible como filtro opcional.
@@ -11284,6 +11495,26 @@
         await BuscarEncargosAsync();
     }
 
+    private async Task ActualizarPendientesPosAsync()
+    {
+        if (!EsMostradorProduccion)
+            return;
+
+        try
+        {
+            var sucursal = _puntoVentaSucursal ?? SucursalOperativa;
+            var np = AnticiposSvc.ContarPendientesAsync("NP", sucursal);
+            var rm = AnticiposSvc.ContarPendientesAsync("RM", sucursal);
+            await Task.WhenAll(np, rm);
+            _npPendientesCount = await np;
+            _remitosPendientesCount = await rm;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "No se pudieron actualizar los indicadores de comprobantes pendientes del POS.");
+        }
+    }
+
     private async Task OpenProductionMonitorAsync()
     {
         if (!EsMostradorProduccion)
@@ -11291,6 +11522,7 @@
 
         _showPosMenu = false;
         _showNpAnticiposModal = true;
+        _npConsultaTipo = "NP";
         _npVistaProduccion = true;
         _npAnticiposError = null;
         StartNpMonitorRefresh();
@@ -11323,12 +11555,16 @@
         _npAnticiposLoading = false;
         _npAnticiposError = null;
         _npVistaProduccion = false;
+        _npConsultaTipo = "NP";
         _npPrintError = null;
         StopNpMonitorRefresh();
     }
 
     private void OnNpAnticiposIdChanged(ChangeEventArgs args)
         => _npAnticiposIdComprobante = args.Value?.ToString() ?? string.Empty;
+
+    private void ToggleNpFiltros()
+        => _npFiltrosAbiertos = !_npFiltrosAbiertos;
 
     private void OnNpAnticiposCuentaChanged(ChangeEventArgs args)
         => _npAnticiposCuenta = args.Value?.ToString() ?? string.Empty;
@@ -11361,6 +11597,7 @@
             await Task.Yield();
             _npAnticiposListado = await AnticiposSvc.BuscarNotasPedidoAsync(new PuntoVentaNpListadoFiltro
             {
+                TipoComprobante = _npConsultaTipo,
                 Buscar = _npAnticiposIdComprobante,
                 Estado = _npEstadoInput,
                 Desde = _npFechaDesdeInput,
@@ -11399,6 +11636,41 @@
             _npAnticiposPagina = 1;
         await BuscarEncargosAsync();
     }
+
+    private async Task ExportarConsultaPedidosAsync()
+    {
+        if (_npAnticiposListado is null)
+            return;
+
+        var incluirAnticipos = _npConsultaTipo == "NP";
+        var encabezado = incluirAnticipos
+            ? "Fecha;Comprobante;Cliente;Total;Seña;Saldo;Estado;Fecha de entrega"
+            : "Fecha;Comprobante;Cliente;Total;Estado;Fecha de entrega";
+        var filas = new List<string>();
+        foreach (var x in _npAnticiposListado.Items)
+        {
+            var campos = new List<string>
+            {
+                Csv(x.Fecha?.ToString("dd/MM/yyyy") ?? string.Empty), Csv(x.IdComprobante), Csv(x.Cliente), Csv(FmtMoney(x.ImporteComercial))
+            };
+            if (incluirAnticipos)
+            {
+                campos.Add(Csv(x.TotalAnticiposVerificado ? FmtMoney(x.TotalAnticiposVigentes ?? 0m) : "NO_VERIFICADO"));
+                campos.Add(Csv(x.TotalAnticiposVerificado ? FmtMoney(Math.Max(x.ImporteComercial - (x.TotalAnticiposVigentes ?? 0m), 0m)) : "NO_VERIFICADO"));
+            }
+            campos.Add(Csv(x.EstadoComprobante));
+            campos.Add(Csv(x.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? string.Empty));
+            filas.Add(string.Join(';', campos));
+        }
+        var csv = "\uFEFF" + encabezado + Environment.NewLine + string.Join(Environment.NewLine, filas);
+        await Js.InvokeVoidAsync("alfaPosDownloadText", $"consulta_{_npConsultaTipo}_{DateTime.Today:yyyyMMdd}.csv", csv, "text/csv;charset=utf-8");
+    }
+
+    private Task ImprimirConsultaPedidosAsync()
+        => Js.InvokeVoidAsync("alfaPosPrintOrders").AsTask();
+
+    private static string Csv(string value)
+        => "\"" + (value ?? string.Empty).Replace("\"", "\"\"") + "\"";
 
     private void StartNpMonitorRefresh()
     {
@@ -11447,12 +11719,46 @@
 
         _npAnticiposIdComprobante = encargo.IdComprobante;
         _npAnticiposCuenta = encargo.Cuenta;
-        await ConsultarNpAnticiposAsync();
+        await ConsultarNpAnticiposAsync(_npConsultaTipo);
     }
+
+    private Task AbrirEncargoDesdeDobleClickAsync(PuntoVentaNpResumenDto encargo)
+        => _npConsultaTipo == "NP"
+            ? FacturarEncargoDesdeListado(encargo)
+            : AbrirDetalleEncargoAsync(encargo);
 
     private static bool PuedeFacturarEncargo(PuntoVentaNpResumenDto encargo)
         => !string.Equals(encargo.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
            && !string.Equals(encargo.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase);
+
+    private async Task EditarEncargoDesdeListadoAsync(PuntoVentaNpResumenDto encargo)
+    {
+        if (_npConsultaTipo != "NP" || !PuedeFacturarEncargo(encargo) || _npAnticiposLoading)
+            return;
+
+        try
+        {
+            _npAnticiposLoading = true;
+            _npAnticiposError = null;
+            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: "NP");
+            if (np is null)
+            {
+                _npAnticiposError = "No se pudo cargar la nota de pedido para editar.";
+                return;
+            }
+
+            _npAnticiposLoading = false;
+            await EditarNotaPedidoAsync(np);
+        }
+        catch (Exception ex)
+        {
+            _npAnticiposError = $"No se pudo cargar la nota de pedido para editar: {ex.Message}";
+        }
+        finally
+        {
+            _npAnticiposLoading = false;
+        }
+    }
 
     private async Task FacturarEncargoDesdeListado(PuntoVentaNpResumenDto encargo)
     {
@@ -11471,7 +11777,7 @@
             _cargandoNpEnPos = true;
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var np = await AnticiposSvc.GetNotaPedidoParaFacturarAsync(encargo.IdComprobante, encargo.Cuenta);
+            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: "NP");
             if (np is null)
             {
                 _npAnticiposError = "No se pudo cargar la nota de pedido en el POS.";
@@ -11511,13 +11817,13 @@
             _facturandoNotaPedidoId = np.Id;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
-            if (np.AnticipoAplicable is { ImporteOriginal: > 0 } anticipo)
+            foreach (var anticipo in np.Cobranzas.Where(x => x.PuedeUsarseComoAnticipo && x.ImporteDisponible is > 0m))
             {
                 _paymentLines.Add(new PuntoVentaPaymentLineDto
                 {
                     CodigoMedioPago = "ANTICIPO",
                     DescripcionMedioPago = $"Seña {anticipo.IdComprobante}",
-                    Importe = anticipo.ImporteOriginal,
+                    Importe = anticipo.ImporteDisponible!.Value,
                     EsAnticipo = true,
                     IdCobranzaAnticipo = anticipo.Id,
                     ComprobanteAnticipo = anticipo.IdComprobante
@@ -11550,10 +11856,10 @@
             ImporteComercial = np.ImporteComercial
         });
 
-    private async Task EditarNotaPedidoAsync(PuntoVentaNpAnticiposDto np)
+    private Task EditarNotaPedidoAsync(PuntoVentaNpAnticiposDto np)
     {
         if (_npAnticiposLoading || np.Items.Count == 0)
-            return;
+            return Task.CompletedTask;
 
         try
         {
@@ -11577,17 +11883,20 @@
             _editandoNotaPedidoId = np.Id;
             _facturandoNotaPedidoId = null;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
+            _paymentLines.Clear();
             _cuentaCliente = np.Cuenta.Trim();
             _cuentaClienteNombre = np.Cliente.Trim();
             _tipoComprobanteSeleccionado = "NP";
             _showNpAnticiposModal = false;
             _npAnticiposResultado = null;
-            await OpenChargeModalAsync();
+            _showChargeModal = false;
+            _chargeError = null;
             _npNombreContactoInput = np.Cliente.Trim();
             _npTelefonoInput = np.Telefono.Trim();
             _npFechaEntregaDateInput = np.FechaEntrega?.Date;
             _npHoraEntregaInput = np.FechaEntrega is { } entrega ? TimeOnly.FromDateTime(entrega) : null;
             _npObservacionesInput = np.Observaciones.Trim();
+            _needScanFocus = true;
         }
         catch (Exception ex)
         {
@@ -11598,9 +11907,11 @@
         {
             _cargandoNpEnPos = false;
         }
+
+        return Task.CompletedTask;
     }
 
-    private async Task ConsultarNpAnticiposAsync()
+    private async Task ConsultarNpAnticiposAsync(string? tipoComprobante = null)
     {
         if (!EsMostradorProduccion || _npAnticiposLoading)
             return;
@@ -11617,7 +11928,7 @@
         {
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            _npAnticiposResultado = await AnticiposSvc.GetNotaPedidoAsync(comprobante, _npAnticiposCuenta.Trim());
+            _npAnticiposResultado = await AnticiposSvc.GetNotaPedidoAsync(comprobante, _npAnticiposCuenta.Trim(), tipoComprobante: tipoComprobante ?? _npConsultaTipo);
             if (_npAnticiposResultado is null)
                 _npAnticiposError = "No se encontró una nota de pedido con esa identidad comercial.";
         }
@@ -11654,7 +11965,7 @@
         {
             _npPrinting = true;
             _npPrintError = null;
-            var documento = await CotizacionDocumentSvc.RenderNotaPedidoAsync(np.Id, null);
+            var documento = await CotizacionDocumentSvc.RenderNotaPedidoComercialAsync(np.Id);
             var impreso = await Js.InvokeAsync<bool>("alfaPosPrintHtml", "pos-np-print-frame", documento.Html);
             if (!impreso)
                 _npPrintError = "No se encontró el visor de impresión de la nota de pedido.";
@@ -12007,17 +12318,17 @@
                 "Ingresá la clave para cancelar el pago actual.",
                 () =>
                 {
-                    CerrarCobranzaInterno();
-                    return Task.CompletedTask;
+                    return CerrarCobranzaInterno();
                 });
             return;
         }
 
-        CerrarCobranzaInterno();
+        _ = CerrarCobranzaInterno();
     }
 
-    private void CerrarCobranzaInterno()
+    private async Task CerrarCobranzaInterno()
     {
+        var estabaFacturandoNotaPedido = _facturandoNotaPedidoId is > 0 || _editandoNotaPedidoId is > 0;
 
         // Si hay un cobro con Mercado Pago Point en curso, cerrar el modal no lo corta solo -- la
         // espera sigue corriendo en segundo plano (Blazor Server no la aborta porque el modal se
@@ -12028,6 +12339,7 @@
 
         _showChargeModal = false;
         _editandoNotaPedidoId = null;
+        _facturandoNotaPedidoId = null;
         _facturandoNotaPedidoComprobante = string.Empty;
         _chargeError = null;
         _chargeAmountInput = string.Empty;
@@ -12044,6 +12356,9 @@
         _mpPointFueCancelado = false;
         _mpMetodoPointPendiente = null;
         _mpImportePointPendiente = 0m;
+
+        if (estabaFacturandoNotaPedido)
+            await SetClienteConsumidorFinal();
     }
 
     private async Task CargarLectoresPointParaCobroAsync()
@@ -12077,6 +12392,12 @@
     private void SeleccionarTipoComprobante(string tipo)
     {
         var comprobante = (tipo ?? string.Empty).Trim().ToUpperInvariant();
+        if (_editandoNotaPedidoId is > 0)
+        {
+            _tipoComprobanteSeleccionado = "NP";
+            return;
+        }
+
         if (!UsuarioTieneComprobante(comprobante))
         {
             _tipoComprobanteSeleccionado = PrimerComprobanteHabilitado();
@@ -12928,10 +13249,13 @@
                 _paymentLines.Clear();
                 _editandoNotaPedidoId = null;
                 _showChargeModal = false;
+                await ActualizarPendientesPosAsync();
                 return;
             }
 
             var result = await PuntoVentaSvc.CreateSaleAsync(saleRequest);
+
+            await ActualizarPendientesPosAsync();
 
             _lastSaleResult = result;
 

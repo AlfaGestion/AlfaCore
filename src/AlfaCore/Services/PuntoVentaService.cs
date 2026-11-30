@@ -784,9 +784,9 @@ public sealed class PuntoVentaService(
                 }
             }
 
-            if (!esRemitoONotaPedido && request.IdCobranzaAnticipo > 0 && request.ImporteAnticipo > 0m)
+            if (!esRemitoONotaPedido && request.Pagos.Any(x => x.EsAnticipo && x.IdCobranzaAnticipo > 0 && x.Importe > 0m))
             {
-                await AplicarAnticipoExistenteAsync(cn, comprobante, request, token);
+                await AplicarAnticiposExistentesAsync(cn, comprobante, request.Pagos, token);
             }
 
             if (request.Progreso is not null) await request.Progreso("Finalizando la operación...");
@@ -844,6 +844,22 @@ public sealed class PuntoVentaService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+
+            var anticiposNuevos = request.Pagos
+                .Where(x => !x.EsAnticipo && x.Importe > 0m)
+                .ToList();
+            if (anticiposNuevos.Count > 0)
+            {
+                // sp_web_Alta_Comprobante confirma su propia transacción. Por eso no
+                // puede participar de forma atómica en la transacción de edición de la
+                // NP. Hasta disponer de un procedimiento legacy que acepte la misma
+                // transacción, se rechaza esta combinación para no dejar una NP nueva
+                // con un CBCT grabado a medias o viceversa. Los anticipos existentes se
+                // conservan y los nuevos siguen disponibles desde un alta separada.
+                throw new InvalidOperationException(
+                    "No se puede registrar un nuevo anticipo mientras se modifica la nota de pedido. Guardá primero la modificación y registrá el anticipo en una operación separada.");
+            }
+
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
 
             var cabecera = await cn.QuerySingleOrDefaultAsync<(int Id, string Comprobante, bool Anulada, bool Finalizada, bool Bloqueada)>(new CommandDefinition("""
@@ -858,6 +874,38 @@ public sealed class PuntoVentaService(
                 throw new InvalidOperationException("No se encontró la nota de pedido seleccionada.");
             if (cabecera.Anulada || cabecera.Finalizada || cabecera.Bloqueada)
                 throw new InvalidOperationException("La nota de pedido está anulada, finalizada o bloqueada y no puede modificarse.");
+
+            if (!await TableExistsAsync(cn, "ALFACORE_NP_VERSIONES", token))
+                throw new InvalidOperationException(
+                    "La base activa no tiene el historial de versiones de notas de pedido. Aplicá el update 2026-11-28-001 antes de modificar una NP.");
+
+            var anterior = await cn.QuerySingleAsync<NpVersionHeaderSnapshot>(new CommandDefinition("""
+                SELECT
+                    LTRIM(RTRIM(ISNULL(NOMBRE, ''))) AS Nombre,
+                    LTRIM(RTRIM(ISNULL(TELEFONO, ''))) AS Telefono,
+                    LTRIM(RTRIM(ISNULL(DOCUMENTONUMERO, ''))) AS Documento,
+                    LTRIM(RTRIM(ISNULL(DOMICILIO, ''))) AS Domicilio,
+                    LTRIM(RTRIM(ISNULL(LOCALIDAD, ''))) AS Localidad,
+                    FECHAENTREGA AS FechaEntrega,
+                    LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) AS Observaciones,
+                    CONVERT(decimal(18,2), ISNULL(IMPORTE, 0)) AS Importe
+                FROM dbo.V_MV_CPTE WITH (UPDLOCK, HOLDLOCK)
+                WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
+                """, new { Id = cabecera.Id }, tx, cancellationToken: token));
+            var lineasAnteriores = (await cn.QueryAsync<NpVersionLineSnapshot>(new CommandDefinition("""
+                SELECT
+                    ROW_NUMBER() OVER (ORDER BY ISNULL(SECUENCIA, 0), ID) AS Orden,
+                    LTRIM(RTRIM(ISNULL(IDARTICULO, ''))) AS IdArticulo,
+                    LTRIM(RTRIM(ISNULL(DESCRIPCION, ''))) AS Descripcion,
+                    CONVERT(decimal(18,4), ISNULL(CANTIDAD, 0)) AS Cantidad,
+                    CONVERT(decimal(18,2), ISNULL(IMPORTE_UD, IMPORTE)) AS Precio,
+                    CONVERT(decimal(18,2), ISNULL(TOTAL, IMPORTE)) AS Importe,
+                    LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) AS Observaciones
+                FROM dbo.V_MV_CPTEINSUMOS
+                WHERE LTRIM(RTRIM(TC)) = 'NP'
+                  AND LTRIM(RTRIM(IDCOMPROBANTE)) = @Comprobante
+                  AND ISNULL(IDCOMPLEMENTO, 0) = 0;
+                """, new { Comprobante = cabecera.Comprobante }, tx, cancellationToken: token))).AsList();
 
             var preparada = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
                 SELECT COUNT(1) FROM dbo.MV_PREPARACION_DETALLES
@@ -909,9 +957,211 @@ public sealed class PuntoVentaService(
             foreach (var item in items)
                 await AddReceiptItemAsync(cn, cabecera.Id, item, token, tx);
 
+            var numeroVersion = await RegistrarVersionNpAsync(
+                cn,
+                tx,
+                cabecera.Id,
+                cabecera.Comprobante,
+                anterior,
+                lineasAnteriores,
+                request,
+                items,
+                appUserSession.GetCurrentUserName(Environment.UserName),
+                token);
+
+            await ComprobanteAcciones.RegistrarAsync(
+                cn,
+                tx,
+                "NP",
+                cabecera.Comprobante,
+                ComprobanteAcciones.Modificacion,
+                appUserSession.GetCurrentUserName(Environment.UserName),
+                $"AlfaCore · MODIFICACIÓN N.º {numeroVersion} de Nota de Pedido",
+                token);
+
             await tx.CommitAsync(token);
+
+            await ActualizarResumenAnticiposNotaPedidoAsync(cn, cabecera.Id, cabecera.Comprobante, total, token);
             return 0;
         }, "No se pudo modificar la nota de pedido.", ct);
+    }
+
+    private static async Task<int> RegistrarVersionNpAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        int idNotaPedido,
+        string comprobante,
+        NpVersionHeaderSnapshot anterior,
+        IReadOnlyList<NpVersionLineSnapshot> lineasAnteriores,
+        PuntoVentaSaleRequestDto request,
+        IReadOnlyList<PuntoVentaCartItemDto> lineasNuevas,
+        string usuarioActual,
+        CancellationToken ct)
+    {
+        var nuevoImporte = decimal.Round(lineasNuevas.Sum(x => x.Subtotal), 2, MidpointRounding.AwayFromZero);
+        var usuario = usuarioActual.Trim();
+        if (string.IsNullOrWhiteSpace(usuario))
+            usuario = Environment.UserName.Trim();
+
+        var numero = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT ISNULL(MAX(NUMERO_VERSION), 0) + 1
+            FROM dbo.ALFACORE_NP_VERSIONES WITH (UPDLOCK, HOLDLOCK)
+            WHERE ID_NOTA_PEDIDO = @IdNotaPedido;
+            """, new { IdNotaPedido = idNotaPedido }, tx, cancellationToken: ct));
+
+        var idVersion = await cn.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO dbo.ALFACORE_NP_VERSIONES
+                (ID_NOTA_PEDIDO, TC, IDCOMPROBANTE, NUMERO_VERSION, USUARIO, FECHAHORA, IMPORTE_ANTERIOR, IMPORTE_NUEVO)
+            OUTPUT INSERTED.ID_VERSION
+            VALUES (@IdNotaPedido, N'NP', @Comprobante, @Numero, @Usuario, SYSDATETIME(), @ImporteAnterior, @ImporteNuevo);
+            """, new
+        {
+            IdNotaPedido = idNotaPedido,
+            Comprobante = comprobante.Trim(),
+            Numero = numero,
+            Usuario = usuario,
+            ImporteAnterior = anterior.Importe,
+            ImporteNuevo = nuevoImporte
+        }, tx, cancellationToken: ct));
+
+        var nombreNuevo = request.NombreContacto.Trim();
+        var telefonoNuevo = request.TelefonoContacto.Trim();
+        var documentoNuevo = request.DocumentoContacto.Trim();
+        var domicilioNuevo = request.EsEntregaADomicilio ? request.DomicilioEntrega.Trim() : anterior.Domicilio;
+        var localidadNueva = request.EsEntregaADomicilio ? request.LocalidadEntrega.Trim() : anterior.Localidad;
+        var fechaNueva = request.FechaEntrega?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+        var fechaAnterior = anterior.FechaEntrega?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "NOMBRE", anterior.Nombre, nombreNuevo, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "TELEFONO", anterior.Telefono, telefonoNuevo, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "DOCUMENTONUMERO", anterior.Documento, documentoNuevo, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "DOMICILIO", anterior.Domicilio, domicilioNuevo, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "LOCALIDAD", anterior.Localidad, localidadNueva, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "FECHAENTREGA", fechaAnterior, fechaNueva, ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "OBSERVACIONES", anterior.Observaciones, request.Observaciones.Trim(), ct);
+        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "IMPORTE", anterior.Importe.ToString("0.00", CultureInfo.InvariantCulture), nuevoImporte.ToString("0.00", CultureInfo.InvariantCulture), ct);
+
+        var maxLineas = Math.Max(lineasAnteriores.Count, lineasNuevas.Count);
+        for (var index = 0; index < maxLineas; index++)
+        {
+            var anteriorLinea = index < lineasAnteriores.Count ? lineasAnteriores[index] : null;
+            var nuevaLinea = index < lineasNuevas.Count ? lineasNuevas[index] : null;
+            var clave = (index + 1).ToString(CultureInfo.InvariantCulture);
+            if (anteriorLinea is null && nuevaLinea is not null)
+            {
+                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "AGREGAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
+                    string.Empty, $"cantidad={nuevaLinea.Cantidad:0.####};precio={nuevaLinea.PrecioUnitario:0.00};observaciones={nuevaLinea.Observaciones.Trim()}", ct);
+                continue;
+            }
+            if (anteriorLinea is not null && nuevaLinea is null)
+            {
+                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "ELIMINAR", clave, anteriorLinea.IdArticulo, anteriorLinea.Descripcion,
+                    $"cantidad={anteriorLinea.Cantidad:0.####};precio={anteriorLinea.Precio:0.00};observaciones={anteriorLinea.Observaciones}", string.Empty, ct);
+                continue;
+            }
+            if (anteriorLinea is null || nuevaLinea is null)
+                continue;
+
+            if (!string.Equals(anteriorLinea.IdArticulo, nuevaLinea.IdArticulo, StringComparison.OrdinalIgnoreCase))
+            {
+                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "CAMBIAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
+                    anteriorLinea.IdArticulo, nuevaLinea.IdArticulo, ct);
+            }
+            if (anteriorLinea.Cantidad != nuevaLinea.Cantidad)
+                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "CANTIDAD", clave,
+                    nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Cantidad.ToString("0.####", CultureInfo.InvariantCulture),
+                    nuevaLinea.Cantidad.ToString("0.####", CultureInfo.InvariantCulture), ct);
+            if (anteriorLinea.Precio != nuevaLinea.PrecioUnitario)
+                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "PRECIO", clave,
+                    nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Precio.ToString("0.00", CultureInfo.InvariantCulture),
+                    nuevaLinea.PrecioUnitario.ToString("0.00", CultureInfo.InvariantCulture), ct);
+            if (!string.Equals(anteriorLinea.Observaciones, nuevaLinea.Observaciones.Trim(), StringComparison.Ordinal))
+                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "OBSERVACIONES", clave,
+                    nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Observaciones, nuevaLinea.Observaciones.Trim(), ct);
+        }
+
+        return numero;
+    }
+
+    private static Task RegistrarDetalleLineaAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        long idVersion,
+        string operacion,
+        string clave,
+        string articulo,
+        string descripcion,
+        string anterior,
+        string nuevo,
+        CancellationToken ct)
+        => RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", operacion, "DETALLE", clave, articulo, descripcion, anterior, nuevo, ct);
+
+    private static Task RegistrarDetalleVersionSiCambioAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        long idVersion,
+        string tipo,
+        string operacion,
+        string campo,
+        string anterior,
+        string nuevo,
+        CancellationToken ct)
+        => string.Equals(anterior, nuevo, StringComparison.Ordinal)
+            ? Task.CompletedTask
+            : RegistrarDetalleVersionAsync(cn, tx, idVersion, tipo, operacion, campo, null, null, null, anterior, nuevo, ct);
+
+    private static Task RegistrarDetalleVersionAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        long idVersion,
+        string tipo,
+        string operacion,
+        string campo,
+        string? clave,
+        string? articulo,
+        string? descripcion,
+        string anterior,
+        string nuevo,
+        CancellationToken ct)
+        => cn.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.ALFACORE_NP_VERSIONES_DETALLE
+                (ID_VERSION, TIPO_DATO, OPERACION, CAMPO, CLAVE_LINEA, IDARTICULO, DESCRIPCION, VALOR_ANTERIOR, VALOR_NUEVO)
+            VALUES (@IdVersion, @Tipo, @Operacion, @Campo, @Clave, @Articulo, @Descripcion, @Anterior, @Nuevo);
+            """, new
+        {
+            IdVersion = idVersion,
+            Tipo = tipo,
+            Operacion = operacion,
+            Campo = campo,
+            Clave = clave,
+            Articulo = articulo,
+            Descripcion = descripcion,
+            Anterior = anterior,
+            Nuevo = nuevo
+        }, tx, cancellationToken: ct));
+
+    private static async Task ActualizarResumenAnticiposNotaPedidoAsync(
+        SqlConnection cn,
+        int idNotaPedido,
+        string comprobanteNotaPedido,
+        decimal totalNotaPedido,
+        CancellationToken ct)
+    {
+        var importeAnticipos = await cn.ExecuteScalarAsync<decimal>(new CommandDefinition(
+            """
+            SELECT CONVERT(decimal(18,2), ISNULL(SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END), 0))
+            FROM dbo.V_MV_CPTE
+            WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
+              AND (
+                    LTRIM(RTRIM(ISNULL(PRVENTA, ''))) = @Comprobante
+                    OR LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) = @Observacion
+                  );
+            """,
+            new { Comprobante = comprobanteNotaPedido.Trim(), Observacion = $"Cob.NP {comprobanteNotaPedido.Trim()}" },
+            commandTimeout: SaleCommandTimeoutSeconds,
+            cancellationToken: ct));
+
+        await GuardarResumenSenaNotaPedidoAsync(cn, idNotaPedido, totalNotaPedido, importeAnticipos, ct);
     }
 
     public Task<ArcaCaeIntentoDto> RetryCaeAsync(int idComprobante, CancellationToken ct = default)
@@ -1004,8 +1254,8 @@ public sealed class PuntoVentaService(
                 SELECT
                     ISNULL(c.descripcion, '') AS Descripcion,
                     ISNULL(b.importe, 0) AS Importe
-                FROM dbo.MV_APLICACION a
-                LEFT JOIN dbo.MV_ASIENTOS b
+                FROM dbo.MV_ASIENTOS b
+                LEFT JOIN dbo.MV_APLICACION a
                     ON a.TC = b.TC
                    AND a.SUCURSAL = b.SUCURSAL
                    AND a.NUMERO = b.NUMERO
@@ -1173,11 +1423,15 @@ public sealed class PuntoVentaService(
                    AND a.LETRA = b.LETRA
                 LEFT JOIN dbo.MA_CUENTAS c
                     ON b.CUENTA = c.CODIGO
-                WHERE a.TCO_ORIGEN = @Tc
-                  AND a.IDComprobante_ORIGEN = @IdComprobanteTexto
-                  AND b.[DEBE-HABER] = 'D';
+                WHERE b.[DEBE-HABER] = 'D'
+                  AND
+                  (
+                      (a.TCO_ORIGEN = @Tc AND a.IDComprobante_ORIGEN = @IdComprobanteTexto)
+                      OR
+                      (b.TC = @Tc AND b.SUCURSAL = @Sucursal AND b.NUMERO = @Numero AND b.LETRA = @Letra)
+                  );
                 """,
-                new { header.Tc, header.IdComprobanteTexto },
+                new { header.Tc, header.IdComprobanteTexto, header.Sucursal, header.Numero, header.Letra },
                 cancellationToken: token))).ToList();
 
             var context = await GetReceiptContextAsync(header.Cuenta, token);
@@ -1838,17 +2092,47 @@ public sealed class PuntoVentaService(
         };
     }
 
-    private static async Task AplicarAnticipoExistenteAsync(
+    private static async Task AplicarAnticiposExistentesAsync(
         SqlConnection cn,
         ComprobanteCreadoRow factura,
-        PuntoVentaSaleRequestDto request,
+        IReadOnlyList<PuntoVentaPaymentLineDto> pagos,
         CancellationToken ct)
     {
-        var importe = decimal.Round(Math.Max(request.ImporteAnticipo, 0m), 2, MidpointRounding.AwayFromZero);
-        if (importe <= 0m)
-            return;
+        foreach (var pago in pagos.Where(x => x.EsAnticipo && x.IdCobranzaAnticipo > 0 && x.Importe > 0m))
+        {
+            var importe = decimal.Round(Math.Max(pago.Importe, 0m), 2, MidpointRounding.AwayFromZero);
+            var yaAplicado = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition("""
+                SELECT SUM(a.IMPORTE)
+                FROM dbo.MV_APLICACION a
+                INNER JOIN dbo.V_MV_CPTE cb ON LTRIM(RTRIM(cb.TC)) = LTRIM(RTRIM(a.TC))
+                    AND LTRIM(RTRIM(cb.IDCOMPROBANTE)) = LTRIM(RTRIM(a.IDCOMPROBANTE))
+                WHERE cb.ID = @IdCobranza
+                  AND LTRIM(RTRIM(a.TCO_ORIGEN)) = LTRIM(RTRIM(@TcFactura))
+                  AND LTRIM(RTRIM(a.IDCOMPROBANTE_ORIGEN)) = LTRIM(RTRIM(@IdFactura));
+                """, new { IdCobranza = pago.IdCobranzaAnticipo, TcFactura = factura.Tc, IdFactura = factura.IdComprobanteTexto }, cancellationToken: ct));
+            if (yaAplicado.HasValue)
+            {
+                if (decimal.Round(yaAplicado.Value, 2) != importe)
+                    throw new InvalidOperationException($"El anticipo {pago.ComprobanteAnticipo} ya fue aplicado por un importe diferente.");
+                continue;
+            }
 
-        await cn.ExecuteAsync(new CommandDefinition("""
+            var disponible = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition("""
+                SELECT CONVERT(decimal(18,2), cb.IMPORTE - ISNULL((
+                    SELECT SUM(a.IMPORTE)
+                    FROM dbo.MV_APLICACION a
+                    WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(cb.TC))
+                      AND LTRIM(RTRIM(a.IDCOMPROBANTE)) = LTRIM(RTRIM(cb.IDCOMPROBANTE))
+                ), 0))
+                FROM dbo.V_MV_CPTE cb
+                WHERE cb.ID = @IdCobranza
+                  AND LTRIM(RTRIM(cb.TC)) IN ('CB', 'CBCT', 'CBFP')
+                  AND ISNULL(cb.ANULADA, 0) = 0;
+                """, new { IdCobranza = pago.IdCobranzaAnticipo }, cancellationToken: ct));
+            if (!disponible.HasValue || disponible.Value < importe)
+                throw new InvalidOperationException($"El anticipo {pago.ComprobanteAnticipo} ya no tiene saldo disponible. Actualizá la nota antes de facturar.");
+
+            await cn.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.MV_APLICACION
                 (CUENTA,TC,SUCURSAL,NUMERO,LETRA,TCO_ORIGEN,SUCURSAL_ORIGEN,NUMERO_ORIGEN,LETRA_ORIGEN,
                  IMPORTE,IDCOMPROBANTE,IDCOMPROBANTE_ORIGEN,IDCOMPLEMENTO_ORIGEN,UNEGOCIO)
@@ -1859,6 +2143,7 @@ public sealed class PuntoVentaService(
             CROSS JOIN dbo.V_MV_CPTE f
             WHERE cb.ID = @IdCobranza
               AND LTRIM(RTRIM(cb.TC)) IN ('CB', 'CBCT', 'CBFP')
+              AND ISNULL(cb.ANULADA, 0) = 0
               AND f.ID = @IdFactura
               AND NOT EXISTS
               (
@@ -1869,11 +2154,12 @@ public sealed class PuntoVentaService(
                     AND LTRIM(RTRIM(a.IDCOMPROBANTE_ORIGEN)) = LTRIM(RTRIM(f.IDCOMPROBANTE))
               );
             """, new
-        {
-            IdCobranza = request.IdCobranzaAnticipo,
+            {
+                IdCobranza = pago.IdCobranzaAnticipo,
             IdFactura = factura.IdComprobante,
             Importe = importe
-        }, cancellationToken: ct));
+            }, cancellationToken: ct));
+        }
     }
 
     private static async Task VincularFacturaConNotaPedidoAsync(
@@ -3727,6 +4013,29 @@ public sealed class PuntoVentaService(
             cancellationToken: ct));
 
         return exists == 1;
+    }
+
+    private sealed class NpVersionHeaderSnapshot
+    {
+        public string Nombre { get; init; } = string.Empty;
+        public string Telefono { get; init; } = string.Empty;
+        public string Documento { get; init; } = string.Empty;
+        public string Domicilio { get; init; } = string.Empty;
+        public string Localidad { get; init; } = string.Empty;
+        public DateTime? FechaEntrega { get; init; }
+        public string Observaciones { get; init; } = string.Empty;
+        public decimal Importe { get; init; }
+    }
+
+    private sealed class NpVersionLineSnapshot
+    {
+        public int Orden { get; init; }
+        public string IdArticulo { get; init; } = string.Empty;
+        public string Descripcion { get; init; } = string.Empty;
+        public decimal Cantidad { get; init; }
+        public decimal Precio { get; init; }
+        public decimal Importe { get; init; }
+        public string Observaciones { get; init; } = string.Empty;
     }
 
     private sealed class UserCajaRow
