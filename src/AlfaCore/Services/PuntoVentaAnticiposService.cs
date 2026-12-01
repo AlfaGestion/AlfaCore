@@ -27,7 +27,12 @@ public sealed class PuntoVentaAnticiposService(
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
 
-            const string sql = """
+            // Orden elegido entre dos literales fijos (nunca texto del usuario).
+            var orden = filtro.OrdenarPorEntrega
+                ? "CASE WHEN n.FechaEntrega IS NULL THEN 1 ELSE 0 END, n.FechaEntrega ASC, n.ID ASC"
+                : "n.Fecha DESC, n.ID DESC";
+
+            const string sqlBase = """
                 WITH np_base AS
                 (
                     SELECT c.ID,
@@ -56,6 +61,8 @@ public sealed class PuntoVentaAnticiposService(
                            OR CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')) LIKE @BuscarLike)
                       AND (@Desde IS NULL OR c.FECHA >= @Desde)
                       AND (@Hasta IS NULL OR c.FECHA < DATEADD(day, 1, @Hasta))
+                      AND (@EntregaDesde IS NULL OR c.FECHAENTREGA >= @EntregaDesde)
+                      AND (@EntregaHasta IS NULL OR c.FECHAENTREGA < DATEADD(day, 1, @EntregaHasta))
                       AND (@Sucursal = '' OR LTRIM(RTRIM(ISNULL(c.SUCURSAL, ''))) = @Sucursal)
                       AND (@Unidad = '' OR LTRIM(RTRIM(ISNULL(c.UNEGOCIO, ''))) = @Unidad)
                       AND (@Estado = '' OR @Estado = CASE
@@ -69,7 +76,7 @@ public sealed class PuntoVentaAnticiposService(
                 (
                     SELECT n.*
                     FROM np_base n
-                    ORDER BY n.Fecha DESC, n.ID DESC
+                    ORDER BY /*ORDEN*/
                     OFFSET @Offset ROWS FETCH NEXT @TamanoConSiguiente ROWS ONLY
                 )
                 SELECT n.ID, n.IdComprobante, n.Cuenta, n.Cliente, n.Telefono, n.Fecha, n.FechaEntrega, n.ImporteComercial,
@@ -82,9 +89,10 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(varchar(20), CASE WHEN n.Finalizada = 1 THEN 'LISTO' ELSE 'PENDIENTE' END) AS EstadoProduccion,
                     CONVERT(varchar(20), CASE WHEN n.Anulada = 1 THEN 'ANULADA' ELSE 'PENDIENTE' END) AS EstadoEntrega
                 FROM np n
-                ORDER BY n.Fecha DESC, n.ID DESC
+                ORDER BY /*ORDEN*/
                 OPTION (RECOMPILE);
                 """;
+            var sql = sqlBase.Replace("/*ORDEN*/", orden, StringComparison.Ordinal);
 
             var items = (await cn.QueryAsync<PuntoVentaNpResumenRow>(new CommandDefinition(sql, new
             {
@@ -94,6 +102,8 @@ public sealed class PuntoVentaAnticiposService(
                 Estado = estado,
                 Desde = filtro.Desde?.Date,
                 Hasta = filtro.Hasta?.Date,
+                EntregaDesde = filtro.EntregaDesde?.Date,
+                EntregaHasta = filtro.EntregaHasta?.Date,
                 Sucursal = sucursal,
                 Unidad = unidad,
                 IncluirAnuladas = filtro.IncluirAnuladas,
@@ -287,7 +297,7 @@ public sealed class PuntoVentaAnticiposService(
                     LTRIM(RTRIM(ISNULL(i.IDARTICULO, ''))) AS IdArticulo,
                     LTRIM(RTRIM(ISNULL(i.DESCRIPCION, ''))) AS Descripcion,
                     CONVERT(decimal(18,4), ISNULL(i.CANTIDAD, 0)) AS Cantidad,
-                    CONVERT(decimal(18,2), ISNULL(i.IMPORTE_UD, i.COSTO)) AS Precio,
+                    CONVERT(decimal(18,2), {PuntoVentaNpSql.PrecioUnitario("i")}) AS Precio,
                     CONVERT(decimal(18,2), ISNULL(i.TOTAL, i.IMPORTE)) AS Importe,
                     {cantidadPreparadaSql} AS CantidadPreparada,
                     {cantidadEntregadaSql} AS CantidadEntregada,

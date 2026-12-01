@@ -178,6 +178,7 @@ public sealed partial class PuntoVentaService(
                 DistanciaMaximaEntregaKm = await TryReadConfigValueAsync(cn, "POS_MAX_KM_ENTREGA", token),
                 RelacionaCobranzasConNotasPedido = ParseBooleanConfig(
                     await TryReadConfigValueAsync(cn, "RelacionaCBaNP", token), false),
+                NpTelefonoMinDigitos = PuntoVentaNpValidacion.ParseTelefonoMinDigitos(await TryReadConfigValueAsync(cn, PuntoVentaNpValidacion.ClaveTelefonoMinDigitos, token)),
                 CargaRapidaGrafica = false,
                 ConfirmarCantidadPrecio = ParseBooleanConfig(
                     await TryReadConfigValueAsync(cn, "ConfirmarCantidadPrecio", token), false),
@@ -459,6 +460,13 @@ public sealed partial class PuntoVentaService(
                 throw new InvalidOperationException("El total cobrado debe cubrir al menos el total del carrito.");
             var esNotaPedido = tc.Equals("NP", StringComparison.OrdinalIgnoreCase);
             var generaAnticipoNotaPedido = esNotaPedido && pagos.Count > 0;
+            if (esNotaPedido && pagos.Count > 0)
+            {
+                // La seña nunca puede superar el total de la NP (evita señas duplicadas o de más).
+                var anticipoNp = PuntoVentaNpValidacion.ValidarAnticipo(totalItems, totalPagos);
+                if (!anticipoNp.IsValid)
+                    throw new AppValidationException(PuntoVentaNpValidacion.Mensaje(anticipoNp), anticipoNp);
+            }
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
@@ -838,16 +846,17 @@ public sealed partial class PuntoVentaService(
         {
             ArgumentNullException.ThrowIfNull(request);
             if (request.IdNotaPedidoEdicion is not > 0)
-                throw new InvalidOperationException("No se indicó la nota de pedido que se desea modificar.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "No se indicó la nota de pedido que se desea modificar.");
 
             var items = request.Items
                 .Where(x => !string.IsNullOrWhiteSpace(x.IdArticulo) && x.Cantidad != 0)
                 .ToList();
             if (items.Count == 0)
-                throw new InvalidOperationException("La nota de pedido debe conservar al menos un artículo.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "La nota de pedido debe conservar al menos un artículo.");
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            await ValidarDatosEncargoAsync(cn, request, token);
 
             var anticiposNuevos = request.Pagos
                 .Where(x => !x.EsAnticipo && x.Importe > 0m)
@@ -860,7 +869,7 @@ public sealed partial class PuntoVentaService(
                 // transacción, se rechaza esta combinación para no dejar una NP nueva
                 // con un CBCT grabado a medias o viceversa. Los anticipos existentes se
                 // conservan y los nuevos siguen disponibles desde un alta separada.
-                throw new InvalidOperationException(
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, 
                     "No se puede registrar un nuevo anticipo mientras se modifica la nota de pedido. Guardá primero la modificación y registrá el anticipo en una operación separada.");
             }
 
@@ -875,12 +884,12 @@ public sealed partial class PuntoVentaService(
                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
                 """, new { Id = request.IdNotaPedidoEdicion }, tx, cancellationToken: token));
             if (string.IsNullOrWhiteSpace(cabecera.Comprobante))
-                throw new InvalidOperationException("No se encontró la nota de pedido seleccionada.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "No se encontró la nota de pedido seleccionada.");
             if (cabecera.Anulada || cabecera.Finalizada || cabecera.Bloqueada)
-                throw new InvalidOperationException("La nota de pedido está anulada, finalizada o bloqueada y no puede modificarse.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "La nota de pedido está anulada, finalizada o bloqueada y no puede modificarse.");
 
             if (!await TableExistsAsync(cn, "ALFACORE_NP_VERSIONES", token))
-                throw new InvalidOperationException(
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, 
                     "La base activa no tiene el historial de versiones de notas de pedido. Aplicá el update 2026-11-28-001 antes de modificar una NP.");
 
             var anterior = await cn.QuerySingleAsync<NpVersionHeaderSnapshot>(new CommandDefinition("""
@@ -896,15 +905,20 @@ public sealed partial class PuntoVentaService(
                 FROM dbo.V_MV_CPTE WITH (UPDLOCK, HOLDLOCK)
                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
                 """, new { Id = cabecera.Id }, tx, cancellationToken: token));
-            var lineasAnteriores = (await cn.QueryAsync<NpVersionLineSnapshot>(new CommandDefinition("""
+            // OBSERVACIONES por renglón es opcional en la tabla legacy: no todas las bases la tienen.
+            var tieneObservacionesLinea = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", token, tx);
+            var observacionesLineaSql = tieneObservacionesLinea
+                ? "LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), '')))"
+                : "CONVERT(nvarchar(max), N'')";
+            var lineasAnteriores = (await cn.QueryAsync<NpVersionLineSnapshot>(new CommandDefinition($"""
                 SELECT
                     ROW_NUMBER() OVER (ORDER BY ISNULL(SECUENCIA, 0), ID) AS Orden,
                     LTRIM(RTRIM(ISNULL(IDARTICULO, ''))) AS IdArticulo,
                     LTRIM(RTRIM(ISNULL(DESCRIPCION, ''))) AS Descripcion,
                     CONVERT(decimal(18,4), ISNULL(CANTIDAD, 0)) AS Cantidad,
-                    CONVERT(decimal(18,2), ISNULL(IMPORTE_UD, IMPORTE)) AS Precio,
+                    CONVERT(decimal(18,2), {PuntoVentaNpSql.PrecioUnitario()}) AS Precio,
                     CONVERT(decimal(18,2), ISNULL(TOTAL, IMPORTE)) AS Importe,
-                    LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) AS Observaciones
+                    {observacionesLineaSql} AS Observaciones
                 FROM dbo.V_MV_CPTEINSUMOS
                 WHERE LTRIM(RTRIM(TC)) = 'NP'
                   AND LTRIM(RTRIM(IDCOMPROBANTE)) = @Comprobante
@@ -916,7 +930,7 @@ public sealed partial class PuntoVentaService(
                 WHERE LTRIM(RTRIM(TC)) = 'NP' AND LTRIM(RTRIM(IDCOMPROBANTE)) = @Comprobante;
                 """, new { cabecera.Comprobante }, tx, cancellationToken: token));
             if (preparada > 0)
-                throw new InvalidOperationException("La nota de pedido ya está en preparación y no puede modificarse.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "La nota de pedido ya está en preparación y no puede modificarse.");
 
             var procesada = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
                 SELECT COUNT(1) FROM dbo.MV_APLICACION
@@ -924,7 +938,7 @@ public sealed partial class PuntoVentaService(
                   AND LTRIM(RTRIM(IDCOMPROBANTE_ORIGEN)) = @Comprobante;
                 """, new { cabecera.Comprobante }, tx, cancellationToken: token));
             if (procesada > 0)
-                throw new InvalidOperationException("La nota de pedido ya fue procesada en otro comprobante y no puede modificarse.");
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "La nota de pedido ya fue procesada en otro comprobante y no puede modificarse.");
 
             var total = decimal.Round(items.Sum(x => x.Subtotal), 2, MidpointRounding.AwayFromZero);
             await cn.ExecuteAsync(new CommandDefinition("""
@@ -2496,14 +2510,13 @@ public sealed partial class PuntoVentaService(
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task ValidarDatosEncargoAsync(SqlConnection cn, PuntoVentaSaleRequestDto request, CancellationToken ct)
+    private async Task ValidarDatosEncargoAsync(SqlConnection cn, PuntoVentaSaleRequestDto request, CancellationToken ct)
     {
-        var nombre = request.NombreContacto.Trim();
-        var telefono = request.TelefonoContacto.Trim();
-        if (nombre.Length == 0)
-            throw new InvalidOperationException("Para generar una nota de pedido ingresá el nombre y apellido del cliente.");
-        if (telefono.Length == 0)
-            throw new InvalidOperationException("Para generar una nota de pedido ingresá el teléfono del cliente.");
+        var minDigitos = PuntoVentaNpValidacion.ParseTelefonoMinDigitos(
+            await TryReadConfigValueAsync(cn, PuntoVentaNpValidacion.ClaveTelefonoMinDigitos, ct));
+        var contacto = PuntoVentaNpValidacion.ValidarContacto(request.NombreContacto, request.TelefonoContacto, minDigitos);
+        if (!contacto.IsValid)
+            throw new AppValidationException(PuntoVentaNpValidacion.Mensaje(contacto), contacto);
 
         if (!request.EsEntregaADomicilio)
             return;
@@ -3964,6 +3977,11 @@ public sealed partial class PuntoVentaService(
         }
         catch (AppUserFacingException)
         {
+            throw;
+        }
+        catch (AppValidationException)
+        {
+            // Validaciones de negocio con mensaje para el usuario: no son un error técnico.
             throw;
         }
         catch (Exception ex)

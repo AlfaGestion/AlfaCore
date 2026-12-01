@@ -593,6 +593,14 @@ Criterio aplicado:
 - Datos que usa: `IGestionDashboardService`
 - Observaciones: puede abrir ítems de comprobante por `TC` e `IdComprobante`.
 
+### PuntoVentaNpValidacion y PuntoVentaNpSql
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaNpValidacion.cs` y `src/AlfaCore/Services/PuntoVentaNpSql.cs`
+- Propósito: reglas puras de la nota de pedido compartidas por el servidor y el formulario del POS: contacto obligatorio (nombre y teléfono con dígitos mínimos), seña que no supera el total, reparto de señas contra el total a facturar sin aplicarlas dos veces, rechazo de negocio con mensaje al usuario (`AppValidationException`) y fragmento SQL del precio unitario de un renglón (`TOTAL / CANTIDAD`, nunca `COSTO`).
+- Datos que usa: `TA_CONFIGURACION` (`NP_TELEFONO_MIN_DIGITOS`, por defecto 6), `V_MV_CPTEINSUMOS`.
+- Observaciones: la usan `PuntoVentaService` (alta y edición de NP), `PuntoVentaAnticiposService`, `CotizacionDocumentService` y `VentasPuntoVenta.razor`. Tests en `PuntoVentaNpValidacionTests`.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service

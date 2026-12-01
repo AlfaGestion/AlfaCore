@@ -13,6 +13,11 @@ public sealed class PuntoVentaNpListadoFiltro
     public string Sucursal { get; init; } = string.Empty;
     public string Unidad { get; init; } = string.Empty;
     public bool IncluirAnuladas { get; init; }
+    /// <summary>Filtra por fecha de entrega (no por la de emisión).</summary>
+    public DateTime? EntregaDesde { get; init; }
+    public DateTime? EntregaHasta { get; init; }
+    /// <summary>Ordena por fecha de entrega ascendente (sin fecha al final) en vez de por emisión descendente.</summary>
+    public bool OrdenarPorEntrega { get; init; }
     public int Pagina { get; init; } = 1;
     public int TamanoPagina { get; init; } = 20;
 }

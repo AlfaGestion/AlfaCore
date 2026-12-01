@@ -1901,6 +1901,21 @@
         gap: 0.35rem;
     }
 
+    .pos-charge-modal__field--invalid input {
+        border-color: var(--color-danger, #c0392b);
+        box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.18);
+    }
+
+    .pos-charge-modal__field--invalid > span {
+        color: var(--color-danger, #c0392b);
+    }
+
+    .pos-charge-modal__sena-vigente {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--color-muted);
+    }
+
     .pos-charge-modal__field-row {
         display: grid;
         grid-template-columns: minmax(0, 1.25fr) minmax(8rem, 0.75fr);
@@ -4244,6 +4259,10 @@
     .pos-encargos-table__row:hover {
         background: color-mix(in srgb, var(--color-primary) 10%, transparent);
     }
+
+    .pos-encargos-table__row--hoy td { background: rgba(231, 76, 60, 0.10); font-weight: 600; }
+    .pos-encargos-table__row--manana td { background: rgba(243, 156, 18, 0.12); }
+    .pos-encargos-table__row--vencido td:nth-last-child(2) { color: var(--color-danger, #c0392b); }
 
     .pos-encargos-table__number {
         text-align: right;
@@ -7672,6 +7691,10 @@
                 @if (_editandoNotaPedidoId is > 0)
                 {
                     <p class="pos-charge-modal__mode">Editando nota de pedido @_facturandoNotaPedidoComprobante</p>
+                    @if (_editandoNpSenaVigente is > 0m)
+                    {
+                        <p class="pos-charge-modal__sena-vigente">Seña ya cobrada: @FmtMoney(_editandoNpSenaVigente.Value) (no se modifica al editar)</p>
+                    }
                 }
             </div>
             <button type="button" class="pos-charge-modal__close" @onclick="CloseChargeModal" disabled="@_chargeSaving"><i class="bi bi-x-lg"></i></button>
@@ -7811,11 +7834,11 @@
                             </div>
                         }
                     </div>
-                    <label class="pos-charge-modal__field">
+                    <label class="pos-charge-modal__field @(_npCampoError == PuntoVentaNpValidacion.CampoNombre ? "pos-charge-modal__field--invalid" : string.Empty)">
                         <span>Nombre y apellido *</span>
                         <input @bind="_npNombreContactoInput" maxlength="100" placeholder="Nombre y apellido" />
                     </label>
-                    <label class="pos-charge-modal__field">
+                    <label class="pos-charge-modal__field @(_npCampoError == PuntoVentaNpValidacion.CampoTelefono ? "pos-charge-modal__field--invalid" : string.Empty)">
                         <span>Teléfono *</span>
                         <input @bind="_npTelefonoInput" maxlength="100" placeholder="Ej.: 11-4444-5555" />
                     </label>
@@ -8395,6 +8418,22 @@
                     <option value="ANULADA">Anulada</option>
                 </select>
             </label>
+            <label>
+                <span>Entrega desde</span>
+                <input class="pos-settings-modal__input" type="date" @bind="_npEntregaDesdeInput" />
+            </label>
+            <label>
+                <span>Entrega hasta</span>
+                <input class="pos-settings-modal__input" type="date" @bind="_npEntregaHastaInput" />
+            </label>
+            <label class="pos-settings-modal__check-field">
+                <input type="checkbox" @bind="_npOrdenarPorEntregaInput" />
+                <span>Ordenar por fecha de entrega</span>
+            </label>
+            <label class="pos-settings-modal__check-field">
+                <input type="checkbox" @bind="_npSoloSucursalInput" />
+                <span>Solo sucursal @SucursalOperativa</span>
+            </label>
             <label class="pos-settings-modal__check-field">
                 <input type="checkbox" @bind="_npIncluirAnuladasInput" />
                 <span>Incluir anuladas</span>
@@ -8462,7 +8501,7 @@
                             {
                                 var puedeFacturar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
                                 var puedeEditar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
-                                <tr class="pos-encargos-table__row" @ondblclick="() => AbrirEncargoDesdeDobleClickAsync(encargo)" title="Doble clic para abrir el comprobante">
+                                <tr class="pos-encargos-table__row @ClaseEntregaEncargo(encargo.FechaEntrega)" @ondblclick="() => AbrirEncargoDesdeDobleClickAsync(encargo)" title="Doble clic para abrir el comprobante">
                                     <td>@(encargo.Fecha?.ToString("dd/MM/yyyy") ?? "-")</td>
                                     <td><strong>@encargo.IdComprobante</strong></td>
                                     <td>@DisplayValueOrDash(encargo.Cliente)</td>
@@ -8473,7 +8512,7 @@
                                         <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(Math.Max(encargo.ImporteComercial - (encargo.TotalAnticiposVigentes ?? 0m), 0m)) : PuntoVentaAnticiposEstados.NoVerificado)</td>
                                     }
                                     <td><span class="pos-encargo-state @EstadoEncargoCss(encargo.EstadoComprobante)">@EstadoEncargoTexto(encargo.EstadoComprobante)</span></td>
-                                    <td>@(encargo.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "A coordinar")</td>
+                                    <td>@TextoEntregaEncargo(encargo.FechaEntrega)</td>
                                     <td class="pos-encargos-table__actions">
                                         <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
@@ -9806,6 +9845,10 @@
     private DateTime? _npFechaHastaInput;
     private string _npEstadoInput = string.Empty;
     private string _npSucursalInput = string.Empty;
+    private bool _npSoloSucursalInput;
+    private DateTime? _npEntregaDesdeInput;
+    private DateTime? _npEntregaHastaInput;
+    private bool _npOrdenarPorEntregaInput = true;
     private string _npUnidadInput = string.Empty;
     private bool _npIncluirAnuladasInput;
     private int? _facturandoNotaPedidoId;
@@ -9819,6 +9862,10 @@
     private TimeOnly? _npHoraEntregaInput;
     private string _npNombreContactoInput = string.Empty;
     private string _npTelefonoInput = string.Empty;
+    // Campo del formulario de NP con error de validación (para resaltarlo): ver PuntoVentaNpValidacion.Campo*.
+    private string _npCampoError = string.Empty;
+    // Seña ya cobrada de la NP que se está editando (solo lectura: no se modifica desde la edición).
+    private decimal? _editandoNpSenaVigente;
     private string _npDocumentoContactoInput = string.Empty;
     private bool _npCargarAnticipoInput;
     private bool _npArcaBuscando;
@@ -11420,6 +11467,7 @@
         _facturandoNotaPedidoId = null;
         _facturandoNotaPedidoComprobante = string.Empty;
         _editandoNotaPedidoId = null;
+        _editandoNpSenaVigente = null;
         await SetClienteConsumidorFinal();
     }
 
@@ -11825,7 +11873,13 @@
         _npFechaDesdeInput = null;
         _npFechaHastaInput = null;
         _npEstadoInput = "PENDIENTE";
-        _npSucursalInput = SucursalOperativa;
+        // Por defecto se ven los pedidos de todas las sucursales (antes un pedido de otra sucursal
+        // quedaba oculto sin aviso). El filtro "Solo esta sucursal" lo acota.
+        _npSoloSucursalInput = false;
+        _npSucursalInput = string.Empty;
+        _npEntregaDesdeInput = null;
+        _npEntregaHastaInput = null;
+        _npOrdenarPorEntregaInput = true;
         _npUnidadInput = string.Empty;
         _npIncluirAnuladasInput = false;
         _npAnticiposPagina = 1;
@@ -11839,7 +11893,8 @@
 
         try
         {
-            var sucursal = _puntoVentaSucursal ?? SucursalOperativa;
+            // Mismo alcance que el listado de pendientes (todas las sucursales), para que el aviso y la lista coincidan.
+            var sucursal = string.Empty;
             var np = AnticiposSvc.ContarPendientesAsync("NP", sucursal);
             var rm = AnticiposSvc.ContarPendientesAsync("RM", sucursal);
             await Task.WhenAll(np, rm);
@@ -11869,7 +11924,13 @@
         _npFechaDesdeInput = null;
         _npFechaHastaInput = null;
         _npEstadoInput = "PENDIENTE";
-        _npSucursalInput = SucursalOperativa;
+        // Por defecto se ven los pedidos de todas las sucursales (antes un pedido de otra sucursal
+        // quedaba oculto sin aviso). El filtro "Solo esta sucursal" lo acota.
+        _npSoloSucursalInput = false;
+        _npSucursalInput = string.Empty;
+        _npEntregaDesdeInput = null;
+        _npEntregaHastaInput = null;
+        _npOrdenarPorEntregaInput = true;
         _npUnidadInput = string.Empty;
         _npIncluirAnuladasInput = false;
         _npAnticiposPagina = 1;
@@ -11939,8 +12000,11 @@
                 Estado = _npEstadoInput,
                 Desde = _npFechaDesdeInput,
                 Hasta = _npFechaHastaInput,
-                Sucursal = _npSucursalInput,
+                Sucursal = _npSoloSucursalInput ? SucursalOperativa : string.Empty,
                 Unidad = _npUnidadInput,
+                EntregaDesde = _npEntregaDesdeInput,
+                EntregaHasta = _npEntregaHastaInput,
+                OrdenarPorEntrega = _npOrdenarPorEntregaInput,
                 IncluirAnuladas = _npIncluirAnuladasInput,
                 Pagina = _npAnticiposPagina,
                 TamanoPagina = 20,
@@ -11956,6 +12020,32 @@
         {
             _npAnticiposLoading = false;
         }
+    }
+
+    // Resalta los pedidos que se entregan hoy o mañana (los vencidos y sin fecha no se resaltan).
+    private static string ClaseEntregaEncargo(DateTime? entrega)
+    {
+        if (entrega is null)
+            return string.Empty;
+        var dias = (entrega.Value.Date - DateTime.Today).Days;
+        return dias switch
+        {
+            0 => "pos-encargos-table__row--hoy",
+            1 => "pos-encargos-table__row--manana",
+            < 0 => "pos-encargos-table__row--vencido",
+            _ => string.Empty
+        };
+    }
+
+    private static string TextoEntregaEncargo(DateTime? entrega)
+    {
+        if (entrega is null)
+            return "A coordinar";
+        var dias = (entrega.Value.Date - DateTime.Today).Days;
+        var prefijo = dias switch { 0 => "Hoy ", 1 => "Mañana ", _ => string.Empty };
+        return prefijo.Length > 0
+            ? $"{prefijo}{entrega.Value:HH:mm}"
+            : entrega.Value.ToString("dd/MM/yyyy HH:mm");
     }
 
     private async Task CambiarPaginaEncargosAsync(int delta)
@@ -12154,13 +12244,25 @@
             _facturandoNotaPedidoId = np.Id;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
-            foreach (var anticipo in np.Cobranzas.Where(x => x.PuedeUsarseComoAnticipo && x.ImporteDisponible is > 0m))
+            // La seña se aplica una sola vez y nunca por más que el total a facturar: lo que exceda
+            // queda como saldo disponible de la cobranza, no como pago ni vuelto de esta factura.
+            var senasDisponibles = np.Cobranzas
+                .Where(x => x.PuedeUsarseComoAnticipo && x.ImporteDisponible is > 0m)
+                .ToList();
+            var senasAAplicar = PuntoVentaNpValidacion.RepartirAnticipos(
+                TotalCarrito,
+                senasDisponibles.Select(x => (x.Id, x.ImporteDisponible!.Value)).ToList());
+            for (var i = 0; i < senasDisponibles.Count; i++)
             {
+                var anticipo = senasDisponibles[i];
+                if (senasAAplicar[i] <= 0m)
+                    continue;
+
                 _paymentLines.Add(new PuntoVentaPaymentLineDto
                 {
                     CodigoMedioPago = "ANTICIPO",
                     DescripcionMedioPago = $"Seña {anticipo.IdComprobante}",
-                    Importe = anticipo.ImporteDisponible!.Value,
+                    Importe = senasAAplicar[i],
                     EsAnticipo = true,
                     IdCobranzaAnticipo = anticipo.Id,
                     ComprobanteAnticipo = anticipo.IdComprobante
@@ -12195,8 +12297,14 @@
 
     private Task EditarNotaPedidoAsync(PuntoVentaNpAnticiposDto np)
     {
-        if (_npAnticiposLoading || np.Items.Count == 0)
+        if (_npAnticiposLoading)
             return Task.CompletedTask;
+
+        if (np.Items.Count == 0)
+        {
+            _npAnticiposError = "La nota de pedido no tiene renglones cargados, no se puede editar.";
+            return Task.CompletedTask;
+        }
 
         try
         {
@@ -12218,6 +12326,7 @@
             }
 
             _editandoNotaPedidoId = np.Id;
+            _editandoNpSenaVigente = np.TotalAnticiposVerificado ? np.TotalAnticiposVigentes : null;
             _facturandoNotaPedidoId = null;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
@@ -12626,11 +12735,17 @@
         _selectedPaymentCode = string.Empty;
         _paymentMethodCodeFilter = string.Empty;
         _chargeAmountInput = PendingAmountInput();
+        _npCampoError = string.Empty;
         if (EsRemitoONotaPedido)
         {
-            _npFechaEntregaDateInput = null;
-            _npHoraEntregaInput = null;
-            _npObservacionesInput = string.Empty;
+            // Al editar una NP existente se conservan fecha, hora y observaciones que ya tenía:
+            // solo una NP nueva arranca con el formulario vacío.
+            if (_editandoNotaPedidoId is not > 0)
+            {
+                _npFechaEntregaDateInput = null;
+                _npHoraEntregaInput = null;
+                _npObservacionesInput = string.Empty;
+            }
             _npArcaBuscando = false;
             _npArcaMensaje = null;
             _npArcaOpciones = [];
@@ -12702,7 +12817,18 @@
 
     private async Task CerrarCobranzaInterno()
     {
+        // Cerrar el cobro de una NP que se está editando no abandona la edición: se conserva el
+        // modo edición, el cliente y el carrito para poder regrabar la misma NP (no una nueva).
+        if (_editandoNotaPedidoId is > 0 && !_mpCobrando)
+        {
+            _showChargeModal = false;
+            _chargeError = null;
+            _npCampoError = string.Empty;
+            return;
+        }
+
         var estabaFacturandoNotaPedido = _facturandoNotaPedidoId is > 0 || _editandoNotaPedidoId is > 0;
+        var estabaFacturandoNp = _facturandoNotaPedidoId is > 0;
 
         // Si hay un cobro con Mercado Pago Point en curso, cerrar el modal no lo corta solo -- la
         // espera sigue corriendo en segundo plano (Blazor Server no la aborta porque el modal se
@@ -12719,8 +12845,10 @@
         _chargeAmountInput = string.Empty;
         _selectedPaymentCode = string.Empty;
         _paymentMethodCodeFilter = string.Empty;
+        // Las señas cargadas desde una NP pertenecen a esa NP: al abandonar su facturación se sueltan
+        // para que no queden aplicadas a un comprobante sin vínculo con la nota de pedido.
         var anticiposConservados = _paymentLines
-            .Where(x => x.EsAnticipo)
+            .Where(x => x.EsAnticipo && !(estabaFacturandoNp && x.IdCobranzaAnticipo > 0))
             .ToList();
         _paymentLines.Clear();
         _paymentLines.AddRange(anticiposConservados);
@@ -13462,6 +13590,7 @@
     {
         _chargeError = null;
         _chargeSuccess = null;
+        _npCampoError = string.Empty;
 
         // El atajo F2 llama esto directo (además de los botones, que ya se deshabilitan con
         // _mpCobrando) -- sin este chequeo, F2 podría confirmar la venta mientras todavía se está
@@ -13532,6 +13661,21 @@
         {
             _chargeError = "No hay un turno de caja abierto para este punto de venta. Abrí la caja antes de cobrar.";
             return;
+        }
+
+        // Nota de pedido: se validan los datos antes de grabar (mismas reglas que el servidor) para
+        // marcar el campo con error en vez de recibir un error técnico al guardar.
+        if (string.Equals(_tipoComprobanteSeleccionado.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
+        {
+            var validacionNp = PuntoVentaNpValidacion.ValidarContacto(_npNombreContactoInput, _npTelefonoInput, _settings.NpTelefonoMinDigitos);
+            if (validacionNp.IsValid && _editandoNotaPedidoId is not > 0)
+                validacionNp = PuntoVentaNpValidacion.ValidarAnticipo(TotalCarrito, TotalPagado);
+            if (!validacionNp.IsValid)
+            {
+                _npCampoError = validacionNp.Issues[0].FieldKey;
+                _chargeError = PuntoVentaNpValidacion.Mensaje(validacionNp);
+                return;
+            }
         }
 
         try
@@ -13628,6 +13772,7 @@
                 _cartItems.Clear();
                 _paymentLines.Clear();
                 _editandoNotaPedidoId = null;
+                _editandoNpSenaVigente = null;
                 _showChargeModal = false;
                 await ActualizarPendientesPosAsync();
                 return;
@@ -13722,6 +13867,8 @@
         }
         catch (Exception ex)
         {
+            if (ex is AppValidationException { Validation.Issues.Count: > 0 } validacion)
+                _npCampoError = validacion.Validation.Issues[0].FieldKey;
             _chargeError = MensajeErrorGrabacionVenta(ex);
         }
         finally

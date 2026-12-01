@@ -154,15 +154,20 @@ public sealed class CotizacionDocumentService(
             if (header is null)
                 throw new InvalidOperationException("La nota de pedido indicada no existe.");
 
-            var lines = (await cn.QueryAsync<NotaPedidoComercialLine>(new CommandDefinition("""
+            var tieneObservacionesLinea = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT CASE WHEN COL_LENGTH(N'dbo.V_MV_CPTEINSUMOS', N'OBSERVACIONES') IS NULL THEN 0 ELSE 1 END;",
+                cancellationToken: ct)) == 1;
+            var observacionesLineaSql = tieneObservacionesLinea
+                ? "ISNULL(LTRIM(RTRIM(CONVERT(nvarchar(max), OBSERVACIONES))), '')"
+                : "CONVERT(nvarchar(max), N'')";
+            var lines = (await cn.QueryAsync<NotaPedidoComercialLine>(new CommandDefinition($"""
                 SELECT
                     ISNULL(LTRIM(RTRIM(IDARTICULO)), '') AS IdArticulo,
                     ISNULL(DESCRIPCION, '') AS Descripcion,
                     CONVERT(decimal(18,4), ISNULL(CANTIDAD, 0)) AS Cantidad,
-                    CONVERT(decimal(18,2), CASE WHEN ISNULL(CANTIDAD, 0) = 0 THEN ISNULL(IMPORTE, 0)
-                        ELSE ISNULL(TOTAL, IMPORTE) / NULLIF(CANTIDAD, 0) END) AS Precio,
+                    CONVERT(decimal(18,2), {PuntoVentaNpSql.PrecioUnitario()}) AS Precio,
                     CONVERT(decimal(18,2), ISNULL(TOTAL, IMPORTE)) AS Importe,
-                    ISNULL(LTRIM(RTRIM(CONVERT(nvarchar(max), OBSERVACIONES))), '') AS Observaciones
+                    {observacionesLineaSql} AS Observaciones
                 FROM dbo.V_MV_CPTEINSUMOS
                 WHERE UPPER(LTRIM(RTRIM(TC))) = N'NP'
                   AND UPPER(LTRIM(RTRIM(IDCOMPROBANTE))) = UPPER(LTRIM(RTRIM(@Comprobante)))

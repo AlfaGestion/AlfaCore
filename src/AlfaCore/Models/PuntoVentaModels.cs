@@ -131,6 +131,8 @@ public sealed class PuntoVentaArticleImageDto
 public sealed class PuntoVentaSettingsDto
 {
     public string ClasePrecioDefault { get; set; } = "1";
+    /// <summary>Dígitos mínimos del teléfono de una nota de pedido (TA_CONFIGURACION: NP_TELEFONO_MIN_DIGITOS).</summary>
+    public int NpTelefonoMinDigitos { get; set; } = AlfaCore.Services.PuntoVentaNpValidacion.TelefonoMinDigitosPorDefecto;
     public string ComprobanteHabitual { get; set; } = "FC";
     public string SucursalDefault { get; set; } = string.Empty;
     public bool UsaProforma { get; set; } = true;
