@@ -57,6 +57,8 @@ public abstract class PortalClientePageBase : SaaSRoutePageBase, IAsyncDisposabl
     protected virtual string? RequiredSectionKey => null;
 
     private bool _restoreAttempted;
+    private CancellationTokenSource? _vencimientoSesion;
+    private bool _disposed;
 
     protected bool IsAuthenticated
         => CatalogoClienteSession.CurrentClient is { } client
@@ -76,6 +78,7 @@ public abstract class PortalClientePageBase : SaaSRoutePageBase, IAsyncDisposabl
             ClienteCodigo = EmailQuery.Trim();
 
         CatalogoClienteSession.StateChanged += OnClientSessionStateChanged;
+        ProgramarRenderAlVencerSesion();
         await EnsureRouteSessionAsync();
         if (SeccionesCache.Get(idweb, _effectiveIdBase) is { } seccionesCacheadas)
             PortalSecciones = seccionesCacheadas;
@@ -115,12 +118,53 @@ public abstract class PortalClientePageBase : SaaSRoutePageBase, IAsyncDisposabl
 
     public virtual async ValueTask DisposeAsync()
     {
+        _disposed = true;
         CatalogoClienteSession.StateChanged -= OnClientSessionStateChanged;
+        _vencimientoSesion?.Cancel();
+        _vencimientoSesion?.Dispose();
         await Task.CompletedTask;
     }
 
     private void OnClientSessionStateChanged()
-        => _ = InvokeAsync(StateHasChanged);
+        => _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+                return;
+
+            ProgramarRenderAlVencerSesion();
+            StateHasChanged();
+        });
+
+    private void ProgramarRenderAlVencerSesion()
+    {
+        _vencimientoSesion?.Cancel();
+        _vencimientoSesion?.Dispose();
+        _vencimientoSesion = null;
+
+        if (CatalogoClienteSession.CurrentClient?.ExpiraUtc is not { } expira)
+            return;
+
+        _vencimientoSesion = new CancellationTokenSource();
+        _ = RenderAlVencerSesionAsync(expira, _vencimientoSesion.Token);
+    }
+
+    private async Task RenderAlVencerSesionAsync(DateTimeOffset expira, CancellationToken ct)
+    {
+        try
+        {
+            // Task.Delay puede completar antes del instante exacto por su resolución de milisegundos.
+            var espera = expira - DateTimeOffset.UtcNow;
+            await Task.Delay(espera > TimeSpan.Zero ? espera + TimeSpan.FromMilliseconds(1) : TimeSpan.Zero, ct);
+            await InvokeAsync(() =>
+            {
+                if (!ct.IsCancellationRequested && !_disposed)
+                    StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
 
     protected int? GetEffectiveIdBase() => _effectiveIdBase;
 

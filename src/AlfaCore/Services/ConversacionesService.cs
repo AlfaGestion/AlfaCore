@@ -9530,6 +9530,7 @@ public sealed partial class ConversacionesService(
         ConversacionAsistenteHerramientasService.ToolConsultarSaldoDetalle,
         ConversacionAsistenteHerramientasService.ToolConsultarPedidos,
         ConversacionAsistenteHerramientasService.ToolGenerarLinkPortal,
+        ConversacionAsistenteHerramientasService.ToolAutogestionPortal,
         ConversacionAsistenteHerramientasService.ToolPrepararPedido
     };
 
@@ -9548,6 +9549,9 @@ public sealed partial class ConversacionesService(
 
     private static string NotaIdentidadPreguntada(ConversacionCuentaVinculadaDto cuenta)
         => $"🔐 El asistente le pidió al contacto confirmar que escribe por {CuentaParaNota(cuenta)}.";
+
+    private static string NotaAutogestionPendiente(ConversacionCuentaVinculadaDto cuenta, string destino)
+        => $"Autogestión pendiente de confirmar para {CuentaParaNota(cuenta)}. Sección: {destino}.";
 
     private static string NotaIdentidadConfirmada(ConversacionCuentaVinculadaDto cuenta)
         => $"✅ El contacto confirmó que escribe por {CuentaParaNota(cuenta)}.";
@@ -10111,6 +10115,7 @@ public sealed partial class ConversacionesService(
                 // entiende la IA (herramientas confirmar_pedido / confirmar_alta_cliente). El servidor sólo graba
                 // si existe el borrador, y el texto que recibe el cliente es el que devuelve la grabación.
                 string? respuestaPedidoChat = null;
+                string? respuestaAutogestionChat = null;
                 var pedidoPendiente = config.AsistenteHerramientaTomarPedidos && botPedidosService is not null
                     && cuentaVinculada is { Tipo: CuentaComercialTipo.Cliente, EsAmbigua: false }
                     && await botPedidosService.HayPendienteAsync(idConversacion, cuentaVinculada.Codigo, token).ConfigureAwait(false);
@@ -10165,6 +10170,16 @@ public sealed partial class ConversacionesService(
                                 if (cuentaPorConfirmar.PorTelefono)
                                     await VincularClienteReconocidoAsync(idConversacion, cuentaPorConfirmar, ctHerramienta).ConfigureAwait(false);
                                 identidadPendiente = false;
+                                if (config.AsistenteAutogestionPortal && config.AsistenteHerramientaPortalLink)
+                                {
+                                    foreach (var destino in new[] { "cuenta-corriente", "carrito" })
+                                    {
+                                        if (!await ExisteNotaInternaHoyAsync(idConversacion, NotaAutogestionPendiente(cuentaPorConfirmar, destino), ctHerramienta).ConfigureAwait(false))
+                                            continue;
+
+                                        return await EnviarAutogestionAsync(JsonSerializer.Serialize(new { destino }), ctHerramienta).ConfigureAwait(false);
+                                    }
+                                }
                                 return "Confirmado: escribe por esa cuenta. Ya podés usar las herramientas de su cuenta y responder lo que había pedido antes de la pregunta.";
                             }
 
@@ -10213,10 +10228,17 @@ public sealed partial class ConversacionesService(
                         if (identidadPendiente && cuentaVinculada is not null && EsHerramientaConDatosPrivados(nombreHerramienta))
                         {
                             if (!identidadPreguntadaAhora)
+                            {
                                 await AddInternalEventCoreAsync(idConversacion, NotaIdentidadPreguntada(cuentaVinculada), null, null, "AlfaCore", "BOT", ctHerramienta).ConfigureAwait(false);
+                                if (!identidadYaPreguntada && nombreHerramienta == ConversacionAsistenteHerramientasService.ToolAutogestionPortal
+                                    && ConversacionAsistenteHerramientasService.LeerDestinoAutogestion(argumentosJson) is { Length: > 0 } destino)
+                                    await AddInternalEventCoreAsync(idConversacion, NotaAutogestionPendiente(cuentaVinculada, destino), null, null, "AlfaCore", "BOT", ctHerramienta).ConfigureAwait(false);
+                            }
                             identidadPreguntadaAhora = true;
                             return "Dato privado: antes de darlo hay que confirmar quién escribe. No des ningún dato de la cuenta; el servidor le hace la pregunta.";
                         }
+                        if (nombreHerramienta == ConversacionAsistenteHerramientasService.ToolAutogestionPortal)
+                            return await EnviarAutogestionAsync(argumentosJson, ctHerramienta).ConfigureAwait(false);
                         if (nombreHerramienta == ConversacionAsistenteHerramientasService.ToolGuardarContactoWeb)
                         {
                             if (!pedirDatosWeb)
@@ -10247,6 +10269,19 @@ public sealed partial class ConversacionesService(
                         return resultadoHerramienta;
                     }
                     : null;
+
+                async Task<string> EnviarAutogestionAsync(string argumentosJson, CancellationToken ctHerramienta)
+                {
+                    if (respuestaAutogestionChat is not null)
+                        return "El enlace ya está listo para enviar en esta respuesta.";
+
+                    var respuesta = await asistenteHerramientasService.EjecutarAsync(
+                        ConversacionAsistenteHerramientasService.ToolAutogestionPortal, argumentosJson,
+                        cuentaVinculada, texto, idConversacion, ctHerramienta).ConfigureAwait(false);
+                    if (respuesta.StartsWith(ConversacionAsistenteHerramientasService.MarcaRespuestaAutogestion, StringComparison.Ordinal))
+                        respuestaAutogestionChat = respuesta[ConversacionAsistenteHerramientasService.MarcaRespuestaAutogestion.Length..];
+                    return respuesta;
+                }
 
                 // Un saludo o un cierre/agradecimiento suelto no tiene nada que buscar -- consultarlo
                 // igual en AlfaKnowledge puede traer una cita débil (ej. la página de presentación del
@@ -10383,6 +10418,8 @@ public sealed partial class ConversacionesService(
                     // La IA confirmó o canceló el pedido / alta: el cliente recibe el resultado de la grabación tal cual.
                     if (respuestaPedidoChat is not null)
                         result = new ConversacionAsistenteRespuesta { Tipo = "RESUELVE", PuedeResponder = true, Respuesta = respuestaPedidoChat };
+                    else if (respuestaAutogestionChat is not null && !identidadNegadaAhora)
+                        result = new ConversacionAsistenteRespuesta { Tipo = "RESUELVE", PuedeResponder = true, Respuesta = respuestaAutogestionChat };
                     // La pregunta de identidad la arma el servidor (no el modelo): texto fijo con la cuenta.
                     else if (identidadPreguntadaAhora && cuentaVinculada is not null)
                         result = new ConversacionAsistenteRespuesta { Tipo = "ACLARA", PuedeResponder = false, Respuesta = PreguntaIdentidad(cuentaVinculada) };

@@ -18,7 +18,17 @@ public sealed class CatalogosClienteSessionStore
         => _store[token] = info;
 
     public bool TryGet(string token, out CatalogosClienteSessionInfo? info)
-        => _store.TryGetValue(token, out info);
+    {
+        if (!_store.TryGetValue(token, out info))
+            return false;
+
+        if (info.EstaVigente(DateTimeOffset.UtcNow))
+            return true;
+
+        _store.TryRemove(new KeyValuePair<string, CatalogosClienteSessionInfo>(token, info));
+        info = null;
+        return false;
+    }
 
     public void Remove(string token)
         => _store.TryRemove(token, out _);

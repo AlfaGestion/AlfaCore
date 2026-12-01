@@ -947,6 +947,25 @@ public sealed class ConversacionesAutomationPipelineTests
     }
 
     [Fact]
+    public void Tools_Autogestion_ReuneElSaldoYElAccesoEnUnaHerramientaPrivada()
+    {
+        var service = CreateToolsService();
+        var config = ToolsConfig();
+        config.AsistenteAutogestionPortal = true;
+        config.AsistenteHerramientaTomarPedidos = true;
+
+        var herramientas = service.ObtenerHerramientasDisponibles(config,
+            new ConversacionCuentaVinculadaDto("C001", CuentaComercialTipo.Cliente, "Cliente Uno"));
+
+        Assert.Contains(herramientas, h => h.Nombre == ConversacionAsistenteHerramientasService.ToolAutogestionPortal);
+        Assert.DoesNotContain(herramientas, h => h.Nombre is "consultar_precio" or "consultar_saldo_total" or "preparar_pedido");
+        Assert.True(ConversacionesService.EsHerramientaConDatosPrivados(ConversacionAsistenteHerramientasService.ToolAutogestionPortal));
+        Assert.DoesNotContain(service.ObtenerHerramientasDisponibles(config, null),
+            h => h.Nombre == ConversacionAsistenteHerramientasService.ToolAutogestionPortal);
+        Assert.Contains("CONV_ASISTENTE_AUTOGESTION_PORTAL", ConversacionesConfigService.AutomatizacionesClavesLeidas);
+    }
+
+    [Fact]
     public void Tools_IdentifiedClient_WithExplicitCatalogIntent_GetsPublicCatalogPlusClientTools()
     {
         var service = CreateToolsService();

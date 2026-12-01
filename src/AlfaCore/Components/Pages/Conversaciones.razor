@@ -11,8 +11,6 @@
 @inject AlfaCore.Services.IConversacionesConfigService ConfigSvc
 @inject AlfaCore.Services.IContactosService ContactosSvc
 @inject AlfaCore.Services.ICuentasComercialesService CuentasSvc
-@inject AlfaCore.Services.IPortalClienteRecuperarClaveService PortalClienteRecuperarClaveSvc
-@inject AlfaCore.Services.IPortalClienteRegistrarEmailService PortalClienteRegistrarEmailSvc
 @inject AlfaCore.Services.IPortalClienteAutoLoginService PortalClienteAutoLoginSvc
 @inject AlfaCore.Services.IAppUiOperationService UiOps
 @inject AlfaCore.Services.ITicketsService TicketsSvc
@@ -8993,71 +8991,14 @@
 
             var urlPortal = CatalogosUrlHelper.BuildAbsoluteUrl(Nav, relativa);
 
-            string texto;
-            if (string.IsNullOrWhiteSpace(detalle.Mail))
-            {
-                var urlRegistroEmail = CatalogosUrlHelper.BuildAbsoluteUrl(
-                    Nav,
-                    $"{relativa.TrimEnd('/')}/registrar-email");
-                var enlace = await PortalClienteRegistrarEmailSvc.GenerarEnlaceAsync(
-                    new PortalClienteGenerarEnlaceEmailRequestDto
-                    {
-                        CodigoCliente = detalle.Codigo,
-                        IdWeb = idWeb.Trim(),
-                        IdBase = idBase.Value,
-                        UrlBaseRegistro = urlRegistroEmail
-                    });
+            var enlace = await PortalClienteAutoLoginSvc.GenerarEnlaceAsync(
+                PortalClienteGenerarAutoLoginRequestDto.ParaConversaciones(
+                    detalle.Codigo, detalle.RazonSocial, detalle.Mail?.Trim() ?? string.Empty,
+                    idWeb.Trim(), idBase.Value, urlPortal));
 
-                texto = $"Hola, te compartimos el acceso al Portal Cliente:\n\n" +
-                        $"Enlace: {urlPortal}\n" +
-                        $"ID cliente: {detalle.Codigo}\n\n" +
-                        $"Como todavía no tenemos un email registrado, registralo desde este enlace:\n{enlace}\n\n" +
-                        "Desde el mismo enlace también vas a poder crear tu contraseña y luego ingresar al portal.";
-            }
-            else
-            {
-                urlPortal = QueryHelpers.AddQueryString(urlPortal, "email", detalle.Mail.Trim());
-                var urlAutoLogin = await PortalClienteAutoLoginSvc.GenerarEnlaceAsync(
-                    new PortalClienteGenerarAutoLoginRequestDto
-                    {
-                        CodigoCliente = detalle.Codigo,
-                        RazonSocial = detalle.RazonSocial,
-                        Email = detalle.Mail.Trim(),
-                        IdWeb = idWeb.Trim(),
-                        IdBase = idBase.Value,
-                        UrlBasePortal = urlPortal
-                    });
-                if (!string.IsNullOrWhiteSpace(detalle.ClavePortal))
-                {
-                texto = $"Hola, te compartimos el acceso al Portal Cliente:\n\n" +
-                        $"Enlace de acceso automático: {urlAutoLogin}\n" +
-                        $"ID cliente: {detalle.Codigo}\n" +
-                        $"Email: {detalle.Mail.Trim()}\n\n" +
-                        "El enlace es personal, temporal y te permite ingresar sin escribir la contraseña.\n\n" +
-                        "Si necesitás ayuda, escribinos por este medio.";
-                }
-                else
-                {
-                var urlRestablecer = CatalogosUrlHelper.BuildAbsoluteUrl(
-                    Nav,
-                    $"{relativa.TrimEnd('/')}/restablecer-clave");
-                var enlace = await PortalClienteRecuperarClaveSvc.GenerarEnlaceInvitacionAsync(
-                    new PortalClienteGenerarEnlaceRequestDto
-                    {
-                        CodigoCliente = detalle.Codigo,
-                        IdWeb = idWeb.Trim(),
-                        IdBase = idBase,
-                        UrlBaseRestablecer = urlRestablecer
-                    });
-
-                texto = $"Hola, te compartimos el acceso al Portal Cliente:\n\n" +
-                        $"Enlace de acceso automático: {urlAutoLogin}\n" +
-                        $"ID cliente: {detalle.Codigo}\n" +
-                        $"Email: {detalle.Mail.Trim()}\n\n" +
-                        $"Como todavía no tenés una contraseña, creala desde este enlace:\n{enlace}\n\n" +
-                        "Si necesitás ayuda, escribinos por este medio.";
-                }
-            }
+            var texto = $"Hola, podés ingresar al Portal Cliente desde este enlace:\n\n{enlace}\n\n" +
+                        "El enlace es personal y podés usarlo durante 24 horas, sin registrarte ni ingresar una contraseña. " +
+                        "Si querés cargar o actualizar tu email, entrá a Mi cuenta.";
 
             await SetReplyTextareaValueAsync(texto, focus: true);
             _actionMessage = "Invitación del Portal Cliente preparada en el mensaje.";

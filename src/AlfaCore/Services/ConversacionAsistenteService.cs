@@ -51,6 +51,7 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         var hayCatalogoEntreHerramientas = herramientas?.Any(h => string.Equals(h.Nombre, "generar_link_catalogo_publico", StringComparison.Ordinal)) ?? false;
         var hayPrecioEntreHerramientas = herramientas?.Any(h => string.Equals(h.Nombre, "consultar_precio", StringComparison.Ordinal)) ?? false;
         var hayPortalEntreHerramientas = herramientas?.Any(h => string.Equals(h.Nombre, "generar_link_portal", StringComparison.Ordinal)) ?? false;
+        var hayAutogestionPortal = herramientas?.Any(h => h.Nombre == ConversacionAsistenteHerramientasService.ToolAutogestionPortal) ?? false;
         var hayPrepararPedido = herramientas?.Any(h => string.Equals(h.Nombre, ConversacionAsistenteHerramientasService.ToolPrepararPedido, StringComparison.Ordinal)) ?? false;
         var hayRegistrarCliente = herramientas?.Any(h => string.Equals(h.Nombre, ConversacionAsistenteHerramientasService.ToolRegistrarCliente, StringComparison.Ordinal)) ?? false;
         var hayGuardarContactoWeb = herramientas?.Any(h => string.Equals(h.Nombre, ConversacionAsistenteHerramientasService.ToolGuardarContactoWeb, StringComparison.Ordinal)) ?? false;
@@ -62,7 +63,7 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         var reintentoPorDerivarSinBuscar = false;
         var seUsoAlgunaHerramienta = false;
         string? herramientaForzadaSiguienteRonda = null;
-        var systemPrompt = BuildSystemPrompt(comportamiento, informacion, politica, fueraDeHorario, esUrgente, conocimientoBase, sugerenciaKnowledge, contextoCliente, haySaldoEntreHerramientas, hayCatalogoEntreHerramientas, precioRequiereIdentificacion, hayPrecioEntreHerramientas, linkCatalogoParaLead, hayPortalEntreHerramientas, hayPrepararPedido, hayRegistrarCliente, hayGuardarContactoWeb, criterioTicket, casoYaDerivado, temaPendiente, ultimoFueAclaracion);
+        var systemPrompt = BuildSystemPrompt(comportamiento, informacion, politica, fueraDeHorario, esUrgente, conocimientoBase, sugerenciaKnowledge, contextoCliente, haySaldoEntreHerramientas, hayCatalogoEntreHerramientas, precioRequiereIdentificacion, hayPrecioEntreHerramientas, linkCatalogoParaLead, hayPortalEntreHerramientas, hayPrepararPedido, hayRegistrarCliente, hayGuardarContactoWeb, criterioTicket, casoYaDerivado, temaPendiente, ultimoFueAclaracion, hayAutogestionPortal);
 
         textoConRespaldo.AppendLine(systemPrompt);
         foreach (var m in historial)
@@ -478,7 +479,7 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         bool precioRequiereIdentificacion = false, bool hayPrecioEntreHerramientas = false, string? linkCatalogoParaLead = null,
         bool hayPortalEntreHerramientas = false, bool hayPrepararPedido = false, bool hayRegistrarCliente = false,
         bool hayGuardarContactoWeb = false, string? criterioTicket = null, bool casoYaDerivado = false,
-        string? temaPendiente = null, bool ultimoFueAclaracion = false)
+        string? temaPendiente = null, bool ultimoFueAclaracion = false, bool hayAutogestionPortal = false)
     {
         var sb = new StringBuilder();
         var comp = (comportamiento ?? string.Empty).Trim();
@@ -567,7 +568,9 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         // herramientas de saldo apagadas, el portal es la respuesta a "¿cuánto debo?" (antes no se decía).
         if (hayPortalEntreHerramientas && !haySaldoEntreHerramientas)
             sb.AppendLine("- SALDO Y CUENTA CORRIENTE: si el cliente pregunta por su saldo, lo que debe, sus facturas o su cuenta corriente, usá generar_link_portal y pasale el link: ahí lo ve todo actualizado. No inventes montos ni lo derives por esto.");
-        if (hayCatalogoEntreHerramientas)
+        if (hayAutogestionPortal)
+            sb.AppendLine("- AUTOGESTIÓN: llamá responder_autogestion_portal con destino carrito cuando el cliente pregunte por precios, productos o cómo hacer un pedido nuevo. Para saldo, deuda, facturas o movimientos, usala con destino cuenta-corriente: una sola llamada devuelve el saldo si está habilitado y el enlace. Si el último mensaje confirma la identidad, retomá la consulta original en el mismo turno y llamá la herramienta después de confirmar. No prometas que un operador enviará el link si podés generarlo.");
+        else if (hayCatalogoEntreHerramientas)
             sb.AppendLine("- Si el cliente pide explícitamente catálogo o ver productos y está disponible la herramienta generar_link_catalogo_publico, tenés que usar esa herramienta antes de derivar. No reemplaces catálogo por Portal Cliente: son funciones distintas.");
         if (hayPrecioEntreHerramientas)
         {

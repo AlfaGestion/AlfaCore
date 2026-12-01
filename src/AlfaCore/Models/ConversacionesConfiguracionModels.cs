@@ -536,6 +536,7 @@ public sealed class ConversacionAutomatizacionesConfigDto
     public bool AsistenteHerramientaPedidos { get; set; }
     /// <summary>Puede ofrecer el link al portal de autogestión (hoy solo existe para Cliente).</summary>
     public bool AsistenteHerramientaPortalLink { get; set; }
+    public bool AsistenteAutogestionPortal { get; set; }
     /// <summary>Transcribe los audios entrantes con IA y responde como si fueran texto (tiene costo por minuto).</summary>
     public bool AsistenteTranscribeAudios { get; set; }
     /// <summary>Mira las imágenes que manda el cliente (fotos, capturas de errores) y responde con lo que ve.</summary>

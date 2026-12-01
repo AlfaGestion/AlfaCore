@@ -39,6 +39,11 @@ public sealed class ConversacionAsistenteHerramientasService(
     internal const string ToolConsultarSaldoDetalle = "consultar_saldo_detalle";
     internal const string ToolConsultarPedidos = "consultar_pedidos";
     internal const string ToolGenerarLinkPortal = "generar_link_portal";
+    internal const string ToolAutogestionPortal = "responder_autogestion_portal";
+    internal const string MarcaRespuestaAutogestion = "Enviar al cliente tal cual:\n";
+
+    internal static string LeerDestinoAutogestion(string argumentosJson)
+        => PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(LeerArgumentoString(argumentosJson, "destino"));
     private const string ToolGenerarLinkCatalogoPublico = "generar_link_catalogo_publico";
     internal const string ToolPrepararPedido = "preparar_pedido";
     // La ejecuta ConversacionesService (vincula la conversación y deja notas): acá sólo se ofrece.
@@ -51,7 +56,7 @@ public sealed class ConversacionAsistenteHerramientasService(
     // nombre de tool no ofrecido, no depende únicamente del filtro de la lista.
     private static readonly HashSet<string> ToolsPrivadasDeCuenta = new(StringComparer.Ordinal)
     {
-        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolPrepararPedido
+        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolAutogestionPortal, ToolPrepararPedido
     };
 
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
@@ -290,9 +295,10 @@ public sealed class ConversacionAsistenteHerramientasService(
         var esAmbigua = cuenta?.EsAmbigua == true;
         var esCliente = !esAmbigua && cuenta?.Tipo == CuentaComercialTipo.Cliente;
         var esProveedor = !esAmbigua && cuenta?.Tipo == CuentaComercialTipo.Proveedor;
+        var usaAutogestion = esCliente && config.AsistenteHerramientaPortalLink && config.AsistenteAutogestionPortal;
         var puedeInformarPrecio = !esAmbigua && (esCliente || config.CatalogoMuestraPrecioConsumidor);
 
-        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio)
+        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio && !usaAutogestion)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -306,7 +312,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             });
         }
 
-        var ofreceSaldo = (esCliente && config.AsistenteHerramientaSaldoCliente)
+        var ofreceSaldo = (esCliente && config.AsistenteHerramientaSaldoCliente && !usaAutogestion)
                            || (esProveedor && config.AsistenteHerramientaSaldoProveedor);
         if (ofreceSaldo)
         {
@@ -336,7 +342,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             });
         }
 
-        if (esCliente && config.AsistenteHerramientaTomarPedidos)
+        if (esCliente && config.AsistenteHerramientaTomarPedidos && !usaAutogestion)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -361,7 +367,18 @@ public sealed class ConversacionAsistenteHerramientasService(
             });
         }
 
-        if (config.AsistenteHerramientaPortalLink && esCliente)
+        if (usaAutogestion)
+        {
+            herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
+            {
+                Nombre = ToolAutogestionPortal,
+                Descripcion = "Usala para toda consulta de precios o productos, para hacer un pedido nuevo y para consultar saldo, deuda, facturas o cuenta corriente. Devuelve el enlace al carrito o a Cuenta corriente y, si está habilitado, el saldo real.",
+                ParametrosJsonSchema = """
+                    {"type":"object","properties":{"destino":{"type":"string","enum":["carrito","cuenta-corriente"],"description":"carrito para precios, productos y pedidos nuevos. cuenta-corriente para saldo, deuda, facturas o movimientos."}},"required":["destino"]}
+                    """
+            });
+        }
+        else if (config.AsistenteHerramientaPortalLink && esCliente)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -407,6 +424,7 @@ public sealed class ConversacionAsistenteHerramientasService(
                 ToolConsultarSaldoDetalle => await EjecutarConsultarSaldoDetalleAsync(cuenta, ct),
                 ToolConsultarPedidos => await EjecutarConsultarPedidosAsync(argumentosJson, cuenta, mensajeCliente, ct),
                 ToolGenerarLinkPortal => await EjecutarGenerarLinkPortalAsync(cuenta, ct),
+                ToolAutogestionPortal => await EjecutarGenerarLinkPortalAsync(cuenta, ct, LeerDestinoAutogestion(argumentosJson)),
                 ToolGenerarLinkCatalogoPublico => await EjecutarGenerarLinkCatalogoPublicoAsync(cuenta, ct),
                 ToolPrepararPedido => cuenta is null
                     ? "No se pudo identificar al cliente para tomar el pedido."
@@ -623,13 +641,17 @@ public sealed class ConversacionAsistenteHerramientasService(
         return sb.ToString().Trim();
     }
 
-    private async Task<string> EjecutarGenerarLinkPortalAsync(ConversacionCuentaVinculadaDto? cuenta, CancellationToken ct)
+    private async Task<string> EjecutarGenerarLinkPortalAsync(ConversacionCuentaVinculadaDto? cuenta, CancellationToken ct, string? destino = null)
     {
         if (cuenta is null)
             return "No se pudo identificar la cuenta para generar el link.";
 
         if (cuenta.Tipo == CuentaComercialTipo.Proveedor)
             return "El portal de autogestión para proveedores todavía no está disponible; ofrecele que un asesor lo contacta con la información que necesite.";
+
+        var seccion = PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(destino);
+        if (destino is not null && seccion.Length == 0)
+            return "Elegí carrito o cuenta-corriente según lo que pidió el cliente.";
 
         var whatsAppConfig = await conversacionesConfigService.GetWhatsAppConfigAsync(ct);
         var baseUrl = (whatsAppConfig.PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
@@ -639,33 +661,52 @@ public sealed class ConversacionAsistenteHerramientasService(
         // Sin /{idweb}/{idbase} el portal no sabe de qué empresa es y pide todo (Base4264, 2026-10-27).
         var contexto = await ResolverContextoCatalogoPublicoAsync(ct);
         if (contexto is null)
-            return $"{baseUrl}/portal-cliente";
+            return destino is null ? $"{baseUrl}/portal-cliente" : "No se pudo identificar la base para el enlace al portal.";
 
         var (idWeb, idBase) = contexto.Value;
         var urlPortal = $"{baseUrl}/{Uri.EscapeDataString(idWeb)}/{idBase}/portal-cliente";
 
         var config = await conversacionesConfigService.GetAutomatizacionesConfigAsync(ct);
+        if (destino is not null)
+        {
+            if (!config.AsistenteAutogestionPortal || !config.AsistenteHerramientaPortalLink)
+                return "El acceso a la autogestión no está habilitado.";
+
+            var link = config.AsistentePortalAccesoDirecto
+                ? await GenerarAccesoDirectoPortalAsync(cuenta, idWeb, idBase, urlPortal, seccion, ct)
+                : $"{urlPortal}/{seccion}";
+            if (seccion == "carrito")
+                return $"{MarcaRespuestaAutogestion}Podés ver tus precios y hacer tu pedido en el carrito:\n{link}";
+
+            var saldo = string.Empty;
+            if (config.AsistenteHerramientaSaldoCliente)
+            {
+                try
+                {
+                    saldo = await EjecutarConsultarSaldoTotalAsync(cuenta, ct) + "\n\n";
+                }
+                catch (AppUserFacingException)
+                {
+                    // El servicio de Cuenta corriente ya registró el error. El enlace sigue disponible.
+                }
+            }
+            return $"{MarcaRespuestaAutogestion}{saldo}Podés ver el detalle de tu cuenta corriente acá:\n{link}";
+        }
+
         if (!config.AsistentePortalAccesoDirecto)
             return urlPortal;
 
-        // Acceso directo: mismo token que usa Conversaciones → "Invitar al portal" (un solo uso, 60
-        // minutos). La identidad sale de la cuenta ya vinculada al contacto, nunca del chat. El email
-        // sólo completa el formulario de ingreso: sin email cargado el link igual entra directo (antes
-        // mandaba el portal pelado y le pedía usuario y clave, Base4271 2026-10-27).
-        var email = await LeerEmailClienteAsync(cuenta.Codigo, ct);
-        var urlAutoLogin = await portalAutoLoginService.GenerarEnlaceAsync(new PortalClienteGenerarAutoLoginRequestDto
-        {
-            CodigoCliente = cuenta.Codigo,
-            RazonSocial = cuenta.RazonSocial,
-            Email = email,
-            IdWeb = idWeb,
-            IdBase = idBase,
-            UrlBasePortal = string.IsNullOrWhiteSpace(email)
-                ? urlPortal
-                : Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(urlPortal, "email", email)
-        }, ct);
+        var urlAutoLogin = await GenerarAccesoDirectoPortalAsync(cuenta, idWeb, idBase, urlPortal, null, ct);
+        return $"{urlAutoLogin}\n(Enviá el enlace tal cual, en su propia línea. Aclarale que es personal, que puede entrar sin registrarse ni ingresar contraseña y que puede usarlo durante 24 horas. Si quiere cargar o actualizar su email, indicále Mi cuenta.)";
+    }
 
-        return $"{urlAutoLogin}\n(Link de acceso directo a su cuenta, entra sin usuario ni clave: pasáselo tal cual, solo en su línea y sin signos pegados, y aclarale que es personal, que no lo comparta, que sirve una sola vez y vence en 60 minutos; si se le vence, que te pida otro.)";
+    private async Task<string> GenerarAccesoDirectoPortalAsync(
+        ConversacionCuentaVinculadaDto cuenta, string idWeb, int idBase, string urlPortal, string? destino, CancellationToken ct)
+    {
+        var email = await LeerEmailClienteAsync(cuenta.Codigo, ct);
+        return await portalAutoLoginService.GenerarEnlaceAsync(
+            PortalClienteGenerarAutoLoginRequestDto.ParaConversaciones(
+                cuenta.Codigo, cuenta.RazonSocial, email, idWeb, idBase, urlPortal, destino), ct);
     }
 
     private async Task<string> LeerEmailClienteAsync(string codigoCliente, CancellationToken ct)

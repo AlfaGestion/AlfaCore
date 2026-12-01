@@ -32,6 +32,7 @@ else
 
 @code {
     [Parameter, SupplyParameterFromQuery] public string? token { get; set; }
+    [SupplyParameterFromQuery(Name = "destino")] public string? Destino { get; set; }
 
     private bool _procesando = true;
     private string _mensaje = "El enlace no es válido o ya venció.";
@@ -81,7 +82,7 @@ else
             CatalogoClienteSession.LoginTrusted(result.Sesion);
             await PersistClientSessionAsync();
             _navegando = true;
-            Nav.NavigateTo(BuildPortalRoute(""), replace: true);
+            Nav.NavigateTo(BuildPortalRoute(PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(Destino)), replace: true);
         }
         catch
         {

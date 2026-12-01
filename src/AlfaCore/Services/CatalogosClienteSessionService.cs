@@ -11,9 +11,10 @@ public sealed class CatalogosClienteSessionService(
 
     public event Action? StateChanged;
 
-    public bool IsAuthenticated => _currentClient is not null;
-    public CatalogosClienteSessionInfo? CurrentClient => _currentClient;
-    public string? CurrentToken => _sessionToken;
+    public bool IsAuthenticated => CurrentClient is not null;
+    public CatalogosClienteSessionInfo? CurrentClient
+        => _currentClient is { } cliente && cliente.EstaVigente(DateTimeOffset.UtcNow) ? cliente : null;
+    public string? CurrentToken => IsAuthenticated ? _sessionToken : null;
 
     public async Task<CatalogosClienteSessionInfo> LoginAsync(CatalogosClienteLoginRequestDto request, CancellationToken ct = default)
     {

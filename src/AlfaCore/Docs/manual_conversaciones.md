@@ -31,13 +31,17 @@ Con una conversación abierta, en la barra de arriba a la derecha hay una fila d
 | Botón | Qué hace |
 |---|---|
 | [[bi:layout-sidebar-inset-reverse]] **Contexto** | Abre a la derecha los datos del cliente: saldo, abono, observaciones y tickets. Si tiene un punto celeste, el cliente tiene observaciones. |
-| [[bi:person-badge]] **Preparar invitación del Portal Cliente** | Arma la invitación para que el cliente entre al portal. Solo funciona si la conversación tiene un cliente relacionado. |
+| [[bi:person-badge]] **Preparar invitación del Portal Cliente** | Deja listo un mensaje con un enlace personal para el cliente vinculado. Puede abrirlo varias veces durante las 24 horas siguientes, sin registrar email ni crear contraseña. La sesión vence junto con el enlace. Dentro del portal puede cargar su email desde **Mi cuenta**. |
 | [[bi:life-preserver]] **Crear ticket desde mensajes** | Es el botón resaltado en color. Ver **Crear un ticket desde la conversación**. |
 | [[bi:graph-up-arrow]] **Crear oportunidad de CRM desde esta conversación** | Abre el CRM con una oportunidad nueva ya cargada con el cliente. |
 | [[bi:stars]] **Sugerencia IA** | Abre el panel donde la IA propone una respuesta. |
 | [[bi:search]] **Buscar en esta conversación** | Busca un texto dentro de los mensajes; con [[bi:chevron-up]] y [[bi:chevron-down]] pasás de un resultado al otro. |
 
 Algunos botones aparecen solo si la empresa tiene ese módulo (Tickets, CRM, asistente de IA).
+
+### Enlaces automáticos al Portal Cliente
+
+Con **Asistente IA → Herramientas → Precios, pedidos y saldo desde el portal**, el asistente envía al cliente al **Carrito** cuando consulta precios o quiere hacer un pedido, y a **Cuenta corriente** cuando pide su saldo o sus movimientos. Activá **Portal de autogestión** y configurá la URL pública. **Portal con acceso directo** permite entrar desde el enlace y **Saldo de cliente** agrega el total al mensaje. Con **Confirmar identidad**, el asistente retoma la consulta original después de la confirmación.
 
 ## Tomar y asignar una conversación
 

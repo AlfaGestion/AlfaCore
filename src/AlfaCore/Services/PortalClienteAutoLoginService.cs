@@ -33,30 +33,44 @@ public sealed class PortalClienteAutoLoginService(
         if (!Uri.TryCreate(request.UrlBasePortal, UriKind.Absolute, out var portalUri))
             throw new InvalidOperationException("El enlace del Portal Cliente no es válido.");
 
-        await using var cn = new SqlConnection(ConnectionString);
-        await cn.OpenAsync(ct);
-        await EnsureTableOnceAsync(cn, ct);
+        try
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(ct);
+            await EnsureTableOnceAsync(cn, ct);
 
-        var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-        await cn.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN
-                (CodigoCliente, RazonSocial, Email, IdWeb, IdBase, TokenHash, FechaHora_Expiracion, Reutilizable)
-            VALUES (@Codigo, @RazonSocial, @Email, @IdWeb, @IdBase, @TokenHash, DATEADD(MINUTE, @ExpiracionMinutos, GETDATE()), @Reutilizable);
-            """,
-            new
-            {
-                Codigo = codigo,
-                RazonSocial = request.RazonSocial.Trim(),
-                Email = request.Email.Trim(),
-                IdWeb = idWeb,
-                request.IdBase,
-                TokenHash = HashToken(token),
-                ExpiracionMinutos = request.ExpiracionMinutos > 0 ? request.ExpiracionMinutos : ExpiracionMinutos,
-                request.Reutilizable
-            }, cancellationToken: ct));
+            var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            await cn.ExecuteAsync(new CommandDefinition(
+                """
+                INSERT INTO dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN
+                    (CodigoCliente, RazonSocial, Email, IdWeb, IdBase, TokenHash, FechaHora_Expiracion, Reutilizable, FechaHoraExpiracionSesionUtc)
+                VALUES (@Codigo, @RazonSocial, @Email, @IdWeb, @IdBase, @TokenHash,
+                    DATEADD(MINUTE, @ExpiracionMinutos, GETDATE()), @Reutilizable,
+                    CASE WHEN @LimitarSesionAlVencimiento = 1 THEN DATEADD(MINUTE, @ExpiracionMinutos, SYSUTCDATETIME()) END);
+                """,
+                new
+                {
+                    Codigo = codigo,
+                    RazonSocial = request.RazonSocial.Trim(),
+                    Email = request.Email.Trim(),
+                    IdWeb = idWeb,
+                    request.IdBase,
+                    TokenHash = HashToken(token),
+                    ExpiracionMinutos = request.ExpiracionMinutos > 0 ? request.ExpiracionMinutos : ExpiracionMinutos,
+                    request.Reutilizable,
+                    request.LimitarSesionAlVencimiento
+                }, cancellationToken: ct));
 
-        return QueryHelpers.AddQueryString($"{portalUri.GetLeftPart(UriPartial.Path).TrimEnd('/')}/acceso", "token", token);
+            var url = QueryHelpers.AddQueryString($"{portalUri.GetLeftPart(UriPartial.Path).TrimEnd('/')}/acceso", "token", token);
+            var destino = PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(request.DestinoPortal);
+            return destino.Length == 0 ? url : QueryHelpers.AddQueryString(url, "destino", destino);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var incidente = await appEvents.LogErrorAsync(ModuleName, "GenerarEnlace", ex,
+                "No se pudo generar el enlace de acceso al Portal Cliente.", null, AppEventSeverity.Error, ct);
+            throw new AppUserFacingException("No se pudo generar el enlace de acceso al Portal Cliente.", incidente, ex);
+        }
     }
 
     public async Task<PortalClienteAutoLoginResultDto> ConsumirAsync(string token, string idWeb, int idBase, CancellationToken ct = default)
@@ -75,13 +89,15 @@ public sealed class PortalClienteAutoLoginService(
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
             var row = await cn.QuerySingleOrDefaultAsync<AutoLoginRow>(new CommandDefinition(
                 """
-                SELECT TOP (1) IdToken, CodigoCliente, RazonSocial, Email, IdWeb, IdBase, Reutilizable
+                SELECT TOP (1) IdToken, CodigoCliente, RazonSocial, Email, IdWeb, IdBase, Reutilizable,
+                    FechaHoraExpiracionSesionUtc
                 FROM dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN
                 WHERE TokenHash = @TokenHash
                   AND UPPER(LTRIM(RTRIM(IdWeb))) = UPPER(LTRIM(RTRIM(@IdWeb)))
                   AND IdBase = @IdBase
                   AND Usado = 0
-                  AND FechaHora_Expiracion > GETDATE();
+                  AND ((FechaHoraExpiracionSesionUtc IS NULL AND FechaHora_Expiracion > GETDATE())
+                       OR FechaHoraExpiracionSesionUtc > SYSUTCDATETIME());
                 """, new { TokenHash = HashToken(token), IdWeb = idWeb.Trim(), idBase }, transaction: tx, cancellationToken: ct));
             if (row is null)
             {
@@ -106,7 +122,10 @@ public sealed class PortalClienteAutoLoginService(
                     RazonSocial = row.RazonSocial,
                     Email = row.Email,
                     IdWeb = row.IdWeb,
-                    IdBase = row.IdBase
+                    IdBase = row.IdBase,
+                    ExpiraUtc = row.FechaHoraExpiracionSesionUtc is { } expira
+                        ? new DateTimeOffset(expira, TimeSpan.Zero)
+                        : null
                 }
             };
         }
@@ -173,6 +192,8 @@ public sealed class PortalClienteAutoLoginService(
             END;
             IF COL_LENGTH(N'dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN', N'Reutilizable') IS NULL
                 ALTER TABLE dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN ADD Reutilizable bit NOT NULL CONSTRAINT DF_ALFACORE_CLIENTE_AUTOLOGIN_TOKEN_Reutilizable DEFAULT (0);
+            IF COL_LENGTH(N'dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN', N'FechaHoraExpiracionSesionUtc') IS NULL
+                ALTER TABLE dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN ADD FechaHoraExpiracionSesionUtc datetime2 NULL;
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ALFACORE_CLIENTE_AUTOLOGIN_TOKEN_HASH' AND object_id = OBJECT_ID(N'dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN'))
                 CREATE UNIQUE NONCLUSTERED INDEX UX_ALFACORE_CLIENTE_AUTOLOGIN_TOKEN_HASH ON dbo.ALFACORE_CLIENTE_AUTOLOGIN_TOKEN(TokenHash);
             """;
@@ -188,5 +209,6 @@ public sealed class PortalClienteAutoLoginService(
         public string IdWeb { get; init; } = string.Empty;
         public int IdBase { get; init; }
         public bool Reutilizable { get; init; }
+        public DateTime? FechaHoraExpiracionSesionUtc { get; init; }
     }
 }
