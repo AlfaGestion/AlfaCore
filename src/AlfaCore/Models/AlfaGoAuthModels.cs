@@ -2,6 +2,7 @@ namespace AlfaCore.Models;
 
 public sealed class AlfaGoLoginRequest
 {
+    public string Login { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public int? IdBase { get; set; }
@@ -9,6 +10,7 @@ public sealed class AlfaGoLoginRequest
 
 public sealed class AlfaGoLoginSistemaRequest
 {
+    public string Login { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public int IdBase { get; set; }
     public string Usuario { get; set; } = string.Empty;
@@ -56,6 +58,8 @@ public sealed class AlfaGoBaseReferenceDto
     public int IdBase { get; init; }
     public string IdCliente { get; init; } = string.Empty;
     public string Nombre { get; init; } = string.Empty;
+    public string VersionApi { get; init; } = string.Empty;
+    public string Ddns { get; init; } = string.Empty;
 }
 
 public sealed record AlfaGoLoginFailure(
