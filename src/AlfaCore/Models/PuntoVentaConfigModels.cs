@@ -71,6 +71,8 @@ public sealed class PuntoVentaEntidadDto
     public int? ClasePrecio { get; set; }
     public bool CargaRapidaGrafica { get; set; }
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
+    /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
+    public bool MostrarBadgeOferta { get; set; } = true;
     public decimal ImporteRapido1 { get; set; } = 1000m;
     public decimal ImporteRapido2 { get; set; } = 2000m;
     public decimal ImporteRapido3 { get; set; } = 5000m;
@@ -113,6 +115,8 @@ public sealed class PuntoVentaEntidadSaveRequest
     public int? ClasePrecio { get; set; }
     public bool CargaRapidaGrafica { get; set; }
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
+    /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
+    public bool MostrarBadgeOferta { get; set; } = true;
     public decimal ImporteRapido1 { get; set; } = 1000m;
     public decimal ImporteRapido2 { get; set; } = 2000m;
     public decimal ImporteRapido3 { get; set; } = 5000m;

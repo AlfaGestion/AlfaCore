@@ -810,6 +810,15 @@
                             </button>
                         }
                     </section>
+                    <section class="field pv-admin-config-section">
+                        <h4>Artículos en oferta</h4>
+                        <small class="pv-admin-config-section__description">La etiqueta "Oferta" se superpone a la imagen del artículo. Ocultarla no cambia el precio que se cobra.</small>
+                        <label class="pv-admin-switch @(_puntoVentaForm.MostrarBadgeOferta ? "is-on" : string.Empty)">
+                            <input class="pv-admin-switch__input" type="checkbox" @bind="_puntoVentaForm.MostrarBadgeOferta" />
+                            <span class="pv-admin-switch__track" aria-hidden="true"></span>
+                            <span class="pv-admin-switch__text">Mostrar etiqueta "Oferta" en los artículos</span>
+                        </label>
+                    </section>
                     @if (string.Equals(_puntoVentaForm.Modo, PuntoVentaModoKeys.MostradorProduccion, StringComparison.OrdinalIgnoreCase))
                     {
                     <section class="field pv-admin-config-section">
@@ -1531,6 +1540,7 @@
             ClasePrecio = pv.ClasePrecio,
             CargaRapidaGrafica = pv.CargaRapidaGrafica,
             ModoIngresoRapido = pv.ModoIngresoRapido,
+            MostrarBadgeOferta = pv.MostrarBadgeOferta,
             ImporteRapido1 = pv.ImporteRapido1,
             ImporteRapido2 = pv.ImporteRapido2,
             ImporteRapido3 = pv.ImporteRapido3,

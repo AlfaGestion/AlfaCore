@@ -7142,7 +7142,7 @@
                                             <strong>@article.Descripcion</strong>
                                             <span class="pos-mobile-product__code">Código: @article.IdArticulo</span>
                                             <span class="pos-mobile-product__price">
-                                                @if (article.EsPrecioOferta)
+                                                @if (article.EsPrecioOferta && _settings.MostrarBadgeOferta)
                                                 {
                                                     <del>@FmtMoney(article.PrecioOriginal)</del>
                                                     <strong>Oferta @FmtMoney(article.PrecioUnitario)</strong>
@@ -7469,7 +7469,7 @@
                         {
                             <article class="pos-product" @onclick="() => AddToCart(article)">
                                 <div class="pos-product__price">
-                                    @if (article.EsPrecioOferta)
+                                    @if (article.EsPrecioOferta && _settings.MostrarBadgeOferta)
                                     {
                                         <del>@FmtMoney(article.PrecioOriginal)</del>
                                         <strong>Oferta @FmtMoney(article.PrecioUnitario)</strong>
@@ -11101,6 +11101,7 @@
             return;
 
         _settings.CargaRapidaGrafica = puntoVenta.CargaRapidaGrafica;
+        _settings.MostrarBadgeOferta = puntoVenta.MostrarBadgeOferta;
         _settings.ModoIngresoRapido = string.IsNullOrWhiteSpace(puntoVenta.ModoIngresoRapido)
             ? (puntoVenta.CargaRapidaGrafica ? PuntoVentaIngresoRapidoModoKeys.Completo : PuntoVentaIngresoRapidoModoKeys.Deshabilitado)
             : puntoVenta.ModoIngresoRapido;

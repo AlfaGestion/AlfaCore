@@ -254,6 +254,7 @@ public sealed partial class ArticulosService(
 
             var claves = new List<string> { "PIVA", "MAESTROARTICULOCONIVA", "RETAIL", "ClasePrecioVenta", "CLASEPRECIOOFERTA", "OFERTAPORDESCUENTO", "UsaPerecederos" };
             claves.Add("UsaTareasEnArticulos");
+            claves.Add("ARTICULOS_LOOKUP_MAX_RESULTADOS");
             claves.AddRange(Enumerable.Range(1, 8).Select(i => $"NOM_PCLASE{i}"));
             var cfg = await ReadConfigMapAsync(cn, claves, token);
             var esquemaFormula = await LeerEsquemaFormulaAsync(cn, null, token);
@@ -272,6 +273,9 @@ public sealed partial class ArticulosService(
                 Rubros = rubros.ToList(),
                 Marcas = marcas.ToList(),
                 Unidades = unidades.ToList(),
+                LookupMaxResultados = int.TryParse(Get(cfg, "ARTICULOS_LOOKUP_MAX_RESULTADOS"), out var maxLookup) && maxLookup > 0
+                    ? maxLookup
+                    : ArticuloLookupDataDto.DefaultLookupMaxResultados,
                 TasaIvaDefault = ParseDecimal(Get(cfg, "PIVA")),
                 PrecioIncluyeIva = ParseBool(Get(cfg, "MAESTROARTICULOCONIVA")),
                 ModoRetail = ParseBool(Get(cfg, "RETAIL")),

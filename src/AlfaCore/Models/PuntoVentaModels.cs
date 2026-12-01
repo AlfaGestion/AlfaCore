@@ -166,6 +166,8 @@ public sealed class PuntoVentaSettingsDto
     public bool ReciboAnticipoMuestraUsuario { get; set; } = true;
     public bool CargaRapidaGrafica { get; set; }
     public string ModoIngresoRapido { get; set; } = "DESHABILITADO";
+    /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta del punto de venta.</summary>
+    public bool MostrarBadgeOferta { get; set; } = true;
     public string ImporteRapido1 { get; set; } = "1000";
     public string ImporteRapido2 { get; set; } = "2000";
     public string ImporteRapido3 { get; set; } = "5000";

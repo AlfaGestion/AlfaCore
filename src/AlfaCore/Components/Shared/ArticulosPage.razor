@@ -1179,13 +1179,13 @@
     private Task<IReadOnlyList<ArticuloLookupOptionDto>> BuscarMarcasFiltroAsync(string texto, CancellationToken ct)
         => Task.FromResult(FiltrarLookup(_lookups.Marcas, texto));
 
-    private static IReadOnlyList<ArticuloLookupOptionDto> FiltrarLookup(IReadOnlyList<ArticuloLookupOptionDto> lista, string texto)
+    private IReadOnlyList<ArticuloLookupOptionDto> FiltrarLookup(IReadOnlyList<ArticuloLookupOptionDto> lista, string texto)
     {
         var t = (texto ?? string.Empty).Trim();
         var query = t.Length == 0
             ? lista
             : lista.Where(x => x.Descripcion.Contains(t, StringComparison.OrdinalIgnoreCase) || x.Codigo.Contains(t, StringComparison.OrdinalIgnoreCase));
-        return query.Take(30).ToList();
+        return query.Take(Math.Max(_lookups.LookupMaxResultados, 1)).ToList();
     }
 
     private async Task OnRubroFiltroSeleccionadoAsync(ArticuloLookupOptionDto? item)

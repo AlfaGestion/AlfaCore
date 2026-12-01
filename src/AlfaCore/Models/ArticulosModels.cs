@@ -172,6 +172,13 @@ public sealed class ArticuloLookupDataDto
     public List<ArticuloLookupOptionDto> Marcas { get; set; } = [];
     public List<ArticuloLookupOptionDto> Unidades { get; set; } = [];
 
+    /// <summary>
+    /// Máximo de opciones que muestran los combos de rubro, marca y unidad
+    /// (TA_CONFIGURACION: ARTICULOS_LOOKUP_MAX_RESULTADOS). Cada combo tiene scroll y búsqueda por texto.
+    /// </summary>
+    public int LookupMaxResultados { get; set; } = DefaultLookupMaxResultados;
+    public const int DefaultLookupMaxResultados = 200;
+
     // Cfg relevante al cálculo Precio<->Costo<->Utilidad (ver CalcularUtlPrecio en FrmArtAlta.frm).
     public decimal TasaIvaDefault { get; set; }
     public bool PrecioIncluyeIva { get; set; }
