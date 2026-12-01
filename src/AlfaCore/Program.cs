@@ -847,6 +847,16 @@ public class Program
             var contentType = string.IsNullOrWhiteSpace(file.MimeType)
                 ? "application/octet-stream"
                 : file.MimeType;
+            // ?ver=1: se sirve "inline" para mostrarlo dentro de un iframe/img (vista previa); sin eso, se descarga.
+            var verEnLinea = httpRequest.Query["ver"] == "1";
+            if (verEnLinea)
+            {
+                if (contentType == "application/octet-stream"
+                    && new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider().TryGetContentType(file.NombreArchivo, out var inferido))
+                    contentType = inferido;
+                httpRequest.HttpContext.Response.Headers.ContentDisposition =
+                    new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline") { FileNameStar = file.NombreArchivo }.ToString();
+            }
 
             if (file.RutaCompleta.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase))
             {
@@ -867,11 +877,11 @@ public class Program
                 await using var ms = new MemoryStream();
                 await responseStream.CopyToAsync(ms, ct);
 #pragma warning restore SYSLIB0014
-                return Results.File(ms.ToArray(), contentType, file.NombreArchivo);
+                return verEnLinea ? Results.File(ms.ToArray(), contentType) : Results.File(ms.ToArray(), contentType, file.NombreArchivo);
             }
 
             if (!File.Exists(file.RutaCompleta)) return Results.NotFound("El archivo ya no existe en el servidor.");
-            return Results.File(file.RutaCompleta, contentType, file.NombreArchivo);
+            return verEnLinea ? Results.File(file.RutaCompleta, contentType) : Results.File(file.RutaCompleta, contentType, file.NombreArchivo);
         });
 
         app.MapGet("/cotizacion/{idbase:int}/{token}", async (

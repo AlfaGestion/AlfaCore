@@ -23,6 +23,10 @@ La carga se divide en tres bloques numerados, de arriba hacia abajo:
 2. **Detalle**: los **Artículos** y, debajo, los **Otros conceptos** (servicios o gastos).
 3. **Totales**: a la izquierda, los importes que se cargan a mano (descuento, percepciones, impuestos internos y total del documento); a la derecha, el resumen: subtotal de renglones, descuento, neto, IVA, percepciones y **Total**. Debajo se ven los errores a corregir, las **Observaciones** (plegadas) y el botón [[bi:journal-text]] **Ver asiento**.
 
+Cuando la carga viene de un documento leído con IA, a la derecha aparece el **comprobante original** (PDF o foto) para cotejar. Con **Ocultar** se pliega y la carga usa todo el ancho; con [[bi:file-earmark-text]] **Ver comprobante original** vuelve a aparecer.
+
+**Desde el celular**: además de la zona para arrastrar, aparece el botón [[bi:camera]] **Sacar foto del comprobante**, que abre la cámara. La foto se lee con IA igual que un PDF.
+
 ## Cargar una factura de compra
 
 1. Buscá el **proveedor** por código, razón social o CUIT (con o sin guiones). Al hacer clic en el campo aparece la lista y se filtra mientras escribís. También podés tocar [[bi:search]] **Buscar proveedor (F2)**.

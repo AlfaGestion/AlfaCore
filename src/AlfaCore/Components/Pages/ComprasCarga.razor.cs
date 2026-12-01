@@ -46,7 +46,15 @@ public partial class ComprasCarga
     private static IReadOnlyList<AlfaSelectOption> Opciones(IReadOnlyList<CompraCargaOpcion> opciones)=>new[]{new AlfaSelectOption("","Seleccionar")}.Concat(opciones.Select(o=>new AlfaSelectOption(o.Codigo,$"{o.Codigo} · {o.Descripcion}"))).ToList();
     private IReadOnlyList<AlfaSelectOption> Cuentas=>new[]{new AlfaSelectOption("","Automática: artículo / proveedor / motivo")}.Concat((_contexto?.Cuentas??[]).Select(o=>new AlfaSelectOption(o.Codigo,$"{o.Codigo} · {o.Descripcion}"))).ToList();
     private IReadOnlyList<AlfaSelectOption> Tasas=>new[]{0m}.Concat(_contexto?.Tasas??[]).Select(t=>new AlfaSelectOption(NumeroTexto(t),$"{t:N2} %")).ToList();
-    private InterfacesAdjuntoDto? AdjuntoVista=>_origen?.Documento.Adjuntos.FirstOrDefault(a=>!a.Eliminado&&a.Extension.ToLowerInvariant() is ".pdf" or ".jpg" or ".jpeg" or ".png");
+    private InterfacesAdjuntoDto? AdjuntoVista=>_origen?.Documento.Adjuntos.FirstOrDefault(a=>!a.Eliminado&&ExtensionAdjunto(a) is ".pdf" or ".jpg" or ".jpeg" or ".png" or ".webp");
+    private static string ExtensionAdjunto(InterfacesAdjuntoDto a)
+    {
+        var ext=(a.Extension.Length>0?a.Extension:Path.GetExtension(a.NombreOriginal)).Trim().ToLowerInvariant();
+        return ext.Length>0&&ext[0]!='.'?"."+ext:ext;
+    }
+    private static bool EsImagen(InterfacesAdjuntoDto a)=>ExtensionAdjunto(a) is ".jpg" or ".jpeg" or ".png" or ".webp";
+    /// <summary>Panel del comprobante original visible; se puede plegar para usar todo el ancho.</summary>
+    private bool _verOriginal=true;
     private static string NumeroTexto(decimal n)=>n.ToString(CultureInfo.InvariantCulture);
     private static string Dinero(decimal n)=>n.ToString("N2",CultureInfo.GetCultureInfo("es-AR"));
     private static string FechaTexto(DateTime f)=>f.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
@@ -258,9 +266,9 @@ public partial class ComprasCarga
         }
         finally{_busy=false;if(!_disposed){Header();await InvokeAsync(StateHasChanged);}}
     }
-    private string UrlAdjunto(long id)
+    private string UrlAdjunto(long id,bool enLinea=false)
     {
-        var url=$"/api/interfaces/adjuntos/{_baseCargada}/{id}";return string.IsNullOrWhiteSpace(Usuarios.CurrentToken)?url:QueryHelpers.AddQueryString(url,"token",Usuarios.CurrentToken);
+        var url=$"/api/interfaces/adjuntos/{_baseCargada}/{id}"+(enLinea?"?ver=1":"");return string.IsNullOrWhiteSpace(Usuarios.CurrentToken)?url:QueryHelpers.AddQueryString(url,"token",Usuarios.CurrentToken);
     }
     private void Header()
     {

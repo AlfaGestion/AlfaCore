@@ -28,11 +28,20 @@
                 @if(PuedeRecepcion)
                 {
                 <div class="compra-soltar @(_leyendoArchivos?"compra-soltar--leyendo":string.Empty)">
-                    <InputFile @key="@("soltar-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" disabled="@(_busy||_leyendoArchivos)" aria-label="Arrastrá o elegí el comprobante para leerlo con IA" />
+                    <InputFile @key="@("soltar-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" disabled="@(_busy||_leyendoArchivos)" aria-label="Arrastrá o elegí el comprobante para leerlo con IA" />
                     <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
                     @if(_leyendoArchivos){<span role="status"><strong>@_progresoLectura</strong> Puede tardar hasta un minuto.</span>}
                     else{<span><strong>Arrastrá acá el comprobante o hacé clic para elegirlo</strong> · PDF o imágenes; si son varias páginas de la misma factura, soltalas juntas. Se lee con IA y se completa la carga@(_filas.Any(f=>f.Articulo.Length>0||f.Neto.Length>0)?" (reemplaza lo cargado)":"").</span>}
                 </div>
+                @* En el celular abre directo la cámara trasera para fotografiar la factura. Se oculta en equipos con mouse. *@
+                <label class="compra-camara @(_busy||_leyendoArchivos?"compra-camara--deshabilitada":string.Empty)">
+                    <InputFile @key="@("camara-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" accept="image/*" capture="environment" disabled="@(_busy||_leyendoArchivos)" aria-label="Sacar una foto del comprobante" />
+                    <i class="bi bi-camera" aria-hidden="true"></i> Sacar foto del comprobante
+                </label>
+                }
+                @if(_origen is not null&&!_verOriginal)
+                {
+                <div class="compra-original-plegado"><AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi-file-earmark-text" OnClick="()=>_verOriginal=true">Ver comprobante original</AlfaButton></div>
                 }
                 <section class="panel-card compra-bloque" aria-label="Encabezado del comprobante de compra">
                     <h2 class="compra-bloque-titulo"><span>1</span> Encabezado</h2>
@@ -257,14 +266,21 @@
                 }
                 }
             </div>
-            @if(_origen is {} origen)
+            @if(_origen is {} origen&&_verOriginal)
             {
                 <aside class="panel-card compra-carga-original" aria-label="Documento original recibido">
-                    <strong>Recepción documental #@origen.Documento.IdComprobanteRecibido</strong>
+                    <div class="compra-original-titulo">
+                        <strong>Recepción documental #@origen.Documento.IdComprobanteRecibido</strong>
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi-layout-sidebar-inset-reverse" OnClick="()=>_verOriginal=false">Ocultar</AlfaButton>
+                    </div>
                     <p>@origen.Documento.LecturaCompra?.ProveedorNombre · Total leído @Dinero(origen.Documento.LecturaCompra?.Total??0)</p>
                     @foreach(var adjunto in origen.Documento.Adjuntos.Where(a=>!a.Eliminado))
                     {<p><a href="@UrlAdjunto(adjunto.IdAdjunto)" target="_blank" rel="noopener">@adjunto.NombreOriginal</a></p>}
-                    @if(AdjuntoVista is {} a){<iframe title="Documento original de compra" src="@UrlAdjunto(a.IdAdjunto)"></iframe>}
+                    @if(AdjuntoVista is {} a)
+                    {
+                        @if(EsImagen(a)){<a class="compra-original-imagen" href="@UrlAdjunto(a.IdAdjunto,true)" target="_blank" rel="noopener" title="Abrir en tamaño completo"><img src="@UrlAdjunto(a.IdAdjunto,true)" alt="Comprobante original" /></a>}
+                        else{<iframe title="Documento original de compra" src="@UrlAdjunto(a.IdAdjunto,true)"></iframe>}
+                    }
                 </aside>
             }
         </div>

@@ -66,3 +66,14 @@
 .compra-asiento{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--alfa-border-default);border-radius:6px;background:var(--alfa-bg-subtle,rgba(80,150,240,.04))}
 @media(max-width:1200px){.compra-pie-grilla{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.compra-pie-ajustes{grid-template-columns:minmax(0,1fr)}}
+
+/* Comprobante original: plegable; las imágenes se ven a ancho completo. */
+.compra-original-titulo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.compra-original-plegado{display:flex;justify-content:flex-end}
+.compra-original-imagen{display:block;max-height:75vh;overflow:auto;border:1px solid var(--alfa-border-default)}
+.compra-original-imagen img{display:block;width:100%;height:auto}
+/* Botón de cámara: solo en pantallas táctiles (celular/tablet). */
+.compra-camara{display:none;position:relative;align-items:center;justify-content:center;gap:8px;padding:12px;border:1px solid var(--alfa-color-primary,#4d9aff);border-radius:8px;color:var(--alfa-color-primary,#4d9aff);font-weight:600;cursor:pointer}
+.compra-camara ::deep input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.compra-camara--deshabilitada{opacity:.5;pointer-events:none}
+@media(pointer:coarse){.compra-camara{display:flex}}

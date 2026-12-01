@@ -46,8 +46,10 @@ public partial class ComprasCarga
             try
             {
                 var maximo=(await Configuracion.GetUploadSettingsAsync(_baseCargada,ct)).TamanoMaximoBytes;
-                foreach(var f in archivos)
+                foreach(var original in archivos)
                 {
+                    var f=await ReducirFotoAsync(original);
+                    if(f.Size>maximo)throw new InvalidOperationException($"El archivo {original.Name} pesa {f.Size/1048576.0:0.#} MB y el máximo permitido es {maximo/1048576} MB.");
                     await using var origen=f.OpenReadStream(maximo,ct);var ms=new MemoryStream();await origen.CopyToAsync(ms,ct);var bytes=ms.ToArray();ms.Position=0;
                     subidos.Add(new(){NombreArchivo=f.Name,MimeType=f.ContentType,TamanoBytes=f.Size,Contenido=ms,
                         ContentHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant()});
@@ -68,6 +70,30 @@ public partial class ComprasCarga
             // El selector se recrea recién acá: si se reiniciara antes, el navegador ya no tendría los archivos para leerlos.
             finally{foreach(var s in subidos)await s.Contenido.DisposeAsync();_leyendoArchivos=false;_progresoLectura="";_versionSelectorArchivos++;}
         });
+    }
+
+    /// <summary>
+    /// Las fotos del celular pesan varios MB (12 Mpx o más): se reducen en el navegador a JPEG de hasta 2400 px,
+    /// legible para la IA y liviano para subir. PDFs e imágenes chicas pasan sin tocar.
+    /// </summary>
+    private static async Task<IBrowserFile> ReducirFotoAsync(IBrowserFile f)
+    {
+        if(!f.ContentType.StartsWith("image/",StringComparison.OrdinalIgnoreCase)||f.Size<=1_500_000)return f;
+        try
+        {
+            var reducida=await f.RequestImageFileAsync("image/jpeg",2400,2400);
+            return reducida.Size>0&&reducida.Size<f.Size?new ArchivoRenombrado(reducida,Path.ChangeExtension(f.Name,".jpg")):f;
+        }
+        catch(Exception ex) when(ex is not OperationCanceledException){return f;} // formato que el navegador no decodifica (p. ej. HEIC): se sube el original
+    }
+    /// <summary>La imagen reducida es JPEG: el nombre lleva esa extensión para que el adjunto y la lectura la traten bien.</summary>
+    private sealed class ArchivoRenombrado(IBrowserFile f,string nombre):IBrowserFile
+    {
+        public string Name=>nombre;
+        public DateTimeOffset LastModified=>f.LastModified;
+        public long Size=>f.Size;
+        public string ContentType=>"image/jpeg";
+        public Stream OpenReadStream(long maxAllowedSize=512000,CancellationToken cancellationToken=default)=>f.OpenReadStream(maxAllowedSize,cancellationToken);
     }
 
     /// <summary>Reemplaza lo que hay en pantalla por el documento leído: proveedor, cabecera, importes y lectura original para cotejar.</summary>
