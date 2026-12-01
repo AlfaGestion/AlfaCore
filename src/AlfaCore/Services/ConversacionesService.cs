@@ -10124,6 +10124,13 @@ public sealed partial class ConversacionesService(
                     ? null
                     : ObtenerMensajePrevioCliente(mensajes, texto, BusinessNow(), VentanaMensajePrevioHerramientas);
                 IReadOnlyList<ConversacionAsistenteHerramientaDefinicionDto> herramientas = asistenteHerramientasService.ObtenerHerramientasDisponibles(config, cuentaVinculada);
+                // Sin catálogo web con carrito no hay de dónde armar el pedido: sin la herramienta, el prompt le
+                // indica cómo comprar en vez de preguntarle "¿qué artículos?" y después fallar (Las Vertientes
+                // 191, 2026-12-01: "Tomar pedidos" prendido sin ningún catálogo publicado).
+                if (botPedidosService is not null
+                    && herramientas.Any(h => h.Nombre == ConversacionAsistenteHerramientasService.ToolPrepararPedido)
+                    && !await botPedidosService.PuedeTomarPedidosAsync(token).ConfigureAwait(false))
+                    herramientas = [.. herramientas.Where(h => h.Nombre != ConversacionAsistenteHerramientasService.ToolPrepararPedido)];
                 if (pedirDatosWeb)
                     herramientas = [.. herramientas, HerramientaGuardarContactoWeb];
                 if (identidadPendiente && identidadYaPreguntada)
@@ -16074,10 +16081,15 @@ public sealed partial class ConversacionesService(
     {
         string clienteCodigo;
         int? idContacto;
+        // La cuenta genérica de consumidor final (CUENTACONSUMIDORFINAL, la del punto de venta) no
+        // identifica a nadie: vinculado a ella, el bot tomaba pedidos y mostraba saldo "de Consumidor
+        // Final" en vez de reconocerlo por teléfono u ofrecerle el alta (Las Vertientes 191, 2026-12-01).
+        string cuentaConsumidorFinal;
 
         await using (var cn = new SqlConnection(ConnectionString))
         {
             await cn.OpenAsync(ct);
+            cuentaConsumidorFinal = (await ReadConversationConfigValueAsync(cn, "CUENTACONSUMIDORFINAL", ct).ConfigureAwait(false)).Trim();
             const string sqlConversacion = """
                 SELECT TOP (1) ISNULL(LTRIM(RTRIM(ClienteCodigo)), N''), IdContacto
                 FROM dbo.CONV_CONVERSACIONES
@@ -16092,6 +16104,12 @@ public sealed partial class ConversacionesService(
             clienteCodigo = GetString(rd, 0);
             idContacto = rd.IsDBNull(1) ? null : rd.GetInt32(1);
         }
+
+        bool EsConsumidorFinal(string codigo)
+            => cuentaConsumidorFinal.Length > 0 && string.Equals(codigo.Trim(), cuentaConsumidorFinal, StringComparison.OrdinalIgnoreCase);
+
+        if (EsConsumidorFinal(clienteCodigo))
+            clienteCodigo = string.Empty;
 
         if (!string.IsNullOrWhiteSpace(clienteCodigo))
         {
@@ -16139,7 +16157,7 @@ public sealed partial class ConversacionesService(
                 vinculadas.Add((rd.GetString(0), rd.GetInt32(1), GetString(rd, 2)));
 
             var clientes = vinculadas
-                .Where(v => v.TipoOrdinal == 1)
+                .Where(v => v.TipoOrdinal == 1 && !EsConsumidorFinal(v.Codigo))
                 .GroupBy(v => v.Codigo, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .ToList();
@@ -16167,9 +16185,9 @@ public sealed partial class ConversacionesService(
         await using var cn = new SqlConnection(ConnectionString);
         await cn.OpenAsync(ct);
         await using var cmd = new SqlCommand(
-            """
+            $"""
             UPDATE dbo.CONV_CONVERSACIONES SET ClienteCodigo = @Codigo
-            WHERE IdConversacion = @IdConversacion AND ISNULL(LTRIM(RTRIM(ClienteCodigo)), N'') = N'';
+            WHERE IdConversacion = @IdConversacion AND {ConversacionBotClientesService.SqlConversacionSinClienteReal};
             """, cn);
         cmd.Parameters.AddWithValue("@Codigo", cuenta.Codigo.Trim());
         cmd.Parameters.AddWithValue("@IdConversacion", idConversacion);

@@ -347,7 +347,7 @@
                                         <td class="adm-actions-col">
                                             <div class="adm-row-actions">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plug" OnClick="_ => OpenSyncConfigAsync(item)">Config Sync</AlfaButton>
-                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditBase(item)">Editar</AlfaButton>
+                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditBaseAsync(item)">Editar</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => DeleteBaseAsync(item)">Eliminar</AlfaButton>
                                             </div>
                                         </td>
@@ -2294,7 +2294,7 @@
             _baseForm.IdCliente = _selectedClientId ?? string.Empty;
     }
 
-    private void EditBase(AdminBaseDto item)
+    private async Task EditBaseAsync(AdminBaseDto item)
     {
         _showBaseEditor = true;
         _editingBase = true;
@@ -2313,7 +2313,7 @@
         _alfaGoBaseConfig.VersionApi = string.Empty;
         _alfaGoBaseConfig.Ddns = string.Empty;
         _alfaGoBaseConfig.Habilitado = false;
-        _ = CargarAlfaGoEnEditorBaseAsync(item.IdBase);
+        await CargarAlfaGoEnEditorBaseAsync(item.IdBase);
     }
 
     private async Task CargarAlfaGoEnEditorBaseAsync(int idBase)

@@ -823,6 +823,7 @@ public sealed class ConversacionesAutomationPipelineTests
             return Task.FromResult("Pedido armado (todavía SIN registrar)");
         }
 
+        public Task<bool> PuedeTomarPedidosAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> HayPendienteAsync(long idConversacion, string codigoCliente, CancellationToken ct = default) => Task.FromResult(false);
         public Task<string> ConfirmarAsync(long idConversacion, ConversacionCuentaVinculadaDto cuenta, CancellationToken ct = default) => Task.FromResult(string.Empty);
         public Task<string> CancelarAsync(long idConversacion, string codigoCliente, CancellationToken ct = default) => Task.FromResult(string.Empty);
@@ -1267,6 +1268,18 @@ public sealed class ConversacionesAutomationPipelineTests
         }
     }
 
+    // Copia local de Las Vertientes (2026-12-01): a un cliente identificado cuya lista no tiene el
+    // artículo le decía "La limonada está $0,00".
+    [Fact]
+    public void FormatearResultadoPrecio_PrecioEnCero_NoSeInformaComoPrecio()
+    {
+        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("limonada", "limonada",
+            [new CrmCotizacionArticuloDto { IdArticulo = "07", Codigo = "07", Descripcion = "LIMONADA", PrecioUnitarioConIva = 0m }]);
+
+        Assert.Contains("LIMONADA (código 07): precio no disponible", result);
+        Assert.DoesNotContain("$ 0,00", result);
+    }
+
     [Fact]
     public void FormatearResultadoPrecio_MasDeCincoCoincidencias_PideMarcaOMedida()
     {
@@ -1274,7 +1287,7 @@ public sealed class ConversacionesAutomationPipelineTests
             .Select(i => new CrmCotizacionArticuloDto { IdArticulo = $"{i:00}", Codigo = $"{i:00}", Descripcion = $"PILA MARCA{i} AA", PrecioUnitarioConIva = 1000m + i })
             .ToList();
 
-        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("pilas", "pila", muchos, esConsumidorFinal: false);
+        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("pilas", "pila", muchos);
 
         Assert.StartsWith($"Más de {ConversacionAsistenteHerramientasService.MaxOpcionesPrecio} coincidencias", result);
         Assert.Contains("ACLARA", result);
@@ -1525,7 +1538,7 @@ public sealed class ConversacionesAutomationPipelineTests
     [Fact]
     public void FormatearResultadoPrecio_SinCoincidencias_Prioriza_LaInformacionDelNegocio()
     {
-        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("envío GBA", "envio gba", [], esConsumidorFinal: false);
+        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("envío GBA", "envio gba", []);
 
         Assert.StartsWith("Sin coincidencias", result);
         Assert.Contains("INFORMACIÓN DEL NEGOCIO", result);
@@ -2089,17 +2102,18 @@ public sealed class ConversacionesAutomationPipelineTests
     }
 
     [Fact]
-    public async Task Tools_IdentifiedClientPrice_ZeroResolvedPriceIsShownAsIs()
+    public async Task Tools_IdentifiedClientPrice_ZeroResolvedPriceIsNotInformed()
     {
-        // No tocar el comportamiento de clientes identificados: el guard de "no inventar precio"
-        // aplica solo al contexto consumidor final/lead.
+        // Antes el guard de "no inventar precio" era sólo para consumidor final/lead y a un cliente
+        // identificado le decía "$0,00" (copia local de Las Vertientes, 2026-12-01).
         var crm = new FakeCrmCotizacionService { PrecioUnitarioConIva = 0m };
         var service = CreateToolsService(crm: crm);
         var cuenta = new ConversacionCuentaVinculadaDto("C001", CuentaComercialTipo.Cliente, "Cliente Uno");
 
         var result = await service.EjecutarAsync("consultar_precio", """{"articulo":"tornillo"}""", cuenta);
 
-        Assert.Contains("$ 0,00", result);
+        Assert.DoesNotContain("$ 0,00", result);
+        Assert.Contains("precio no disponible", result, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -2674,11 +2688,22 @@ public sealed class ConversacionesAutomationPipelineTests
     {
         var method = ExtractServiceMethod("private async Task<ConversacionCuentaVinculadaDto?> ResolverCuentaVinculadaAsync");
 
-        Assert.Contains(".Where(v => v.TipoOrdinal == 1)", method, StringComparison.Ordinal);
+        Assert.Contains(".Where(v => v.TipoOrdinal == 1 && !EsConsumidorFinal(v.Codigo))", method, StringComparison.Ordinal);
         Assert.Contains(".GroupBy(v => v.Codigo, StringComparer.OrdinalIgnoreCase)", method, StringComparison.Ordinal);
         Assert.Contains("if (clientes.Count > 1)", method, StringComparison.Ordinal);
         Assert.Contains("EsAmbigua = true", method, StringComparison.Ordinal);
         Assert.Contains("if (clientes.Count == 1)", method, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Identidad_ResolverCuentaVinculada_LaCuentaDeConsumidorFinalNoIdentificaANadie()
+    {
+        // Las Vertientes (191, 2026-12-01): la conversación vinculada a "Consumidor Final" tomaba pedidos
+        // a esa cuenta genérica en vez de reconocer al cliente por teléfono u ofrecerle el alta.
+        var method = ExtractServiceMethod("private async Task<ConversacionCuentaVinculadaDto?> ResolverCuentaVinculadaAsync");
+
+        Assert.Contains("\"CUENTACONSUMIDORFINAL\"", method, StringComparison.Ordinal);
+        Assert.Contains("if (EsConsumidorFinal(clienteCodigo))", method, StringComparison.Ordinal);
     }
 
     [Fact]

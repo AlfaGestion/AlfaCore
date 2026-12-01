@@ -47,6 +47,27 @@ public sealed class ConversacionBotPedidosService(
         }
     }
 
+    public async Task<bool> PuedeTomarPedidosAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await ObtenerCatalogoConCarritoAsync(sessionService.GetActiveSession()?.BaseId ?? 0, ct) is not null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Ante la duda se ofrece la herramienta, como antes: si falla al armar, ella misma lo explica.
+            await appEvents.LogErrorAsync(ModuleName, "BotPedidoCatalogo", ex,
+                "No se pudo verificar el catálogo web para pedidos por chat.", null, AppEventSeverity.Warning, ct);
+            return true;
+        }
+    }
+
+    private async Task<CatalogosCatalogoDetalleDto?> ObtenerCatalogoConCarritoAsync(int idBase, CancellationToken ct)
+    {
+        var catalogo = idBase > 0 ? await catalogosService.GetCatalogoPublicoAsync(0, expectedBaseId: idBase, ct) : null;
+        return catalogo is { HabilitarCarrito: true } ? catalogo : null;
+    }
+
     private async Task<string> PrepararCoreAsync(long idConversacion, ConversacionCuentaVinculadaDto cuenta, string argumentosJson, CancellationToken ct)
     {
         if (idConversacion <= 0 || cuenta.Tipo != CuentaComercialTipo.Cliente || cuenta.EsAmbigua)
@@ -57,8 +78,8 @@ public sealed class ConversacionBotPedidosService(
             return "No se indicaron artículos. Respondé tipo ACLARA preguntando qué artículos y cuántos quiere.";
 
         var idBase = sessionService.GetActiveSession()?.BaseId ?? 0;
-        var catalogo = idBase > 0 ? await catalogosService.GetCatalogoPublicoAsync(0, expectedBaseId: idBase, ct) : null;
-        if (catalogo is null || !catalogo.HabilitarCarrito)
+        var catalogo = await ObtenerCatalogoConCarritoAsync(idBase, ct);
+        if (catalogo is null)
             return "Por chat no se pueden tomar pedidos porque el catálogo web no tiene habilitada la toma de pedidos. Ofrecele hacerlo desde el link del portal (generar_link_portal) o que un asesor lo toma.";
 
         // Precio del cliente (el que informa consultar_precio y el que graba ConfirmarPedidoCarritoAsync).

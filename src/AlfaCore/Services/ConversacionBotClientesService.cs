@@ -27,6 +27,18 @@ public sealed class ConversacionBotClientesService(
     internal static readonly TimeSpan VigenciaBorrador = TimeSpan.FromHours(12);
     private const int MaxCandidatos = 200;
 
+    /// <summary>
+    /// Condición SQL "la conversación todavía no tiene un cliente real": sin ClienteCodigo o vinculada a la
+    /// cuenta genérica de consumidor final (TA_CONFIGURACION.CUENTACONSUMIDORFINAL). Así, al reconocerlo
+    /// por teléfono o darlo de alta, el cliente real reemplaza a "Consumidor Final".
+    /// </summary>
+    internal const string SqlConversacionSinClienteReal = """
+        (ISNULL(LTRIM(RTRIM(ClienteCodigo)), N'') = N''
+         OR UPPER(LTRIM(RTRIM(ClienteCodigo))) = (SELECT TOP (1) UPPER(LTRIM(RTRIM(ISNULL(VALOR, N''))))
+                                                  FROM dbo.TA_CONFIGURACION
+                                                  WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'CUENTACONSUMIDORFINAL'))
+        """;
+
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
         ? sessionService.GetConnectionString()
         : configuration.GetConnectionString("AlfaGestion")
@@ -82,9 +94,9 @@ public sealed class ConversacionBotClientesService(
         {
             var cliente = fuertes[0];
             await cn.ExecuteAsync(new CommandDefinition(
-                """
+                $"""
                 UPDATE dbo.CONV_CONVERSACIONES SET ClienteCodigo = @Codigo
-                WHERE IdConversacion = @IdConversacion AND ISNULL(LTRIM(RTRIM(ClienteCodigo)), N'') = N'';
+                WHERE IdConversacion = @IdConversacion AND {SqlConversacionSinClienteReal};
                 """,
                 new { Codigo = cliente.Codigo.Trim(), IdConversacion = idConversacion }, cancellationToken: ct));
             await DescartarPendienteAsync(cn, idConversacion, ct);
@@ -161,9 +173,9 @@ public sealed class ConversacionBotClientesService(
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(ct);
             await cn.ExecuteAsync(new CommandDefinition(
-                """
+                $"""
                 UPDATE dbo.CONV_CONVERSACIONES SET ClienteCodigo = @Codigo
-                WHERE IdConversacion = @IdConversacion AND ISNULL(LTRIM(RTRIM(ClienteCodigo)), N'') = N'';
+                WHERE IdConversacion = @IdConversacion AND {SqlConversacionSinClienteReal};
                 UPDATE dbo.CONV_BOT_CLIENTES SET Estado = N'CONFIRMADO', FechaEstado = GETDATE(), ClienteCodigo = @Codigo
                 WHERE IdBorrador = @IdBorrador;
                 """,
