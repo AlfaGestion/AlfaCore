@@ -75,7 +75,7 @@ public partial class ComprasCarga
     {
         var ctx=_contexto??throw new InvalidOperationException("La pantalla todavía no está lista.");
         _origen=null;_vista=null;_proveedor=null;_filas.Clear();_registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;
-        _impuestoInterno="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();_percIva=_percIibb=_percGan="0";_totalDocumento="";_totalManual=false;_buscarProveedor="";
+        _impuestoInterno="0";_descuento="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();_percIva=_percIibb=_percGan="0";_totalDocumento="";_totalManual=false;_buscarProveedor="";
         _borrador=new(){Unidad=ctx.Unidad,Motivo=ctx.Motivo};
         await CargarOrigenAsync(id,ct);
         if(_filas.Count==0)Agregar();

@@ -200,3 +200,13 @@ renglones caen en el mismo artículo gana el de mejor evidencia. El matcher exte
 `CompraArticuloMatchingTests`, `CompraIaPuntaAPuntaSqlTests` (variable `COMPRA_IA_TEST_SQL`; se omiten si falta): 72 de 77 renglones de la factura de
 Cafés La Virginia emparejados; registro con stock, aprendizaje y reemplazo de una importación de ARCA, todo revertido.
 **Sin verificar:** la lectura de un PDF por IA (requiere `OPENAI_API_KEY`) y el aspecto de la pantalla en el navegador.
+
+## Cantidades negativas, descuento general y asiento consolidado (2026-11-30)
+
+- **Cantidad negativa en artículos** (FCC/NCC directas): `Cantidad != 0`, `CostoUnitario > 0`, neto con signo. El IVA informado debe tener el mismo signo que el neto. Los conceptos sin artículo siguen exigiendo neto positivo. OC/RMC y facturas desde origen (`ValidarCantidadesOrigen`) siguen exigiendo cantidades positivas. Stock: `cantidadStock = Cantidad × (NCC ? -1 : 1)`, así que en una FCC un renglón negativo es una salida. Total del comprobante > 0 se sigue validando.
+- **Descuento general** (`CompraCargaBorrador.Descuento`, neto sin IVA): `CompraCargaPlanificador.ProrratearDescuento` lo reparte entre los grupos (tratamiento, alícuota) con neto positivo, en proporción a su neto; el último grupo absorbe el redondeo; con letra A también reduce el IVA. Las bases del descuento se agregan **al final** de `vista.Bases` para no correr el índice por renglón que usan `GrabarArticuloAsync` y `C_MV_CPTE_OBSERV`. Cuenta: `TA_CONFIGURACION` `COMPRAS-CUENTA-DESCUENTO` (grupo COMPRAS, script `2026-11-30-042`); vacía → `V_TA_INPUT_COMPRAS.C_CFI_CTACPRA` del motivo. No admitido en OC/RMC. La UI usa el mismo método para el resumen del pie.
+- **Asiento consolidado**: `CompraCargaPlanificador.Consolidar` deja una línea por cuenta con su saldo (debe − haber) antes de insertar la cabecera del proveedor. Es lo que se graba en `MV_ASIENTOS`; el detalle por renglón sigue en `C_MV_CPTEINSUMOS`/`V_MV_STOCK` y las bases de IVA no se consolidan. Los centros de costo ya se asignaban por cuenta.
+- **Pendiente:** `C_MV_CPTE.ImporteInsumos`/`ImporteOtrosConceptos` siguen siendo la suma bruta por tipo de renglón (no descuentan el descuento general); `IMPORTE_S_IVA` sí es el neto final.
+- **Pantalla**: tres bloques numerados (Encabezado, Detalle, Totales). El asiento y las bases fiscales quedan detrás de **Ver asiento**; los avisos en **Observaciones (n)**; se quitó la barra fija de total calculado.
+- Tests: `CompraCargaNegativosDescuentoTests`.
+

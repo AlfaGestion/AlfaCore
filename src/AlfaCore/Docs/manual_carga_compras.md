@@ -15,18 +15,27 @@ La pantalla tiene tres solapas arriba: **Carga de comprobantes**, **Ver comproba
 
 Algunos están en **…** (más opciones) si la pantalla es angosta.
 
+## Cómo está organizada la pantalla
+
+La carga se divide en tres bloques numerados, de arriba hacia abajo:
+
+1. **Encabezado**: proveedor, depósito, unidad de negocio, comprobante, número y fecha (y los **Datos adicionales** desplegables).
+2. **Detalle**: los **Artículos** y, debajo, los **Otros conceptos** (servicios o gastos).
+3. **Totales**: a la izquierda, los importes que se cargan a mano (descuento, percepciones, impuestos internos y total del documento); a la derecha, el resumen: subtotal de renglones, descuento, neto, IVA, percepciones y **Total**. Debajo se ven los errores a corregir, las **Observaciones** (plegadas) y el botón [[bi:journal-text]] **Ver asiento**.
+
 ## Cargar una factura de compra
 
 1. Buscá el **proveedor** por código, razón social o CUIT (con o sin guiones). Al hacer clic en el campo aparece la lista y se filtra mientras escribís. También podés tocar [[bi:search]] **Buscar proveedor (F2)**.
 2. Elegí **unidad de negocio**, **comprobante** (talonario), **motivo** y **fechas**.
 3. Cargá el número como está en la factura: sucursal (4 dígitos), número (8) y letra. Se completa con ceros al salir del campo.
-4. **Mercadería**: escribí el código del artículo y pulsá Enter, completá cantidad y costo y pulsá Enter otra vez para agregar el renglón (o tocá [[bi:plus-lg]] **Agregar artículo**). Con F5 o [[bi:search]] **Buscar artículo · F5** buscás por código, descripción o código de barras. [[bi:trash]] **Quitar artículo** saca un renglón.
+4. **Mercadería**: escribí el código del artículo y pulsá Enter, completá cantidad y costo y pulsá Enter otra vez para agregar el renglón (o tocá [[bi:plus-lg]] **Agregar artículo**). Con F5 o [[bi:search]] **Buscar artículo · F5** buscás por código, descripción o código de barras. [[bi:trash]] **Quitar artículo** saca un renglón. Para una **devolución o un ajuste** dentro de la misma factura, cargá la **cantidad en negativo** (por ejemplo `-1`) con el costo en positivo: ver **Cantidades negativas y descuento**.
 5. **Servicios o gastos**: tocá [[bi:plus]] **Agregar concepto** e informá el neto, el tratamiento fiscal y la alícuota. Podés elegir una cuenta para cada concepto; si la dejás en automático se usa la del proveedor o la del motivo. [[bi:trash]] **Quitar** lo saca.
 6. **IVA informado**: si lo dejás vacío, el IVA se calcula por la tasa. Si lo completás, se respeta el importe de la factura y se avisa si difiere del cálculo.
-7. Revisá el **total del documento**: se calcula solo. Escribí el total de la factura del proveedor solo para cotejarlo; si difiere, se avisa. **Volver al total calculado** lo restablece.
-8. Abajo se ve el **asiento** (cuentas Debe y Haber) y las bases fiscales, que se actualizan mientras cargás.
-9. Tocá [[bi:save]] **Registrar compra**. Si hay algo para corregir, se muestra el motivo. Si está todo bien, revisá la confirmación (proveedor, número, importe y avisos) y tocá **Confirmar registración**.
-10. Al terminar se informa el comprobante y el número de asiento. [[bi:plus]] **Nueva compra** abre otra carga.
+7. En **Totales**, si la factura trae una bonificación general, cargala en **Descuento (neto sin IVA)**. Completá también percepciones e impuestos internos si corresponden.
+8. Revisá el **total del documento**: se calcula solo. Escribí el total de la factura del proveedor solo para cotejarlo; si difiere, el resumen muestra en rojo la **Diferencia con el documento**. **Volver al total calculado** lo restablece.
+9. Tocá [[bi:journal-text]] **Ver asiento** para controlar las cuentas Debe y Haber y las bases de IVA (se actualizan mientras cargás). Cada cuenta aparece **una sola vez** con su importe total: si veinte artículos van a "Mercadería de reventa", el asiento tiene una sola línea por esa cuenta. **Ocultar asiento** lo vuelve a plegar.
+10. Tocá [[bi:save]] **Registrar compra**. Si hay algo para corregir, se muestra el motivo. Si está todo bien, revisá la confirmación (proveedor, número, importe y avisos) y tocá **Confirmar registración**.
+11. Al terminar se informa el comprobante y el número de asiento. [[bi:plus]] **Nueva compra** abre otra carga.
 
 **Datos adicionales** (motivo, fechas extra, CAE/CAI) se despliegan para dejar más lugar a la grilla. El CAE o CAI es de 14 dígitos con su vencimiento, o se dejan los dos vacíos.
 
@@ -35,6 +44,23 @@ Si alguna cuenta lo pide, completá **Distribución por centros de costos**: los
 ### Guardar y retomar
 
 Tocá [[bi:save2]] **Guardar borrador** antes de cerrar si necesitás seguir después. [[bi:folder]] **Borradores** abre las cargas guardadas por tu usuario. Un borrador no registra el comprobante ni reserva número.
+
+## Cantidades negativas y descuento
+
+**Cantidad negativa en un artículo** (facturas y notas de crédito):
+
+- Sirve para devoluciones o descuentos que el proveedor descuenta como un renglón más (por ejemplo "ajustes c/IVA" con cantidad `-1`).
+- El costo se carga en positivo; el renglón resta neto e IVA del comprobante.
+- En el stock, el artículo se mueve al revés: en una factura **sale** del depósito.
+- No se admite en órdenes de compra ni remitos, ni al facturar una orden o remito (ahí se controla el saldo pendiente).
+- El total del comprobante tiene que seguir siendo mayor a cero.
+
+**Descuento (neto sin IVA)** en el bloque Totales:
+
+- Es una bonificación general sobre todo el comprobante, sin IVA.
+- Se reparte entre las alícuotas en proporción al neto de cada una, y descuenta también el IVA: el libro de IVA queda con el neto y el IVA ya bonificados.
+- En el asiento se acredita a la cuenta de compra del motivo, o a la cuenta configurada en **COMPRAS-CUENTA-DESCUENTO** (Utilidades → Configuración) si querés llevarlo a una cuenta de descuentos obtenidos.
+- Tiene que ser menor que el neto de los renglones. No se usa en órdenes de compra ni remitos.
 
 ## Nuevo proveedor sin salir de la compra
 

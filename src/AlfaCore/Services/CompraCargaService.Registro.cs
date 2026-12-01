@@ -190,7 +190,7 @@ public sealed partial class CompraCargaService
         if(d.Tipo=="FCC"&&!p.SinOc&&d.CompraOrigenId is null)throw new InvalidOperationException("El proveedor requiere control de orden de compra. Esta etapa registra únicamente servicios y gastos habilitados sin OC.");
         if(p.Moneda is not ("" or "1"))throw new InvalidOperationException("Esta etapa registra proveedores y facturas en pesos.");
         if(d.Lineas.Any(l=>l.Neto!=CompraCargaPlanificador.Moneda(l.Neto)||l.IvaInformado is {} iva&&iva!=CompraCargaPlanificador.Moneda(iva))||
-            new[]{d.PercepcionIva,d.PercepcionIibb,d.PercepcionGanancias,d.ImpuestoInterno,d.NotaAplicar,d.TotalDocumento??0}.Any(i=>i!=CompraCargaPlanificador.Moneda(i)))
+            new[]{d.PercepcionIva,d.PercepcionIibb,d.PercepcionGanancias,d.ImpuestoInterno,d.Descuento,d.NotaAplicar,d.TotalDocumento??0}.Any(i=>i!=CompraCargaPlanificador.Moneda(i)))
             throw new InvalidOperationException("Los importes del documento deben tener como máximo dos decimales.");
         if(d.TotalDocumento is null||v.DiferenciaDocumento!=0||v.DiferenciaAsiento!=0)throw new InvalidOperationException("Informá el total del documento y corregí las diferencias antes de registrar.");
         if(HuellaRevision(d,p,c,v)!=huella)throw new InvalidOperationException("Los datos o la configuración cambiaron. Volvé a revisar el asiento antes de confirmar.");

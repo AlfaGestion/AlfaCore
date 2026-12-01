@@ -57,7 +57,7 @@ public sealed partial class CompraCargaService(ISessionService sesiones,IAppUser
                 LTRIM(RTRIM(ISNULL(C_CFI_PERCIVA,''))) PercepcionIva,LTRIM(RTRIM(ISNULL(C_CFI_PERCIB,''))) PercepcionIibb,
                 LTRIM(RTRIM(ISNULL(C_CFI_PERCGAN,''))) PercepcionGanancias,LTRIM(RTRIM(ISNULL(C_CFI_IMPINT,''))) ImpuestoInterno FROM dbo.V_TA_INPUT_COMPRAS;
             SELECT LTRIM(RTRIM(CLAVE)) Clave,LTRIM(RTRIM(ISNULL(VALOR,''))) Valor FROM dbo.TA_CONFIGURACION
-                WHERE CLAVE IN ('PIVA','PIVADIF','PIVADIF1','PIVADIF2','FECHAOPERDESDE','FECHAOPERHASTA','CIERRECOMPRAS','MotivoComprasDefault','CuentaImpuestoInterno');
+                WHERE CLAVE IN ('PIVA','PIVADIF','PIVADIF1','PIVADIF2','FECHAOPERDESDE','FECHAOPERHASTA','CIERRECOMPRAS','MotivoComprasDefault','CuentaImpuestoInterno','COMPRAS-CUENTA-DESCUENTO');
             SELECT LTRIM(RTRIM(ISNULL(CFI_IVARI,''))) Iva, LTRIM(RTRIM(ISNULL(CFI_IVARI2,''))) IvaConsumidor,
                 LTRIM(RTRIM(ISNULL(CFI_IVARI3,''))) IvaMono,
                 LTRIM(RTRIM(ISNULL(C_CFI_PERCIVA,''))) PercepcionIva,LTRIM(RTRIM(ISNULL(C_CFI_PERCIB,''))) PercepcionIibb,
@@ -111,7 +111,7 @@ public sealed partial class CompraCargaService(ISessionService sesiones,IAppUser
                 throw new InvalidOperationException($"Revisá la fecha configurada en {clave}.");
             return f;
         }
-        return new CompraCargaContexto(unidades,motivos,cuentas,tasas.Distinct().ToList(),reglas,usuario.Unidad,config.GetValueOrDefault("MotivoComprasDefault",""),Fecha("FECHAOPERDESDE"),Fecha("FECHAOPERHASTA"),Fecha("CIERRECOMPRAS")){Tipos=tipos,TasasFiscales=fiscales,CentrosCosto=centros,Depositos=depositos};
+        return new CompraCargaContexto(unidades,motivos,cuentas,tasas.Distinct().ToList(),reglas,usuario.Unidad,config.GetValueOrDefault("MotivoComprasDefault",""),Fecha("FECHAOPERDESDE"),Fecha("FECHAOPERHASTA"),Fecha("CIERRECOMPRAS")){Tipos=tipos,TasasFiscales=fiscales,CentrosCosto=centros,Depositos=depositos,CuentaDescuento=config.GetValueOrDefault("COMPRAS-CUENTA-DESCUENTO","")};
     }
     private sealed class ConfiguracionCompra{public string Clave{get;set;}="";public string Valor{get;set;}="";}
     private sealed class DefaultFiscal:CompraFiscalBase{public string IvaConsumidor{get;set;}="";public string IvaMono{get;set;}="";}

@@ -18,7 +18,8 @@ public partial class ComprasCarga
     private bool _busy,_disposed;private int? _baseCargada;private Guid? _sesion;
     private bool _mostrarAltaProveedor,_puedeAltaProveedor,_mostrarConsulta,_mostrarBorradores;
     private Guid _borradorId=Guid.NewGuid();private int _borradorVersion;private IReadOnlyList<CompraBorradorGuardado> _borradores=[];
-    private CompraCargaService.FacturaNota? _facturaNota;private string _buscarFacturaNota="",_notaAplicar="0",_impuestoInterno="0";
+    private CompraCargaService.FacturaNota? _facturaNota;private string _buscarFacturaNota="",_notaAplicar="0",_impuestoInterno="0",_descuento="0";
+    private bool _verAsiento;
     private string _cuentaCc="",_centroCc="",_porcentajeCc="100";
     private bool _confirmarRegistro;private Guid _operacion=Guid.NewGuid();private CompraCargaRegistrada? _registrada;
     private bool EdicionBloqueada=>_busy||_registrada is not null;
@@ -31,7 +32,7 @@ public partial class ComprasCarga
     private PageHeaderConfig? _header;private string _buscarProveedor="",_percIva="0",_percIibb="0",_percGan="0",_totalDocumento="";
     private readonly List<FilaCompra> _filas=[];
     public sealed class FilaCompra {public string Descripcion{get;set;}="";public string Cuenta{get;set;}="";public string Tratamiento{get;set;}="Gravado";public string Neto{get;set;}="";public string Tasa{get;set;}="0";public string Iva{get;set;}="";public string Articulo{get;set;}="";public string UnidadArticulo{get;set;}="";public decimal Cantidad{get;set;}public decimal? CostoUnitario{get;set;}public string ArticuloHuella{get;set;}="";public string? CantidadTexto{get;set;}public string? CostoTexto{get;set;}public string CodigoProveedor{get;set;}="";public decimal UnidadesPorBulto{get;set;}=1;public string Nota{get;set;}="";}
-    public sealed record EdicionCompra(CompraCargaBorrador Borrador,List<FilaCompra> Filas,string PercIva,string PercIibb,string PercGan,string Total,string ImpuestoInterno="0",string NotaAplicar="0");
+    public sealed record EdicionCompra(CompraCargaBorrador Borrador,List<FilaCompra> Filas,string PercIva,string PercIibb,string PercGan,string Total,string ImpuestoInterno="0",string NotaAplicar="0",string Descuento="0");
     private bool Directo=>QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query).TryGetValue("directo",out var v)&&v=="1";
     private IEnumerable<CompraCargaTipo> TiposVisibles=>(_contexto?.Tipos??[]).Where(x=>x.Unidad.Length==0||x.Unidad==_borrador.Unidad)
         .GroupBy(x=>(x.Codigo,x.Talonario)).Select(g=>g.FirstOrDefault(x=>x.Unidad==_borrador.Unidad)??g.First());
@@ -57,7 +58,7 @@ public partial class ComprasCarga
         if(_contexto is not null&&_rutaCargada==ParametrosActuales){if(_directoCargado!=Directo){_directoCargado=Directo;Header();}return;}
         await Operar(async ct=>
     {
-        _contexto=null;_origen=null;_renglonesPendientes=[];_candidatoElegido.Clear();_importadaArca=null;_existenteAviso=null;_importadasPendientes=[];_vista=null;_proveedor=null;_filas.Clear();_feedback=null;_registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;_impuestoInterno="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";
+        _contexto=null;_origen=null;_renglonesPendientes=[];_candidatoElegido.Clear();_importadaArca=null;_existenteAviso=null;_importadasPendientes=[];_vista=null;_proveedor=null;_filas.Clear();_feedback=null;_registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;_impuestoInterno="0";_descuento="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";
         var tenant=await TenantGuard.ResolveAsync(idbase,idweb,ct);
         if(!tenant.IsValid)throw new InvalidOperationException("No se pudo resolver la base de esta URL.");
         _baseCargada=idbase??Sesiones.GetActiveSession()?.BaseId;_sesion=Sesiones.GetActiveSession()?.Id;
@@ -78,7 +79,7 @@ public partial class ComprasCarga
     {
             _origen=await Servicio.OrigenAsync(id,_baseCargada,ct);_borrador=_origen.Borrador;_renglonesPendientes=(_origen.Renglones??[]).Where(r=>!r.Resuelto).ToList();_candidatoElegido.Clear();AplicarExistente(_origen.Existente);_borrador.Unidad=_contexto.Unidad;_borrador.Motivo=_contexto.Motivo;
             foreach(var l in _borrador.Lineas)_filas.Add(new(){Descripcion=l.Descripcion,Cuenta=l.Cuenta,Tratamiento=l.Tratamiento,Articulo=l.Articulo,ArticuloHuella=l.ArticuloHuella,UnidadArticulo=l.UnidadArticulo,Cantidad=l.Cantidad,CostoUnitario=l.CostoUnitario,Neto=NumeroTexto(l.Neto),Tasa=NumeroTexto(l.Tasa),Iva=l.IvaInformado is {} iva?NumeroTexto(iva):"",CodigoProveedor=l.CodigoProveedor,UnidadesPorBulto=l.UnidadesPorBulto,Nota=l.Nota});
-            _impuestoInterno=NumeroTexto(_borrador.ImpuestoInterno);_percIva=NumeroTexto(_borrador.PercepcionIva);_percIibb=NumeroTexto(_borrador.PercepcionIibb);_percGan=NumeroTexto(_borrador.PercepcionGanancias);_totalDocumento=_borrador.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=_totalDocumento.Length>0;
+            _impuestoInterno=NumeroTexto(_borrador.ImpuestoInterno);_descuento=NumeroTexto(_borrador.Descuento);_percIva=NumeroTexto(_borrador.PercepcionIva);_percIibb=NumeroTexto(_borrador.PercepcionIibb);_percGan=NumeroTexto(_borrador.PercepcionGanancias);_totalDocumento=_borrador.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=_totalDocumento.Length>0;
             if(_borrador.Proveedor.Length>0)
                 try{_proveedor=await Servicio.ProveedorAsync(_borrador.Proveedor,_baseCargada,ct);_buscarProveedor=_proveedor.Nombre;if(_proveedor.Motivo.Length>0)_borrador.Motivo=_proveedor.Motivo;}
                 catch(AppUserFacingException ex){_feedback=UiOps.BuildMessage(ex,"Proveedor de la lectura");_borrador.Proveedor="";}
@@ -186,7 +187,7 @@ public partial class ComprasCarga
             Neto=f.Articulo.Length>0?CompraCargaPlanificador.Moneda(Numero(CantidadTexto(f),"cantidad")*Numero(CostoTexto(f),"costo")):Numero(f.Neto,$"neto del concepto {i+1}"),Tasa=Numero(f.Tasa,"tasa IVA"),IvaInformado=f.Iva.Length>0?Numero(f.Iva,"IVA informado"):null}).ToList();
         _borrador.PercepcionIva=Numero(_percIva,"percepción IVA");_borrador.PercepcionIibb=Numero(_percIibb,"percepción IIBB");_borrador.PercepcionGanancias=Numero(_percGan,"percepción Ganancias");
         _borrador.TotalDocumento=_totalDocumento.Length>0?Numero(_totalDocumento,"total del documento"):null;
-        _borrador.ImpuestoInterno=Numero(_impuestoInterno,"impuestos internos");_borrador.NotaAplicar=Numero(_notaAplicar,"aplicación de la nota");
+        _borrador.ImpuestoInterno=Numero(_impuestoInterno,"impuestos internos");_borrador.Descuento=EsComercial?0:Numero(_descuento,"descuento");_borrador.NotaAplicar=Numero(_notaAplicar,"aplicación de la nota");
     }
     // Un solo paso: valida y calcula con los datos actuales; si está todo bien abre la confirmación.
     private Task IniciarRegistro()=>Operar(async ct=>{
@@ -210,7 +211,7 @@ public partial class ComprasCarga
         =>Servicio.FacturasParaNotaAsync(_borrador.Proveedor,_borrador.Unidad,texto,_baseCargada,ct);
     private Task SeleccionarFacturaNota(CompraCargaService.FacturaNota? factura){Cambiar(()=>{_facturaNota=factura;_borrador.NotaFacturaId=factura?.Id;_notaAplicar=factura is null?"0":_totalDocumento;});return Task.CompletedTask;}
     private Task GuardarBorrador()=>Operar(async ct=>{
-        var json=JsonSerializer.Serialize(new EdicionCompra(_borrador,_filas,_percIva,_percIibb,_percGan,_totalDocumento,_impuestoInterno,_notaAplicar));
+        var json=JsonSerializer.Serialize(new EdicionCompra(_borrador,_filas,_percIva,_percIibb,_percGan,_totalDocumento,_impuestoInterno,_notaAplicar,_descuento));
         var nombre=$"{_borrador.Tipo} {_borrador.Sucursal}-{_borrador.Numero} · {_proveedor?.Nombre??_borrador.Proveedor}";
         _borradorVersion=await Servicio.GuardarBorradorAsync(_borradorId,_borradorVersion,nombre.Length>160?nombre[..160]:nombre,json,_baseCargada,ct);
         _feedback=AppUiMessage.Success("Borrador guardado","Podés cerrar la pantalla y recuperarlo desde Borradores con este usuario y base. No se registró contabilidad.");
@@ -221,7 +222,7 @@ public partial class ComprasCarga
         var proveedor=edicion.Borrador.Proveedor.Length>0?await Servicio.ProveedorAsync(edicion.Borrador.Proveedor,_baseCargada,ct):null;
         var origen=edicion.Borrador.DocumentoRecibido is {} doc?await Servicio.OrigenAsync(doc,_baseCargada,ct):null;
         _borrador=edicion.Borrador;_borradorId=b.Id;_borradorVersion=b.Version;_filas.Clear();_filas.AddRange(edicion.Filas);
-        _percIva=edicion.PercIva;_percIibb=edicion.PercIibb;_percGan=edicion.PercGan;_totalDocumento=edicion.Total;_totalManual=edicion.Total.Length>0;_impuestoInterno=edicion.ImpuestoInterno;_notaAplicar=edicion.NotaAplicar;_facturaNota=null;_buscarFacturaNota=edicion.Borrador.NotaFacturaId is {} asociado?$"Factura asociada #{asociado}":"";
+        _percIva=edicion.PercIva;_percIibb=edicion.PercIibb;_percGan=edicion.PercGan;_totalDocumento=edicion.Total;_totalManual=edicion.Total.Length>0;_impuestoInterno=edicion.ImpuestoInterno;_notaAplicar=edicion.NotaAplicar;_descuento=edicion.Descuento;_facturaNota=null;_buscarFacturaNota=edicion.Borrador.NotaFacturaId is {} asociado?$"Factura asociada #{asociado}":"";
         _origen=origen;_proveedor=proveedor;_buscarProveedor=proveedor?.Nombre??"";_vista=null;_operacion=Guid.NewGuid();_identidades.Clear();
         _renglonesPendientes=[];_candidatoElegido.Clear();_importadaArca=null;_existenteAviso=null;
         if(_borrador.ReemplazaImportadaId is not null&&proveedor is not null)AplicarExistente(await Servicio.CompraExistenteAsync(_borrador.Proveedor,_borrador.Tipo,_borrador.Letra,_borrador.Sucursal,_borrador.Numero,_baseCargada,ct));
@@ -233,7 +234,7 @@ public partial class ComprasCarga
         var proveedor=await Servicio.ProveedorAsync(d.Proveedor,_baseCargada,ct);
         _borrador=d;_borradorId=Guid.NewGuid();_borradorVersion=0;_registrada=null;_origen=null;_proveedor=proveedor;_buscarProveedor=proveedor.Nombre;
         _filas.Clear();_filas.AddRange(d.Lineas.Select(l=>new FilaCompra{Descripcion=l.Descripcion,Cuenta=l.Cuenta,Tratamiento=l.Tratamiento,Articulo=l.Articulo,ArticuloHuella=l.ArticuloHuella,UnidadArticulo=l.UnidadArticulo,Cantidad=l.Cantidad,CostoUnitario=l.CostoUnitario,Neto=NumeroTexto(l.Neto),Tasa=NumeroTexto(l.Tasa),Iva=l.IvaInformado is {} iva?NumeroTexto(iva):"",CodigoProveedor=l.CodigoProveedor,UnidadesPorBulto=l.UnidadesPorBulto,Nota=l.Nota}));
-        _percIva=NumeroTexto(d.PercepcionIva);_percIibb=NumeroTexto(d.PercepcionIibb);_percGan=NumeroTexto(d.PercepcionGanancias);_totalDocumento=d.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=d.CompraOrigenId is null&&_totalDocumento.Length>0;_impuestoInterno=NumeroTexto(d.ImpuestoInterno);_notaAplicar=NumeroTexto(d.NotaAplicar);_facturaNota=null;_buscarFacturaNota="";
+        _percIva=NumeroTexto(d.PercepcionIva);_percIibb=NumeroTexto(d.PercepcionIibb);_percGan=NumeroTexto(d.PercepcionGanancias);_totalDocumento=d.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=d.CompraOrigenId is null&&_totalDocumento.Length>0;_impuestoInterno=NumeroTexto(d.ImpuestoInterno);_descuento=NumeroTexto(d.Descuento);_notaAplicar=NumeroTexto(d.NotaAplicar);_facturaNota=null;_buscarFacturaNota="";
         _vista=null;_operacion=Guid.NewGuid();_identidades.Clear();_mostrarConsulta=false;_feedback=d.CompraOrigenId is not null?AppUiMessage.Info("Origen preparado","Se cargaron las cantidades pendientes. Podés reducirlas o quitar artículos para facturar parcialmente y completar la identificación de la factura."):AppUiMessage.Info("Copia preparada","Ingresá la identificación del nuevo comprobante. No se modificó la compra original.");
     }
     private void AgregarCentro()=>Cambiar(()=>{

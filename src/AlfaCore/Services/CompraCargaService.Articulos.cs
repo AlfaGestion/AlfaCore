@@ -106,8 +106,8 @@ public sealed partial class CompraCargaService
             var a=articulos.SingleOrDefault(a=>a.Codigo==l.Articulo.Trim());
             if(a is null||a.Especial||a.Unidad.Length==0)throw new InvalidOperationException($"El artículo {l.Articulo} no está disponible o requiere series, lotes, equivalencias o impuestos especiales.");
             if(l.ArticuloHuella!=a.Huella||l.UnidadArticulo!=a.Unidad)throw new InvalidOperationException($"El artículo {l.Articulo} cambió. Volvé a buscarlo antes de registrar.");
-            if(l.Cantidad<=0||l.Cantidad>9999999||decimal.Round(l.Cantidad,4)!=l.Cantidad||l.CostoUnitario is not {} costo||costo<=0||costo>999999999||decimal.Round(costo,4)!=costo||CompraCargaPlanificador.Moneda(costo*l.Cantidad)!=l.Neto)
-                throw new InvalidOperationException($"Revisá cantidad, costo unitario y neto del artículo {l.Articulo}; se admiten hasta cuatro decimales en cantidad y costo.");
+            if(l.Cantidad==0||Math.Abs(l.Cantidad)>9999999||decimal.Round(l.Cantidad,4)!=l.Cantidad||l.CostoUnitario is not {} costo||costo<=0||costo>999999999||decimal.Round(costo,4)!=costo||CompraCargaPlanificador.Moneda(costo*l.Cantidad)!=l.Neto)
+                throw new InvalidOperationException($"Revisá cantidad, costo unitario y neto del artículo {l.Articulo}; se admiten hasta cuatro decimales en cantidad y costo, y cantidad negativa solo para devoluciones o descuentos.");
             if((a.Exento?"Exento":"Gravado")!=l.Tratamiento)throw new InvalidOperationException($"Revisá el tratamiento fiscal del artículo {l.Articulo}.");
             if(l.Cuenta.Length==0&&a.Cuenta.Length>0)l.Cuenta=a.Cuenta;
         }

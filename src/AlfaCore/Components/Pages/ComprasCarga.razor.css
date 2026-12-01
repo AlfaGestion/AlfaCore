@@ -16,11 +16,10 @@
 @media(max-width:1200px){.compra-carga-layout:has(.compra-carga-original){grid-template-columns:minmax(0,1fr)}.compra-carga-original{position:static}.compra-carga-campos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.compra-carga-campos{grid-template-columns:minmax(0,1fr)}}
 
-.compra-grilla-titulo,.compra-totales{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.compra-grilla-titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .compra-celda{width:100%;min-width:100px;border:1px solid var(--alfa-border-default);border-radius:4px;background:var(--alfa-bg-surface);color:var(--alfa-text-primary);padding:8px;font:inherit}
 .compra-celda:focus{outline:2px solid var(--alfa-color-primary,#4d9aff);outline-offset:1px}
 .compra-articulo-nuevo{background:var(--alfa-bg-subtle,rgba(80,150,240,.07))}
-.compra-totales{margin-bottom:0;position:sticky;bottom:0;z-index:2;background:var(--alfa-bg-surface)}
 
 .compra-datos-adicionales{margin:10px 0}.compra-datos-adicionales summary{cursor:pointer;margin-bottom:10px;color:var(--alfa-text-secondary)}
 .compra-resultado-activo{background:var(--alfa-bg-selected,rgba(70,150,250,.15))}
@@ -47,3 +46,23 @@
 .compra-alta-grilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}
 .compra-arca{border-left:4px solid var(--alfa-color-warning,#d9a400)}
 .compra-articulos td:nth-child(2),.compra-articulos th:nth-child(2){min-width:260px}
+
+/* Tres bloques bien separados: encabezado, detalle y totales. */
+.compra-bloque{display:flex;flex-direction:column;gap:12px}
+.compra-bloque-titulo{display:flex;align-items:center;gap:10px;margin:0 0 4px;padding-bottom:10px;border-bottom:1px solid var(--alfa-border-default);font-size:1.05rem;font-weight:600}
+.compra-bloque-titulo span{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--alfa-color-primary,#4d9aff);color:#fff;font-size:.85rem}
+.compra-grilla-titulo h3{margin:0;font-size:.95rem;font-weight:600}
+.compra-detalle-conceptos{margin-top:12px;padding-top:12px;border-top:1px dashed var(--alfa-border-default)}
+.compra-pie-grilla{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:20px;align-items:start}
+.compra-pie-ajustes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.compra-carga .compra-resumen{border:1px solid var(--alfa-border-default);border-radius:6px}
+.compra-carga .compra-resumen th{position:static;font-weight:400;color:var(--alfa-text-secondary)}
+.compra-carga .compra-resumen-sub th,.compra-carga .compra-resumen-sub td{font-weight:600;color:var(--alfa-text-primary)}
+.compra-carga .compra-resumen tfoot th,.compra-carga .compra-resumen tfoot td{font-size:1.15rem;font-weight:700;color:var(--alfa-text-primary);border-bottom:0}
+.compra-carga .compra-resumen tfoot .compra-resumen-diferencia th,.compra-carga .compra-resumen tfoot .compra-resumen-diferencia td{font-size:.9rem;color:var(--alfa-color-danger,#e5534b)}
+.compra-observaciones summary{cursor:pointer;color:var(--alfa-text-secondary);font-size:13px}
+.compra-observaciones ul{margin:6px 0 0 18px;padding:0;font-size:13px;color:var(--alfa-text-secondary)}
+.compra-pie-acciones{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.compra-asiento{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--alfa-border-default);border-radius:6px;background:var(--alfa-bg-subtle,rgba(80,150,240,.04))}
+@media(max-width:1200px){.compra-pie-grilla{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.compra-pie-ajustes{grid-template-columns:minmax(0,1fr)}}

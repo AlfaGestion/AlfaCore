@@ -27,7 +27,7 @@ public partial class ComprasCarga
         var d=await Servicio.PrepararDesdeImportadaAsync(p.Id,_baseCargada,ct);
         var ctx=_contexto??throw new InvalidOperationException("La pantalla todavía no está lista.");
         _origen=null;_vista=null;_filas.Clear();_registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;_renglonesPendientes=[];_candidatoElegido.Clear();
-        _impuestoInterno="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();_percIva=_percIibb=_percGan="0";_identidades.Clear();
+        _impuestoInterno="0";_descuento="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();_percIva=_percIibb=_percGan="0";_identidades.Clear();
         _borrador=d;_borrador.Deposito=ctx.Depositos.FirstOrDefault()?.Codigo??"";
         _proveedor=await Servicio.ProveedorAsync(d.Proveedor,_baseCargada,ct);_buscarProveedor=_proveedor.Nombre;
         _totalDocumento=d.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=_totalDocumento.Length>0;

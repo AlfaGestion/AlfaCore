@@ -29,7 +29,7 @@ public partial class ComprasCarga
     // Sin ceros de relleno: "3.000" se leía como tres mil en la grilla.
     private static string NumeroCompacto(decimal n)=>n.ToString("0.####",CultureInfo.InvariantCulture);
     private static string CantidadTexto(FilaCompra f)=>f.CantidadTexto??NumeroCompacto(f.Cantidad);
-    private static string CostoTexto(FilaCompra f)=>f.CostoTexto??NumeroCompacto(f.CostoUnitario??(f.Cantidad>0&&NumeroGrilla(f.Neto) is {} neto?decimal.Round(neto/f.Cantidad,4):0));
+    private static string CostoTexto(FilaCompra f)=>f.CostoTexto??NumeroCompacto(f.CostoUnitario??(f.Cantidad!=0&&NumeroGrilla(f.Neto) is {} neto?decimal.Round(neto/f.Cantidad,4):0));
 
     /// <summary>
     /// Cambia las unidades por bulto de un renglón conservando su neto: la cantidad (en unidades del artículo) se escala con el bulto
@@ -52,10 +52,19 @@ public partial class ComprasCarga
     {
         if(f.Articulo.Length==0){var neto=NumeroGrilla(f.Neto)??0;return neto is >=0 and <=100000000000m?neto:0;}
         var cantidad=NumeroGrilla(CantidadTexto(f))??0;var costo=NumeroGrilla(CostoTexto(f))??0;
-        return cantidad is >=0 and <=9999999&&costo is >=0 and <=999999999?cantidad*costo:0;
+        return cantidad is >=-9999999 and <=9999999&&costo is >=0 and <=999999999?cantidad*costo:0;
     }
     private decimal IvaFila(FilaCompra f)=>NumeroGrilla(f.Iva)??((_borrador.Letra=="A"||EsComercial&&_proveedor?.CondicionIva!="5")&&f.Tratamiento=="Gravado"?CompraCargaPlanificador.Moneda(CompraCargaPlanificador.Moneda(NetoFila(f))*(NumeroGrilla(f.Tasa)??0)/100):0);
-    private decimal TotalEstimado=>_filas.Sum(f=>CompraCargaPlanificador.Moneda(NetoFila(f))+IvaFila(f))+(NumeroGrilla(_percIva)??0)+(NumeroGrilla(_percIibb)??0)+(NumeroGrilla(_percGan)??0)+(NumeroGrilla(_impuestoInterno)??0);
+    // Mismo prorrateo que el planificador: el descuento general reduce neto e IVA por alícuota.
+    private IReadOnlyList<CompraCargaBaseIva> DescuentoEstimado=>EsComercial||NumeroGrilla(_descuento) is not (>0 and var d)?[]
+        :CompraCargaPlanificador.ProrratearDescuento(_filas.Select(f=>new CompraCargaBaseIva(f.Tratamiento,NumeroGrilla(f.Tasa)??0,CompraCargaPlanificador.Moneda(NetoFila(f)),IvaFila(f))),d,_borrador.Letra=="A");
+    // Resumen del pie: se calcula al instante con lo que hay en pantalla; el servidor revalida al revisar el asiento.
+    private decimal NetoRenglones=>_filas.Sum(f=>CompraCargaPlanificador.Moneda(NetoFila(f)));
+    private decimal IvaEstimado=>_filas.Sum(IvaFila)+DescuentoEstimado.Sum(b=>b.Iva);
+    private decimal PercepcionesEstimadas=>(NumeroGrilla(_percIva)??0)+(NumeroGrilla(_percIibb)??0)+(NumeroGrilla(_percGan)??0);
+    private decimal? DiferenciaDocumento=>_totalManual&&NumeroGrilla(_totalDocumento) is {} doc&&CompraCargaPlanificador.Moneda(TotalEstimado)-doc is var dif&&dif!=0?dif:null;
+    private static List<string> Observaciones(CompraCargaVista v)=>v.Avisos.Where(a=>!a.StartsWith("Vista previa",StringComparison.Ordinal)).ToList();
+    private decimal TotalEstimado=>_filas.Sum(f=>CompraCargaPlanificador.Moneda(NetoFila(f))+IvaFila(f))+DescuentoEstimado.Sum(b=>b.Neto+b.Iva)+(NumeroGrilla(_percIva)??0)+(NumeroGrilla(_percIibb)??0)+(NumeroGrilla(_percGan)??0)+(NumeroGrilla(_impuestoInterno)??0);
     private async Task IniciarTeclado()
     {
         if(_tecladoIniciando||_disposed)return;_tecladoIniciando=true;
@@ -91,7 +100,7 @@ public partial class ComprasCarga
     private static (decimal? Cantidad,string Codigo) SepararCantidad(string? entrada)
     {
         var raw=(entrada??"").Trim();var i=raw.IndexOf('*');
-        return i>0&&i<raw.Length-1&&NumeroGrilla(raw[..i]) is {} c&&c>0?(c,raw[(i+1)..].Trim()):(null,raw);
+        return i>0&&i<raw.Length-1&&NumeroGrilla(raw[..i]) is {} c&&c!=0?(c,raw[(i+1)..].Trim()):(null,raw);
     }
     private Task AbrirArticulos()=>Operar(async ct=>
     {
@@ -134,8 +143,10 @@ public partial class ComprasCarga
     {
         if(NuevaLineaBloqueada||_nuevoArticulo is not {} a)return Task.CompletedTask;
         var cantidad=NumeroGrilla(_nuevaCantidad);var costo=NumeroGrilla(_nuevoCosto);
-        if(cantidad is not >0||costo is not >0||cantidad>9999999||costo>999999999||decimal.Round(cantidad.Value,4)!=cantidad||decimal.Round(costo.Value,4)!=costo)
-        {_feedback=AppUiMessage.Warning("Revisar cantidad y costo","Ingresá valores positivos con hasta cuatro decimales.");return Task.CompletedTask;}
+        // Cantidad negativa: devolución o descuento dentro de una factura o nota de crédito. OC y remitos solo admiten positivas.
+        if(cantidad is null||cantidad==0||cantidad<0&&EsComercial||costo is not >0||Math.Abs(cantidad.Value)>9999999||costo>999999999||decimal.Round(cantidad.Value,4)!=cantidad||decimal.Round(costo.Value,4)!=costo)
+        {_feedback=AppUiMessage.Warning("Revisar cantidad y costo",EsComercial?"Ingresá valores positivos con hasta cuatro decimales."
+            :"Ingresá una cantidad distinta de cero (negativa para devoluciones o descuentos) y un costo positivo, con hasta cuatro decimales.");return Task.CompletedTask;}
         Cambiar(()=>{
             _filas.RemoveAll(f=>f.Articulo.Length==0&&f.Descripcion.Length==0&&f.Neto.Length==0&&f.Cuenta.Length==0);
             _filas.Add(new(){Articulo=a.Codigo,ArticuloHuella=a.Huella,UnidadArticulo=a.Unidad,Cantidad=cantidad.Value,CostoUnitario=costo.Value,

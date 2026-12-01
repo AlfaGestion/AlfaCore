@@ -39,6 +39,8 @@ public sealed record CompraCargaContexto(IReadOnlyList<CompraCargaOpcion> Unidad
     public IReadOnlyList<decimal> TasasFiscales {get;init;}=[];
     public IReadOnlyList<CompraCargaOpcion> CentrosCosto {get;init;}=[];
     public IReadOnlyList<CompraCargaOpcion> Depositos {get;init;}=[];
+    /// <summary>Cuenta contable del descuento general (TA_CONFIGURACION COMPRAS-CUENTA-DESCUENTO). Vacía: se acredita la cuenta de compra del motivo.</summary>
+    public string CuentaDescuento {get;init;}="";
 }
 public sealed class CompraCargaTipo
 {
@@ -106,6 +108,8 @@ public sealed class CompraCargaBorrador
     public decimal PercepcionIibb {get;set;}
     public decimal PercepcionGanancias {get;set;}
     public decimal ImpuestoInterno {get;set;}
+    /// <summary>Descuento o bonificación general sobre el neto (sin IVA). Se prorratea por alícuota y reduce también el IVA.</summary>
+    public decimal Descuento {get;set;}
     public decimal? TotalDocumento {get;set;}
     public string AutorizacionFiscal {get;set;}="";
     public DateTime? VencimientoAutorizacion {get;set;}
