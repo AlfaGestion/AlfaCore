@@ -45,17 +45,11 @@ public sealed class AlfaGoAuthService(
             if (!schemaReady)
                 return Fail("ALFAGO_NO_CONFIGURADO", "Alfa GO todavía no está configurado en la base central.", StatusCodes.Status503ServiceUnavailable);
 
-            var user = await central.QuerySingleOrDefaultAsync<CentralUser>(new CommandDefinition("""
-                SELECT [user] AS UserName, ISNULL(password, '') AS Password,
-                       LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
-                       CAST(ISNULL(c.superadmin, 0) AS bit) AS SuperAdmin
-                FROM dbo.users u
-                LEFT JOIN dbo.clientes c ON c.idcliente = u.idcliente
-                WHERE UPPER(LTRIM(RTRIM([user]))) = UPPER(@Email);
-                """, new { Email = email }, cancellationToken: ct));
-
-            if (user is null || !passwordVerifier.Verify(request.Password, user.Password))
+            var centralUsers = await LoadCentralUsersAsync(central, BuildLoginIdentifiers(email), ct);
+            var user = centralUsers.FirstOrDefault(x => passwordVerifier.Verify(request.Password, x.Password));
+            if (user is null)
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
+            email = user.UserName.Trim().ToLowerInvariant();
 
             var accesses = (await central.QueryAsync<CentralAccess>(new CommandDefinition("""
                 SELECT ISNULL(a.Email, @Email) AS Email, a.IdBase, ISNULL(a.Activo, 1) AS Activo,
@@ -145,16 +139,10 @@ public sealed class AlfaGoAuthService(
             if (!schemaReady)
                 return Fail("ALFAGO_NO_CONFIGURADO", "Alfa GO todavía no está configurado en la base central.", StatusCodes.Status503ServiceUnavailable);
 
-            var user = await central.QuerySingleOrDefaultAsync<CentralUser>(new CommandDefinition("""
-                SELECT [user] AS UserName, ISNULL(password, '') AS Password,
-                       LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
-                       CAST(ISNULL(c.superadmin, 0) AS bit) AS SuperAdmin
-                FROM dbo.users u
-                LEFT JOIN dbo.clientes c ON c.idcliente = u.idcliente
-                WHERE UPPER(LTRIM(RTRIM([user]))) = UPPER(@Email);
-                """, new { Email = email }, cancellationToken: ct));
+            var user = (await LoadCentralUsersAsync(central, BuildLoginIdentifiers(email), ct)).FirstOrDefault();
             if (user is null)
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
+            email = user.UserName.Trim().ToLowerInvariant();
 
             var access = await central.QuerySingleOrDefaultAsync<CentralAccess>(new CommandDefinition("""
                 SELECT TOP (1) @Email AS Email, 1 AS Activo,
@@ -394,6 +382,31 @@ public sealed class AlfaGoAuthService(
     private static bool IsLoginIdentifier(string email)
         => email.Length is >= 1 and <= 200
            && !email.Any(char.IsWhiteSpace);
+
+    private static IReadOnlyList<string> BuildLoginIdentifiers(string identifier)
+    {
+        var normalized = identifier.Trim().ToLowerInvariant();
+        var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { normalized };
+        var at = normalized.IndexOf('@');
+        if (at > 0)
+            values.Add(normalized[..at]);
+        else if (normalized.Length > 0)
+            values.Add($"{normalized}@{normalized}");
+        return values.ToArray();
+    }
+
+    private static async Task<IReadOnlyList<CentralUser>> LoadCentralUsersAsync(SqlConnection central, IReadOnlyList<string> identifiers, CancellationToken ct)
+    {
+        var rows = await central.QueryAsync<CentralUser>(new CommandDefinition("""
+            SELECT [user] AS UserName, ISNULL(password, '') AS Password,
+                   LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
+                   CAST(ISNULL(c.superadmin, 0) AS bit) AS SuperAdmin
+            FROM dbo.users u
+            LEFT JOIN dbo.clientes c ON c.idcliente = u.idcliente
+            WHERE LOWER(LTRIM(RTRIM([user]))) IN @Identifiers;
+            """, new { Identifiers = identifiers }, cancellationToken: ct));
+        return rows.ToArray();
+    }
 
     private static (AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure) Fail(
         string code,
