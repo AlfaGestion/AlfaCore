@@ -74,6 +74,11 @@
     border: 1px solid var(--alfa-warning, #d9a400); color: var(--alfa-warning, #d9a400); }
 .vc-mail-form__ultimo { font-size: 12px; color: var(--alfa-text-secondary); }
 .vc-mail-form__nota { margin-right: auto; font-size: 12px; color: var(--alfa-text-secondary); }
+.vc-mail-form + .vc-mail-form, .vc-mail-form + .vc-mail-form__nota { margin-top: 12px; }
+/* Compartir por WhatsApp: vista previa del mensaje de la plantilla con el PDF adjunto. */
+.vc-wa-preview { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--alfa-border-default);
+    background: var(--alfa-bg-surface); font-size: 13px; color: var(--alfa-text-secondary); }
+.vc-wa-preview p { margin: 8px 0 0; white-space: pre-wrap; font-size: 14px; color: var(--alfa-text-primary); }
 .vc-mail__enviando { display: inline-flex; align-items: center; gap: 6px; color: var(--alfa-accent) !important; }
 .vc-spinner { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--alfa-border-default); border-top-color: var(--alfa-accent);
     animation: vc-giro .8s linear infinite; display: inline-block; }

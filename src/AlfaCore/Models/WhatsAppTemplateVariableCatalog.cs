@@ -40,7 +40,7 @@ public sealed record WhatsAppTemplateVariableDefinition(
 /// Catálogo centralizado y tipado de variables de plantillas de WhatsApp. Única fuente de verdad de
 /// las VariableKey válidas para <c>dbo.CONV_PLANTILLAS_VARIABLES</c>; no debe duplicarse en Razor ni
 /// en servicios. Solo incluye variables con un resolver real confirmado (nunca variables cosméticas
-/// sin fuente de datos, como las de Facturación: no existe ningún resolver real para ellas hoy).
+/// sin fuente de datos). Facturación: solo factura.detalle, que aporta Ver comprobantes → Compartir.
 /// </summary>
 public static class WhatsAppTemplateVariableCatalog
 {
@@ -69,6 +69,7 @@ public static class WhatsAppTemplateVariableCatalog
     public const string CapacitacionCliente = "capacitacion.cliente";
     public const string CapacitacionTipo = "capacitacion.tipo";
     public const string CapacitacionFechaHora = "capacitacion.fechaHora";
+    public const string FacturaDetalle = "factura.detalle";
 
     public const string GroupContacto = "Contacto";
     public const string GroupCliente = "Cliente";
@@ -78,6 +79,7 @@ public static class WhatsAppTemplateVariableCatalog
     public const string GroupTareas = "Tareas";
     public const string GroupEvento = "Evento del Calendario";
     public const string GroupCapacitacion = "Capacitación online";
+    public const string GroupFacturacion = "Facturación";
 
     /// <summary>Único componente de plantilla soportado por la lógica de negocio actual.</summary>
     public const string ComponenteBody = "BODY";
@@ -261,6 +263,14 @@ public static class WhatsAppTemplateVariableCatalog
             "Caja (o \"Todas las cajas\") del cierre enviado.",
             GroupCierreCaja,
             RequiredContext: "Se completa sola al enviar desde Cierre de caja → WhatsApp.",
+            CanResolveAutomaticallyInManualSend: true),
+
+        // Se completa sola al compartir desde Ventas → Ver comprobantes → Compartir (WhatsApp).
+        new(FacturaDetalle,
+            "Detalle del comprobante",
+            "Tipo, número, fecha y total del comprobante compartido (ej: FC 0002-00003874 A del 01/12/2026 por $ 1.774.000,00).",
+            GroupFacturacion,
+            RequiredContext: "Se completa sola al compartir desde Ventas → Ver comprobantes → Compartir. Si mandás la plantilla a mano desde Conversaciones, se pide el valor.",
             CanResolveAutomaticallyInManualSend: true),
     ];
 

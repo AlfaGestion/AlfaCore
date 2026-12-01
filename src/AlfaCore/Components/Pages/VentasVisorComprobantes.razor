@@ -9,6 +9,7 @@
 @inject IAppUiOperationService UiOps
 @inject IJSRuntime Js
 @inject NavigationManager Navigation
+@inject IRouteContextService RouteContext
 @implements IDisposable
 
 <PageTitle>Ver comprobantes | Alfa Gestión</PageTitle>
@@ -43,7 +44,7 @@
                                 checked="@(r.Items.Any(x => !x.Anulada) && r.Items.Where(x => !x.Anulada).All(x => _seleccion.ContainsKey(x.Id)))"
                                 @onchange="e => SeleccionarPagina(e.Value is true)" /></th>
                             @Th("fecha", "Fecha") @Th("tipo", "Tipo") @Th("numero", "Número") @Th("cliente", "Cliente") @Th("importe", "Importe", true)
-                            <th>CAE</th> @Th("unidad", "U. negocio") @Th("usuario", "Usuario") <th>Mail</th><th>Acciones</th>
+                            <th>CAE</th> @Th("unidad", "U. negocio") @Th("usuario", "Usuario") <th>Último envío</th><th>Acciones</th>
                         </tr></thead>
                         <tbody>
                         @foreach (var c in r.Items)
@@ -80,8 +81,8 @@
                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eye" OnClick="_ => Ver(c)">Ver</AlfaButton>
                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-printer" Disabled="@(_pdfId is not null)"
                                                 Loading="@(_pdfId == c.Id)" OnClick="_ => ReimprimirAsync(c)">Reimprimir</AlfaButton>
-                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-envelope" Disabled="@(c.Anulada || _mailCargandoId is not null || _mailsEnCurso.Contains(ClaveMail(c.Tc, c.IdComprobante)) || _mailsEnCola.Contains(ClaveMail(c.Tc, c.IdComprobante)))"
-                                                Loading="@(_mailCargandoId == c.Id)" OnClick="_ => AbrirMailAsync(c)">Mail</AlfaButton>
+                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-share" Disabled="@(c.Anulada || _mailCargandoId is not null || _mailsEnCurso.Contains(ClaveMail(c.Tc, c.IdComprobante)) || _mailsEnCola.Contains(ClaveMail(c.Tc, c.IdComprobante)))"
+                                                Loading="@(_mailCargandoId == c.Id)" OnClick="_ => AbrirCompartirAsync(c)">Compartir</AlfaButton>
                                 </td>
                             </tr>
                         }
@@ -98,11 +99,47 @@
     }
 </div>
 
-<AlfaDialog Open="@(_mail is not null)" Title="Enviar comprobante por mail" Size="AlfaDialogSize.Lg"
-            Description="@(_mail is null ? null : $"{_mail.Tc} {_mail.IdComprobante} · {_mail.Cliente} · va adjunto en PDF")"
+<AlfaDialog Open="@(_compartiendo is not null)" Title="Compartir comprobante" Size="AlfaDialogSize.Lg"
+            Description="@(_compartiendo is null ? null : $"{_compartiendo.Tc} {_compartiendo.IdComprobante} · {_compartiendo.Cliente} · va adjunto en PDF")"
             ErrorMessage="@_mailError" CloseOnBackdrop="false" OnClose="CerrarMail">
     <ChildContent>
-    @if (_mail is not null)
+    @if (_compartiendo is not null)
+    {
+        <div class="vc-mail-form">
+            <AlfaSelect Label="Canal" Value="@_canal" ValueChanged="v => CambiarCanalAsync(v)" Options="@OpcionesCanal" Disabled="@_cargandoCanal" />
+        </div>
+    }
+    @if (_cargandoCanal)
+    {
+        <p class="vc-mail-form__nota">Preparando…</p>
+    }
+    else if (_canal == CanalWhatsApp && _wa is not null)
+    {
+        <div class="vc-mail-form">
+            @if (_wa.Problema.Length > 0)
+            {
+                <p class="vc-mail-form__prueba">@_wa.Problema</p>
+                @if (_wa.FaltaPlantilla)
+                {
+                    <div><AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-plus-lg" OnClick="_ => CrearPlantillaFactura()">Crear plantilla para facturas</AlfaButton></div>
+                }
+            }
+            else
+            {
+                @if (!string.IsNullOrWhiteSpace(_wa.TelefonoPrueba))
+                {
+                    <p class="vc-mail-form__prueba">Modo prueba: el WhatsApp va a @_wa.TelefonoPrueba, no al cliente (Configuración General → Ventas → Mail de facturación).</p>
+                }
+                <AlfaInput Label="Celular" Value="@_wa.Telefono" ValueChanged="v => _wa.Telefono = v ?? string.Empty"
+                           HelpText="Con código de país y de área, ej. +5492944123456. Se completa con el celular del cliente." />
+                <AlfaSelect Label="Plantilla" Value="@_wa.IdPlantilla.ToString()" ValueChanged="v => _wa.IdPlantilla = long.TryParse(v, out var id) ? id : 0"
+                            Options="@(_wa.Plantillas.Select(p => new AlfaSelectOption(p.IdPlantilla.ToString(), p.Nombre)).ToList())" />
+                <label class="vc-mail-form__label">Mensaje (lo define la plantilla aprobada por Meta)</label>
+                <div class="vc-wa-preview"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> @($"{_wa.Tc}_{_wa.IdComprobante}.pdf")<p>@VistaPreviaWhatsApp()</p></div>
+            }
+        </div>
+    }
+    else if (_canal == CanalEmail && _mail is not null)
     {
         <div class="vc-mail-form">
             @if (!string.IsNullOrWhiteSpace(_mail.MailPrueba))
@@ -124,7 +161,9 @@
     <Footer>
         <small class="vc-mail-form__nota">Se envía en segundo plano: podés seguir trabajando.</small>
         <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarMail()">Cancelar</AlfaButton>
-        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-send" OnClick="_ => EnviarMail()">Enviar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="@(_canal == CanalWhatsApp ? "bi bi-whatsapp" : "bi bi-send")"
+                    Disabled="@(_cargandoCanal || (_canal == CanalWhatsApp ? _wa is null || _wa.Problema.Length > 0 || _wa.IdPlantilla <= 0 : _mail is null))"
+                    OnClick="_ => Compartir()">Enviar</AlfaButton>
     </Footer>
 </AlfaDialog>
 
@@ -132,7 +171,7 @@
 {
     <AlfaConfirmDialog Open="true" Title="Enviar por mail"
         Message="@($"Se envían {_seleccion.Count} comprobante(s), cada uno a los mails de su cliente, con el asunto y el mensaje de Configuración General → Ventas → Mail de facturación.")"
-        SecondaryMessage="Salen de a uno en segundo plano: podés seguir trabajando. Los clientes sin mail válido quedan marcados en la columna Mail."
+        SecondaryMessage="Salen de a uno en segundo plano: podés seguir trabajando. Los clientes sin mail válido quedan marcados en la columna Último envío."
         ConfirmLabel="Enviar" OnConfirm="EnviarLote" OnCancel="() => _confirmarLote = false" />
 }
 
@@ -295,20 +334,28 @@
 
     private void Ver(ComprobantesVisorFila c) => _viendo = c;
 
-    // ── Enviar por mail: asunto y mensaje de la configuración, editables antes de enviar ──
+    // ── Compartir: se elige el canal (Email o WhatsApp), como en Reclamo de saldos. La factura va en PDF ──
+    private sealed record ComprobanteCompartido(string Tc, string IdComprobante, string Cliente);
+    private const string CanalEmail = "Email", CanalWhatsApp = "WhatsApp";
+    private static readonly IReadOnlyList<AlfaSelectOption> OpcionesCanal = [new(CanalEmail, "Email"), new(CanalWhatsApp, "WhatsApp (plantilla con el PDF)")];
+    private ComprobanteCompartido? _compartiendo;
+    private string _canal = CanalEmail;
+    private bool _cargandoCanal;
     private ComprobanteMailBorrador? _mail;
+    private ComprobanteWhatsAppBorrador? _wa;
     private int? _mailCargandoId;
     private string? _mailError;
 
-    private async Task AbrirMailAsync(ComprobantesVisorFila c)
+    private async Task AbrirCompartirAsync(ComprobantesVisorFila c)
     {
         if (_mailCargandoId is not null) return;
-        _mailCargandoId = c.Id; _feedback = null; _mailError = null;
+        _mailCargandoId = c.Id; _feedback = null; _mailError = null; _mail = null; _wa = null;
         await InvokeAsync(StateHasChanged);
         try
         {
-            var result = await UiOps.RunAsync(() => Service.PrepararMailComprobanteAsync(c.Tc, c.IdComprobante, _lifetime.Token), "Enviar por mail", _lifetime.Token);
-            if (result.Success) _mail = result.Value; else _feedback = result.Feedback;
+            // Se abre en el último canal usado en esta pantalla.
+            if (await PrepararCanalAsync(c.Tc, c.IdComprobante, _canal))
+                _compartiendo = new(c.Tc, c.IdComprobante, c.Cliente);
         }
         finally
         {
@@ -317,7 +364,86 @@
         }
     }
 
-    private void CerrarMail() { _mail = null; _mailError = null; }
+    private async Task<bool> PrepararCanalAsync(string tc, string id, string canal)
+    {
+        if (canal == CanalWhatsApp)
+        {
+            var wa = await UiOps.RunAsync(() => Service.PrepararWhatsAppComprobanteAsync(tc, id, _lifetime.Token), "Compartir por WhatsApp", _lifetime.Token);
+            if (wa.Success) _wa = wa.Value; else _feedback = wa.Feedback;
+            return wa.Success;
+        }
+        var result = await UiOps.RunAsync(() => Service.PrepararMailComprobanteAsync(tc, id, _lifetime.Token), "Enviar por mail", _lifetime.Token);
+        if (result.Success) _mail = result.Value; else _feedback = result.Feedback;
+        return result.Success;
+    }
+
+    private async Task CambiarCanalAsync(string? valor)
+    {
+        if (_compartiendo is not { } c) return;
+        _canal = valor == CanalWhatsApp ? CanalWhatsApp : CanalEmail;
+        _mailError = null;
+        if ((_canal == CanalWhatsApp ? _wa : (object?)_mail) is not null) return;
+        _cargandoCanal = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            if (!await PrepararCanalAsync(c.Tc, c.IdComprobante, _canal)) _mailError = _feedback?.Message;
+        }
+        finally { _cargandoCanal = false; if (!_disposed) await InvokeAsync(StateHasChanged); }
+    }
+
+    private string VistaPreviaWhatsApp()
+    {
+        if (_wa?.Plantillas.FirstOrDefault(p => p.IdPlantilla == _wa.IdPlantilla) is not { } p) return string.Empty;
+        var valores = _wa.Valores.TryGetValue(p.IdPlantilla, out var v) ? v : [];
+        return ReclamoSaldosPlantilla.RellenarPlantilla(p.Cuerpo, valores);
+    }
+
+    private void CrearPlantillaFactura() => Navigation.NavigateTo(RouteContext.BuildRoute("/conversaciones/plantillas?nueva=factura"));
+
+    private void CerrarMail() { _compartiendo = null; _mail = null; _wa = null; _mailError = null; }
+
+    private void Compartir()
+    {
+        if (_canal == CanalWhatsApp) EnviarWhatsApp(); else EnviarMail();
+    }
+
+    private void EnviarWhatsApp()
+    {
+        if (_wa is not { } wa || wa.IdPlantilla <= 0) return;
+        CerrarMail();
+        _mailsEnCurso.Add(ClaveMail(wa.Tc, wa.IdComprobante));
+        _ = EnviarWhatsAppEnSegundoPlanoAsync(wa);
+    }
+
+    private async Task EnviarWhatsAppEnSegundoPlanoAsync(ComprobanteWhatsAppBorrador wa)
+    {
+        string? error = null; string? ok = null;
+        try
+        {
+            var result = await UiOps.RunAsync(() => Service.EnviarWhatsAppComprobanteAsync(wa.Tc, wa.IdComprobante, wa.Telefono, wa.IdPlantilla, _lifetime.Token),
+                "Compartir por WhatsApp", _lifetime.Token);
+            if (!result.Success) error = result.Feedback?.Message ?? "No se pudo enviar el WhatsApp.";
+            else if (result.Value is { Enviado: false } fallo) error = fallo.Mensaje;
+            else ok = result.Value?.Mensaje ?? $"Se envió {wa.Tc} {wa.IdComprobante}.";
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { error = ex.Message; }
+        finally { _mailsEnCurso.Remove(ClaveMail(wa.Tc, wa.IdComprobante)); }
+        if (_disposed) return;
+        await InvokeAsync(async () =>
+        {
+            if (error is not null)
+            {
+                _feedback = AppUiMessage.Error("No se envió el WhatsApp", $"{wa.Tc} {wa.IdComprobante}: {error}");
+                if (_compartiendo is null) { _compartiendo = new(wa.Tc, wa.IdComprobante, wa.Cliente); _canal = CanalWhatsApp; _wa = wa; _mailError = error; }
+                StateHasChanged();
+                return;
+            }
+            _feedback = AppUiMessage.Success("WhatsApp enviado", $"{wa.Tc} {wa.IdComprobante} · {ok}");
+            await BuscarAsync(false);
+        });
+    }
 
     // El servidor de correo tarda varios segundos (sobre todo en validar la cuenta): el diálogo se cierra
     // enseguida y el mail sale en segundo plano; la fila muestra «Enviando…». Si falla, se reabre con el motivo.
@@ -327,7 +453,7 @@
     private void EnviarMail()
     {
         if (_mail is not { } mail) return;
-        _mail = null; _mailError = null;
+        CerrarMail();
         _mailsEnCurso.Add(ClaveMail(mail.Tc, mail.IdComprobante));
         _ = EnviarEnSegundoPlanoAsync(mail);
     }
@@ -352,7 +478,7 @@
             if (error is not null)
             {
                 _feedback = AppUiMessage.Error("No se envió el mail", $"{mail.Tc} {mail.IdComprobante}: {error}");
-                if (_mail is null) { _mail = mail; _mailError = error; }
+                if (_compartiendo is null) { _compartiendo = new(mail.Tc, mail.IdComprobante, mail.Cliente); _canal = CanalEmail; _mail = mail; _mailError = error; }
                 StateHasChanged();
                 return;
             }
@@ -489,7 +615,7 @@
         {
             _feedback = fallidos == 0
                 ? AppUiMessage.Success("Mails enviados", $"Se enviaron {ok} comprobante(s) por mail.")
-                : AppUiMessage.Warning("Mails con problemas", $"{ok} enviado(s) y {fallidos} sin enviar: el motivo figura en la columna Mail. Podés corregir el mail del cliente y reenviar con el botón Mail.");
+                : AppUiMessage.Warning("Mails con problemas", $"{ok} enviado(s) y {fallidos} sin enviar: el motivo figura en la columna Último envío. Podés corregir el mail del cliente y reenviar con el botón Compartir.");
             await BuscarAsync(false);
         });
     }

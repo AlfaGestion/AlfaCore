@@ -62,6 +62,15 @@ public interface ICargaComprobantesService
     /// <summary>Envía el comprobante en PDF por mail; null en para/asunto/mensaje usa los del cliente y la configuración.</summary>
     Task<ComprobanteMailResultado> EnviarMailComprobanteAsync(string tc, string idComprobante, string? para = null, string? asunto = null,
         string? mensaje = null, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Números de WhatsApp activos de Conversaciones (configuración de Compartir comprobante).</summary>
+    Task<IReadOnlyList<ReclamoNumeroWhatsApp>> NumerosWhatsAppAsync(CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Plantillas aprobadas con PDF en el encabezado de la cuenta del número que envía.</summary>
+    Task<IReadOnlyList<ComprobanteWhatsAppPlantilla>> PlantillasWhatsAppComprobanteAsync(int idNumero, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Celular del cliente, plantillas posibles y vista previa para compartir el comprobante por WhatsApp.</summary>
+    Task<ComprobanteWhatsAppBorrador> PrepararWhatsAppComprobanteAsync(string tc, string idComprobante, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Envía el comprobante en PDF por WhatsApp (plantilla con encabezado DOCUMENT); nunca lanza por un problema de envío.</summary>
+    Task<ComprobanteMailResultado> EnviarWhatsAppComprobanteAsync(string tc, string idComprobante, string telefono, long idPlantilla, CancellationToken ct = default)
+        => throw new NotSupportedException();
     /// <summary>Datos del cliente para la carga directa: documento, IVA, domicilio, vendedor, condición, lista y clase.</summary>
     Task<CargaComprobantesClienteResumen?> GetClienteDirectaAsync(string cliente, CancellationToken ct = default)
         => Task.FromResult<CargaComprobantesClienteResumen?>(null);

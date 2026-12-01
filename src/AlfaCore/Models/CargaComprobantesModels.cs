@@ -28,6 +28,14 @@ public sealed class ComprobanteMailConfig
     /// <summary>Si tiene un mail, todos los envíos van ahí (para probar sin escribirle a los clientes).</summary>
     public string MailPrueba { get; set; } = string.Empty;
 
+    // ── Compartir por WhatsApp (claves propias de AlfaCore, grupo VENTAS: VENTAS-WA-COMPROBANTE-*) ──
+    /// <summary>Número de Conversaciones que envía; 0 = el único activo o el predeterminado.</summary>
+    public int IdNumeroWhatsApp { get; set; }
+    /// <summary>Plantilla aprobada con encabezado DOCUMENT (la factura va como PDF adjunto); 0 = elegir al compartir.</summary>
+    public long IdPlantillaWhatsApp { get; set; }
+    /// <summary>Si tiene un celular, todos los WhatsApp de comprobantes van ahí (para probar sin escribirle a los clientes).</summary>
+    public string WhatsAppPrueba { get; set; } = string.Empty;
+
     /// <summary>
     /// Mensaje que se usa (y se muestra en la configuración) mientras la base no tiene uno propio
     /// (TP_V_FACTAUTOMATICA_TXTMENSAJE vacío). No se graba solo: así una base que todavía envía desde
@@ -80,6 +88,33 @@ public sealed class ComprobanteMailResultado
     public bool Enviado { get; set; }
     public string Para { get; set; } = string.Empty;
     public string Mensaje { get; set; } = string.Empty;
+}
+
+/// <summary>Plantilla de WhatsApp que puede llevar la factura: aprobada, activa y con encabezado DOCUMENT.</summary>
+public sealed class ComprobanteWhatsAppPlantilla
+{
+    public long IdPlantilla { get; set; }
+    public string Nombre { get; set; } = string.Empty;
+    public string Cuerpo { get; set; } = string.Empty;
+}
+
+/// <summary>WhatsApp listo para revisar antes de compartir un comprobante (visor de comprobantes).</summary>
+public sealed class ComprobanteWhatsAppBorrador
+{
+    public string Tc { get; set; } = string.Empty;
+    public string IdComprobante { get; set; } = string.Empty;
+    public string Cliente { get; set; } = string.Empty;
+    /// <summary>Celular del cliente (contacto de cobranzas, si no el del cliente); editable.</summary>
+    public string Telefono { get; set; } = string.Empty;
+    public long IdPlantilla { get; set; }
+    public IReadOnlyList<ComprobanteWhatsAppPlantilla> Plantillas { get; set; } = [];
+    /// <summary>Valores de las variables {{N}} por plantilla, para la vista previa.</summary>
+    public IReadOnlyDictionary<long, IReadOnlyList<string>> Valores { get; set; } = new Dictionary<long, IReadOnlyList<string>>();
+    public string? TelefonoPrueba { get; set; }
+    /// <summary>Por qué no se puede compartir por WhatsApp (sin números, sin plantillas con PDF...). Vacío = se puede.</summary>
+    public string Problema { get; set; } = string.Empty;
+    /// <summary>El problema es que no hay plantilla con PDF: se ofrece crearla.</summary>
+    public bool FaltaPlantilla { get; set; }
 }
 
 /// <summary>Filtros del visor de comprobantes de ventas.</summary>

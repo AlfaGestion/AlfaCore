@@ -111,7 +111,15 @@ Las tarjetas muestran la cantidad de comprobantes, el importe sin anulados y cu�
 
 - [[bi:eye]] **Ver** (o doble clic en la fila) abre el detalle: artículos, otros conceptos, comprobantes aplicados, asientos e historial.
 - [[bi:printer]] **Reimprimir** abre el PDF del comprobante.
-- [[bi:envelope]] **Mail** lo envía al cliente. Revisá el asunto y el mensaje y tocá [[bi:send]] **Enviar**.
+- [[bi:share]] **Compartir** le manda el comprobante en PDF al cliente. Elegí el **Canal**:
+  - **Email**: revisá los destinatarios, el asunto y el mensaje y tocá [[bi:send]] **Enviar**.
+  - **WhatsApp**: revisá el **Celular** (se completa con el del contacto de cobranzas o el del cliente) y la **Plantilla**, mirá la vista previa y tocá **Enviar**. La factura va como PDF adjunto y la conversación queda en **Conversaciones**, donde se ven las respuestas del cliente.
+
+  Se envía en segundo plano. La columna **Último envío** muestra el último envío por cualquiera de los dos canales.
+
+**WhatsApp: la primera vez**
+
+WhatsApp solo deja escribirle a un cliente con una **plantilla aprobada por Meta**, y para mandar la factura la plantilla tiene que llevar un **documento en el encabezado**. Si todavía no hay ninguna, en el diálogo aparece **Crear plantilla para facturas**: abre **Conversaciones → Plantillas** con una plantilla ya armada (nombre del cliente y detalle del comprobante). Guardala, enviala a aprobación y, cuando Meta la apruebe, ya podés compartir por WhatsApp.
 
 **Enviar varios por mail**
 
@@ -128,7 +136,7 @@ Los parámetros están en **Ventas → Configuración**, solapa **Carga de compr
 - **Exigir lista de precios** y **Permitir cambiar clase de precio**.
 - **Artículos exentos en columna Exento**: cómo se informan en el libro de IVA.
 
-La factura electrónica (certificado, punto de venta, ambiente) está en la solapa **Facturación electrónica** y el texto del mail en **Mail de facturación**. Los permisos para cambiar precios o descuentos se dan en **Usuarios**. Talonarios y puntos de venta se configuran en **Archivos → Tablas → Tabla de comprobantes**.
+La factura electrónica (certificado, punto de venta, ambiente) está en la solapa **Facturación electrónica** y el texto del mail en **Mail de facturación**, donde también se elige el número de WhatsApp que envía, la plantilla predeterminada y un **celular de prueba** (si lo cargás, todos los WhatsApp de comprobantes van a ese número y no a los clientes). Los permisos para cambiar precios o descuentos se dan en **Usuarios**. Talonarios y puntos de venta se configuran en **Archivos → Tablas → Tabla de comprobantes**.
 
 ## Qué todavía no se puede facturar desde acá
 

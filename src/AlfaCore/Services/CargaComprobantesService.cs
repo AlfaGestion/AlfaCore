@@ -10,7 +10,8 @@ public sealed partial class CargaComprobantesService(
     CargaComprobantesRepository repository, CargaComprobantesElectronicaVerificador electronica,
     CargaComprobantesElectronicaEmisor emisorPrueba, CargaComprobantesEmisionService emision,
     IFacturaDocumentService documents, IDocumentPdfService pdf, CorreoSalienteService? correo,
-    ICatalogosClienteSessionService catalogosClienteSession, PortalClienteEnlaceService? portalEnlace = null) : ICargaComprobantesService
+    ICatalogosClienteSessionService catalogosClienteSession, PortalClienteEnlaceService? portalEnlace = null,
+    IConversacionesService? conversaciones = null, IConversacionesConfigService? conversacionesConfig = null) : ICargaComprobantesService
 {
     public const string MenuKey = "D60CCW";
 

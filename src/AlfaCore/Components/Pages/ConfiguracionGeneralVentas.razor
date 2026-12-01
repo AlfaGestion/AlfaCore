@@ -489,6 +489,28 @@
                 {
                     <p class="cfg-mail__aviso">Modo prueba activo: los mails no les llegan a los clientes, van a @_mail.MailPrueba.</p>
                 }
+
+                <h4 class="cfgarca-subtitle">WhatsApp (Ver comprobantes → Compartir)</h4>
+                <p class="panel-card__subtitle">
+                    Meta exige una plantilla aprobada con un <strong>documento en el encabezado</strong>: ahí viaja la factura en PDF.
+                    Creala en Conversaciones → Plantillas con el botón «Plantilla para facturas». Variables que se completan solas:
+                    <em>Nombre del cliente</em>, <em>Detalle del comprobante</em> y <em>Forma de pago</em> (en ese orden si no las asignás).
+                </p>
+                <AlfaSelect Label="Número de WhatsApp que envía" Value="@_mail.IdNumeroWhatsApp.ToString()" ValueChanged="v => CambiarNumeroWaAsync(v)"
+                            Options="@OpcionesWaNumero" Disabled="@_saving" />
+                <AlfaSelect Label="Plantilla predeterminada" Value="@_mail.IdPlantillaWhatsApp.ToString()"
+                            ValueChanged="v => _mail.IdPlantillaWhatsApp = long.TryParse(v, out var id) ? id : 0" Options="@OpcionesWaPlantilla" Disabled="@_saving" />
+                @if (_waPlantillas.Count == 0)
+                {
+                    <p class="cfg-mail__aviso">No hay plantillas aprobadas con PDF en el encabezado para este número: todavía no se puede compartir por WhatsApp.</p>
+                }
+                <AlfaInput Label="Celular de prueba" MaxLength="30" Value="@_mail.WhatsAppPrueba" ValueChanged="v => _mail.WhatsAppPrueba = v ?? string.Empty"
+                           HelpText="Si cargás un celular acá, TODOS los WhatsApp de comprobantes van a ese número en lugar de a los clientes. Dejalo vacío para enviar de verdad."
+                           Disabled="@_saving" />
+                @if (!string.IsNullOrWhiteSpace(_mail.WhatsAppPrueba))
+                {
+                    <p class="cfg-mail__aviso">Modo prueba activo: los WhatsApp no les llegan a los clientes, van a @_mail.WhatsAppPrueba.</p>
+                }
             </div>
         }
     </section>
@@ -856,6 +878,34 @@
         var result = await UiOps.RunAsync(() => CargaSvc.GetMailConfigAsync(), "No se pudo cargar el mail de facturación.");
         if (result.Success) _mail = result.Value; else _feedback = result.Feedback;
         await InvokeAsync(StateHasChanged);
+        if (_mail is null) return;
+        // WhatsApp (Ver comprobantes → Compartir): números de Conversaciones y plantillas con PDF de ese número.
+        var numeros = await UiOps.RunAsync(() => CargaSvc.NumerosWhatsAppAsync(), "No se pudieron leer los números de WhatsApp.");
+        _waNumeros = numeros.Success ? numeros.Value ?? [] : [];
+        await CargarPlantillasWaAsync();
+    }
+
+    private IReadOnlyList<AlfaCore.Models.ReclamoNumeroWhatsApp> _waNumeros = [];
+    private IReadOnlyList<AlfaCore.Models.ComprobanteWhatsAppPlantilla> _waPlantillas = [];
+    private IReadOnlyList<AlfaSelectOption> OpcionesWaNumero =>
+        [new("0", "Predeterminado de Conversaciones"), .. _waNumeros.Select(n => new AlfaSelectOption(n.IdNumero.ToString(), n.Nombre))];
+    private IReadOnlyList<AlfaSelectOption> OpcionesWaPlantilla =>
+        [new("0", "Elegir al compartir"), .. _waPlantillas.Select(p => new AlfaSelectOption(p.IdPlantilla.ToString(), p.Nombre))];
+
+    private async Task CargarPlantillasWaAsync()
+    {
+        if (_mail is null) return;
+        var result = await UiOps.RunAsync(() => CargaSvc.PlantillasWhatsAppComprobanteAsync(_mail.IdNumeroWhatsApp), "No se pudieron leer las plantillas de WhatsApp.");
+        _waPlantillas = result.Success ? result.Value ?? [] : [];
+        if (_mail.IdPlantillaWhatsApp > 0 && _waPlantillas.All(p => p.IdPlantilla != _mail.IdPlantillaWhatsApp)) _mail.IdPlantillaWhatsApp = 0;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task CambiarNumeroWaAsync(string? valor)
+    {
+        if (_mail is null) return Task.CompletedTask;
+        _mail.IdNumeroWhatsApp = int.TryParse(valor, out var id) && id > 0 ? id : 0;
+        return CargarPlantillasWaAsync();
     }
 
     private static readonly IReadOnlyList<AlfaTabItem> SubtabItems =
@@ -1134,7 +1184,7 @@
             try
             {
                 var guardado = await UiOps.RunAsync(() => CargaSvc.GuardarMailConfigAsync(_mail), "No se pudo guardar el mail de facturación.");
-                _feedback = guardado.Success ? AppUiMessage.Success("Mail de facturación", "Se guardaron el asunto, el mensaje y las opciones de envío.") : guardado.Feedback;
+                _feedback = guardado.Success ? AppUiMessage.Success("Mail de facturación", "Se guardaron el asunto, el mensaje, las opciones de envío y el WhatsApp.") : guardado.Feedback;
             }
             finally { _saving = false; UpdatePageHeader(); }
             return;

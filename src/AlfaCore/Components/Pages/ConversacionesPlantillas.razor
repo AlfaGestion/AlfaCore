@@ -615,6 +615,11 @@ else
                 && string.Equals(nuevaRaw.ToString(), "cierre-caja", StringComparison.OrdinalIgnoreCase)
                 && IsCurrentRequest(generation, expectedBaseId, null))
                 PrecargarPlantillaCierreCaja();
+            // ?nueva=factura (Ver comprobantes → Compartir → WhatsApp sin plantilla): la factura va en el encabezado.
+            else if (query.TryGetValue("nueva", out var nuevaFactura)
+                && string.Equals(nuevaFactura.ToString(), "factura", StringComparison.OrdinalIgnoreCase)
+                && IsCurrentRequest(generation, expectedBaseId, null))
+                PrecargarPlantillaFactura();
         }
         catch (Exception)
         {
@@ -1265,6 +1270,24 @@ else
             [3] = WhatsAppTemplateVariableCatalog.CierreCaja
         };
         _examplesText = string.Join("\n", "Evelyn", "08/10/2026", "Todas las cajas");
+        UpdatePageHeader();
+    }
+
+    private void PrecargarPlantillaFactura()
+    {
+        NuevaPlantilla();
+        _form.NombreVisible = "Envío de factura";
+        _form.NombreMeta = "envio_de_factura";
+        _form.Categoria = ConversacionPlantillaCategorias.Utility;
+        _form.EncabezadoFormato = ConversacionPlantillaEncabezados.Documento;
+        _form.CuerpoTexto = "Hola {{1}}, te enviamos el comprobante {{2}}. Lo encontrás en el archivo adjunto. Ante cualquier consulta, respondé este mensaje.";
+        _form.PieTexto = "Enviado desde AlfaCore";
+        _form.VariableMappings = new Dictionary<int, string>
+        {
+            [1] = WhatsAppTemplateVariableCatalog.ClienteNombre,
+            [2] = WhatsAppTemplateVariableCatalog.FacturaDetalle
+        };
+        _examplesText = string.Join("\n", "Cliente Ejemplo S.A.", "FC 0001-00000123 A del 01/12/2026 por $ 150.000,00");
         UpdatePageHeader();
     }
 

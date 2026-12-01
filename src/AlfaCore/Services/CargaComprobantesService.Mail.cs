@@ -36,8 +36,14 @@ public sealed partial class CargaComprobantesService
             await GuardarClaveAsync(cn, ClaveMensaje, string.Empty, config.Mensaje ?? string.Empty, token);
             await GuardarClaveAsync(cn, ClaveEnviarAlEmitir, config.EnviarAlEmitir ? "SI" : "NO", null, token);
             await GuardarClaveAsync(cn, ClaveMailPrueba, prueba, null, token);
+            var waPrueba = (config.WhatsAppPrueba ?? string.Empty).Trim();
+            if (waPrueba.Length > 0 && ReclamoSaldosPlantilla.NormalizarTelefono(waPrueba).Length == 0)
+                throw new CargaComprobantesReglaException("El celular de prueba para WhatsApp no es válido.");
+            await GuardarClaveAsync(cn, ClaveWaNumero, config.IdNumeroWhatsApp > 0 ? config.IdNumeroWhatsApp.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty, null, token);
+            await GuardarClaveAsync(cn, ClaveWaPlantilla, config.IdPlantillaWhatsApp > 0 ? config.IdPlantillaWhatsApp.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty, null, token);
+            await GuardarClaveAsync(cn, ClaveWaPrueba, waPrueba.Length > 0 ? ReclamoSaldosPlantilla.NormalizarTelefono(waPrueba) : string.Empty, null, token);
             await events.LogAuditAsync("CargaComprobantes", "GuardarMailConfig", "TA_CONFIGURACION", ClaveAsunto,
-                "Se actualizó el mail de facturación.", new { config.EnviarAlEmitir, MailPrueba = prueba }, CancellationToken.None);
+                "Se actualizó el mail de facturación.", new { config.EnviarAlEmitir, MailPrueba = prueba, config.IdNumeroWhatsApp, config.IdPlantillaWhatsApp, WhatsAppPrueba = waPrueba }, CancellationToken.None);
             return true;
         }, ct);
 
@@ -155,7 +161,10 @@ public sealed partial class CargaComprobantesService
         Mensaje = await CorreoSalienteService.LeerConfigAsync(cn, ClaveMensaje, ct) is { Length: > 0 } m && m.Trim().Length > 0
             ? m : ComprobanteMailConfig.MensajePredeterminado,
         EnviarAlEmitir = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveEnviarAlEmitir, ct)).Trim().Equals("SI", StringComparison.OrdinalIgnoreCase),
-        MailPrueba = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveMailPrueba, ct)).Trim()
+        MailPrueba = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveMailPrueba, ct)).Trim(),
+        IdNumeroWhatsApp = int.TryParse((await CorreoSalienteService.LeerConfigAsync(cn, ClaveWaNumero, ct)).Trim(), out var nu) && nu > 0 ? nu : 0,
+        IdPlantillaWhatsApp = long.TryParse((await CorreoSalienteService.LeerConfigAsync(cn, ClaveWaPlantilla, ct)).Trim(), out var pl) && pl > 0 ? pl : 0,
+        WhatsAppPrueba = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveWaPrueba, ct)).Trim()
     };
 
     private static Task GuardarClaveAsync(SqlConnection cn, string clave, string valor, string? valorAux, CancellationToken ct)

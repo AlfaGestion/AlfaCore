@@ -21,7 +21,7 @@ public sealed class WhatsAppTemplateVariableCatalogTests
     // ---------------------------------------------------------------------------------------------
 
     [Fact]
-    public void Catalog_ContainsExactlyTheConfirmedResolvableVariables_NoFacturaKeys()
+    public void Catalog_ContainsExactlyTheConfirmedResolvableVariables_SoloFacturaDetalle()
     {
         var keys = WhatsAppTemplateVariableCatalog.All.Select(x => x.Key).ToList();
 
@@ -41,8 +41,9 @@ public sealed class WhatsAppTemplateVariableCatalogTests
         Assert.Contains(WhatsAppTemplateVariableCatalog.CapacitacionTipo, keys);
         Assert.Contains(WhatsAppTemplateVariableCatalog.CapacitacionFechaHora, keys);
 
-        // Nunca variables de Facturación: sin resolver real confirmado (100% texto hardcodeado hoy).
-        Assert.DoesNotContain(keys, k => k.StartsWith("factura.", StringComparison.OrdinalIgnoreCase));
+        // Facturación: solo factura.detalle, que aporta Ver comprobantes → Compartir (resolver real).
+        Assert.Contains(WhatsAppTemplateVariableCatalog.FacturaDetalle, keys);
+        Assert.Equal([WhatsAppTemplateVariableCatalog.FacturaDetalle], keys.Where(k => k.StartsWith("factura.", StringComparison.OrdinalIgnoreCase)).ToArray());
     }
 
     [Theory]
@@ -391,7 +392,7 @@ public sealed class WhatsAppTemplateVariableCatalogTests
 
         // 2026-10-08: se sumaron las variables básicas (fecha/hora, contacto, cliente) y las de Cierre
         // de caja. 2026-10-09: también Tareas y Evento del Calendario (se completan solas desde su
-        // módulo y se piden a mano en el envío manual).
+        // módulo y se piden a mano en el envío manual). 2026-12-01: factura.detalle (Ver comprobantes → Compartir).
         Assert.Equal(
             new[]
             {
@@ -406,7 +407,8 @@ public sealed class WhatsAppTemplateVariableCatalogTests
                 WhatsAppTemplateVariableCatalog.GuardiaTecnico, WhatsAppTemplateVariableCatalog.GuardiaInicio,
                 WhatsAppTemplateVariableCatalog.GuardiaFin,
                 WhatsAppTemplateVariableCatalog.CapacitacionTecnico, WhatsAppTemplateVariableCatalog.CapacitacionCliente,
-                WhatsAppTemplateVariableCatalog.CapacitacionTipo, WhatsAppTemplateVariableCatalog.CapacitacionFechaHora
+                WhatsAppTemplateVariableCatalog.CapacitacionTipo, WhatsAppTemplateVariableCatalog.CapacitacionFechaHora,
+                WhatsAppTemplateVariableCatalog.FacturaDetalle
             }.OrderBy(x => x, StringComparer.Ordinal),
             selectableKeys.OrderBy(x => x, StringComparer.Ordinal));
     }
