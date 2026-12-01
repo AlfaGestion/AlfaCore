@@ -25,7 +25,7 @@
     {
         <div class="compra-carga-layout">
             <div class="compra-carga-editor">
-                @if(PuedeRecepcion)
+                @if(MuestraZonaArchivos)
                 {
                 <div class="compra-soltar @(_leyendoArchivos?"compra-soltar--leyendo":string.Empty)">
                     <InputFile @key="@("soltar-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" disabled="@(_busy||_leyendoArchivos)" aria-label="Arrastrá o elegí el comprobante para leerlo con IA" />

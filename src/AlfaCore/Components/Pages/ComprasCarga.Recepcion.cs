@@ -13,6 +13,8 @@ public partial class ComprasCarga
     private int _versionSelectorArchivos;
     private IReadOnlyList<CompraPendienteRecepcion> _pendientes=[];
     private IReadOnlyList<CompraLecturaArchivo> _resultadosLectura=[];
+    /// <summary>La zona de archivos sigue en pantalla mientras se leen: quitarla borraría los archivos del navegador.</summary>
+    private bool MuestraZonaArchivos=>PuedeRecepcion||_leyendoArchivos;
     private bool PuedeRecepcion=>!EdicionBloqueada&&_contexto is not null&&_borrador.CompraOrigenId is null;
 
     private Task AbrirRecepcion()=>Operar(async ct=>
@@ -40,9 +42,12 @@ public partial class ComprasCarga
         var archivos=e.GetMultipleFiles(MaximoArchivosLectura);
         if(archivos.Count==0)return;
         var subidos=new List<InterfacesCrearAdjuntoRequest>();
+        // Se marca antes de Operar: Operar pone _busy y re-renderiza, y si la zona de archivos desapareciera
+        // (PuedeRecepcion depende de _busy) el navegador perdería el archivo elegido antes de leerlo.
+        _leyendoArchivos=true;
         await Operar(async ct=>
         {
-            _leyendoArchivos=true;_resultadosLectura=[];_progresoLectura="Preparando archivos…";
+            _resultadosLectura=[];_progresoLectura="Preparando archivos…";
             try
             {
                 var maximo=(await Configuracion.GetUploadSettingsAsync(_baseCargada,ct)).TamanoMaximoBytes;
@@ -70,6 +75,7 @@ public partial class ComprasCarga
             // El selector se recrea recién acá: si se reiniciara antes, el navegador ya no tendría los archivos para leerlos.
             finally{foreach(var s in subidos)await s.Contenido.DisposeAsync();_leyendoArchivos=false;_progresoLectura="";_versionSelectorArchivos++;}
         });
+        _leyendoArchivos=false; // por si Operar no llegó a ejecutar la lectura
     }
 
     /// <summary>
