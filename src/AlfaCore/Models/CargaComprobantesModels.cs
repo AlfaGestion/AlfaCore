@@ -27,6 +27,31 @@ public sealed class ComprobanteMailConfig
     public bool EnviarAlEmitir { get; set; }
     /// <summary>Si tiene un mail, todos los envíos van ahí (para probar sin escribirle a los clientes).</summary>
     public string MailPrueba { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Mensaje que se usa (y se muestra en la configuración) mientras la base no tiene uno propio
+    /// (TP_V_FACTAUTOMATICA_TXTMENSAJE vacío). No se graba solo: así una base que todavía envía desde
+    /// Alfa Gestión no recibe la marca &lt;PORTAL&gt;, que el escritorio no reemplaza.
+    /// </summary>
+    public const string MensajePredeterminado = """
+        Hola, <NOMBRE>.
+
+        Te enviamos adjunta la factura correspondiente al período <PERIODO>.
+
+        Datos del comprobante:
+        <DETALLEFACTURA>
+
+        Datos para el pago:
+        <FORMADEPAGO>
+
+        Podés ver esta factura, tu cuenta corriente y tus comprobantes desde tu portal, sin usuario ni clave:
+        <PORTAL>
+
+        Ante cualquier consulta, quedamos a disposición.
+
+        Saludos.
+        """;
+
     public static readonly IReadOnlyList<(string Marca, string Descripcion)> Marcas =
     [
         ("<PERIODO>", "Mes y año del comprobante (ej. 11-2026)"),

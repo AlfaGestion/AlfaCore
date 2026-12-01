@@ -151,7 +151,9 @@ public sealed partial class CargaComprobantesService
     private async Task<ComprobanteMailConfig> LeerMailConfigAsync(SqlConnection cn, CancellationToken ct) => new()
     {
         Asunto = await CorreoSalienteService.LeerConfigAsync(cn, ClaveAsunto, ct) is { Length: > 0 } a ? a : "Adjunto comprobante correspondiente al periodo <PERIODO>",
-        Mensaje = await CorreoSalienteService.LeerConfigAsync(cn, ClaveMensaje, ct),
+        // Sin mensaje propio en la base: el predeterminado de AlfaCore (incluye <PORTAL>); se graba al guardar la configuración.
+        Mensaje = await CorreoSalienteService.LeerConfigAsync(cn, ClaveMensaje, ct) is { Length: > 0 } m && m.Trim().Length > 0
+            ? m : ComprobanteMailConfig.MensajePredeterminado,
         EnviarAlEmitir = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveEnviarAlEmitir, ct)).Trim().Equals("SI", StringComparison.OrdinalIgnoreCase),
         MailPrueba = (await CorreoSalienteService.LeerConfigAsync(cn, ClaveMailPrueba, ct)).Trim()
     };
