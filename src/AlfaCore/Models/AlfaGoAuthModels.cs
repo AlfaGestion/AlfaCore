@@ -15,6 +15,15 @@ public sealed class AlfaGoLoginSistemaRequest
     public string Password { get; set; } = string.Empty;
 }
 
+public sealed class AlfaGoLoginVendedorRequest
+{
+    public string AccessToken { get; set; } = string.Empty;
+    public int IdBase { get; set; }
+    public string Usuario { get; set; } = string.Empty;
+    public string Vendedor { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+}
+
 public sealed class AlfaGoLoginResponse
 {
     public string AccessToken { get; init; } = string.Empty;
@@ -54,4 +63,5 @@ public sealed record AlfaGoLoginFailure(
     int StatusCode,
     string? Email = null,
     int? IdBase = null,
-    AlfaGoBaseReferenceDto? Base = null);
+    AlfaGoBaseReferenceDto? Base = null,
+    IReadOnlyList<AlfaGoBaseReferenceDto>? Bases = null);

@@ -43,8 +43,15 @@ BEGIN
         FechaAlta datetime NOT NULL CONSTRAINT DF_ALFAGO_ACCESO_FechaAlta DEFAULT (GETUTCDATE()),
         FechaModificacion datetime NULL
     );
-    CREATE UNIQUE INDEX UX_ALFAGO_ACCESO_Email ON dbo.ALFAGO_ACCESO(Email);
+    CREATE UNIQUE INDEX UX_ALFAGO_ACCESO_Email_IdBase ON dbo.ALFAGO_ACCESO(Email, IdBase);
 END;
+
+-- Un email Alfa GO puede estar habilitado en varias bases del mismo cliente.
+-- La asociación única es por email y base.
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.ALFAGO_ACCESO') AND name = N'UX_ALFAGO_ACCESO_Email')
+    DROP INDEX UX_ALFAGO_ACCESO_Email ON dbo.ALFAGO_ACCESO;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.ALFAGO_ACCESO') AND name = N'UX_ALFAGO_ACCESO_Email_IdBase')
+    CREATE UNIQUE INDEX UX_ALFAGO_ACCESO_Email_IdBase ON dbo.ALFAGO_ACCESO(Email, IdBase);
 
 IF OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NULL
 BEGIN

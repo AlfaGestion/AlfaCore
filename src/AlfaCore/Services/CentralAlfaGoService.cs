@@ -175,18 +175,10 @@ public sealed class CentralAlfaGoService(
             if (!string.Equals(baseRow.IdCliente.Trim(), cliente, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("La base activa no pertenece al cliente central del usuario.");
 
-            var existing = await cn.QuerySingleOrDefaultAsync<AlfaGoAccesoDto>(new CommandDefinition("""
-                SELECT a.Email, a.IdBase, ISNULL(b.nombre, '') AS NombreBase, a.Activo
-                FROM dbo.ALFAGO_ACCESO a JOIN dbo.bases b ON b.id = a.IdBase
-                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email);
-                """, new { Email = normalized }, cancellationToken: ct));
-            if (existing is not null && existing.IdBase != idBase && existing.Activo)
-                throw new InvalidOperationException($"El email {normalized} ya está asociado a la base {existing.NombreBase}. Un email de Alfa GO solo puede usar una base.");
-
             await cn.ExecuteAsync(new CommandDefinition("""
-                IF EXISTS (SELECT 1 FROM dbo.ALFAGO_ACCESO WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email))
-                    UPDATE dbo.ALFAGO_ACCESO SET Email = @Email, IdBase = @IdBase, Activo = 1, FechaModificacion = GETUTCDATE()
-                    WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email);
+                IF EXISTS (SELECT 1 FROM dbo.ALFAGO_ACCESO WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email) AND IdBase = @IdBase)
+                    UPDATE dbo.ALFAGO_ACCESO SET Email = @Email, Activo = 1, FechaModificacion = GETUTCDATE()
+                    WHERE UPPER(LTRIM(RTRIM(Email))) = UPPER(@Email) AND IdBase = @IdBase;
                 ELSE
                     INSERT INTO dbo.ALFAGO_ACCESO (Email, IdBase, Activo) VALUES (@Email, @IdBase, 1);
                 """, new { Email = normalized, IdBase = idBase }, cancellationToken: ct));

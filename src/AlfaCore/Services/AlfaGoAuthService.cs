@@ -10,6 +10,7 @@ public interface IAlfaGoAuthService
 {
     Task<(AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure)> LoginAsync(AlfaGoLoginRequest request, CancellationToken ct = default);
     Task<(AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure)> LoginSistemaAsync(AlfaGoLoginSistemaRequest request, CancellationToken ct = default);
+    Task<(AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure)> LoginVendedorAsync(AlfaGoLoginVendedorRequest request, CancellationToken ct = default);
 }
 
 public sealed class AlfaGoAuthService(
@@ -38,6 +39,7 @@ public sealed class AlfaGoAuthService(
             var schemaReady = await central.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
+                                  AND OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
                 """, cancellationToken: ct));
             if (!schemaReady)
@@ -53,30 +55,42 @@ public sealed class AlfaGoAuthService(
             if (user is null || !passwordVerifier.Verify(request.Password, user.Password))
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
 
-            var access = await central.QuerySingleOrDefaultAsync<CentralAccess>(new CommandDefinition("""
-                SELECT TOP (1) a.Email, a.IdBase, a.Activo,
+            var accesses = (await central.QueryAsync<CentralAccess>(new CommandDefinition("""
+                SELECT a.Email, a.IdBase, a.Activo,
                        LTRIM(RTRIM(ISNULL(b.idcliente, ''))) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
-                       ISNULL(c.nombre, '') AS Cliente
+                       ISNULL(c.nombre, '') AS Cliente,
+                       CAST(cfg.Habilitado AS bit) AS BaseHabilitada,
+                       ISNULL(cfg.VersionApi, '') AS VersionApi,
+                       ISNULL(cfg.Ddns, '') AS Ddns
                 FROM dbo.ALFAGO_ACCESO a
                 JOIN dbo.bases b ON b.id = a.IdBase
                 LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
-                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email);
-                """, new { Email = email }, cancellationToken: ct));
+                JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente))) AND cc.Habilitado = 1
+                JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = b.id AND cfg.Habilitado = 1
+                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email)
+                  AND UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente)
+                  AND a.Activo = 1
+                ORDER BY b.nombre, b.id;
+                """, new { Email = email, user.IdCliente }, cancellationToken: ct))).ToList();
 
-            if (access is null || !access.Activo)
+            if (accesses.Count == 0)
                 return Fail("ALFAGO_NO_HABILITADO", "Este email no tiene Alfa GO habilitado.", StatusCodes.Status403Forbidden);
-            if (!string.Equals(access.IdCliente, user.IdCliente, StringComparison.OrdinalIgnoreCase))
-                return Fail("CLIENTE_INVALIDO", "El usuario no pertenece al cliente de la base asignada.", StatusCodes.Status403Forbidden);
-            if (request.IdBase is int requestedBase && requestedBase != access.IdBase)
-                return Fail("BASE_NO_AUTORIZADA", "El email no está autorizado para la base solicitada.", StatusCodes.Status403Forbidden);
 
-            var config = await central.QuerySingleOrDefaultAsync<CentralBaseConfig>(new CommandDefinition("""
-                SELECT Habilitado, ISNULL(VersionApi, '') AS VersionApi, ISNULL(Ddns, '') AS Ddns
-                FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase;
-                """, new { access.IdBase }, cancellationToken: ct));
-            if (config is null || !config.Habilitado)
-                return Fail("BASE_NO_HABILITADA", "Alfa GO no está habilitado para esta base.", StatusCodes.Status403Forbidden);
+            CentralAccess? access;
+            if (request.IdBase is null)
+            {
+                if (accesses.Count > 1)
+                    return Fail("BASE_REQUIERE_SELECCION", "Elegí la base en la que querés ingresar.", StatusCodes.Status409Conflict,
+                        email, null, null, accesses.Select(ToBaseReference).ToArray());
+                access = accesses[0];
+            }
+            else
+            {
+                access = accesses.FirstOrDefault(x => x.IdBase == request.IdBase.Value);
+                if (access is null)
+                    return Fail("BASE_NO_AUTORIZADA", "El email no está autorizado para la base solicitada.", StatusCodes.Status403Forbidden);
+            }
 
             var baseInfo = await central.QuerySingleOrDefaultAsync<CentralBaseCredentials>(new CommandDefinition("""
                 SELECT ISNULL(dbserver, '') AS DbServer, ISNULL(dbname, '') AS DbName,
@@ -97,7 +111,7 @@ public sealed class AlfaGoAuthService(
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
 
-            return (await CreateSessionAsync(central, email, user, access, config, localUser, vendedor, ct), null);
+            return (await CreateSessionAsync(central, email, user, access, localUser, vendedor, ct), null);
         }
         catch (SqlException ex)
         {
@@ -121,6 +135,7 @@ public sealed class AlfaGoAuthService(
             var schemaReady = await central.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
+                                  AND OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
                 """, cancellationToken: ct));
             if (!schemaReady)
@@ -139,10 +154,15 @@ public sealed class AlfaGoAuthService(
                 SELECT TOP (1) a.Email, a.IdBase, a.Activo,
                        LTRIM(RTRIM(ISNULL(b.idcliente, ''))) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
-                       ISNULL(c.nombre, '') AS Cliente
+                       ISNULL(c.nombre, '') AS Cliente,
+                       CAST(cfg.Habilitado AS bit) AS BaseHabilitada,
+                       ISNULL(cfg.VersionApi, '') AS VersionApi,
+                       ISNULL(cfg.Ddns, '') AS Ddns
                 FROM dbo.ALFAGO_ACCESO a
                 JOIN dbo.bases b ON b.id = a.IdBase
                 LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
+                JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente))) AND cc.Habilitado = 1
+                JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = b.id AND cfg.Habilitado = 1
                 WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email)
                   AND a.IdBase = @IdBase;
                 """, new { Email = email, request.IdBase }, cancellationToken: ct));
@@ -151,11 +171,7 @@ public sealed class AlfaGoAuthService(
             if (!string.Equals(access.IdCliente, user.IdCliente, StringComparison.OrdinalIgnoreCase))
                 return Fail("CLIENTE_INVALIDO", "El usuario no pertenece al cliente de la base asignada.", StatusCodes.Status403Forbidden);
 
-            var config = await central.QuerySingleOrDefaultAsync<CentralBaseConfig>(new CommandDefinition("""
-                SELECT Habilitado, ISNULL(VersionApi, '') AS VersionApi, ISNULL(Ddns, '') AS Ddns
-                FROM dbo.ALFAGO_BASE_CONFIG WHERE IdBase = @IdBase;
-                """, new { request.IdBase }, cancellationToken: ct));
-            if (config is null || !config.Habilitado)
+            if (!access.BaseHabilitada)
                 return Fail("BASE_NO_HABILITADA", "Alfa GO no está habilitado para esta base.", StatusCodes.Status403Forbidden);
 
             var baseInfo = await central.QuerySingleOrDefaultAsync<CentralBaseCredentials>(new CommandDefinition("""
@@ -174,13 +190,85 @@ public sealed class AlfaGoAuthService(
             if (!await HasPermissionAsync(local, localUser.Usuario, ct))
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
-            return (await CreateSessionAsync(central, email, user, access, config,
+            return (await CreateSessionAsync(central, email, user, access,
                 new LocalUser { Usuario = localUser.Usuario, IdVendedor = localUser.IdVendedor, Activo = true, EsGrupo = false }, vendedor, ct), null);
         }
         catch (SqlException ex)
         {
             await events.LogErrorAsync("AlfaGo", "LoginSistema", ex, "No se pudo validar el usuario legacy de Alfa GO.",
                 new { Email = email, Usuario = usuario, request.IdBase }, AppEventSeverity.Error, ct);
+            return Fail("SERVICIO_NO_DISPONIBLE", "No se pudo validar el acceso de Alfa GO en este momento.", StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    public async Task<(AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure)> LoginVendedorAsync(AlfaGoLoginVendedorRequest request, CancellationToken ct = default)
+    {
+        var token = (request?.AccessToken ?? string.Empty).Trim();
+        var usuario = (request?.Usuario ?? string.Empty).Trim();
+        var vendedorId = (request?.Vendedor ?? string.Empty).Trim();
+        if (token.Length < 32 || request?.IdBase <= 0 || usuario.Length == 0 || vendedorId.Length == 0 || string.IsNullOrWhiteSpace(request?.Password))
+            return Fail("CREDENCIALES_VENDEDOR_INVALIDAS", "El usuario, vendedor o contraseña no son válidos.", StatusCodes.Status401Unauthorized);
+
+        try
+        {
+            await using var central = new SqlConnection(CentralConnectionString);
+            await central.OpenAsync(ct);
+            var schemaReady = await central.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NOT NULL
+                                  AND OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
+                """, cancellationToken: ct));
+            if (!schemaReady)
+                return Fail("ALFAGO_NO_CONFIGURADO", "Alfa GO todavía no está configurado en la base central.", StatusCodes.Status503ServiceUnavailable);
+
+            var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+            var session = await central.QuerySingleOrDefaultAsync<AlfaGoSession>(new CommandDefinition("""
+                SELECT TOP (1) s.Email, s.IdCliente, s.IdBase, s.UsuarioLocal, s.ExpiraUtc, s.Revocada,
+                       ISNULL(b.nombre, '') AS NombreBase, ISNULL(c.nombre, '') AS Cliente,
+                       CAST(cfg.Habilitado AS bit) AS BaseHabilitada,
+                       ISNULL(cfg.VersionApi, '') AS VersionApi, ISNULL(cfg.Ddns, '') AS Ddns
+                FROM dbo.ALFAGO_SESIONES s
+                JOIN dbo.bases b ON b.id = s.IdBase
+                LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
+                LEFT JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = s.IdBase
+                WHERE s.TokenHash = @TokenHash;
+                """, new { TokenHash = tokenHash }, cancellationToken: ct));
+            if (session is null || session.Revocada || session.ExpiraUtc <= DateTime.UtcNow || session.IdBase != request.IdBase
+                || !string.Equals(session.UsuarioLocal, usuario, StringComparison.OrdinalIgnoreCase))
+                return Fail("SESION_INVALIDA", "La sesión de Alfa GO no es válida o ya venció.", StatusCodes.Status401Unauthorized);
+            if (!session.BaseHabilitada)
+                return Fail("BASE_NO_HABILITADA", "Alfa GO no está habilitado para esta base.", StatusCodes.Status403Forbidden);
+
+            var baseInfo = await central.QuerySingleOrDefaultAsync<CentralBaseCredentials>(new CommandDefinition("""
+                SELECT ISNULL(dbserver, '') AS DbServer, ISNULL(dbname, '') AS DbName,
+                       ISNULL(dbuser, '') AS DbUser, ISNULL(dbpassword, '') AS DbPassword
+                FROM dbo.bases WHERE id = @IdBase;
+                """, new { request.IdBase }, cancellationToken: ct));
+            if (baseInfo is null || string.IsNullOrWhiteSpace(baseInfo.DbServer) || string.IsNullOrWhiteSpace(baseInfo.DbName))
+                return Fail("BASE_SIN_CONFIGURAR", "La base no tiene configurada su conexión.", StatusCodes.Status503ServiceUnavailable);
+
+            await using var local = new SqlConnection(BuildConnectionString(baseInfo));
+            await local.OpenAsync(ct);
+            if (!await HasPermissionAsync(local, usuario, ct))
+                return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
+            var vendedor = await LoadVendedorWithPasswordAsync(local, vendedorId, ct);
+            if (vendedor is null || !passwordVerifier.Verify(request.Password, vendedor.Password))
+                return Fail("CREDENCIALES_VENDEDOR_INVALIDAS", "El código o la contraseña del vendedor no son válidos.", StatusCodes.Status401Unauthorized);
+
+            var access = new CentralAccess
+            {
+                Email = session.Email, IdBase = session.IdBase, Activo = true, IdCliente = session.IdCliente,
+                NombreBase = session.NombreBase, Cliente = session.Cliente, BaseHabilitada = true,
+                VersionApi = session.VersionApi, Ddns = session.Ddns
+            };
+            var user = new CentralUser { UserName = session.Email, IdCliente = session.IdCliente };
+            var localUser = new LocalUser { Usuario = session.UsuarioLocal, Activo = true, EsGrupo = false };
+            return (await CreateSessionAsync(central, session.Email, user, access, localUser,
+                new AlfaGoVendedorDto { Id = vendedor.Id, Nombre = vendedor.Nombre }, ct), null);
+        }
+        catch (SqlException ex)
+        {
+            await events.LogErrorAsync("AlfaGo", "LoginVendedor", ex, "No se pudo validar el vendedor de Alfa GO.",
+                new { request.IdBase, request.Usuario, request.Vendedor }, AppEventSeverity.Error, ct);
             return Fail("SERVICIO_NO_DISPONIBLE", "No se pudo validar el acceso de Alfa GO en este momento.", StatusCodes.Status503ServiceUnavailable);
         }
     }
@@ -213,6 +301,15 @@ public sealed class AlfaGoAuthService(
             """, new { IdVendedor = idVendedor }, cancellationToken: ct));
     }
 
+    private static Task<VendedorWithPassword?> LoadVendedorWithPasswordAsync(SqlConnection cn, string idVendedor, CancellationToken ct)
+        => cn.QuerySingleOrDefaultAsync<VendedorWithPassword>(new CommandDefinition("""
+            SELECT TOP (1) LTRIM(RTRIM(IdVendedor)) AS Id,
+                           LTRIM(RTRIM(ISNULL(Nombre, ''))) AS Nombre,
+                           LTRIM(RTRIM(ISNULL(clave, ''))) AS Password
+            FROM dbo.V_TA_VENDEDORES
+            WHERE LTRIM(RTRIM(IdVendedor)) = LTRIM(RTRIM(@IdVendedor));
+            """, new { IdVendedor = idVendedor }, cancellationToken: ct));
+
     private static Task<SystemUser?> LoadSystemUserAsync(SqlConnection cn, string usuario, CancellationToken ct)
         => cn.QuerySingleOrDefaultAsync<SystemUser>(new CommandDefinition("""
             SELECT TOP (1)
@@ -231,7 +328,6 @@ public sealed class AlfaGoAuthService(
         string email,
         CentralUser user,
         CentralAccess access,
-        CentralBaseConfig config,
         LocalUser localUser,
         AlfaGoVendedorDto? vendedor,
         CancellationToken ct)
@@ -258,10 +354,10 @@ public sealed class AlfaGoAuthService(
             {
                 IdBase = access.IdBase,
                 Nombre = access.NombreBase.Trim(),
-                VersionApi = config.VersionApi.Trim(),
-                Ddns = string.IsNullOrWhiteSpace(config.Ddns)
-                    ? AlfaGoApiDefaults.BuildUrl(config.VersionApi)
-                    : config.Ddns.Trim()
+                VersionApi = access.VersionApi.Trim(),
+                Ddns = string.IsNullOrWhiteSpace(access.Ddns)
+                    ? AlfaGoApiDefaults.BuildUrl(access.VersionApi)
+                    : access.Ddns.Trim()
             }
         };
     }
@@ -298,13 +394,18 @@ public sealed class AlfaGoAuthService(
         int status,
         string? email = null,
         int? idBase = null,
-        AlfaGoBaseReferenceDto? @base = null)
-        => (null, new AlfaGoLoginFailure(code, message, status, email, idBase, @base));
+        AlfaGoBaseReferenceDto? @base = null,
+        IReadOnlyList<AlfaGoBaseReferenceDto>? bases = null)
+        => (null, new AlfaGoLoginFailure(code, message, status, email, idBase, @base, bases));
+
+    private static AlfaGoBaseReferenceDto ToBaseReference(CentralAccess access)
+        => new() { IdBase = access.IdBase, Nombre = access.NombreBase.Trim() };
 
     private sealed class CentralUser { public string UserName { get; init; } = ""; public string Password { get; init; } = ""; public string IdCliente { get; init; } = ""; }
-    private sealed class CentralAccess { public string Email { get; init; } = ""; public int IdBase { get; init; } public bool Activo { get; init; } public string IdCliente { get; init; } = ""; public string NombreBase { get; init; } = ""; public string Cliente { get; init; } = ""; }
-    private sealed class CentralBaseConfig { public bool Habilitado { get; init; } public string VersionApi { get; init; } = ""; public string Ddns { get; init; } = ""; }
+    private sealed class CentralAccess { public string Email { get; init; } = ""; public int IdBase { get; init; } public bool Activo { get; init; } public string IdCliente { get; init; } = ""; public string NombreBase { get; init; } = ""; public string Cliente { get; init; } = ""; public bool BaseHabilitada { get; init; } public string VersionApi { get; init; } = ""; public string Ddns { get; init; } = ""; }
     private sealed class CentralBaseCredentials { public string DbServer { get; init; } = ""; public string DbName { get; init; } = ""; public string DbUser { get; init; } = ""; public string DbPassword { get; init; } = ""; }
     private sealed class LocalUser { public string Usuario { get; init; } = ""; public string IdVendedor { get; init; } = ""; public bool Activo { get; init; } public bool EsGrupo { get; init; } }
     private sealed class SystemUser { public string Usuario { get; init; } = ""; public string Password { get; init; } = ""; public string IdVendedor { get; init; } = ""; }
+    private sealed class VendedorWithPassword { public string Id { get; init; } = ""; public string Nombre { get; init; } = ""; public string Password { get; init; } = ""; }
+    private sealed class AlfaGoSession { public string Email { get; init; } = ""; public string IdCliente { get; init; } = ""; public int IdBase { get; init; } public string UsuarioLocal { get; init; } = ""; public DateTime ExpiraUtc { get; init; } public bool Revocada { get; init; } public string NombreBase { get; init; } = ""; public string Cliente { get; init; } = ""; public bool BaseHabilitada { get; init; } public string VersionApi { get; init; } = ""; public string Ddns { get; init; } = ""; }
 }
