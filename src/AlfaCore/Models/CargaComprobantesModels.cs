@@ -32,7 +32,8 @@ public sealed class ComprobanteMailConfig
         ("<PERIODO>", "Mes y año del comprobante (ej. 11-2026)"),
         ("<NOMBRE>", "Razón social del cliente"),
         ("<FORMADEPAGO>", "Forma de pago de la unidad de negocio (configuración FormaDePago_UN_x)"),
-        ("<DETALLEFACTURA>", "Fecha, número y total del comprobante")
+        ("<DETALLEFACTURA>", "Fecha, número y total del comprobante"),
+        ("<PORTAL>", "Botón «Ver mi cuenta en el portal»: enlace personal al Portal Cliente sin usuario ni clave (vence a los VENTAS-MAIL-PORTAL-DIAS días, 30 por defecto). Se genera al enviar; Alfa Gestión no la reemplaza")
     ];
 }
 
@@ -152,6 +153,12 @@ public sealed class CargaComprobantesFacturacionAutomaticaFila
     public string VendedorNombre { get; set; } = string.Empty;
     public decimal Importe { get; set; }
     public int Conceptos { get; set; }
+    /// <summary>Sucursal del cliente (MA_CUENTAS_AUTOCPTES.SucursalCuenta); 0 = principal. Cada sucursal es una factura.</summary>
+    public int SucursalCuenta { get; set; }
+    /// <summary>Razón social de la sucursal (MA_CUENTASSUC); vacío para la principal.</summary>
+    public string SucursalNombre { get; set; } = string.Empty;
+    /// <summary>Identidad de la fila: la cuenta, o «cuenta#sucursal» para una sucursal.</summary>
+    public string Clave => Services.CargaComprobantesFacturacionAutomatica.Clave(Cuenta, SucursalCuenta);
 }
 
 public sealed class CargaComprobantesContexto
@@ -262,6 +269,9 @@ public sealed class CargaComprobantesTalonario
 public sealed class CargaComprobantesOrigen
 {
     public int Id { get; set; }
+    /// <summary>Sucursal del cliente en una carga directa (0 = principal). Ver CargaComprobantesReceptor.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SucursalCuenta { get; set; }
     public string Tc { get; set; } = string.Empty;
     public string Comprobante { get; set; } = string.Empty;
     public DateTime? Fecha { get; set; }

@@ -29,6 +29,19 @@ public interface ICuentasComercialesService
     // Vistas fijas de facturación automática (solo clientes), ver CuentaComercialVistaFijaKeys.
     Task<IReadOnlyList<FacturacionAutomaticaVistaFilaDto>> GetFacturacionAutomaticaVistaAsync(string vista, string texto, CancellationToken ct = default);
 
+    // Sucursales de clientes (MA_CUENTASSUC), con UsaSucursalCliente = SI. Sucursal 0 = el cliente.
+    Task<IReadOnlyList<CuentaComercialSucursalDto>> GetSucursalesAsync(string codigo, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<CuentaComercialSucursalDto>>([]);
+    Task<CuentaComercialSucursalDetalleDto?> GetSucursalAsync(string codigo, int sucursal, CancellationToken ct = default)
+        => throw new NotSupportedException();
+    /// <summary>Alta o modificación de la sucursal y de su facturación automática; dadaDeBaja la desactiva (no se factura).</summary>
+    Task SaveSucursalAsync(string codigo, int sucursal, CuentaComercialSaveRequest request, bool dadaDeBaja, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    /// <summary>UsaSucursalCliente (sucursales de clientes, como Alfa Gestión) y FACTAUTO-MESES-SIN-AUMENTO.</summary>
+    Task<FacturacionAutomaticaOpcionesDto> GetFacturacionAutomaticaOpcionesAsync(CancellationToken ct = default)
+        => Task.FromResult(new FacturacionAutomaticaOpcionesDto());
+
     /// <summary>Detalles de facturación automática que tienen los clientes indicados.</summary>
     Task<IReadOnlyList<FacturacionAutomaticaConceptoUsoDto>> GetConceptosFacturacionAutomaticaAsync(IReadOnlyList<string> codigos, CancellationToken ct = default)
         => throw new NotSupportedException();

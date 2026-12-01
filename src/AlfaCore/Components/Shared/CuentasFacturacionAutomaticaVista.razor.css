@@ -15,3 +15,54 @@
     color: var(--alfa-text-secondary);
     opacity: 0.7;
 }
+
+/* Tarjetas de la vista por cliente: también filtran la tabla (clic de nuevo = ver todos). */
+.fa-vista ::deep .fa-vista__kpis {
+    margin: 0 0 12px;
+}
+
+.fa-vista ::deep .fa-vista__kpi {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    border-radius: 12px;
+}
+
+.fa-vista ::deep .fa-vista__kpi .kpi-card {
+    height: 100%;
+}
+
+.fa-vista ::deep .fa-vista__kpi:hover .kpi-card {
+    background: var(--alfa-bg-row-hover);
+}
+
+.fa-vista ::deep .fa-vista__kpi:focus-visible {
+    outline: 2px solid var(--alfa-accent, #4f8cff);
+    outline-offset: 2px;
+}
+
+.fa-vista ::deep .fa-vista__problema {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: var(--alfa-warning, #f5a524);
+}
+
+.fa-vista ::deep .fa-vista__tag {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    background: color-mix(in srgb, var(--alfa-danger, #e5484d) 18%, transparent);
+    color: var(--alfa-danger, #e5484d);
+}
+
+.fa-vista ::deep .fa-vista__muted {
+    color: var(--alfa-text-secondary);
+}

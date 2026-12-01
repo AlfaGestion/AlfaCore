@@ -94,9 +94,12 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 throw new CargaComprobantesReglaException("La fecha de factura está fuera del rango operativo configurado.");
         }
         // La cabecera directa proviene del cliente actual; no se inserta un origen auxiliar.
-        var fuenteCabecera = directa is null ? "dbo.V_MV_CPTE" : """
+        // Con sucursal del cliente, la condición de venta, el motivo, el IVA y los controles salen de la sucursal.
+        var sucursalCuenta = directa?.SucursalCuenta ?? 0;
+        var receptor = directa is null ? "dbo.VT_CLIENTES" : CargaComprobantesReceptor.Fuente(sucursalCuenta);
+        var fuenteCabecera = directa is null ? "dbo.V_MV_CPTE" : $"""
             (SELECT 0 ID,CODIGO CUENTA,idCond_Cpra_Vta IDCOND_CPRA_VTA,IdMotivoVta IDMOTIVOCPRAVTA,
-                CONVERT(nvarchar(15),'') CodigoImputacion FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO))=@ClienteDirecto)
+                CONVERT(nvarchar(15),'') CodigoImputacion FROM {receptor} r WHERE LTRIM(RTRIM(CODIGO))=@ClienteDirecto)
             """;
         var datos = await cn.QuerySingleAsync<Datos>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(cl.CTACODIGO)) CuentaCliente,LTRIM(RTRIM(cl.IVA)) CondicionIva,
@@ -115,14 +118,14 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 CONVERT(bit,ISNULL(cl.ExentoIvaArticulos,0)) Exento,ISNULL(cond.PorcRecargo,0) Recargo,
                 ISNULL(cl.Limite_Credito,0) LimiteCredito
             FROM {fuenteCabecera} c
-            JOIN dbo.VT_CLIENTES cl ON LTRIM(RTRIM(cl.CODIGO))=LTRIM(RTRIM(c.CUENTA))
+            JOIN {receptor} cl ON LTRIM(RTRIM(cl.CODIGO))=LTRIM(RTRIM(c.CUENTA))
             JOIN dbo.TA_USUARIOS u ON UPPER(LTRIM(RTRIM(u.NOMBRE)))=UPPER(@Usuario)
             LEFT JOIN dbo.TA_CONDIVA iva ON LTRIM(RTRIM(iva.CODIGO))=LTRIM(RTRIM(cl.IVA))
             JOIN dbo.V_TA_Cpra_Vta cond ON LTRIM(RTRIM(cond.IDCond_Cpra_Vta))=LTRIM(RTRIM(c.IDCOND_CPRA_VTA))
             LEFT JOIN dbo.V_TA_INPUT_VENTAS imp ON LTRIM(RTRIM(imp.IdMotivoVta))=LTRIM(RTRIM(c.IDMOTIVOCPRAVTA))
                 AND LTRIM(RTRIM(imp.CondIva))=LTRIM(RTRIM(cl.IVA))
             WHERE c.ID=@Id;
-            """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim() }, tx, cancellationToken: ct));
+            """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim(), SucursalCuenta = sucursalCuenta }, tx, cancellationToken: ct));
         // PR/NP/RM no van a cuenta corriente: no dependen de la condición de pago ni del límite de crédito.
         // Contado (condición con 0 días): FC/FP/ND se cobran en el momento con la cobranza del POS.
         var contado = generaAsiento && datos.Dias <= 0;
@@ -263,12 +266,14 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
         };
         // Snapshot completo de cabecera/detalle y datos de cliente usados por la grabación.
         // Se guarda solo su hash junto al plan; no se registra el JSON en logs.
-        var material = directa is not null ? await cn.QuerySingleAsync<string>(new CommandDefinition("""
+        // Con sucursal, la huella incluye además sus datos (receptor): un cambio en la sucursal invalida el plan.
+        var material = directa is not null ? await cn.QuerySingleAsync<string>(new CommandDefinition($"""
             SELECT (SELECT cl.*,
                 JSON_QUERY((SELECT a.* FROM dbo.V_MA_ARTICULOS a WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Codigos
                     ORDER BY a.IDARTICULO FOR JSON PATH,INCLUDE_NULL_VALUES)) Articulos
+                {(sucursalCuenta > 0 ? $",JSON_QUERY((SELECT r.* FROM {receptor} r WHERE LTRIM(RTRIM(r.CODIGO))=@Cliente FOR JSON PATH,INCLUDE_NULL_VALUES)) Receptor" : "")}
                 FROM dbo.VT_CLIENTES cl WHERE LTRIM(RTRIM(cl.CODIGO))=@Cliente FOR JSON PATH,INCLUDE_NULL_VALUES);
-            """, new { Cliente = directa.Cliente.Trim(), Codigos = directa.Lineas.Select(x => x.Articulo.Trim()).ToArray() }, tx, cancellationToken: ct))
+            """, new { Cliente = directa.Cliente.Trim(), SucursalCuenta = sucursalCuenta, Codigos = directa.Lineas.Select(x => x.Articulo.Trim()).ToArray() }, tx, cancellationToken: ct))
             : await cn.QuerySingleAsync<string>(new CommandDefinition("""
             SELECT (SELECT c.*, JSON_QUERY((SELECT i.* FROM dbo.V_MV_CPTEINSUMOS i WHERE i.TC=c.TC
                 AND i.IDCOMPROBANTE=c.IDCOMPROBANTE AND i.IDCOMPLEMENTO=0 ORDER BY i.SECUENCIA,i.ID

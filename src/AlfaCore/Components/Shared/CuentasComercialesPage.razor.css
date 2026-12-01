@@ -1580,3 +1580,23 @@
 .cuentas-fa-aumento__tabla td small { display: block; color: var(--alfa-text-secondary); }
 .cuentas-fa-aumento__tabla .num { text-align: right; white-space: nowrap; }
 .cuentas-fa-aumento__tabla > small { display: block; padding: 6px 8px; color: var(--alfa-text-secondary); }
+
+/* Selector de sucursal del cliente (UsaSucursalCliente), junto al código como en V_MA_Clientes. */
+.clientes-edit-sucursal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--alfa-text-secondary);
+}
+
+.clientes-edit-sucursal select {
+    min-width: 180px;
+    max-width: 280px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--alfa-border, rgba(255, 255, 255, 0.16));
+    background: var(--alfa-bg-input, transparent);
+    color: var(--alfa-text-primary, inherit);
+    font: inherit;
+}

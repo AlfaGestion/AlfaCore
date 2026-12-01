@@ -178,6 +178,35 @@ public static class CuentaComercialVistaFijaKeys
 }
 
 /// <summary>Fila de las vistas de facturación automática (por cliente o por concepto).</summary>
+/// <summary>Sucursal de un cliente (MA_CUENTASSUC) para el selector de la ficha.</summary>
+public sealed class CuentaComercialSucursalDto
+{
+    public int Sucursal { get; set; }
+    public string RazonSocial { get; set; } = string.Empty;
+    public string Localidad { get; set; } = string.Empty;
+    public bool DadaDeBaja { get; set; }
+    /// <summary>Tiene facturación automática activa propia.</summary>
+    public bool FacturacionAutomatica { get; set; }
+}
+
+/// <summary>Datos de una sucursal en el formato de la ficha. Existe = false: alta nueva, precargada con el cliente.</summary>
+public sealed class CuentaComercialSucursalDetalleDto
+{
+    public int Sucursal { get; set; }
+    public bool Existe { get; set; }
+    public bool DadaDeBaja { get; set; }
+    public CuentaComercialDetailDto Detalle { get; set; } = new();
+}
+
+/// <summary>Opciones de TA_CONFIGURACION para la facturación automática en la lista y la ficha de clientes.</summary>
+public sealed class FacturacionAutomaticaOpcionesDto
+{
+    /// <summary>UsaSucursalCliente = SI: la ficha permite elegir la sucursal del cliente (MA_CUENTASSUC), como V_MA_Clientes.</summary>
+    public bool UsaSucursalCliente { get; set; }
+    /// <summary>FACTAUTO-MESES-SIN-AUMENTO (6 por defecto).</summary>
+    public int MesesSinAumento { get; set; } = 6;
+}
+
 public sealed class FacturacionAutomaticaVistaFilaDto
 {
     public string Codigo { get; set; } = string.Empty;
@@ -198,6 +227,39 @@ public sealed class FacturacionAutomaticaVistaFilaDto
     public decimal Otros { get; set; }
     public decimal Total { get; set; }
     public int Conceptos { get; set; }
+    /// <summary>IVA que liquida la factura (0 en factura C, proformas y receptores exentos).</summary>
+    public decimal Iva { get; set; }
+    public decimal TotalConIva => Total + Iva;
+    /// <summary>Razón social de la sucursal (MA_CUENTASSUC); vacío para la principal.</summary>
+    public string SucursalNombre { get; set; } = string.Empty;
+    /// <summary>La sucursal no existe, está dada de baja o bloqueada: la carga no la factura.</summary>
+    public bool SucursalInvalida { get; set; }
+    /// <summary>Mail y documento del receptor (de la sucursal si la hay).</summary>
+    public string MailReceptor { get; set; } = string.Empty;
+    public string DocumentoNumero { get; set; } = string.Empty;
+    public string DocumentoTipo { get; set; } = string.Empty;
+    /// <summary>Último cambio de importe de sus conceptos (MA_CUENTAS_AUTOCPTESDET.FechaCambio); null = sin registro.</summary>
+    public DateTime? UltimoCambio { get; set; }
+    /// <summary>Hoy está en condiciones de facturar (misma regla de periodicidad que la carga de comprobantes).</summary>
+    public bool EnCondiciones { get; set; }
+    public bool EsProforma => TC.Trim() is "FP" or "NCFP";
+
+    /// <summary>Problemas de datos que impiden facturar o mandar la factura (vista por cliente).</summary>
+    public IReadOnlyList<string> Problemas
+    {
+        get
+        {
+            var lista = new List<string>();
+            if (Sucursal > 0 && SucursalInvalida) lista.Add($"sucursal {Sucursal} dada de baja, bloqueada o inexistente");
+            if (UnidadNegocio.Trim().Length == 0) lista.Add("sin unidad de negocio");
+            if (MailReceptor.Trim().Length == 0) lista.Add("sin mail");
+            // Solo se controla el CUIT: consumidor final sin documento es válido para ARCA.
+            if (DocumentoTipo.Replace(".", "").Contains("CUIT", StringComparison.OrdinalIgnoreCase)
+                && !Services.CuentasComercialesValidator.IsValidCuit(DocumentoNumero))
+                lista.Add("CUIT inválido");
+            return lista;
+        }
+    }
     // Por concepto
     public string Detalle { get; set; } = string.Empty;
     public decimal Importe { get; set; }

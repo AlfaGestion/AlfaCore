@@ -40,15 +40,20 @@ public sealed class CargaComprobantesDirectaPreparador
                 AND ISNULL(LTRIM(RTRIM(UnidadNegocio)),'') IN ('',@Unidad);
             """, new { Deposito = draft.Deposito.Trim(), Unidad = draft.UnidadNegocio.Trim() }, tx, cancellationToken: ct)) != 1)
             throw new CargaComprobantesReglaException("Elegí una unidad y un depósito compatibles.");
-        var origen = await cn.QuerySingleOrDefaultAsync<CargaComprobantesOrigen>(new CommandDefinition("""
+        // Con sucursal del cliente, el receptor (nombre, exención, percepciones, bloqueo) es el de la sucursal.
+        if (draft.SucursalCuenta < 0) throw new CargaComprobantesReglaException("La sucursal del cliente no es válida.");
+        var origen = await cn.QuerySingleOrDefaultAsync<CargaComprobantesOrigen>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(CODIGO)) Cuenta,RAZON_SOCIAL Cliente,CONVERT(bit,ISNULL(ExentoIvaArticulos,0)) ExentoIvaArticulos,
                 CONVERT(bit,CASE WHEN ISNULL(Descuento,0)<>0 THEN 1 ELSE 0 END) TieneAjustesGlobales,
                 CONVERT(bit,CASE WHEN ISNULL(LTRIM(RTRIM(RETIBR_IdRetencion)),'')<>''
                     OR ISNULL(LTRIM(RTRIM(RETIBR_IdRetencionOnLine)),'')<>'' OR ISNULL(LTRIM(RTRIM(RETIVA_IdRetencion)),'')<>''
                     OR ISNULL(LTRIM(RTRIM(RETGAN_IdRetencion)),'')<>'' THEN 1 ELSE 0 END) TienePercepciones
-            FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO))=@Cliente AND ISNULL(BLOQUEO,0)=0 AND ISNULL(Dada_De_Baja,0)=0;
-            """, new { Cliente = draft.Cliente.Trim() }, tx, cancellationToken: ct))
-            ?? throw new CargaComprobantesReglaException("El cliente no está disponible, está bloqueado o fue dado de baja.");
+            FROM {CargaComprobantesReceptor.Fuente(draft.SucursalCuenta)} r WHERE LTRIM(RTRIM(CODIGO))=@Cliente AND ISNULL(BLOQUEO,0)=0 AND ISNULL(Dada_De_Baja,0)=0;
+            """, new { Cliente = draft.Cliente.Trim(), draft.SucursalCuenta }, tx, cancellationToken: ct))
+            ?? throw new CargaComprobantesReglaException(draft.SucursalCuenta > 0
+                ? $"La sucursal {draft.SucursalCuenta} del cliente no existe, está bloqueada o fue dada de baja."
+                : "El cliente no está disponible, está bloqueado o fue dado de baja.");
+        origen.SucursalCuenta = draft.SucursalCuenta;
         // V_mv_vta (CalculaPercepciones) no liquida percepciones en RM/PR/FP/NCFP/NP: solo los electrónicos las requieren.
         if (!CargaComprobantesTipos.EsElectronico(draft.Tc)) origen.TienePercepciones = false;
         var seleccionPrecios = new CargaComprobantesSeleccionPrecios();

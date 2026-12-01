@@ -44,6 +44,8 @@
 .cc-kpis { margin-bottom: 12px; }
 .cc-table td.cc-fa-acciones { white-space: nowrap; }
 .cc-table td small.cc-fa-pdf-error { display: block; max-width: 260px; white-space: normal; color: var(--alfa-danger, #e5484d); }
+/* Sucursal del cliente: factura aparte, con los datos fiscales de la sucursal. */
+.cc-table td small.cc-fa-sucursal { display: block; margin-top: 2px; font-weight: 500; color: var(--alfa-accent, #4f8cff); }
 
 /* Mail de la factura en la lista de facturación automática. */
 /* Barra de opciones de mail: integrada a la tarjeta de la lista, sin fondo propio. */

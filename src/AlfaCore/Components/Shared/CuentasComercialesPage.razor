@@ -112,6 +112,7 @@
                 @* Dentro del panel con scroll: el contenedor de la lista tiene overflow hidden. *@
                 <div class="cuentas-list-shell__table-scroll">
                     <CuentasFacturacionAutomaticaVista Filas="@_filasVistaFija"
+                                                       Opciones="@_opcionesFa"
                                                        PorConcepto="@(_vistaFija == CuentaComercialVistaFijaKeys.FacturacionPorConcepto)"
                                                        Seleccion="@_selectedCodes"
                                                        OnSeleccionCambiada="UpdatePageHeader"
@@ -689,6 +690,26 @@ else
                                     <AlfaTag Tone="AlfaTagTone.Danger">Bloqueado</AlfaTag>
                                 }
                                 <span>@SingularLabel @_form.Codigo</span>
+                                @if (UsaSucursales)
+                                {
+                                    <label class="clientes-edit-sucursal" title="Sucursal del cliente (UsaSucursalCliente): cada sucursal tiene sus datos fiscales y su facturación automática">
+                                        <span>Sucursal</span>
+                                        <select value="@SucursalSelectorValor" disabled="@(_saving || _cargandoSucursal)" @onchange="e => CambiarSucursalAsync(e.Value?.ToString())">
+                                            @foreach (var opcion in SucursalOpciones)
+                                            {
+                                                <option value="@opcion.Value">@opcion.Label</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    @if (_sucursalActual > 0)
+                                    {
+                                        <AlfaTag Tone="AlfaTagTone.Accent">@(_sucursalExiste ? $"Sucursal {_sucursalActual}" : $"Sucursal {_sucursalActual} · nueva")</AlfaTag>
+                                        @if (_sucursalBaja)
+                                        {
+                                            <AlfaTag Tone="AlfaTagTone.Danger">Sucursal dada de baja</AlfaTag>
+                                        }
+                                    }
+                                }
                             }
                         </div>
                         <div class="clientes-edit-header__summary">
@@ -712,6 +733,8 @@ else
                     </div>
                 </div>
                 <div class="clientes-edit-header__stats">
+                    @if (_sucursalActual == 0)
+                    {
                     <button type="button"
                             class="clientes-edit-stat @(_activeTab == CuentaComercialTab.Contactos ? "is-active" : string.Empty)"
                             @onclick="() => SetActiveTabAsync(CuentaComercialTab.Contactos)">
@@ -726,6 +749,7 @@ else
                         <strong>@(HasNotes() ? 1 : 0)</strong>
                         <span>Notas</span>
                     </button>
+                    }
                     @if (!_isNewMode)
                     {
                         @* Botón inteligente: abre la cuenta corriente filtrada por esta cuenta. Lo que se
@@ -757,6 +781,13 @@ else
                                     <AlfaInput Label="Razón social" MaxLength="50" Required Value="@_form.RazonSocial" ValueChanged="@(v => _form.RazonSocial = v ?? string.Empty)" ErrorText="@ClienteFieldError("razon-social")" Disabled="@_saving" />
                                     <AlfaInput Label="Contacto" MaxLength="70" Value="@_form.Contacto" ValueChanged="@(v => _form.Contacto = v ?? string.Empty)" ErrorText="@ClienteFieldError("contacto")" Disabled="@_saving" />
                                 </div>
+                                @if (_sucursalActual > 0)
+                                {
+                                    <p class="clientes-edit-section__hint">
+                                        Estás editando la <strong>sucursal @_sucursalActual</strong> del cliente @_form.Codigo: razón social, domicilio, CUIT, IVA, condiciones y facturación automática son propios de la sucursal y se usan al facturarle.
+                                    </p>
+                                    <AlfaCheckbox Value="@_sucursalBaja" ValueChanged="@(v => _sucursalBaja = v == true)" Disabled="@_saving">Sucursal dada de baja (no se le factura)</AlfaCheckbox>
+                                }
                             </section>
 
                             <section class="clientes-edit-section">
@@ -815,7 +846,7 @@ else
                                 </div>
                             </section>
 
-                            @if (Tipo == CuentaComercialTipo.Cliente)
+                            @if (Tipo == CuentaComercialTipo.Cliente && _sucursalActual == 0)
                             {
                             <section class="clientes-edit-section">
                                 <h3><i class="bi bi-shop-window" aria-hidden="true"></i> Portal Cliente</h3>
@@ -1725,6 +1756,7 @@ else
         Nav.LocationChanged += OnLocationChanged;
         UpdatePageHeader();
         await LoadLookupsAsync();
+        await CargarOpcionesFacturacionAutomaticaAsync();
         await EnsureViewSettingsLoadedAsync();
         await CargarPermisoCuentaCorrienteAsync();
         await BuscarAsync();
@@ -1751,8 +1783,9 @@ else
         if (!_puedeVerCuentaCorriente || _isNewMode || string.IsNullOrWhiteSpace(_selectedCodigo))
             return;
 
-        Borradores.Guardar(BorradorClave(_selectedCodigo), new CuentaComercialBorrador(
-            System.Text.Json.JsonSerializer.Serialize(_form), _clavePortalNueva, _activeTab.ToString(), DateTime.UtcNow));
+        if (_sucursalActual == 0)
+            Borradores.Guardar(BorradorClave(_selectedCodigo), new CuentaComercialBorrador(
+                System.Text.Json.JsonSerializer.Serialize(_form), _clavePortalNueva, _activeTab.ToString(), DateTime.UtcNow));
 
         var volver = "/" + Nav.ToBaseRelativePath(Nav.Uri);
         var destino = RouteContext.BuildRoute(Tipo == CuentaComercialTipo.Cliente ? "/ventas/reportes" : "/compras/reportes");
@@ -2713,9 +2746,12 @@ else
         UpdatePageHeader();
     }
 
-    private async Task AbrirEnFacturacionAsync(string codigo)
+    private async Task AbrirEnFacturacionAsync(string clave)
     {
+        var (codigo, sucursal) = CargaComprobantesFacturacionAutomatica.LeerClave(clave);
         await AbrirEditorAsync(codigo);
+        if (_showEditor && !_isNewMode && sucursal > 0)
+            await CambiarSucursalAsync(sucursal.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (_showEditor && !_isNewMode)
             await SetActiveTabAsync(CuentaComercialTab.FacturacionAutomatica);
         UpdatePageHeader();
@@ -2973,9 +3009,11 @@ else
         }
 
         MapDetailToForm(result.Value);
+        _sucursalActual = 0; _sucursalExiste = true; _sucursalBaja = false;
         RestaurarBorrador(codigo);
         UpdatePageHeader();
         await LoadContactosCuentaAsync();
+        await CargarSucursalesAsync();
     }
 
     private async Task ApplyStartupQueryAsync()
@@ -2991,6 +3029,8 @@ else
             return;
 
         await AbrirEditorAsync(codigo, updateUrl: false);
+        if (query.TryGetValue("sucursal", out var sucursalRaw) && int.TryParse(sucursalRaw.ToString(), out var sucursal) && sucursal > 0)
+            await CambiarSucursalAsync(sucursal.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private void SeleccionarFila(string codigo)
@@ -3105,6 +3145,11 @@ else
         {
             try
             {
+                if (_sucursalActual > 0)
+                {
+                    await GuardarSucursalAsync();
+                    return;
+                }
                 await SyncNoteEditorAsync(_manualEditor);
                 await SyncNoteEditorAsync(_notaCuentaEditor);
                 var savedCode = await CuentasSvc.SaveAsync(Tipo, _form);
@@ -4767,6 +4812,102 @@ else
 
     private sealed record SmartFilterChip(string Key, string Label);
 
+    // ── Sucursales del cliente (MA_CUENTASSUC, UsaSucursalCliente = SI) ─────────────
+    // Como V_MA_Clientes.frm: con una sucursal elegida, la ficha edita los datos y la facturación
+    // automática de esa sucursal (que se factura aparte, con sus datos fiscales). 0 = el cliente.
+    private FacturacionAutomaticaOpcionesDto _opcionesFa = new();
+    private IReadOnlyList<CuentaComercialSucursalDto> _sucursales = [];
+    private int _sucursalActual;
+    private bool _sucursalExiste = true;
+    private bool _sucursalBaja;
+    private bool _cargandoSucursal;
+    private const string SucursalNueva = "nueva";
+
+    private bool UsaSucursales => Tipo == CuentaComercialTipo.Cliente && _opcionesFa.UsaSucursalCliente && !_isNewMode;
+
+    private string SucursalSelectorValor => _sucursalActual.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private IEnumerable<(string Value, string Label)> SucursalOpciones
+    {
+        get
+        {
+            yield return ("0", "Principal");
+            foreach (var s in _sucursales)
+                yield return (s.Sucursal.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    $"{s.Sucursal} · {s.RazonSocial.Trim()}{(s.DadaDeBaja ? " (baja)" : "")}");
+            if (_sucursalActual > 0 && !_sucursales.Any(s => s.Sucursal == _sucursalActual))
+                yield return (SucursalSelectorValor, $"{_sucursalActual} · nueva (sin guardar)");
+            yield return (SucursalNueva, "+ Nueva sucursal");
+        }
+    }
+
+    private async Task CargarOpcionesFacturacionAutomaticaAsync()
+    {
+        if (Tipo != CuentaComercialTipo.Cliente) return;
+        var result = await UiOps.RunAsync(() => CuentasSvc.GetFacturacionAutomaticaOpcionesAsync(), "No se pudo leer la configuración de sucursales.");
+        if (result.Success && result.Value is not null) _opcionesFa = result.Value;
+    }
+
+    private async Task CargarSucursalesAsync()
+    {
+        _sucursales = [];
+        if (!UsaSucursales || string.IsNullOrWhiteSpace(_selectedCodigo)) return;
+        var result = await UiOps.RunAsync(() => CuentasSvc.GetSucursalesAsync(_selectedCodigo), "No se pudieron cargar las sucursales del cliente.");
+        if (result.Success && result.Value is not null) _sucursales = result.Value;
+    }
+
+    private async Task CambiarSucursalAsync(string? valor, bool forzar = false)
+    {
+        if (!UsaSucursales || string.IsNullOrWhiteSpace(_selectedCodigo) || _cargandoSucursal) return;
+        var numero = valor == SucursalNueva
+            ? Math.Max(_sucursales.Count == 0 ? 0 : _sucursales.Max(s => s.Sucursal), _sucursalActual) + 1
+            : int.TryParse(valor, out var n) && n >= 0 ? n : -1;
+        if (numero < 0 || (numero == _sucursalActual && !forzar)) return;
+        var pestana = _activeTab;
+        _cargandoSucursal = true;
+        try
+        {
+            if (numero == 0)
+            {
+                await SeleccionarAsync(_selectedCodigo);
+            }
+            else
+            {
+                var codigo = _selectedCodigo;
+                var result = await UiOps.RunAsync(() => CuentasSvc.GetSucursalAsync(codigo, numero), "No se pudo cargar la sucursal del cliente.");
+                if (!result.Success || result.Value is null)
+                {
+                    SetFeedback(result.Feedback);
+                    return;
+                }
+                MapDetailToForm(result.Value.Detalle);
+                _sucursalActual = numero;
+                _sucursalExiste = result.Value.Existe;
+                _sucursalBaja = result.Value.DadaDeBaja;
+                if (!result.Value.Existe)
+                    SetFeedback(AppUiMessage.Info($"Nueva sucursal {numero}",
+                        "Se precargó con los datos del cliente. Completá razón social, domicilio y CUIT de la sucursal y guardá."));
+            }
+            if (numero == 0 || pestana is not (CuentaComercialTab.Contactos or CuentaComercialTab.Notas))
+                _activeTab = pestana;
+        }
+        finally
+        {
+            _cargandoSucursal = false;
+            UpdatePageHeader();
+        }
+    }
+
+    private async Task GuardarSucursalAsync()
+    {
+        var numero = _sucursalActual;
+        await CuentasSvc.SaveSucursalAsync(_selectedCodigo, numero, _form, _sucursalBaja);
+        SetFeedback(AppUiMessage.Success("Sucursal guardada",
+            $"La sucursal {numero} del cliente {_selectedCodigo} se guardó{(_sucursalBaja ? " dada de baja: no se le factura" : "")}."));
+        await CargarSucursalesAsync();
+        await CambiarSucursalAsync(numero.ToString(System.Globalization.CultureInfo.InvariantCulture), forzar: true);
+    }
+
     private enum CuentaComercialTab
     {
         Datos = 0,
@@ -4792,6 +4933,7 @@ else
     private IReadOnlyList<AlfaTabItem> ClienteEditorTabs
         => ClienteEditorTabsBase
             .Where(tab => tab.Key != nameof(CuentaComercialTab.FacturacionAutomatica) || Tipo == CuentaComercialTipo.Cliente)
+            .Where(tab => _sucursalActual == 0 || tab.Key is not (nameof(CuentaComercialTab.Contactos) or nameof(CuentaComercialTab.Notas)))
             .Select(tab => tab.Key == nameof(CuentaComercialTab.Contactos) && !_isNewMode
                 ? tab with { Badge = _contactosCuenta.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 : tab)

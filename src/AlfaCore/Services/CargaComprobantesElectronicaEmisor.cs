@@ -31,15 +31,16 @@ public sealed class CargaComprobantesElectronicaEmisor(IArcaConfigService config
             if (previo.OrigenId != origen.Id) throw new CargaComprobantesReglaException("La operación pertenece a otro origen.");
             return previo; // Nunca reenviar un CAE por doble clic o respuesta incierta.
         }
-        var cliente = await cn.QuerySingleOrDefaultAsync<ClienteFiscal>(new CommandDefinition("""
+        // Con sucursal del cliente, ARCA recibe el documento y la condición de IVA de la sucursal (V_mv_vta).
+        var cliente = await cn.QuerySingleOrDefaultAsync<ClienteFiscal>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(c.IVA)) CondicionCodigo,ISNULL(iva.DESCRIPCION,'') CondicionDescripcion,
                 ISNULL(doc.DESCRIPCION,'') DocumentoDescripcion,LTRIM(RTRIM(c.NUMERO_DOCUMENTO)) DocumentoNumero,
                 CONVERT(bit,ISNULL(c.Dada_De_Baja,0)) Baja,CONVERT(bit,ISNULL(c.BLOQUEO,0)) Bloqueado
-            FROM dbo.VT_CLIENTES c
+            FROM {CargaComprobantesReceptor.Fuente(origen.SucursalCuenta)} c
             LEFT JOIN dbo.TA_CONDIVA iva ON LTRIM(RTRIM(iva.CODIGO))=LTRIM(RTRIM(c.IVA))
             LEFT JOIN dbo.TA_TIPODOCUMENTO doc ON LTRIM(RTRIM(doc.CODIGO))=LTRIM(RTRIM(c.DOCUMENTO_TIPO))
             WHERE LTRIM(RTRIM(c.CODIGO))=@Cuenta;
-            """, new { origen.Cuenta }, cancellationToken: ct))
+            """, new { origen.Cuenta, origen.SucursalCuenta }, cancellationToken: ct))
             ?? throw new CargaComprobantesReglaException("El cliente del origen no está disponible.");
         if (cliente.Baja || cliente.Bloqueado) throw new CargaComprobantesReglaException("El cliente está dado de baja o bloqueado.");
         var condicion = ArcaCodigosAfip.ResolverCondicionIvaReceptor(cliente.CondicionDescripcion, cliente.CondicionCodigo);

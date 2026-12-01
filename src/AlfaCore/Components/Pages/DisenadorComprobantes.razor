@@ -219,6 +219,17 @@
                         </label>
                     </section>
                 }
+                @if (FormaPagoBlock is not null)
+                {
+                    <section class="document-designer__settings-group">
+                        <div class="document-designer__settings-heading">Forma de pago</div>
+                        <label class="document-designer__toggle"><input type="checkbox" @bind="FormaPagoBlock.Visible" disabled="@IsTemplateReadOnly" /><span>Incluir la forma de pago de la unidad de negocio</span></label>
+                        <label>Tamaño de letra (pt)
+                            <input type="number" min="6" max="24" value="@(FormaPagoBlock.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(FormaPagoBlock, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
+                        </label>
+                        <p class="document-designer__hint">Se imprime debajo del detalle el texto cargado en Archivos → Unidades de negocio → «Formas de pago» (alias, CBU, titular). Si la unidad no lo tiene, no se imprime nada.</p>
+                    </section>
+                }
                 @if (MediosPagoBlock is not null)
                 {
                     @RenderFieldBlockSettings("Medios de pago y recibí conforme", MediosPagoBlock, TiposBloqueDocumento.MediosPago)
@@ -402,6 +413,7 @@
     private bool EsFactura => TiposDocumentoCore.EsFactura(_tipoDocumento);
     private bool EsOrdenPago => TiposDocumentoCore.EsOrdenPago(_tipoDocumento);
     private bool EsInformeTrabajo => TiposDocumentoCore.EsInformeTrabajo(_tipoDocumento);
+    private DocumentBlockDefinition? FormaPagoBlock => _draft.Definition.Blocks.FirstOrDefault(x => x.Type.Equals(TiposBloqueDocumento.FormaPago, StringComparison.OrdinalIgnoreCase));
     private DocumentBlockDefinition? MediosPagoBlock => _draft.Definition.Blocks.FirstOrDefault(x => x.Type.Equals(TiposBloqueDocumento.MediosPago, StringComparison.OrdinalIgnoreCase));
     private bool EsNotaPedido => TiposDocumentoCore.EsNotaPedido(_tipoDocumento);
 
@@ -546,7 +558,7 @@
             UNegocio = NullIfEmpty(_uNegocio),
             TipoDocumento = _tipoDocumento,
             Nombre = TiposDocumentoCore.NombrePredeterminado(_tipoDocumento),
-            Definition = EsInformeTrabajo ? DocumentTemplateDefinition.CrearInformeTrabajoEstandar() : EsOrdenPago ? DocumentTemplateDefinition.CrearOrdenPagoEstandar() : letra is not null ? DocumentTemplateDefinition.CrearFacturaEstandar(letra) : EsNotaPedido ? DocumentTemplateDefinition.CrearNotaPedidoEstandar() : DocumentTemplateDefinition.CrearCotizacionEstandar(),
+            Definition = (EsInformeTrabajo ? DocumentTemplateDefinition.CrearInformeTrabajoEstandar() : EsOrdenPago ? DocumentTemplateDefinition.CrearOrdenPagoEstandar() : letra is not null ? DocumentTemplateDefinition.CrearFacturaEstandar(letra) : EsNotaPedido ? DocumentTemplateDefinition.CrearNotaPedidoEstandar() : DocumentTemplateDefinition.CrearCotizacionEstandar()).AsegurarFormaPago(_tipoDocumento),
             Usuario = AppUserSession.GetCurrentUserName("Sistema")
         };
         _previewHtml = null;

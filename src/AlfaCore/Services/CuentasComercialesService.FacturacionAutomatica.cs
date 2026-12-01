@@ -7,7 +7,8 @@ namespace AlfaCore.Services;
 /// <summary>
 /// Facturación automática de servicios por cliente: mismas tablas que la solapa Cptes-Automáticos
 /// de Alfa Gestión (V_MA_Clientes). El comprobante lo sigue generando Alfa Gestión; acá solo se
-/// configura. Siempre SucursalCuenta = 0, como hace el VB6 cuando la cuenta no tiene sucursal.
+/// configura. SucursalCuenta = 0 para el cliente; con UsaSucursalCliente = SI, cada sucursal
+/// (MA_CUENTASSUC) tiene su propia cabecera y conceptos, como la ficha del VB6 con el campo Sucursal.
 /// </summary>
 public sealed partial class CuentasComercialesService
 {
@@ -36,7 +37,7 @@ public sealed partial class CuentasComercialesService
                          AND OBJECT_ID(N'dbo.MA_CUENTAS_AUTOCPTESDET', N'U') IS NOT NULL THEN 1 ELSE 0 END;
             """, transaction: tx, cancellationToken: ct)) == 1;
 
-    private static async Task<CuentaComercialFacturacionAutomaticaDto> LoadFacturacionAutomaticaAsync(SqlConnection cn, string codigo, CancellationToken ct)
+    private static async Task<CuentaComercialFacturacionAutomaticaDto> LoadFacturacionAutomaticaAsync(SqlConnection cn, string codigo, CancellationToken ct, int sucursal = 0)
     {
         var resultado = new CuentaComercialFacturacionAutomaticaDto();
         if (!await TablasFacturacionAutomaticaExistenAsync(cn, null, ct))
@@ -46,14 +47,14 @@ public sealed partial class CuentasComercialesService
             SELECT TOP (1) ISNULL(Activo, 0) AS Activo, LTRIM(RTRIM(ISNULL(TC, ''))) AS TC, ISNULL(Concepto, '') AS Concepto,
                 LTRIM(RTRIM(ISNULL(Periodicidad, ''))) AS Periodicidad, FechaUltMov, LTRIM(RTRIM(ISNULL(UNEGOCIO, ''))) AS UNegocio
             FROM dbo.MA_CUENTAS_AUTOCPTES
-            WHERE Cuenta = @Cuenta AND SucursalCuenta = 0;
+            WHERE Cuenta = @Cuenta AND SucursalCuenta = @Sucursal;
 
             SELECT ID AS Id, ISNULL(Detalle, '') AS Detalle, ISNULL(Importe, 0) AS Importe,
                 CONVERT(int, ROUND(ISNULL(NroUltimaCuota, 0), 0)) AS Cuota, CONVERT(int, ROUND(ISNULL(Cuotas, 0), 0)) AS Cuotas
             FROM dbo.MA_CUENTAS_AUTOCPTESDET
-            WHERE Cuenta = @Cuenta AND ISNULL(SucursalCuenta, 0) = 0
+            WHERE Cuenta = @Cuenta AND ISNULL(SucursalCuenta, 0) = @Sucursal
             ORDER BY ID;
-            """, new { Cuenta = codigo.Trim() }, cancellationToken: ct));
+            """, new { Cuenta = codigo.Trim(), Sucursal = sucursal }, cancellationToken: ct));
 
         var cabecera = await grid.ReadFirstOrDefaultAsync<FacturacionAutomaticaCabeceraRow>();
         if (cabecera is not null)
@@ -72,12 +73,12 @@ public sealed partial class CuentasComercialesService
         return resultado;
     }
 
-    private static async Task SaveFacturacionAutomaticaAsync(SqlConnection cn, SqlTransaction tx, string codigo, CuentaComercialFacturacionAutomaticaDto config, CancellationToken ct)
+    private static async Task SaveFacturacionAutomaticaAsync(SqlConnection cn, SqlTransaction tx, string codigo, CuentaComercialFacturacionAutomaticaDto config, CancellationToken ct, int sucursal = 0)
     {
         var cuenta = codigo.Trim();
         var existe = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM dbo.MA_CUENTAS_AUTOCPTES WHERE Cuenta = @Cuenta AND SucursalCuenta = 0;",
-            new { Cuenta = cuenta }, tx, cancellationToken: ct)) > 0;
+            "SELECT COUNT(*) FROM dbo.MA_CUENTAS_AUTOCPTES WHERE Cuenta = @Cuenta AND SucursalCuenta = @Sucursal;",
+            new { Cuenta = cuenta, Sucursal = sucursal }, tx, cancellationToken: ct)) > 0;
 
         // A diferencia del VB6, no se crea una cabecera vacía para cada cliente que se graba.
         if (!existe && !config.TieneDatos)
@@ -91,7 +92,8 @@ public sealed partial class CuentasComercialesService
             TC = config.TipoComprobante,
             config.Activo,
             Fecha = config.FechaUltimoMovimiento?.Date,
-            UNegocio = config.UnidadNegocio
+            UNegocio = config.UnidadNegocio,
+            Sucursal = sucursal
         };
 
         if (existe)
@@ -101,22 +103,22 @@ public sealed partial class CuentasComercialesService
                 UPDATE dbo.MA_CUENTAS_AUTOCPTES
                 SET Concepto = @Concepto, Periodicidad = @Periodicidad, TC = @TC, Activo = @Activo,
                     FechaUltMov = COALESCE(@Fecha, FechaUltMov), UNEGOCIO = @UNegocio
-                WHERE Cuenta = @Cuenta AND SucursalCuenta = 0;
+                WHERE Cuenta = @Cuenta AND SucursalCuenta = @Sucursal;
                 """, cabecera, tx, cancellationToken: ct));
         }
         else
         {
             await cn.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.MA_CUENTAS_AUTOCPTES (Cuenta, Concepto, Periodicidad, TC, Activo, SucursalCuenta, FechaUltMov, UNEGOCIO)
-                VALUES (@Cuenta, @Concepto, @Periodicidad, @TC, @Activo, 0, @Fecha, @UNegocio);
+                VALUES (@Cuenta, @Concepto, @Periodicidad, @TC, @Activo, @Sucursal, @Fecha, @UNegocio);
                 """, cabecera, tx, cancellationToken: ct));
         }
 
         // Conceptos: se actualiza cada renglón por su ID (el VB6 borra y vuelve a insertar). Así se
         // conservan ImporteOld/FechaCambio, que usa "Aumentar valores de facturación automática".
         var existentes = (await cn.QueryAsync<int>(new CommandDefinition(
-            "SELECT ID FROM dbo.MA_CUENTAS_AUTOCPTESDET WHERE Cuenta = @Cuenta AND ISNULL(SucursalCuenta, 0) = 0;",
-            new { Cuenta = cuenta }, tx, cancellationToken: ct))).ToHashSet();
+            "SELECT ID FROM dbo.MA_CUENTAS_AUTOCPTESDET WHERE Cuenta = @Cuenta AND ISNULL(SucursalCuenta, 0) = @Sucursal;",
+            new { Cuenta = cuenta, Sucursal = sucursal }, tx, cancellationToken: ct))).ToHashSet();
 
         var conceptos = config.Conceptos.Where(c => !string.IsNullOrWhiteSpace(c.Detalle)).ToList();
         var conservados = conceptos.Where(c => c.Id is int id && existentes.Contains(id)).Select(c => c.Id!.Value).ToHashSet();
@@ -137,7 +139,8 @@ public sealed partial class CuentasComercialesService
                 concepto.Detalle,
                 concepto.Importe,
                 Cuota = (double)concepto.Cuota,
-                Cuotas = (double)concepto.Cuotas
+                Cuotas = (double)concepto.Cuotas,
+                Sucursal = sucursal
             };
 
             if (concepto.Id is int id && conservados.Contains(id))
@@ -154,7 +157,7 @@ public sealed partial class CuentasComercialesService
             {
                 await cn.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO dbo.MA_CUENTAS_AUTOCPTESDET (Cuenta, Detalle, Importe, NroUltimaCuota, Cuotas, SucursalCuenta)
-                    VALUES (@Cuenta, @Detalle, @Importe, @Cuota, @Cuotas, 0);
+                    VALUES (@Cuenta, @Detalle, @Importe, @Cuota, @Cuotas, @Sucursal);
                     """, parametros, tx, cancellationToken: ct));
             }
         }
@@ -371,30 +374,87 @@ public sealed partial class CuentasComercialesService
                       AND {filtroTexto} OR ISNULL(C.Detalle, '') COLLATE Latin1_General_CI_AI LIKE @Texto)
                     ORDER BY A.CTACODIGO, C.ID;
                     """
+                // Por cliente y sucursal: además del abono, el total con IVA como lo liquida la carga
+                // (CargaComprobantesCalculador): sin IVA en factura C (talonario solo C de la unidad), en proformas
+                // sin RobaIvaProforma y para receptores exentos; ESTAMPCABA no gravado. Con sucursal, los datos
+                // del receptor (mail, documento, exención) son los de MA_CUENTASSUC, como al facturar.
                 : $"""
+                    DECLARE @F datetime = DATEADD(day, DATEDIFF(day, 0, GETDATE()), 0);
                     SELECT TOP (5000) {comunes},
                         ISNULL(D.Abono, 0) AS Abono, ISNULL(D.Total, 0) - ISNULL(D.Abono, 0) AS Otros,
-                        ISNULL(D.Total, 0) AS Total, ISNULL(D.Conceptos, 0) AS Conceptos
+                        ISNULL(D.Total, 0) AS Total, ISNULL(D.Conceptos, 0) AS Conceptos,
+                        LTRIM(RTRIM(ISNULL(S.RAZON_SOCIAL, ''))) AS SucursalNombre,
+                        CONVERT(bit, CASE WHEN ISNULL(B.SucursalCuenta, 0) > 0 AND (S.CODIGO IS NULL OR ISNULL(S.Dada_De_Baja, 0) <> 0
+                            OR ISNULL(S.Bloqueo, 0) <> 0) THEN 1 ELSE 0 END) AS SucursalInvalida,
+                        COALESCE(NULLIF(LTRIM(RTRIM(S.MAIL)), ''), LTRIM(RTRIM(ISNULL(A.MAIL, '')))) AS MailReceptor,
+                        COALESCE(NULLIF(LTRIM(RTRIM(S.NUMERO_DOCUMENTO)), ''), LTRIM(RTRIM(ISNULL(A.NUMERO_DOCUMENTO, '')))) AS DocumentoNumero,
+                        ISNULL(LTRIM(RTRIM(td.DESCRIPCION)), '') AS DocumentoTipo,
+                        CASE WHEN tal.Letras = 'C' OR (LTRIM(RTRIM(ISNULL(B.TC, ''))) IN ('FP', 'NCFP') AND @RobaIvaProforma = 0)
+                                  OR ISNULL(S.ExentoIvaArticulos, ISNULL(A.ExentoIvaArticulos, 0)) <> 0 THEN 0
+                             ELSE ROUND(ISNULL(D.Gravado, 0) * @Tasa / 100, 2) END AS Iva,
+                        D.UltimoCambio AS UltimoCambio,
+                        CONVERT(bit, CASE WHEN {CargaComprobantesFacturacionAutomatica.CondicionEnPeriodo} THEN 1 ELSE 0 END) AS EnCondiciones
                     FROM dbo.VT_CLIENTES A
                     INNER JOIN dbo.MA_CUENTAS_AUTOCPTES B ON A.CODIGO = B.Cuenta
                     LEFT JOIN (
                         SELECT Cuenta, ISNULL(SucursalCuenta, 0) AS SucursalCuenta, COUNT(*) AS Conceptos,
                             SUM(CASE WHEN UPPER(Detalle) LIKE '%<PERIODO>%' AND (ISNULL(Cuotas, 0) <= 0 OR ISNULL(NroUltimaCuota, 0) <= Cuotas)
                                      THEN ISNULL(Importe, 0) ELSE 0 END) AS Abono,
-                            SUM(CASE WHEN ISNULL(Cuotas, 0) <= 0 OR ISNULL(NroUltimaCuota, 0) <= Cuotas THEN ISNULL(Importe, 0) ELSE 0 END) AS Total
+                            SUM(CASE WHEN ISNULL(Cuotas, 0) <= 0 OR ISNULL(NroUltimaCuota, 0) <= Cuotas THEN ISNULL(Importe, 0) ELSE 0 END) AS Total,
+                            SUM(CASE WHEN (ISNULL(Cuotas, 0) <= 0 OR ISNULL(NroUltimaCuota, 0) <= Cuotas)
+                                      AND UPPER(LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(500), Detalle), '')))) <> 'ESTAMPCABA'
+                                     THEN ISNULL(Importe, 0) ELSE 0 END) AS Gravado,
+                            MAX(FechaCambio) AS UltimoCambio
                         FROM dbo.MA_CUENTAS_AUTOCPTESDET
                         GROUP BY Cuenta, ISNULL(SucursalCuenta, 0)
                     ) D ON D.Cuenta = B.Cuenta AND D.SucursalCuenta = ISNULL(B.SucursalCuenta, 0)
+                    LEFT JOIN dbo.MA_CUENTASSUC S ON ISNULL(B.SucursalCuenta, 0) > 0
+                        AND LTRIM(RTRIM(S.CODIGO)) = LTRIM(RTRIM(B.Cuenta)) AND S.SUCURSAL = B.SucursalCuenta
+                    LEFT JOIN dbo.TA_TIPODOCUMENTO td ON LTRIM(RTRIM(td.CODIGO)) =
+                        LTRIM(RTRIM(COALESCE(NULLIF(LTRIM(RTRIM(S.DOCUMENTO_TIPO)), ''), A.DOCUMENTO_TIPO)))
+                    OUTER APPLY (SELECT TOP (1) LTRIM(RTRIM(ISNULL(t.LETRAS, ''))) AS Letras FROM dbo.V_TA_CPTE t
+                        WHERE LTRIM(RTRIM(t.CODIGO)) = LTRIM(RTRIM(ISNULL(B.TC, ''))) AND LTRIM(RTRIM(t.SISTEMA)) = 'Ventas'
+                          AND LTRIM(RTRIM(ISNULL(t.UNEGOCIO, ''))) IN ('', LTRIM(RTRIM(ISNULL(B.UNEGOCIO, ''))))
+                        ORDER BY CASE WHEN LTRIM(RTRIM(ISNULL(t.UNEGOCIO, ''))) = LTRIM(RTRIM(ISNULL(B.UNEGOCIO, ''))) THEN 0 ELSE 1 END,
+                            t.Talonario) tal
+                    CROSS APPLY (SELECT UPPER(LTRIM(RTRIM(ISNULL(B.Periodicidad, '')))) AS Per,
+                        CASE WHEN B.FechaUltMov IS NULL OR YEAR(B.FechaUltMov) <= 1900 THEN NULL ELSE B.FechaUltMov END AS UltMov) c
                     LEFT JOIN dbo.V_TA_VENDEDORES vd ON LTRIM(RTRIM(vd.IdVendedor)) = LTRIM(RTRIM(A.IdVendedor))
                     WHERE ISNULL(A.Dada_De_Baja, 0) = 0 AND ISNULL(B.Activo, 0) = 1
-                      AND {filtroTexto})
-                    ORDER BY A.CTACODIGO;
+                      AND ({filtroTexto} OR ISNULL(S.RAZON_SOCIAL, '') COLLATE Latin1_General_CI_AI LIKE @Texto))
+                    ORDER BY A.CTACODIGO, ISNULL(B.SucursalCuenta, 0);
                     """;
 
+            // Alícuota general (PIVA) y RobaIvaProforma: las mismas claves que usa la carga de comprobantes.
+            var claves = (await cn.QueryAsync<(string Clave, string Valor)>(new CommandDefinition("""
+                SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(50), VALOR), '')))
+                FROM dbo.TA_CONFIGURACION WHERE CLAVE IN ('PIVA', 'RobaIvaProforma');
+                """, cancellationToken: token))).GroupBy(x => x.Clave).ToDictionary(x => x.Key, x => x.First().Valor);
+            var tasa = decimal.TryParse(claves.GetValueOrDefault("PIVA", "").Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out var piva) && piva > 0 && piva <= 100 ? piva : 21m;
+            var robaIvaProforma = string.Equals(claves.GetValueOrDefault("ROBAIVAPROFORMA"), "SI", StringComparison.OrdinalIgnoreCase);
+
             var filas = await cn.QueryAsync<FacturacionAutomaticaVistaFilaDto>(new CommandDefinition(
-                sql, new { Texto = SearchTextHelper.LikeContains(texto) }, commandTimeout: 60, cancellationToken: token));
+                sql, new { Texto = SearchTextHelper.LikeContains(texto), Tasa = tasa, RobaIvaProforma = robaIvaProforma },
+                commandTimeout: 60, cancellationToken: token));
             return (IReadOnlyList<FacturacionAutomaticaVistaFilaDto>)filas.ToList();
         }, "No se pudo cargar la vista de facturación automática.", ct);
+
+    public Task<FacturacionAutomaticaOpcionesDto> GetFacturacionAutomaticaOpcionesAsync(CancellationToken ct = default)
+        => ExecuteLoggedAsync("Clientes", "FacturacionAutomaticaOpciones", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            var claves = (await cn.QueryAsync<(string Clave, string Valor)>(new CommandDefinition("""
+                SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(50), VALOR), '')))
+                FROM dbo.TA_CONFIGURACION WHERE CLAVE IN ('UsaSucursalCliente', 'FACTAUTO-MESES-SIN-AUMENTO');
+                """, cancellationToken: token))).GroupBy(x => x.Clave).ToDictionary(x => x.Key, x => x.First().Valor);
+            return new FacturacionAutomaticaOpcionesDto
+            {
+                UsaSucursalCliente = string.Equals(claves.GetValueOrDefault("USASUCURSALCLIENTE"), "SI", StringComparison.OrdinalIgnoreCase),
+                MesesSinAumento = int.TryParse(claves.GetValueOrDefault("FACTAUTO-MESES-SIN-AUMENTO"), out var meses) && meses > 0 ? meses : 6
+            };
+        }, "No se pudo leer la configuración de facturación automática.", ct);
 
     private sealed class FacturacionAutomaticaCabeceraRow
     {

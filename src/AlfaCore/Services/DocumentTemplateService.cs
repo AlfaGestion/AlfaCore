@@ -310,6 +310,7 @@ public sealed class DocumentTemplateService(
             var definition = JsonSerializer.Deserialize<DocumentTemplateDefinition>(templateJson, JsonOptions)
                 ?? throw new InvalidOperationException("El JSON no representa una definición de documento.");
             definition.DatosTicket ??= new();
+            definition.AsegurarFormaPago(tipoDocumento);
             ValidateDefinition(definition, NormalizeTipo(tipoDocumento), null);
             return definition;
         }

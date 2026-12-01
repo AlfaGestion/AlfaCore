@@ -10,7 +10,7 @@ public sealed partial class CargaComprobantesService(
     CargaComprobantesRepository repository, CargaComprobantesElectronicaVerificador electronica,
     CargaComprobantesElectronicaEmisor emisorPrueba, CargaComprobantesEmisionService emision,
     IFacturaDocumentService documents, IDocumentPdfService pdf, CorreoSalienteService? correo,
-    ICatalogosClienteSessionService catalogosClienteSession) : ICargaComprobantesService
+    ICatalogosClienteSessionService catalogosClienteSession, PortalClienteEnlaceService? portalEnlace = null) : ICargaComprobantesService
 {
     public const string MenuKey = "D60CCW";
 
@@ -543,7 +543,7 @@ public sealed partial class CargaComprobantesService(
         var fiscal = CargaComprobantesDesgloseFiscal.Crear(plan.Liquidacion);
         return new()
         {
-            Cuenta = fila.Cuenta, Estado = estado, Tc = plan.Tc, Letra = plan.Letra, PuntoVenta = plan.PuntoVenta, Talonario = talonario,
+            Cuenta = fila.Clave, Estado = estado, Tc = plan.Tc, Letra = plan.Letra, PuntoVenta = plan.PuntoVenta, Talonario = talonario,
             Total = fiscal.Total, Iva = fiscal.Iva, Concepto = plan.Origen.Observaciones, Mensaje = mensaje,
             Lineas = plan.Liquidacion.Lineas.Select(l => new CargaComprobantesFacturacionAutomaticaLinea(
                 plan.Origen.Lineas.Single(x => x.Id == l.LineaId).Descripcion, l.Total)).ToList()

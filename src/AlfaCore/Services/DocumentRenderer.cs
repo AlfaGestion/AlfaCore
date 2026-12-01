@@ -165,7 +165,8 @@ public sealed class DocumentRenderer : IDocumentRenderer
          + ".cae-box{border:1px solid #d5dde5;background:" + theme.ColorFondoSuave + ";padding:3mm 4mm;margin-top:4mm;font-size:9pt}"
          + ".cae-barcode{margin-top:2mm;text-align:center;letter-spacing:.08em;font-family:monospace;font-size:8pt;overflow-wrap:anywhere}.cae-status{margin-top:2mm;text-align:center;font-weight:700}"
          + ".qr-box{margin-top:3mm;break-inside:avoid}.qr-box img{object-fit:contain}"
-         + ".totals td.iva-label{color:#596579}";
+         + ".totals td.iva-label{color:#596579}"
+         + ".forma-pago{break-inside:avoid;font-size:9pt;margin-top:4mm}.forma-pago__titulo{font-weight:700;margin-bottom:1.5mm}.forma-pago__texto{line-height:1.35;overflow-wrap:anywhere}";
 
     private static void AppendBlock(StringBuilder sb, DocumentBlockDefinition block, CotizacionDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentThemePreset theme, string tipoTitulo)
     {
@@ -394,6 +395,12 @@ public sealed class DocumentRenderer : IDocumentRenderer
             case "ITEMS": AppendItemsFactura(sb, block, data.Items); break;
             case "TOTALES": AppendTotalsFactura(sb, data.Totales, data.Comprobante.Letra, fields, style); break;
             case "MEDIOSPAGO": AppendMediosPagoOrden(sb, data, fields, style); break;
+            case "FORMAPAGO":
+                // Como el legacy: los datos para pagar (transferencia, alias, CBU) de la unidad de negocio, tal cual se cargaron.
+                if (!string.IsNullOrWhiteSpace(data.FormaPago))
+                    sb.Append("<section class=\"card forma-pago\"").Append(style).Append("><div class=\"forma-pago__titulo\">Forma de pago</div><div class=\"forma-pago__texto\">")
+                      .Append(E(data.FormaPago.Trim()).Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "<br>")).Append("</div></section>");
+                break;
             case "CAE": AppendCaeBlock(sb, data.Cae, fields, style); break;
             case "QRAFIP": AppendQrAfipBlock(sb, data.QrBytes, block); break;
         }

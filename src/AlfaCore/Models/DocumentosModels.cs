@@ -172,11 +172,13 @@ public static class TiposBloqueDocumento
     public const string QrAfip = "QrAfip";
     /// <summary>Medios de pago (y créditos aplicados) de una orden de pago.</summary>
     public const string MediosPago = "MediosPago";
+    /// <summary>Forma de pago de la unidad de negocio (FORMADEPAGO_UN_x, ej. datos para transferir) en el cuerpo de la factura.</summary>
+    public const string FormaPago = "FormaPago";
 
     public static readonly IReadOnlySet<string> Permitidos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         Logo, Empresa, Comprobante, Cliente, Items, Totales, Propuesta, Firma, Portada, Pie,
-        RecuadroTipo, Cae, QrAfip, MediosPago
+        RecuadroTipo, Cae, QrAfip, MediosPago, FormaPago
     };
 }
 
@@ -230,6 +232,24 @@ public sealed class DocumentTemplateDefinition
     /// <summary>Datos opcionales pensados para el cierre de tickets y comprobantes del POS.</summary>
     public DocumentTicketExtrasDefinition DatosTicket { get; set; } = new();
     public List<DocumentBlockDefinition> Blocks { get; set; } = [];
+
+    /// <summary>
+    /// Bloque «Forma de pago» (FORMADEPAGO_UN_x de la unidad), como el cuerpo de la factura del legacy. Las plantillas
+    /// sin ese bloque (anteriores o recién creadas) lo reciben después del detalle: visible en Factura A/B/C y oculto
+    /// en notas de crédito/débito y proforma, para activarlo desde el diseñador. Una plantilla que ya lo tiene no cambia.
+    /// </summary>
+    public DocumentTemplateDefinition AsegurarFormaPago(string tipoDocumento)
+    {
+        if (Blocks.Any(x => x.Type.Equals(TiposBloqueDocumento.FormaPago, StringComparison.OrdinalIgnoreCase))) return this;
+        var tipo = (tipoDocumento ?? string.Empty).Trim();
+        var esFactura = tipo.ToUpperInvariant() is TiposDocumentoCore.FacturaA or TiposDocumentoCore.FacturaB or TiposDocumentoCore.FacturaC;
+        if (!esFactura && !TiposDocumentoCore.EsFiscal(tipo) && !string.Equals(tipo, TiposDocumentoCore.CobranzaProforma, StringComparison.OrdinalIgnoreCase))
+            return this;
+        var items = Blocks.FindIndex(x => x.Type.Equals(TiposBloqueDocumento.Items, StringComparison.OrdinalIgnoreCase));
+        var id = Blocks.Any(x => string.Equals(x.Id, "forma-pago", StringComparison.OrdinalIgnoreCase)) ? $"forma-pago-{Guid.NewGuid():N}"[..20] : "forma-pago";
+        Blocks.Insert(items >= 0 ? items + 1 : Blocks.Count, new DocumentBlockDefinition { Id = id, Type = TiposBloqueDocumento.FormaPago, Visible = esFactura });
+        return this;
+    }
 
     public static DocumentTemplateDefinition CrearCotizacionEstandar() => new()
     {
@@ -495,6 +515,8 @@ public sealed class FacturaDocumentData
     /// <summary>Orden de pago: texto «En concepto de» y anticipo generado a favor del proveedor.</summary>
     public string Concepto { get; set; } = "";
     public decimal AnticipoGenerado { get; set; }
+    /// <summary>Forma de pago de la unidad de negocio del comprobante (FORMADEPAGO_UN_x); vacío = el bloque no se imprime.</summary>
+    public string FormaPago { get; set; } = "";
 }
 
 public sealed class FacturaComprobanteDocumentData

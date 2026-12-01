@@ -30,6 +30,12 @@ public sealed class CargaComprobantesDirecta
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? FacturacionAutomaticaCuenta { get; set; }
+    /// <summary>
+    /// Sucursal del cliente (MA_CUENTASSUC.SUCURSAL, V_MV_CPTE.SucursalCuenta). 0 = el cliente principal.
+    /// Con sucursal, el receptor sale de <see cref="Services.CargaComprobantesReceptor"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SucursalCuenta { get; set; }
 }
 
 /// <summary>Medio de pago de la cobranza de contado: cuenta de MA_CUENTAS con MEDIODEPAGO (como el POS).</summary>

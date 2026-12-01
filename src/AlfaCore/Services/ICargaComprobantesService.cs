@@ -49,7 +49,9 @@ public interface ICargaComprobantesService
     /// <summary>Clientes en condiciones de facturación automática a la fecha del filtro (solo consulta).</summary>
     Task<IReadOnlyList<CargaComprobantesFacturacionAutomaticaFila>> BuscarFacturacionAutomaticaAsync(CargaComprobantesFiltro filtro, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<CargaComprobantesFacturacionAutomaticaFila>>([]);
-    /// <summary>Arma y valida la factura automática de un cliente (ensayo revertido): no pide CAE ni graba.</summary>
+    /// <summary>Arma y valida la factura automática de un cliente (ensayo revertido): no pide CAE ni graba.
+    /// En los métodos de facturación automática «cuenta» es la clave de la fila (<see cref="CargaComprobantesFacturacionAutomaticaFila.Clave"/>):
+    /// la cuenta, o «cuenta#sucursal» para una sucursal del cliente.</summary>
     Task<CargaComprobantesFacturacionAutomaticaResultado> PrevisualizarFacturacionAutomaticaAsync(string cuenta, DateTime fechaFacturacion, CancellationToken ct = default)
         => throw new NotSupportedException();
     /// <summary>Asunto, mensaje, envío al emitir y mail de prueba (claves compartidas con el VB6).</summary>

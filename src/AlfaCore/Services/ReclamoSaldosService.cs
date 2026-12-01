@@ -14,8 +14,7 @@ namespace AlfaCore.Services;
 /// </summary>
 public sealed class ReclamoSaldosService(ISessionService sessions, IAppUserSessionService users, IPermissionService permissions,
     IAppEventService events, CorreoSalienteService correo, IConversacionesService conversaciones,
-    IConversacionesConfigService conversacionesConfig, ICentralBasesService centralBases, ICentralClientesService centralClientes,
-    IPortalClienteAutoLoginService portalAutoLogin)
+    IConversacionesConfigService conversacionesConfig, PortalClienteEnlaceService portalEnlace)
 {
     public const string MenuKey = "D6008";
     private const string Grupo = "COBRANZAS";
@@ -375,29 +374,17 @@ public sealed class ReclamoSaldosService(ISessionService sessions, IAppUserSessi
 
     private async Task<PortalCtx> ResolverPortalAsync(bool generar, CancellationToken ct)
     {
-        var baseUrl = ((await conversacionesConfig.GetWhatsAppConfigAsync(ct)).PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
-        if (baseUrl.Length == 0)
-            return new("", "", 0, "Falta la URL pública del sistema (Conversaciones → Configuración): <PORTAL> se envía vacío.", generar);
-        var idBase = sessions.GetActiveSession()?.BaseId ?? 0;
-        var baseCentral = idBase > 0 ? await centralBases.GetByIdAsync(idBase, ct) : null;
-        var cliente = baseCentral is { IdCliente.Length: > 0 } ? await centralClientes.GetByIdClienteAsync(baseCentral.IdCliente, ct) : null;
-        var idWeb = cliente?.IdWeb?.Trim() ?? string.Empty;
-        if (idBase <= 0 || idWeb.Length == 0)
-            return new("", "", 0, "No se pudo resolver la empresa/base para el enlace del portal: <PORTAL> se envía vacío.", generar);
-        return new($"{baseUrl}/{Uri.EscapeDataString(idWeb)}/{idBase}/portal-cliente", idWeb, idBase, "", generar);
+        var c = await portalEnlace.ResolverAsync(ct);
+        return new(c.UrlPortal, c.IdWeb, c.IdBase, c.Problema, generar);
     }
 
     // En vista previa y simulación NO se crea ningún token (no se escribe en la base): se muestra un enlace de ejemplo.
-    private async Task<string> EnlacePortalAsync(PortalCtx p, ReclamoConfig cfg, ReclamoCliente cli, CancellationToken ct)
+    private Task<string> EnlacePortalAsync(PortalCtx p, ReclamoConfig cfg, ReclamoCliente cli, CancellationToken ct)
     {
-        if (!p.Generar) return p.UrlPortal + "/acceso?token=SE-GENERA-AL-ENVIAR";
-        var email = cli.Emails.Split(';')[0].Trim();
-        return await portalAutoLogin.GenerarEnlaceAsync(new PortalClienteGenerarAutoLoginRequestDto
-        {
-            CodigoCliente = cli.Cuenta, RazonSocial = cli.Nombre, Email = email, IdWeb = p.IdWeb, IdBase = p.IdBase,
-            UrlBasePortal = email.Length == 0 ? p.UrlPortal : Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(p.UrlPortal, "email", email),
-            ExpiracionMinutos = Math.Max(1, cfg.PortalDias) * 24 * 60, Reutilizable = true
-        }, ct);
+        var contexto = new PortalClienteEnlaceContexto(p.UrlPortal, p.IdWeb, p.IdBase, p.Problema);
+        return p.Generar
+            ? portalEnlace.GenerarAsync(contexto, cli.Cuenta, cli.Nombre, cli.Emails, cfg.PortalDias, ct)
+            : Task.FromResult(PortalClienteEnlaceService.Ejemplo(contexto));
     }
 
     private async Task<Armado> ArmarAsync(SqlConnection cn, ReclamoConfig cfg, ReclamoCliente cli, IReadOnlyList<ReclamoComprobante> cptes,

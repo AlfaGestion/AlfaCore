@@ -143,6 +143,19 @@ public sealed class FacturaDocumentService(
         public string? UNegocio { get; set; }
     }
 
+    /// <summary>
+    /// Forma de pago de la unidad de negocio del comprobante (Archivos → Unidades de negocio, FORMADEPAGO_UN_x; el texto
+    /// va en ValorAux como el VB6). La misma que usa el mail de facturación con &lt;FORMADEPAGO&gt;. Sin unidad: vacío.
+    /// </summary>
+    private static async Task<string> FormaPagoUnidadAsync(SqlConnection cn, SqlTransaction? tx, string? uNegocio, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(uNegocio)) return string.Empty;
+        return await cn.QuerySingleOrDefaultAsync<string?>(new CommandDefinition("""
+            SELECT TOP (1) COALESCE(NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(max), ValorAux))), ''), NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(max), VALOR))), ''), '')
+            FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
+            """, new { Clave = UnidadesNegocioService.Claves(uNegocio)["FormaDePago"] }, tx, cancellationToken: ct)) ?? string.Empty;
+    }
+
     private sealed class ComprobanteNoSoportadoException() : InvalidOperationException(
         "El comprobante indicado no existe o no es una factura, nota de crédito o débito A/B/C.");
 
@@ -325,10 +338,12 @@ public sealed class FacturaDocumentService(
             transaction: tx, cancellationToken: ct));
 
         var empresa = await BuildEmpresaAsync(cn, tx, header.UNegocio, ct);
+        var formaPago = await FormaPagoUnidadAsync(cn, tx, header.UNegocio, ct);
 
         return new FacturaDocumentData
         {
             Empresa = empresa.Empresa,
+            FormaPago = formaPago,
             CondicionIvaEmisor = empresa.CondicionIva,
             IngresosBrutosEmisor = empresa.IngresosBrutos,
             InicioActividadesEmisor = empresa.InicioActividades,

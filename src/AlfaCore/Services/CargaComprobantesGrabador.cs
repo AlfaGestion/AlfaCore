@@ -78,13 +78,16 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
         p.Add("VendedorDirecta", string.IsNullOrWhiteSpace(plan.Directa?.Vendedor) ? null : plan.Directa.Vendedor.Trim());
         p.Add("DepositoDirecta", CodigoPk.Format(plan.Origen.Deposito, 4));
         p.Add("ListaDirecta", string.IsNullOrWhiteSpace(plan.Origen.Lista) ? null : CodigoPk.Format(plan.Origen.Lista, 4));
+        // Con sucursal del cliente, razón social, domicilio, documento y vendedor salen de la sucursal (V_mv_vta).
+        var sucursalCuenta = plan.Directa?.SucursalCuenta ?? 0;
+        p.Add("SucursalCuenta", sucursalCuenta);
         var fuenteCabecera = plan.Directa is null
             ? "dbo.V_MV_CPTE c JOIN dbo.VT_CLIENTES cl ON LTRIM(RTRIM(cl.CODIGO))=LTRIM(RTRIM(c.CUENTA)) WHERE c.ID=@Id"
-            : """
-              dbo.VT_CLIENTES cl CROSS APPLY
+            : $"""
+              {CargaComprobantesReceptor.Fuente(sucursalCuenta)} cl CROSS APPLY
                 (SELECT @ClaseDirecta CLASEPRECIO,@ObservacionesDirecta OBSERVACIONES,
                   COALESCE((SELECT TOP (1) v.IdVendedor FROM dbo.V_TA_VENDEDORES v WHERE LTRIM(RTRIM(v.IdVendedor))=@VendedorDirecta),cl.IdVendedor) IdVendedor,
-                  @DepositoDirecta IdDeposito,@ListaDirecta IdLista,0 SucursalCuenta) c
+                  @DepositoDirecta IdDeposito,@ListaDirecta IdLista,@SucursalCuenta SucursalCuenta) c
               WHERE LTRIM(RTRIM(cl.CODIGO))=LTRIM(RTRIM(@Cuenta))
               """;
         var id = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"""
@@ -278,12 +281,13 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
         if (plan.Directa?.FacturacionAutomaticaCuenta is { Length: > 0 } cuentaAutomatica)
         {
             // Mismo efecto que V_mv_vta en v_FacturacionAutomatica: fecha de la última factura automática
-            // y una cuota más en los conceptos en cuotas que se facturaron (sucursal 0, cuota pendiente).
+            // y una cuota más en los conceptos en cuotas que se facturaron (cuota pendiente). Solo la sucursal
+            // facturada: cada sucursal es una factura aparte y no puede quedar marcada por la de otra.
             p.Add("CuentaAutomatica", cuentaAutomatica);
             await cn.ExecuteAsync(new CommandDefinition("""
-                UPDATE dbo.MA_CUENTAS_AUTOCPTES SET FechaUltMov=@Fecha WHERE Cuenta=@CuentaAutomatica;
+                UPDATE dbo.MA_CUENTAS_AUTOCPTES SET FechaUltMov=@Fecha WHERE Cuenta=@CuentaAutomatica AND ISNULL(SucursalCuenta,0)=@SucursalCuenta;
                 UPDATE dbo.MA_CUENTAS_AUTOCPTESDET SET NroUltimaCuota=ISNULL(NroUltimaCuota,1)+1
-                WHERE Cuenta=@CuentaAutomatica AND ISNULL(SucursalCuenta,0)=0 AND ISNULL(Cuotas,0)>0 AND ISNULL(NroUltimaCuota,0)<=Cuotas;
+                WHERE Cuenta=@CuentaAutomatica AND ISNULL(SucursalCuenta,0)=@SucursalCuenta AND ISNULL(Cuotas,0)>0 AND ISNULL(NroUltimaCuota,0)<=Cuotas;
                 """, p, tx, cancellationToken: ct));
         }
         if (plan.Origenes is not null)
@@ -328,6 +332,13 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             UPDATE dbo.V_TA_CPTE SET {columnaNumero}=CASE WHEN ISNULL({columnaNumero},0)<@NumeroFiscal+1 THEN @NumeroFiscal+1 ELSE {columnaNumero} END
             WHERE LTRIM(RTRIM(CODIGO))=@TipoDestino AND Talonario=@Talonario;
             """, Agregar(p, "Talonario", plan.Talonario), tx, cancellationToken: ct));
+        // Historial de acciones del comprobante (V_MV_CpteAcciones), como V_mv_vta al grabar: el alta con usuario,
+        // asiento y cuenta. En la misma transacción: la vista previa (que revierte) no deja rastro.
+        await ComprobanteAcciones.RegistrarAsync(cn, tx, plan.Tc, comprobante, ComprobanteAcciones.Alta, plan.Usuario,
+            plan.Directa?.FacturacionAutomaticaCuenta is { Length: > 0 } ? "AlfaCore · Facturación automática" : "AlfaCore · Carga de comprobantes", ct,
+            comentario: "Alta desde AlfaCore", asiento: numeroAsiento,
+            periodo: string.IsNullOrWhiteSpace(plan.Periodo) ? null : plan.Periodo.Trim(),
+            tipoReg: string.IsNullOrWhiteSpace(plan.Subdiario) ? null : plan.Subdiario, fecha: plan.Fecha, cuenta: plan.Origen.Cuenta.Trim());
         return new() { Operacion = operacion, OrigenId = plan.OrigenId, Borrador = plan.Directa?.Borrador, UnidadNegocio = plan.UnidadNegocio,
             Tc = plan.Tc, FacturaAsociadaId = plan.Directa?.FacturaAsociadaId,
             Estado = "GRABADA", FacturaId = id, Comprobante = comprobante, NumeroAsiento = numeroAsiento, Cobranza = cobranza,

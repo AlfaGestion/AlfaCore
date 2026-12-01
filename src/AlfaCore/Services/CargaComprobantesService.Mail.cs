@@ -17,6 +17,8 @@ public sealed partial class CargaComprobantesService
     private const string ClaveMensaje = "TP_V_FACTAUTOMATICA_TXTMENSAJE";
     private const string ClaveEnviarAlEmitir = "TP_V_FACTAUTOMATICA_CHKEMAILAUTO";
     private const string ClaveMailPrueba = "ALFACORE_MAIL_PRUEBA";
+    /// <summary>Días de vigencia del enlace personal al Portal Cliente de la marca &lt;PORTAL&gt;.</summary>
+    private const string ClavePortalDias = "VENTAS-MAIL-PORTAL-DIAS";
 
     public Task<ComprobanteMailConfig> GetMailConfigAsync(CancellationToken ct = default)
         => ExecuteAsync("MailConfig", async (cn, _, token) => await LeerMailConfigAsync(cn, token), ct);
@@ -71,7 +73,8 @@ public sealed partial class CargaComprobantesService
                     ? $"El mail del cliente no es válido ({string.Join(", ", invalidos)}). Corregilo en la ficha del cliente."
                     : $"El destinatario no es un mail válido ({string.Join(", ", invalidos)}). Revisá la dirección en «Para»."
                 : "El cliente no tiene mail cargado. Agregalo en la ficha del cliente (podés poner varios separados por «;»)." };
-        var asuntoFinal = await ArmarTextoAsync(cn, asunto ?? config.Asunto, datos, ct);
+        var asuntoFinal = (await ArmarTextoAsync(cn, asunto ?? config.Asunto, datos, ct))
+            .Replace(PortalClienteEnlaceService.Marca, string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
         var mensajeFinal = await ArmarTextoAsync(cn, mensaje ?? config.Mensaje, datos, ct);
         IReadOnlyList<string> destinos = validos;
         if (config.MailPrueba.Length > 0)
@@ -87,12 +90,16 @@ public sealed partial class CargaComprobantesService
         {
             var pdfBytes = await documents.GeneratePdfAsync(datos.Tc, datos.IdComprobante, datos.Unidad.Length == 0 ? null : datos.Unidad, ct);
             cuenta = await correo.ResolverAsync(cn, ctx.Usuario, ct);
+            var (portalHtml, avisoPortal) = await PortalMailAsync(cn, mensajeFinal, datos, validos, ct);
+            // <PORTAL> se reemplaza recién en el HTML (botón con el enlace personal); el registro guarda la marca, no el enlace.
             var html = "<div style=\"font-family:Arial,sans-serif;font-size:14px\">" +
-                       WebUtility.HtmlEncode(mensajeFinal).Replace("\r\n", "\n").Replace("\n", "<br />") + "</div>";
+                       WebUtility.HtmlEncode(mensajeFinal).Replace("\r\n", "\n").Replace("\n", "<br />")
+                           .Replace(WebUtility.HtmlEncode(PortalClienteEnlaceService.Marca), portalHtml, StringComparison.OrdinalIgnoreCase) + "</div>";
             await correo.EnviarAsync(cn, cuenta, destinos, asuntoFinal, html, [new(archivo, pdfBytes)], ct);
             await RegistrarEnvioAsync(cn, ctx, datos, cuenta, string.Join(";", destinos), asuntoFinal, mensajeFinal, archivo, "OK", ct);
             var texto = config.MailPrueba.Length > 0 ? $"Enviado en modo prueba a {config.MailPrueba} (iba a {string.Join(", ", validos)})." : $"Enviado a {string.Join(", ", destinos)}.";
             if (invalidos.Count > 0) texto += $" Se omitieron mails inválidos: {string.Join(", ", invalidos)}.";
+            if (avisoPortal is not null) texto += $" {avisoPortal}";
             return new() { Enviado = true, Para = string.Join(", ", destinos), Mensaje = texto };
         }
         catch (Exception ex) when (ex is InvalidOperationException or SmtpException or AppUserFacingException or FormatException)
@@ -102,6 +109,31 @@ public sealed partial class CargaComprobantesService
             if (ex is SmtpException)
                 await events.LogErrorAsync("CargaComprobantes", "EnviarMail", ex, motivo, new { datos.Tc, datos.IdComprobante }, ct: CancellationToken.None);
             return new() { Enviado = false, Para = string.Join(", ", destinos), Mensaje = motivo };
+        }
+    }
+
+    /// <summary>
+    /// Botón con el enlace personal al Portal Cliente (como &lt;PORTAL&gt; del Reclamo de saldos), solo si el mensaje
+    /// usa la marca. Se genera al enviar (crea el token); si no se puede, el mail sale sin el botón y se avisa.
+    /// </summary>
+    private async Task<(string Html, string? Aviso)> PortalMailAsync(SqlConnection cn, string mensaje, DatosComprobanteMail datos,
+        IReadOnlyList<string> mails, CancellationToken ct)
+    {
+        if (!mensaje.Contains(PortalClienteEnlaceService.Marca, StringComparison.OrdinalIgnoreCase)) return (string.Empty, null);
+        if (portalEnlace is null) return (string.Empty, "El enlace al portal no está disponible en este servidor: el mail salió sin el botón.");
+        var contexto = await portalEnlace.ResolverAsync(ct);
+        if (contexto.Problema.Length > 0) return (string.Empty, contexto.Problema);
+        var dias = int.TryParse((await CorreoSalienteService.LeerConfigAsync(cn, ClavePortalDias, ct)).Trim(), out var d) && d > 0 ? Math.Min(d, 90) : 30;
+        try
+        {
+            var url = await portalEnlace.GenerarAsync(contexto, datos.Cuenta, datos.Nombre, string.Join(";", mails), dias, ct);
+            return (ReclamoSaldosPlantilla.PortalHtml(url, DateTime.Today.AddDays(dias)), null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await events.LogErrorAsync("CargaComprobantes", "EnlacePortalMail", ex, "No se pudo generar el enlace al portal.",
+                new { datos.Tc, datos.IdComprobante }, ct: CancellationToken.None);
+            return (string.Empty, "No se pudo generar el enlace al portal: el mail salió sin el botón.");
         }
     }
 
@@ -146,10 +178,15 @@ public sealed partial class CargaComprobantesService
     {
         var datos = await cn.QuerySingleOrDefaultAsync<DatosComprobanteMail>(new CommandDefinition("""
             SELECT TOP (1) LTRIM(RTRIM(c.TC)) Tc, LTRIM(RTRIM(c.IDCOMPROBANTE)) IdComprobante, c.FECHA Fecha,
-                LTRIM(RTRIM(ISNULL(c.CUENTA,''))) Cuenta, COALESCE(NULLIF(LTRIM(RTRIM(cl.RAZON_SOCIAL)),''), ISNULL(c.NOMBRE,'')) Nombre,
-                ISNULL(c.IMPORTE,0) Importe, LTRIM(RTRIM(ISNULL(c.UNEGOCIO,''))) Unidad, LTRIM(RTRIM(ISNULL(cl.MAIL,''))) Mail
+                LTRIM(RTRIM(ISNULL(c.CUENTA,''))) Cuenta,
+                COALESCE(NULLIF(LTRIM(RTRIM(s.RAZON_SOCIAL)),''), NULLIF(LTRIM(RTRIM(cl.RAZON_SOCIAL)),''), ISNULL(c.NOMBRE,'')) Nombre,
+                ISNULL(c.IMPORTE,0) Importe, LTRIM(RTRIM(ISNULL(c.UNEGOCIO,''))) Unidad,
+                COALESCE(NULLIF(LTRIM(RTRIM(s.MAIL)),''), LTRIM(RTRIM(ISNULL(cl.MAIL,'')))) Mail
             FROM dbo.V_MV_CPTE c
             LEFT JOIN dbo.VT_CLIENTES cl ON LTRIM(RTRIM(cl.CODIGO)) = LTRIM(RTRIM(c.CUENTA))
+            -- Factura a una sucursal del cliente: nombre y mail de la sucursal (MA_CUENTASSUC).
+            LEFT JOIN dbo.MA_CUENTASSUC s ON ISNULL(c.SucursalCuenta,0) > 0
+                AND LTRIM(RTRIM(s.CODIGO)) = LTRIM(RTRIM(c.CUENTA)) AND s.SUCURSAL = c.SucursalCuenta
             WHERE LTRIM(RTRIM(c.TC)) = @Tc AND c.IDCOMPROBANTE = @Id AND ISNULL(c.IDCOMPLEMENTO,0) = 0;
             """, new { Tc = tc.Trim(), Id = idComprobante.Trim() }, cancellationToken: ct))
             ?? throw new CargaComprobantesReglaException("No se encontró el comprobante.");

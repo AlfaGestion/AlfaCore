@@ -224,7 +224,7 @@ else
 @if (_confirmarEmisionFa)
 {
     <AlfaConfirmDialog Open="true" Title="@(EmisionReal ? "Emitir facturas REALES" : "Emitir facturación automática")"
-        Message="@($"Se emitirán {_seleccionFa.Count} factura(s) por {Moneda(_filasFa.Where(f => _seleccionFa.Contains(f.Cuenta)).Sum(f => f.Importe))} sin IVA, con fecha {FechaFaAplicada:dd/MM/yyyy}.")"
+        Message="@($"Se emitirán {_seleccionFa.Count} factura(s) por {Moneda(_filasFa.Where(f => _seleccionFa.Contains(f.Clave)).Sum(f => f.Importe))} sin IVA, con fecha {FechaFaAplicada:dd/MM/yyyy}.")"
         SecondaryMessage="@((EmisionReal
                 ? "FACTURAS REALES con validez fiscal: por cada cliente se pide CAE en ARCA producción y se graban factura, cuenta corriente y asiento; además se actualiza su última factura automática y las cuotas. Un error en un cliente no detiene a los demás."
                 : "Homologación: por cada cliente se pide CAE de prueba y se graban factura, cuenta corriente y asiento; además se actualiza su última factura automática y las cuotas. Un error en un cliente no detiene a los demás.")
@@ -234,7 +234,7 @@ else
 @if (_confirmarProformaFa is { Count: > 0 } proformas)
 {
     <AlfaConfirmDialog Open="true" Title="Emitir como proforma"
-        Message="@($"Se emitirán {proformas.Count} proforma(s) (FP) por {Moneda(_filasFa.Where(f => proformas.Contains(f.Cuenta)).Sum(f => f.Importe))} sin IVA, con fecha {FechaFaAplicada:dd/MM/yyyy}.")"
+        Message="@($"Se emitirán {proformas.Count} proforma(s) (FP) por {Moneda(_filasFa.Where(f => proformas.Contains(f.Clave)).Sum(f => f.Importe))} sin IVA, con fecha {FechaFaAplicada:dd/MM/yyyy}.")"
         SecondaryMessage="@("Para cuando ARCA no responde o rechaza: la proforma no pide CAE ni va a ARCA. Se graba con cuenta corriente y asiento y se actualiza la última factura automática del cliente, así no se factura dos veces. Más adelante se podrá convertir en factura electrónica."
             + (_enviarMailFa ? " También se envía por mail." : ""))"
         ConfirmLabel="Emitir proforma" OnConfirm="EmitirProformaFaAsync" OnCancel="() => _confirmarProformaFa = null" />
@@ -346,7 +346,7 @@ else
     private void SeleccionarTodosFa(bool valor)
     {
         _seleccionFa.Clear();
-        if (valor) foreach (var f in _filasFa) _seleccionFa.Add(f.Cuenta);
+        if (valor) foreach (var f in _filasFa) _seleccionFa.Add(f.Clave);
         UpdateHeader();
     }
 
@@ -500,8 +500,8 @@ else
         if (_busy || _disposed || (comoProforma ? proformas!.Count == 0 : _seleccionFa.Count == 0)) return;
         var fecha = FechaFaAplicada;
         var elegidas = comoProforma ? new HashSet<string>(proformas!, StringComparer.OrdinalIgnoreCase) : _seleccionFa;
-        var cuentas = FilasFaOrdenadas.Select(f => f.Cuenta).Where(elegidas.Contains).ToList();
-        var clientes = _filasFa.ToDictionary(f => f.Cuenta, f => f.Cliente, StringComparer.OrdinalIgnoreCase);
+        var cuentas = FilasFaOrdenadas.Select(f => f.Clave).Where(elegidas.Contains).ToList();
+        var clientes = _filasFa.ToDictionary(f => f.Clave, f => f.SucursalCuenta > 0 ? $"{f.Cliente} · Suc. {f.SucursalCuenta}" : f.Cliente, StringComparer.OrdinalIgnoreCase);
         var mailAlEmitir = emitir && _enviarMailFa;
         var p = new ProcesoFa { Accion = comoProforma ? "Emitiendo proformas" : emitir ? "Emitiendo facturas" : "Validando facturas", Total = cuentas.Count, ConMail = mailAlEmitir };
         _procesoFa = p; _cancelarFa = new CancellationTokenSource();
@@ -581,7 +581,7 @@ else
         {
             if (_filasFa.Count == 0) return;
             var fecha = FechaFaAplicada;
-            var seleccion = _filasFa.Where(f => _seleccionFa.Contains(f.Cuenta)).ToList();
+            var seleccion = _filasFa.Where(f => _seleccionFa.Contains(f.Clave)).ToList();
             var nunca = _filasFa.Count(f => f.FechaUltimoMovimiento is null);
             var porUnidad = string.Join(" · ", _filasFa.GroupBy(f => f.UnidadNegocio.Length == 0 ? "sin unidad" : $"U{f.UnidadNegocio}")
                 .OrderBy(g => g.Key).Select(g => $"{g.Key}: {g.Count()}"));
@@ -680,7 +680,7 @@ else
             _result = null;
             _seleccionados.Clear();
             // Al reconsultar se conserva la selección de los clientes que siguen en la lista; los resultados se limpian.
-            _seleccionFa.IntersectWith(_filasFa.Select(f => f.Cuenta));
+            _seleccionFa.IntersectWith(_filasFa.Select(f => f.Clave));
             _resultadosFa.Clear();
         }
         else
@@ -730,12 +730,13 @@ else
         }
     }
 
-    private Task AbrirClienteAsync(string cuenta)
+    private Task AbrirClienteAsync(string cuenta, int sucursal = 0)
     {
-        // Abre la ficha en otra pestaña para no perder la lista consultada.
+        // Abre la ficha en otra pestaña para no perder la lista consultada (con sucursal, en esa sucursal).
         var path = new Uri(Navigation.Uri).AbsolutePath;
         var indice = path.IndexOf("/ventas/carga-comprobantes", StringComparison.OrdinalIgnoreCase);
-        var url = (indice >= 0 ? path[..indice] : string.Empty) + "/clientes?editar=" + Uri.EscapeDataString(cuenta);
+        var url = (indice >= 0 ? path[..indice] : string.Empty) + "/clientes?editar=" + Uri.EscapeDataString(cuenta)
+            + (sucursal > 0 ? "&sucursal=" + sucursal : string.Empty);
         return Js.InvokeVoidAsync("open", url, "_blank").AsTask();
     }
 
@@ -813,10 +814,10 @@ else
                     <tbody>
                     @foreach (var fila in FilasFaOrdenadas)
                     {
-                        <tr @key="fila.Cuenta" class="@(_cuentaEnCursoFa == fila.Cuenta ? "cc-fa-en-curso" : null)">
-                            <td><AlfaCheckbox Value="@_seleccionFa.Contains(fila.Cuenta)" ValueChanged="v => SeleccionarFa(fila.Cuenta, v == true)" Disabled="@_busy">@fila.CtaCodigo</AlfaCheckbox></td>
+                        <tr @key="fila.Clave" class="@(_cuentaEnCursoFa == fila.Clave ? "cc-fa-en-curso" : null)">
+                            <td><AlfaCheckbox Value="@_seleccionFa.Contains(fila.Clave)" ValueChanged="v => SeleccionarFa(fila.Clave, v == true)" Disabled="@_busy">@fila.CtaCodigo</AlfaCheckbox></td>
                             <td>@fila.CtaCodigo</td>
-                            <td><strong>@fila.Cliente</strong></td>
+                            <td><strong>@fila.Cliente</strong>@if (fila.SucursalCuenta > 0) { <small class="cc-fa-sucursal" title="Sucursal del cliente: factura aparte con sus propios datos fiscales">Suc. @fila.SucursalCuenta@(fila.SucursalNombre.Length > 0 ? $" · {fila.SucursalNombre}" : "")</small> }</td>
                             <td>@fila.ConceptoFactura</td>
                             <td>@fila.Tc</td>
                             <td>@fila.Periodicidad</td>
@@ -825,12 +826,12 @@ else
                             <td>@(string.IsNullOrWhiteSpace(fila.VendedorNombre) ? fila.Vendedor : fila.VendedorNombre)</td>
                             <td class="cc-number">@fila.Conceptos</td>
                             <td class="cc-number"><strong>@Moneda(fila.Importe)</strong></td>
-                            <td class="cc-fa-resultado">@RenderResultadoFa(fila.Cuenta)</td>
+                            <td class="cc-fa-resultado">@RenderResultadoFa(fila.Clave)</td>
                             <td class="cc-fa-acciones">
                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-file-earmark-pdf" Disabled="@(_busy || _pdfPrevioCuenta is not null)"
-                                            Loading="@(_pdfPrevioCuenta == fila.Cuenta)" OnClick="_ => VerPdfPrevioAsync(fila.Cuenta)">@(_pdfPrevioCuenta == fila.Cuenta ? "Generando…" : "PDF previo")</AlfaButton>
-                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="_ => AbrirClienteAsync(fila.Cuenta)">Ver ficha</AlfaButton>
-                                @if (_pdfErrores.TryGetValue(fila.Cuenta, out var errorPdf))
+                                            Loading="@(_pdfPrevioCuenta == fila.Clave)" OnClick="_ => VerPdfPrevioAsync(fila.Clave)">@(_pdfPrevioCuenta == fila.Clave ? "Generando…" : "PDF previo")</AlfaButton>
+                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="_ => AbrirClienteAsync(fila.Cuenta, fila.SucursalCuenta)">Ver ficha</AlfaButton>
+                                @if (_pdfErrores.TryGetValue(fila.Clave, out var errorPdf))
                                 {
                                     <small class="cc-fa-pdf-error">@errorPdf</small>
                                 }
@@ -838,7 +839,7 @@ else
                         </tr>
                     }
                     <tr class="cc-totals">
-                        <td colspan="9"><strong>Total · @_filasFa.Count cliente(s)</strong>@if (_seleccionFa.Count > 0) { <span> · @_seleccionFa.Count seleccionado(s) por @Moneda(_filasFa.Where(f => _seleccionFa.Contains(f.Cuenta)).Sum(f => f.Importe))</span> }</td>
+                        <td colspan="9"><strong>Total · @_filasFa.Count cliente(s)</strong>@if (_seleccionFa.Count > 0) { <span> · @_seleccionFa.Count seleccionado(s) por @Moneda(_filasFa.Where(f => _seleccionFa.Contains(f.Clave)).Sum(f => f.Importe))</span> }</td>
                         <td class="cc-number">@_filasFa.Sum(f => f.Conceptos)</td>
                         <td class="cc-number"><strong>@Moneda(_filasFa.Sum(f => f.Importe))</strong></td>
                         <td colspan="2">@_progresoFa</td>

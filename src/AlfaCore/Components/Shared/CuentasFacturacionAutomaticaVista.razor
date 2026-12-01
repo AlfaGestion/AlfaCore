@@ -61,13 +61,15 @@
     }
     else
     {
+        @RenderTarjetas()
         <DataTable Titulo="Facturación automática por cliente"
-                   Subtitulo="@($"{Filas.Count} cliente(s) con facturación activa · Abono = líneas con <PERIODO> · Total = lo que se factura por período (sin cuotas cumplidas)")">
+                   Subtitulo="@SubtituloPorCliente">
             <Header>
                 <tr>
                     <th>@RenderTodos()</th>
                     @Th("codigo", "Código")
                     @Th("cliente", "Cliente")
+                    @if (ColumnaSucursal) { @Th("sucursal", "Sucursal") }
                     @Th("contacto", "Contacto")
                     @Th("ultmov", "Últ. mov.")
                     @Th("periodicidad", "Periodicidad")
@@ -76,24 +78,43 @@
                     @Th("vendedor", "Vendedor")
                     @Th("abono", "Abono", true)
                     @Th("otros", "Otros", true)
-                    @Th("total", "Total", true)
+                    @Th("total", "Total s/IVA", true)
+                    @Th("totaliva", "Total c/IVA", true)
                     @Th("conceptos", "Conceptos", true)
                     <th></th>
                 </tr>
             </Header>
             <Rows>
-                @if (Filas.Count == 0)
+                @if (FilasVisibles.Count == 0)
                 {
-                    <tr><td colspan="14"><AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="Sin clientes" Message="No hay clientes con facturación automática activa para esta búsqueda." /></td></tr>
+                    <tr><td colspan="16"><AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="Sin clientes" Message="No hay clientes con facturación automática activa para esta búsqueda." /></td></tr>
                 }
                 else
                 {
                     @foreach (var fila in Ordenadas)
                     {
-                        <tr class="fa-vista__fila" @ondblclick="() => OnAbrir.InvokeAsync(fila.Codigo)" title="Doble clic para abrir la ficha">
+                        var problemas = fila.Problemas;
+                        <tr class="fa-vista__fila @(fila.SucursalInvalida && fila.Sucursal > 0 ? "is-cumplido" : null)" @ondblclick="() => OnAbrir.InvokeAsync(Clave(fila))" title="Doble clic para abrir la ficha">
                             <td>@RenderMarca(fila.Codigo)</td>
                             <td>@fila.CtaCodigo</td>
-                            <td><strong>@fila.RazonSocial</strong></td>
+                            <td>
+                                <strong>@fila.RazonSocial</strong>
+                                @if (problemas.Count > 0)
+                                {
+                                    <span class="fa-vista__problema" title="@string.Join(" · ", problemas)"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> @string.Join(" · ", problemas)</span>
+                                }
+                            </td>
+                            @if (ColumnaSucursal)
+                            {
+                                <td>
+                                    @if (fila.Sucursal > 0)
+                                    {
+                                        <span>@fila.Sucursal@(fila.SucursalNombre.Length > 0 ? $" · {fila.SucursalNombre}" : "")</span>
+                                        @if (fila.SucursalInvalida) { <span class="fa-vista__tag">baja</span> }
+                                    }
+                                    else { <span class="fa-vista__muted">Principal</span> }
+                                </td>
+                            }
                             <td>@fila.Contacto</td>
                             <td>@Fecha(fila.FechaUltMov)</td>
                             <td>@fila.Periodicidad</td>
@@ -102,16 +123,18 @@
                             <td>@(string.IsNullOrWhiteSpace(fila.VendedorNombre) ? fila.VendedorCodigo : $"{fila.VendedorCodigo} · {fila.VendedorNombre}")</td>
                             <td style="text-align:right;">@Moneda(fila.Abono)</td>
                             <td style="text-align:right;">@Moneda(fila.Otros)</td>
-                            <td style="text-align:right;"><strong>@Moneda(fila.Total)</strong></td>
+                            <td style="text-align:right;">@Moneda(fila.Total)</td>
+                            <td style="text-align:right;" title="@(fila.Iva == 0 ? "Sin IVA: factura C, proforma o receptor exento" : $"IVA {Moneda(fila.Iva)}")"><strong>@Moneda(fila.TotalConIva)</strong></td>
                             <td style="text-align:right;">@fila.Conceptos</td>
-                            <td>@RenderAbrir(fila.Codigo)</td>
+                            <td>@RenderAbrir(Clave(fila))</td>
                         </tr>
                     }
                     <tr class="data-table__totals">
-                        <td colspan="9" class="gd-totals-label">Total (@Filas.Count clientes)</td>
-                        <td style="text-align:right;">@Moneda(Filas.Sum(f => f.Abono))</td>
-                        <td style="text-align:right;">@Moneda(Filas.Sum(f => f.Otros))</td>
-                        <td style="text-align:right;">@Moneda(Filas.Sum(f => f.Total))</td>
+                        <td colspan="@(ColumnaSucursal ? 10 : 9)" class="gd-totals-label">Total (@FilasVisibles.Count clientes)</td>
+                        <td style="text-align:right;">@Moneda(FilasVisibles.Sum(f => f.Abono))</td>
+                        <td style="text-align:right;">@Moneda(FilasVisibles.Sum(f => f.Otros))</td>
+                        <td style="text-align:right;">@Moneda(FilasVisibles.Sum(f => f.Total))</td>
+                        <td style="text-align:right;">@Moneda(FilasVisibles.Sum(f => f.TotalConIva))</td>
                         <td colspan="2"></td>
                     </tr>
                 }
@@ -127,6 +150,95 @@
     /// <summary>Códigos seleccionados (compartido con la página, para las acciones por lote).</summary>
     [Parameter] public HashSet<string>? Seleccion { get; set; }
     [Parameter] public EventCallback OnSeleccionCambiada { get; set; }
+    /// <summary>UsaSucursalCliente y meses sin aumento (TA_CONFIGURACION).</summary>
+    [Parameter] public FacturacionAutomaticaOpcionesDto Opciones { get; set; } = new();
+
+    // OnAbrir recibe la cuenta, o «cuenta#sucursal» para abrir la ficha en esa sucursal.
+    private static string Clave(FacturacionAutomaticaVistaFilaDto f) => f.Sucursal > 0 ? $"{f.Codigo}#{f.Sucursal}" : f.Codigo;
+
+    // La columna Sucursal solo con UsaSucursalCliente=SI y algún cliente con sucursal.
+    private bool ColumnaSucursal => !PorConcepto && Opciones.UsaSucursalCliente && Filas.Any(f => f.Sucursal > 0);
+
+    private string SubtituloPorCliente => _tarjeta.Length == 0
+        ? $"{Filas.Count} cliente(s) con facturación activa · Abono = líneas con <PERIODO> · Total = lo que se factura por período (sin cuotas cumplidas) · c/IVA como lo liquida la factura"
+        : $"{FilasVisibles.Count} de {Filas.Count} · filtrado por «{TituloTarjeta(_tarjeta)}» (clic de nuevo en la tarjeta para ver todos)";
+
+    // ── Tarjetas (vista por cliente): resumen y filtro rápido de la tabla ─────────────
+    private string _tarjeta = string.Empty;
+    private const string TPendientes = "pendientes", TSinAumento = "sinaumento", TProblemas = "problemas", TProformas = "proformas", TMensual = "mensual";
+
+    private static string TituloTarjeta(string t) => t switch
+    {
+        TMensual => "Facturación mensual", TPendientes => "Pendientes de facturar", TSinAumento => "Sin aumento",
+        TProblemas => "Con problemas de datos", TProformas => "Proformas", _ => t
+    };
+
+    private DateTime LimiteSinAumento => DateTime.Today.AddMonths(-Math.Max(1, Opciones.MesesSinAumento));
+    private bool SinAumento(FacturacionAutomaticaVistaFilaDto f) => f.UltimoCambio is null || f.UltimoCambio < LimiteSinAumento;
+    private static bool Facturable(FacturacionAutomaticaVistaFilaDto f) => !(f.Sucursal > 0 && f.SucursalInvalida);
+    private static bool EsMensual(FacturacionAutomaticaVistaFilaDto f) => string.Equals(f.Periodicidad.Trim(), "Mensual", StringComparison.OrdinalIgnoreCase);
+
+    private bool EnTarjeta(FacturacionAutomaticaVistaFilaDto f, string t) => t switch
+    {
+        TMensual => EsMensual(f) && Facturable(f),
+        TPendientes => f.EnCondiciones && Facturable(f) && f.Total > 0,
+        TSinAumento => SinAumento(f) && Facturable(f),
+        TProblemas => f.Problemas.Count > 0,
+        TProformas => f.EsProforma && Facturable(f),
+        _ => true
+    };
+
+    private IReadOnlyList<FacturacionAutomaticaVistaFilaDto> FilasVisibles
+        => PorConcepto || _tarjeta.Length == 0 ? Filas : Filas.Where(f => EnTarjeta(f, _tarjeta)).ToList();
+
+    private void ElegirTarjeta(string t) => _tarjeta = _tarjeta == t ? string.Empty : t;
+
+    protected override void OnParametersSet()
+    {
+        if (PorConcepto) _tarjeta = string.Empty;
+    }
+
+    private static string Corto(decimal v) => Math.Abs(v) >= 1_000_000
+        ? (v / 1_000_000m).ToString("$ #,##0.00 'M'", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
+        : Moneda(v);
+
+    private static string Icono(string bi) => $"<i class=\"bi {bi}\" aria-hidden=\"true\"></i>";
+
+    private RenderFragment RenderTarjetas() => __builder =>
+    {
+        if (Filas.Count == 0) return;
+        var mes = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var mensuales = Filas.Where(f => EnTarjeta(f, TMensual)).ToList();
+        var porUnidad = string.Join(" · ", mensuales.GroupBy(f => f.UnidadNegocio.Trim().Length == 0 ? "sin unidad" : $"U{f.UnidadNegocio.Trim()}")
+            .OrderBy(g => g.Key).Select(g => $"{g.Key} {Corto(g.Sum(f => f.Total))}"));
+        var otras = Filas.Where(f => !EsMensual(f) && Facturable(f)).ToList();
+        var pendientes = Filas.Where(f => EnTarjeta(f, TPendientes)).ToList();
+        var facturadosMes = Filas.Count(f => Facturable(f) && f.FechaUltMov >= mes);
+        var sinAumento = Filas.Where(f => EnTarjeta(f, TSinAumento)).ToList();
+        var problemas = Filas.Where(f => EnTarjeta(f, TProblemas)).ToList();
+        var tipos = problemas.SelectMany(f => f.Problemas.Select(p => p.StartsWith("sucursal") ? "sucursal" : p))
+            .GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key}");
+        var proformas = Filas.Where(f => EnTarjeta(f, TProformas)).ToList();
+        var descMensual = $"c/IVA {Corto(mensuales.Sum(f => f.TotalConIva))} · {porUnidad}"
+            + (otras.Count > 0 ? $" · otras periodicidades {Corto(otras.Sum(f => f.Total))}" : "");
+        <div class="kpi-grid fa-vista__kpis">
+            @Tarjeta(TMensual, "Facturación mensual (s/IVA)", Corto(mensuales.Sum(f => f.Total)), "bi-graph-up", descMensual)
+            @Tarjeta(TPendientes, "Pendientes de facturar hoy", pendientes.Count.ToString("N0"), "bi-hourglass-split",
+                $"{Moneda(pendientes.Sum(f => f.TotalConIva))} c/IVA · {facturadosMes} ya facturado(s) este mes")
+            @Tarjeta(TSinAumento, $"Sin aumento hace +{Opciones.MesesSinAumento} meses", sinAumento.Count.ToString("N0"), "bi-calendar-x",
+                $"{sinAumento.Count(f => f.UltimoCambio is null)} sin cambio registrado · usá Aumentar / redondear")
+            @Tarjeta(TProblemas, "Con problemas de datos", problemas.Count.ToString("N0"), "bi-exclamation-triangle",
+                problemas.Count == 0 ? "Mail, CUIT, unidad y sucursal en orden" : string.Join(" · ", tipos))
+            @Tarjeta(TProformas, "Proformas (sin CAE)", proformas.Count.ToString("N0"), "bi-file-earmark-text",
+                $"{Moneda(proformas.Sum(f => f.Total))} · facturas: {Filas.Count(f => !f.EsProforma && Facturable(f))}")
+        </div>
+    };
+
+    private RenderFragment Tarjeta(string clave, string titulo, string valor, string icono, string descripcion) =>
+        @<button type="button" class="fa-vista__kpi @(_tarjeta == clave ? "is-active" : null)" aria-pressed="@(_tarjeta == clave ? "true" : "false")"
+                 title="@(_tarjeta == clave ? "Ver todos" : $"Filtrar la tabla: {TituloTarjeta(clave)}")" @onclick="() => ElegirTarjeta(clave)">
+            <KpiCard Titulo="@titulo" Valor="@valor" Icono="@Icono(icono)" Descripcion="@descripcion" Destacado="@(_tarjeta == clave)" />
+        </button>;
 
     // Se selecciona el cliente: en la vista por concepto marcar una línea marca todas las de ese cliente.
     private bool Marcado(string codigo) => Seleccion?.Contains(codigo) == true;
@@ -185,12 +297,15 @@
                 "abono" => f => f.Abono,
                 "otros" => f => f.Otros,
                 "total" => f => f.Total,
+                "totaliva" => f => f.TotalConIva,
+                "sucursal" => f => f.Sucursal,
                 "conceptos" => f => f.Conceptos,
                 _ => null
             };
+            var filas = FilasVisibles;
             if (clave is null)
-                return Filas;
-            return _ordenDesc ? Filas.OrderByDescending(clave) : Filas.OrderBy(clave);
+                return filas;
+            return _ordenDesc ? filas.OrderByDescending(clave) : filas.OrderBy(clave);
         }
     }
 
