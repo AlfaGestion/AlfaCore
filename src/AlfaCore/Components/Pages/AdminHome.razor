@@ -754,7 +754,7 @@
                     <h2>@(_editingBase ? "Editar base" : "Registrar base")</h2>
                     <p>La base queda asociada al cliente seleccionado.</p>
                 </div>
-                <AlfaIconButton Icon="bi bi-x-lg" Label="Cerrar" Size="AlfaSize.Sm" OnClick="_ => CancelBaseEditor()" />
+                <button type="button" class="alfa-icon-button" aria-label="Cerrar" @onclick="CancelBaseEditor"><i class="bi bi-x-lg"></i></button>
             </header>
             @if (!string.IsNullOrWhiteSpace(_error))
             {
@@ -762,37 +762,25 @@
             }
             <div class="alfa-dialog__body">
         <div class="adm-grid">
-            <AlfaInput Label="Nombre" Required="true" Value="@_baseForm.Nombre" ValueChanged="v => _baseForm.Nombre = v ?? string.Empty" />
-            <AlfaInput Label="Server" Required="true" Value="@_baseForm.DbServer" ValueChanged="v => _baseForm.DbServer = v ?? string.Empty" />
-            <AlfaInput Label="Base" Required="true" Value="@_baseForm.DbName" ValueChanged="v => _baseForm.DbName = v ?? string.Empty" />
-            <AlfaInput Label="Usuario" Value="@_baseForm.DbUser" ValueChanged="v => _baseForm.DbUser = v ?? string.Empty" />
-            <AlfaInput Label="Contraseña" Value="@_baseForm.DbPassword" ValueChanged="v => _baseForm.DbPassword = v ?? string.Empty" />
-            <AlfaInput Label="Licencia del cliente"
-                       Value="@_baseLicencia"
-                       ValueChanged="v => _baseLicencia = v ?? string.Empty"
-                       MaxLength="20"
-                       Placeholder="@_baseForm.IdCliente"
-                       HelpText="Es la misma para todas las bases del cliente. Se carga en Propiedades de consola → Registro del sistema de escritorio." />
+            <label class="alfa-field"><span class="alfa-field__label">Nombre *</span><input class="alfa-input__control" value="@_baseForm.Nombre" @oninput="e => _baseForm.Nombre = e.Value?.ToString() ?? string.Empty" /></label>
+            <label class="alfa-field"><span class="alfa-field__label">Server *</span><input class="alfa-input__control" value="@_baseForm.DbServer" @oninput="e => _baseForm.DbServer = e.Value?.ToString() ?? string.Empty" /></label>
+            <label class="alfa-field"><span class="alfa-field__label">Base *</span><input class="alfa-input__control" value="@_baseForm.DbName" @oninput="e => _baseForm.DbName = e.Value?.ToString() ?? string.Empty" /></label>
+            <label class="alfa-field"><span class="alfa-field__label">Usuario</span><input class="alfa-input__control" value="@_baseForm.DbUser" @oninput="e => _baseForm.DbUser = e.Value?.ToString() ?? string.Empty" /></label>
+            <label class="alfa-field"><span class="alfa-field__label">Contraseña</span><input class="alfa-input__control" value="@_baseForm.DbPassword" @oninput="e => _baseForm.DbPassword = e.Value?.ToString() ?? string.Empty" /></label>
+            <label class="alfa-field"><span class="alfa-field__label">Licencia del cliente</span><input class="alfa-input__control" maxlength="20" placeholder="@_baseForm.IdCliente" value="@_baseLicencia" @oninput="e => _baseLicencia = e.Value?.ToString() ?? string.Empty" /><small>Es la misma para todas las bases del cliente.</small></label>
         </div>
         <div class="adm-section">
             <h4>Alfa GO</h4>
             <p class="adm-hint">Activá Alfa GO para esta base y elegí la versión de API que va a utilizar.</p>
             <div class="adm-grid">
-                <AlfaSelect Label="Versión de la API"
-                            Required="true"
-                            Value="@_alfaGoBaseConfig.VersionApi"
-                            ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty"
-                            Options="AlfaGoApiVersionOptions"
-                            Placeholder="Elegí v2 o v3..." />
-                <div class="adm-flags">
-                    <AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Activar Alfa GO para esta base</AlfaCheckbox>
-                </div>
+                <label class="alfa-field"><span class="alfa-field__label">Versión de la API</span><select class="alfa-select__control" value="@_alfaGoBaseConfig.VersionApi" @onchange="e => _alfaGoBaseConfig.VersionApi = e.Value?.ToString() ?? string.Empty"><option value="">Elegí v2 o v3...</option><option value="v2">v2</option><option value="v3">v3</option></select></label>
+                <label class="adm-flags"><input type="checkbox" checked="@_alfaGoBaseConfig.Habilitado" @onchange="e => _alfaGoBaseConfig.Habilitado = e.Value is bool value && value" /> Activar Alfa GO para esta base</label>
             </div>
         </div>
             </div>
             <footer class="alfa-dialog__footer">
-                <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CancelBaseEditor()">Cancelar</AlfaButton>
-                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" OnClick="_ => SaveBaseAsync()">@(_editingBase ? "Guardar cambios" : "Grabar base")</AlfaButton>
+                <button type="button" class="alfa-button alfa-button--ghost" @onclick="CancelBaseEditor">Cancelar</button>
+                <button type="button" class="alfa-button alfa-button--primary" @onclick="SaveBaseAsync"><i class="bi bi-check2"></i> @(_editingBase ? "Guardar cambios" : "Grabar base")</button>
             </footer>
         </section>
     </div>
