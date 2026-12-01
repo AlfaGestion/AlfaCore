@@ -50,14 +50,24 @@ window.crmCotizacion = {
 // @ondragover:preventDefault de Blazor no alcanzaba (la tarjeta se arrastraba pero nunca se
 // soltaba en otra etapa); acá se acepta el arrastre dentro del tablero y el drop lo sigue
 // resolviendo Crm.razor (mover oportunidad o reordenar etapas).
+// Uso genérico: cualquier contenedor con el atributo data-alfa-dropzone recibe el mismo trato
+// (ej. reordenar el catálogo Top en PuntoVentaAdministracion.razor); el drop lo resuelve Blazor.
+var ALFA_DROPZONE_SELECTOR = '.crm-kanban, [data-alfa-dropzone]';
+document.addEventListener('dragstart', function (e) {
+    // Firefox no inicia el arrastre si no hay datos en el dataTransfer.
+    if (e.target && e.target.closest && e.target.closest('[data-alfa-dropzone]') && e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', 'alfa-reorder'); } catch (err) { }
+    }
+});
 document.addEventListener('dragover', function (e) {
-    if (e.target && e.target.closest && e.target.closest('.crm-kanban')) {
+    if (e.target && e.target.closest && e.target.closest(ALFA_DROPZONE_SELECTOR)) {
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     }
 });
 document.addEventListener('drop', function (e) {
-    if (e.target && e.target.closest && e.target.closest('.crm-kanban')) {
+    if (e.target && e.target.closest && e.target.closest(ALFA_DROPZONE_SELECTOR)) {
         e.preventDefault();
     }
 });
