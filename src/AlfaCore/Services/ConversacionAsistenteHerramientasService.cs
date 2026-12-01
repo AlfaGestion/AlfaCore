@@ -366,7 +366,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
                 Nombre = ToolGenerarLinkPortal,
-                Descripcion = "Genera el link de acceso al Portal Cliente para el Cliente identificado. No usar para proveedores ni leads.",
+                Descripcion = "Genera el link de acceso al Portal Cliente para el Cliente identificado: ahí ve su saldo, su cuenta corriente y su lista de precios, y carga pedidos. No usar para proveedores ni leads.",
                 ParametrosJsonSchema = sinParametros
             });
         }
@@ -447,7 +447,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             }
         }
 
-        return FormatearResultadoPrecio(articulo, busquedaUsada, resultados, esConsumidorFinal: codigoCliente is null);
+        return FormatearResultadoPrecio(articulo, busquedaUsada, resultados);
     }
 
     internal const int MaxOpcionesPrecio = 5;
@@ -462,8 +462,7 @@ public sealed class ConversacionAsistenteHerramientasService(
     internal static string FormatearResultadoPrecio(
         string articuloPedido,
         string busquedaUsada,
-        IReadOnlyList<CrmCotizacionArticuloDto> resultados,
-        bool esConsumidorFinal)
+        IReadOnlyList<CrmCotizacionArticuloDto> resultados)
     {
         if (resultados.Count == 0)
             // "¿Cuánto sale el envío?" o "¿qué es el código X?" no son artículos: si la información del
@@ -487,10 +486,12 @@ public sealed class ConversacionAsistenteHerramientasService(
         foreach (var art in candidatos)
         {
             var codigo = string.IsNullOrWhiteSpace(art.Codigo) ? art.IdArticulo : art.Codigo;
-            // Consumidor final/lead (sin cuenta Cliente): si la base no tiene bien configurado el precio
-            // de consumidor final, el resolver general puede devolver 0 -- no rediseñamos ese motor (lo
-            // usan POS/Cotizaciones/Crm), pero acá no debe salir como si fuera un precio real.
-            if (esConsumidorFinal && art.PrecioUnitarioConIva <= 0)
+            // Si el precio no está bien cargado (lista del cliente sin el artículo, precio de consumidor
+            // final sin configurar) el resolver general puede devolver 0 -- no rediseñamos ese motor (lo
+            // usan POS/Cotizaciones/Crm), pero acá no debe salir como si fuera un precio real. Antes sólo
+            // se cuidaba al consumidor final y a un cliente identificado le decía "$0,00" (copia local de
+            // Las Vertientes, 2026-12-01).
+            if (art.PrecioUnitarioConIva <= 0)
             {
                 lineas.AppendLine($"- {art.Descripcion} (código {codigo}): precio no disponible, hay que consultarlo.");
                 continue;
