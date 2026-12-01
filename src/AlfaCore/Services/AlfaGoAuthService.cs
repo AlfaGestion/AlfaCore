@@ -28,7 +28,7 @@ public sealed class AlfaGoAuthService(
     public async Task<(AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure)> LoginAsync(AlfaGoLoginRequest request, CancellationToken ct = default)
     {
         var email = (request?.Email ?? string.Empty).Trim().ToLowerInvariant();
-        if (!IsEmail(email) || string.IsNullOrWhiteSpace(request?.Password))
+        if (!IsLoginIdentifier(email) || string.IsNullOrWhiteSpace(request?.Password))
             return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
 
         try
@@ -129,7 +129,7 @@ public sealed class AlfaGoAuthService(
     {
         var email = (request?.Email ?? string.Empty).Trim().ToLowerInvariant();
         var usuario = (request?.Usuario ?? string.Empty).Trim();
-        if (!IsEmail(email) || request?.IdBase <= 0 || string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(request?.Password))
+        if (!IsLoginIdentifier(email) || request?.IdBase <= 0 || string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(request?.Password))
             return Fail("CREDENCIALES_INVALIDAS", "El email, usuario o contraseña no son válidos.", StatusCodes.Status401Unauthorized);
 
         try
@@ -391,9 +391,8 @@ public sealed class AlfaGoAuthService(
         TrustServerCertificate = true, Encrypt = false, ConnectTimeout = 15, ApplicationName = "AlfaCore.AlfaGo"
     }.ConnectionString;
 
-    private static bool IsEmail(string email)
-        => email.Length is >= 6 and <= 200 && email.Count(c => c == '@') == 1
-           && email.IndexOf('@') > 0 && email.IndexOf('@') < email.Length - 1
+    private static bool IsLoginIdentifier(string email)
+        => email.Length is >= 1 and <= 200
            && !email.Any(char.IsWhiteSpace);
 
     private static (AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure) Fail(
