@@ -16,6 +16,7 @@ public interface IAlfaGoAuthService
 public sealed class AlfaGoAuthService(
     IConfiguration configuration,
     IPasswordVerifier passwordVerifier,
+    UsuariosPasswordCodec passwordCodec,
     IAppEventService events) : IAlfaGoAuthService
 {
     private const string SystemCode = "CN000PR";
@@ -46,7 +47,7 @@ public sealed class AlfaGoAuthService(
                 return Fail("ALFAGO_NO_CONFIGURADO", "Alfa GO todavía no está configurado en la base central.", StatusCodes.Status503ServiceUnavailable);
 
             var centralUsers = await LoadCentralUsersAsync(central, BuildLoginIdentifiers(email), ct);
-            var user = centralUsers.FirstOrDefault(x => passwordVerifier.Verify(request.Password, x.Password));
+            var user = centralUsers.FirstOrDefault(x => VerifyPassword(request.Password, x.Password));
             if (user is null)
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
             email = user.UserName.Trim().ToLowerInvariant();
@@ -181,7 +182,7 @@ public sealed class AlfaGoAuthService(
             await using var local = new SqlConnection(BuildConnectionString(baseInfo));
             await local.OpenAsync(ct);
             var localUser = await LoadSystemUserAsync(local, usuario, ct);
-            if (localUser is null || !passwordVerifier.Verify(request.Password, localUser.Password))
+            if (localUser is null || !VerifyPassword(request.Password, localUser.Password))
                 return Fail("CREDENCIALES_SISTEMA_INVALIDAS", "El usuario o la contraseña del sistema no son válidos.", StatusCodes.Status401Unauthorized);
             if (!await HasPermissionAsync(local, localUser.Usuario, ct))
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
@@ -247,7 +248,7 @@ public sealed class AlfaGoAuthService(
             if (!await HasPermissionAsync(local, usuario, ct))
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorWithPasswordAsync(local, vendedorId, ct);
-            if (vendedor is null || !passwordVerifier.Verify(request.Password, vendedor.Password))
+            if (vendedor is null || !VerifyPassword(request.Password, vendedor.Password))
                 return Fail("CREDENCIALES_VENDEDOR_INVALIDAS", "El código o la contraseña del vendedor no son válidos.", StatusCodes.Status401Unauthorized);
 
             var access = new CentralAccess
@@ -382,6 +383,15 @@ public sealed class AlfaGoAuthService(
     private static bool IsLoginIdentifier(string email)
         => email.Length is >= 1 and <= 200
            && !email.Any(char.IsWhiteSpace);
+
+    private bool VerifyPassword(string provided, string stored)
+    {
+        var plain = (provided ?? string.Empty).Trim();
+        var saved = (stored ?? string.Empty).Trim();
+        return passwordVerifier.Verify(plain, saved)
+            || string.Equals(passwordCodec.Decode(saved), plain, StringComparison.Ordinal)
+            || string.Equals(saved, passwordCodec.Encode(plain), StringComparison.Ordinal);
+    }
 
     private static IReadOnlyList<string> BuildLoginIdentifiers(string identifier)
     {
