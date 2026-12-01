@@ -469,12 +469,12 @@ public sealed class PuntoVentaConfigService(
                     ISNULL(GOUR_IMPORTE4, 10000) AS ImporteRapido4,
                     ISNULL(GOUR_IMPORTE5, 20000) AS ImporteRapido5,
                     ISNULL(GOUR_IMPORTE6, 50000) AS ImporteRapido6,
-                    ISNULL(GOUR_CANTIDAD1, 0.1) AS CantidadRapida1,
-                    ISNULL(GOUR_CANTIDAD2, 0.25) AS CantidadRapida2,
-                    ISNULL(GOUR_CANTIDAD3, 0.5) AS CantidadRapida3,
-                    ISNULL(GOUR_CANTIDAD4, 1) AS CantidadRapida4,
-                    ISNULL(GOUR_CANTIDAD5, 6) AS CantidadRapida5,
-                    ISNULL(GOUR_CANTIDAD6, 12) AS CantidadRapida6,
+                    ISNULL(GOUR_CANTIDAD1, 0.25) AS CantidadRapida1,
+                    ISNULL(GOUR_CANTIDAD2, 0.5) AS CantidadRapida2,
+                    ISNULL(GOUR_CANTIDAD3, 1) AS CantidadRapida3,
+                    ISNULL(GOUR_CANTIDAD4, 6) AS CantidadRapida4,
+                    ISNULL(GOUR_CANTIDAD5, 12) AS CantidadRapida5,
+                    ISNULL(GOUR_CANTIDAD6, 0) AS CantidadRapida6,
                     ISNULL(RECIBO_ANTICIPO_MODALIDAD, 'NO') AS ModalidadReciboAnticipo,
                     ISNULL(RECIBO_ANTICIPO_FORMATO, 'TICKET80') AS FormatoReciboAnticipo,
                     ISNULL(RECIBO_ANTICIPO_EMPRESA, 1) AS ReciboAnticipoMuestraEmpresa,
@@ -527,12 +527,12 @@ public sealed class PuntoVentaConfigService(
                     ISNULL(GOUR_IMPORTE4, 10000) AS ImporteRapido4,
                     ISNULL(GOUR_IMPORTE5, 20000) AS ImporteRapido5,
                     ISNULL(GOUR_IMPORTE6, 50000) AS ImporteRapido6,
-                    ISNULL(GOUR_CANTIDAD1, 0.1) AS CantidadRapida1,
-                    ISNULL(GOUR_CANTIDAD2, 0.25) AS CantidadRapida2,
-                    ISNULL(GOUR_CANTIDAD3, 0.5) AS CantidadRapida3,
-                    ISNULL(GOUR_CANTIDAD4, 1) AS CantidadRapida4,
-                    ISNULL(GOUR_CANTIDAD5, 6) AS CantidadRapida5,
-                    ISNULL(GOUR_CANTIDAD6, 12) AS CantidadRapida6,
+                    ISNULL(GOUR_CANTIDAD1, 0.25) AS CantidadRapida1,
+                    ISNULL(GOUR_CANTIDAD2, 0.5) AS CantidadRapida2,
+                    ISNULL(GOUR_CANTIDAD3, 1) AS CantidadRapida3,
+                    ISNULL(GOUR_CANTIDAD4, 6) AS CantidadRapida4,
+                    ISNULL(GOUR_CANTIDAD5, 12) AS CantidadRapida5,
+                    ISNULL(GOUR_CANTIDAD6, 0) AS CantidadRapida6,
                     ISNULL(RECIBO_ANTICIPO_MODALIDAD, 'NO') AS ModalidadReciboAnticipo,
                     ISNULL(RECIBO_ANTICIPO_FORMATO, 'TICKET80') AS FormatoReciboAnticipo,
                     ISNULL(RECIBO_ANTICIPO_EMPRESA, 1) AS ReciboAnticipoMuestraEmpresa,
@@ -605,12 +605,12 @@ public sealed class PuntoVentaConfigService(
             request.ImporteRapido4 = NormalizarImporteRapido(request.ImporteRapido4, 10000m);
             request.ImporteRapido5 = NormalizarImporteRapido(request.ImporteRapido5, 20000m);
             request.ImporteRapido6 = NormalizarImporteRapido(request.ImporteRapido6, 50000m);
-            request.CantidadRapida1 = NormalizarImporteRapido(request.CantidadRapida1, 0.1m);
-            request.CantidadRapida2 = NormalizarImporteRapido(request.CantidadRapida2, 0.25m);
-            request.CantidadRapida3 = NormalizarImporteRapido(request.CantidadRapida3, 0.5m);
-            request.CantidadRapida4 = NormalizarImporteRapido(request.CantidadRapida4, 1m);
-            request.CantidadRapida5 = NormalizarImporteRapido(request.CantidadRapida5, 6m);
-            request.CantidadRapida6 = NormalizarImporteRapido(request.CantidadRapida6, 12m);
+            request.CantidadRapida1 = NormalizarImporteRapido(request.CantidadRapida1, 0.25m);
+            request.CantidadRapida2 = NormalizarImporteRapido(request.CantidadRapida2, 0.5m);
+            request.CantidadRapida3 = NormalizarImporteRapido(request.CantidadRapida3, 1m);
+            request.CantidadRapida4 = NormalizarImporteRapido(request.CantidadRapida4, 6m);
+            request.CantidadRapida5 = NormalizarImporteRapido(request.CantidadRapida5, 12m);
+            request.CantidadRapida6 = NormalizarImporteRapido(request.CantidadRapida6, 0m);
             request.ModalidadReciboAnticipo = NormalizarModalidadReciboAnticipo(request.ModalidadReciboAnticipo);
             request.FormatoReciboAnticipo = NormalizarFormatoReciboAnticipo(request.FormatoReciboAnticipo);
 

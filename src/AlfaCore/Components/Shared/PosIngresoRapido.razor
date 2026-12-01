@@ -31,10 +31,37 @@
     .pos-ingreso-rapido.is-compact .pos-ingreso-rapido__quick-grid button { min-height:2rem; padding:.2rem .25rem; font-size:.76rem; }
     .pos-ingreso-rapido.is-compact .pos-ingreso-rapido__quick > button { min-height:2rem; }
     .pos-ingreso-rapido.is-compact .pos-ingreso-rapido__keypad-grid button { min-height:2.35rem; }
+    .pos-ingreso-rapido__fold { display:flex; align-items:center; gap:.5rem; width:100%; min-height:2.2rem; padding:.25rem .6rem; text-align:left; }
+    .pos-ingreso-rapido__fold span { flex:1; font-size:.85rem; }
+    .pos-ingreso-rapido__fold strong { font-size:.85rem; }
+    .pos-ingreso-rapido.is-folded { padding:.25rem; gap:0; box-shadow:none; }
+    .pos-ingreso-rapido__collapse { justify-self:end; min-height:1.8rem !important; min-width:2rem; padding:.1rem .5rem; border-radius:999px !important; }
     .pos-settings-modal__inline-fields { display:grid; grid-template-columns:repeat(3,1fr); gap:.35rem; }
 </style>
 
+@if (Plegable && Plegado)
+{
+    <section class="pos-ingreso-rapido is-folded" aria-label="Panel de ingreso rápido plegado">
+        <button type="button" class="pos-ingreso-rapido__fold" @onclick="AlternarPlegadoAsync" aria-expanded="false" title="Mostrar el panel de ingreso rápido">
+            <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+            <span>Ingreso rápido</span>
+            @if (!string.IsNullOrWhiteSpace(_valueText))
+            {
+                <strong>@DisplayValue</strong>
+            }
+            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+    </section>
+    return;
+}
+
 <section class="pos-ingreso-rapido @(Compacto ? "is-compact" : string.Empty)" aria-label="Panel de ingreso rápido">
+    @if (Plegable)
+    {
+        <button type="button" class="pos-ingreso-rapido__collapse" @onclick="AlternarPlegadoAsync" aria-expanded="true" title="Ocultar el panel de ingreso rápido" aria-label="Ocultar el panel de ingreso rápido">
+            <i class="bi bi-chevron-up" aria-hidden="true"></i>
+        </button>
+    }
     @if (!Compacto)
     {
         <header class="pos-ingreso-rapido__header">
@@ -43,8 +70,8 @@
     }
 
     <div class="pos-ingreso-rapido__modes" role="tablist" aria-label="Modo de ingreso">
-        <button type="button" class="@(Modo == PosIngresoRapidoModo.Importe ? "is-active" : string.Empty)" @onclick="() => CambiarModo(PosIngresoRapidoModo.Importe)">Importe</button>
         <button type="button" class="@(Modo == PosIngresoRapidoModo.Cantidad ? "is-active" : string.Empty)" @onclick="() => CambiarModo(PosIngresoRapidoModo.Cantidad)">Cantidad</button>
+        <button type="button" class="@(Modo == PosIngresoRapidoModo.Importe ? "is-active" : string.Empty)" @onclick="() => CambiarModo(PosIngresoRapidoModo.Importe)">Importe</button>
         @if (Compacto)
         {
             <div class="pos-ingreso-rapido__keyboard-toggle">
@@ -97,14 +124,19 @@
 
 @code {
     [Parameter] public IReadOnlyList<decimal> ImportesRapidos { get; set; } = Array.Empty<decimal>();
-    [Parameter] public IReadOnlyList<decimal> CantidadesRapidas { get; set; } = new[] { 0.1m, 0.25m, 0.5m, 1m, 6m, 12m };
+    [Parameter] public IReadOnlyList<decimal> CantidadesRapidas { get; set; } = new[] { 0.25m, 0.5m, 1m, 6m, 12m };
+    /// <summary>Permite plegar el panel a una barra mínima (el estado lo guarda quien lo usa).</summary>
+    [Parameter] public bool Plegable { get; set; }
+    [Parameter] public bool Plegado { get; set; }
+    [Parameter] public EventCallback<bool> PlegadoChanged { get; set; }
     [Parameter] public int Decimales { get; set; } = 2;
     [Parameter] public bool Compacto { get; set; }
     [Parameter] public EventCallback<PosIngresoRapidoConfirmado> OnConfirmed { get; set; }
     [Parameter] public EventCallback<PosIngresoRapidoConfirmado?> OnPreparedChanged { get; set; }
 
     private ElementReference _displayRef;
-    private PosIngresoRapidoModo Modo { get; set; } = PosIngresoRapidoModo.Importe;
+    // Cantidad es lo que más se usa (pan por kilo, facturas por docena); Importe queda como segunda opción.
+    private PosIngresoRapidoModo Modo { get; set; } = PosIngresoRapidoModo.Cantidad;
     private string _valueText = string.Empty;
     private string? _error;
     private bool _nuevaCarga = true;
@@ -125,6 +157,12 @@
     }
 
     private void ToggleTeclado() => _mostrarTeclado = !_mostrarTeclado;
+
+    private async Task AlternarPlegadoAsync()
+    {
+        Plegado = !Plegado;
+        await PlegadoChanged.InvokeAsync(Plegado);
+    }
 
     private async Task AgregarAsync(string tecla)
     {

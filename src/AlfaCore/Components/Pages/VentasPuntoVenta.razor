@@ -6593,6 +6593,20 @@
     }
 
     .pos-layout__reset { justify-self: start; background: transparent; }
+
+    /* Encabezado compacto: en pantallas bajas o táctiles se reduce el alto de la barra superior
+       (Comprobante / NP pendientes / Remitos / Cliente) para dejar más lugar al catálogo y al carrito. */
+    @@media (max-height: 820px), (pointer: coarse) {
+        .pos-topbar { padding: 0.3rem 0.7rem; gap: 0.75rem; }
+        .pos-topbar__brand { gap: 0.6rem; }
+        .pos-topbar__logo { width: 2rem; height: 2rem; border-radius: 0.6rem; }
+        .pos-topbar__eyebrow { display: none; }
+        .pos-topbar h1 { font-size: 1rem; }
+        .pos-topbar__customer { padding: 0.2rem 0.5rem; }
+        .pos-topbar__document .pos-select { min-height: 2rem; padding: 0.25rem 0.5rem; }
+        .pos-topbar__quick-document { min-height: 1.8rem; padding: 0.15rem 0.45rem; }
+        .pos-topbar__ghost, .pos-topbar__cart-link { min-height: 2rem; padding-top: 0.2rem; padding-bottom: 0.2rem; }
+    }
 </style>
 
 <script>
@@ -7313,6 +7327,9 @@
                                           CantidadesRapidas="CantidadesRapidasConfiguradas"
                                           Decimales="_settings.CantidadDecimales"
                                           Compacto="@(_settings.ModoIngresoRapido == PuntoVentaIngresoRapidoModoKeys.Compacto)"
+                                          Plegable="true"
+                                          Plegado="_ingresoRapidoPlegado"
+                                          PlegadoChanged="OnIngresoRapidoPlegadoChangedAsync"
                                           OnConfirmed="AceptarIngresoRapidoAsync"
                                           OnPreparedChanged="ActualizarIngresoRapidoPreparadoAsync" />
                     }
@@ -9683,6 +9700,18 @@
     private string _scanError = string.Empty;
     private PosIngresoRapidoConfirmado? _ingresoRapidoPendiente;
     private PosIngresoRapido? _ingresoRapidoRef;
+    // El panel arranca plegado (ocupa solo una barra); el estado se recuerda por punto de venta y usuario en este navegador.
+    private bool _ingresoRapidoPlegado = true;
+
+    private string ClaveIngresoRapidoPlegado()
+        => $"alfacore.pos.ingresoRapido.plegado.{_idPuntoVentaActual}.{AppUserSession.GetCurrentUserName(string.Empty)}";
+
+    private async Task OnIngresoRapidoPlegadoChangedAsync(bool plegado)
+    {
+        _ingresoRapidoPlegado = plegado;
+        try { await Js.InvokeVoidAsync("localStorage.setItem", ClaveIngresoRapidoPlegado(), plegado ? "1" : "0"); }
+        catch { /* sin almacenamiento: vale solo para esta sesión */ }
+    }
 
     private IReadOnlyList<decimal> ImportesRapidosConfigurados
         => new[]
@@ -9698,12 +9727,12 @@
     private IReadOnlyList<decimal> CantidadesRapidasConfiguradas
         => new[]
         {
-            LeerImporteRapido(_settings.CantidadRapida1, 0.1m),
-            LeerImporteRapido(_settings.CantidadRapida2, 0.25m),
-            LeerImporteRapido(_settings.CantidadRapida3, 0.5m),
-            LeerImporteRapido(_settings.CantidadRapida4, 1m),
-            LeerImporteRapido(_settings.CantidadRapida5, 6m),
-            LeerImporteRapido(_settings.CantidadRapida6, 12m)
+            LeerImporteRapido(_settings.CantidadRapida1, 0.25m),
+            LeerImporteRapido(_settings.CantidadRapida2, 0.5m),
+            LeerImporteRapido(_settings.CantidadRapida3, 1m),
+            LeerImporteRapido(_settings.CantidadRapida4, 6m),
+            LeerImporteRapido(_settings.CantidadRapida5, 12m),
+            LeerImporteRapido(_settings.CantidadRapida6, 0m)
         };
     private bool _scanLoading;
     private string _cuentaCliente = string.Empty;
@@ -10567,6 +10596,12 @@
             {
                 await Js.InvokeVoidAsync("localStorage.setItem", "alfacore.pos.puntoVentaId", _idPuntoVentaActual.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 await Js.InvokeVoidAsync("alfaCorePwa.preparePuntoVentaInstall", _idPuntoVentaActual);
+                var plegadoGuardado = await Js.InvokeAsync<string?>("localStorage.getItem", ClaveIngresoRapidoPlegado());
+                if (plegadoGuardado is "0")
+                {
+                    _ingresoRapidoPlegado = false;
+                    StateHasChanged();
+                }
             }
             catch
             {

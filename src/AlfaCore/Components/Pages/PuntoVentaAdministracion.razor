@@ -923,7 +923,7 @@
                         <div class="field"><label>Cantidad rápida 3</label><input inputmode="decimal" @bind="_quickQuantityDraft3" /></div>
                         <div class="field"><label>Cantidad rápida 4</label><input inputmode="decimal" @bind="_quickQuantityDraft4" /></div>
                         <div class="field"><label>Cantidad rápida 5</label><input inputmode="decimal" @bind="_quickQuantityDraft5" /></div>
-                        <div class="field"><label>Cantidad rápida 6</label><input inputmode="decimal" @bind="_quickQuantityDraft6" /></div>
+                        <div class="field"><label>Cantidad rápida 6 (0 = no usar)</label><input inputmode="decimal" @bind="_quickQuantityDraft6" /></div>
                     </div>
                 </div>
                 <small>Se guardan por punto de venta y se muestran con dos decimales.</small>
@@ -1870,12 +1870,12 @@
         _puntoVentaForm.ImporteRapido4 = LeerConfiguracion(_quickDraft4, 10000m);
         _puntoVentaForm.ImporteRapido5 = LeerConfiguracion(_quickDraft5, 20000m);
         _puntoVentaForm.ImporteRapido6 = LeerConfiguracion(_quickDraft6, 50000m);
-        _puntoVentaForm.CantidadRapida1 = LeerConfiguracion(_quickQuantityDraft1, 0.1m);
-        _puntoVentaForm.CantidadRapida2 = LeerConfiguracion(_quickQuantityDraft2, 0.25m);
-        _puntoVentaForm.CantidadRapida3 = LeerConfiguracion(_quickQuantityDraft3, 0.5m);
-        _puntoVentaForm.CantidadRapida4 = LeerConfiguracion(_quickQuantityDraft4, 1m);
-        _puntoVentaForm.CantidadRapida5 = LeerConfiguracion(_quickQuantityDraft5, 6m);
-        _puntoVentaForm.CantidadRapida6 = LeerConfiguracion(_quickQuantityDraft6, 12m);
+        _puntoVentaForm.CantidadRapida1 = LeerConfiguracion(_quickQuantityDraft1, 0.25m);
+        _puntoVentaForm.CantidadRapida2 = LeerConfiguracion(_quickQuantityDraft2, 0.5m);
+        _puntoVentaForm.CantidadRapida3 = LeerConfiguracion(_quickQuantityDraft3, 1m);
+        _puntoVentaForm.CantidadRapida4 = LeerConfiguracion(_quickQuantityDraft4, 6m);
+        _puntoVentaForm.CantidadRapida5 = LeerConfiguracion(_quickQuantityDraft5, 12m);
+        _puntoVentaForm.CantidadRapida6 = LeerConfiguracion(_quickQuantityDraft6, 0m);
         _showIngresoRapidoModal = false;
     }
 

@@ -178,12 +178,12 @@ public sealed class PuntoVentaSettingsDto
     public string ImporteRapido4 { get; set; } = "10000";
     public string ImporteRapido5 { get; set; } = "20000";
     public string ImporteRapido6 { get; set; } = "50000";
-    public string CantidadRapida1 { get; set; } = "0.1";
-    public string CantidadRapida2 { get; set; } = "0.25";
-    public string CantidadRapida3 { get; set; } = "0.5";
-    public string CantidadRapida4 { get; set; } = "1";
-    public string CantidadRapida5 { get; set; } = "6";
-    public string CantidadRapida6 { get; set; } = "12";
+    public string CantidadRapida1 { get; set; } = "0.25";
+    public string CantidadRapida2 { get; set; } = "0.5";
+    public string CantidadRapida3 { get; set; } = "1";
+    public string CantidadRapida4 { get; set; } = "6";
+    public string CantidadRapida5 { get; set; } = "12";
+    public string CantidadRapida6 { get; set; } = "0";
     public int CantidadDecimales { get; set; } = 2;
     public bool ConfirmarCantidadPrecio { get; set; }
 }
