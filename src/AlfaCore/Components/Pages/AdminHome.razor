@@ -773,7 +773,7 @@
             <h4>Alfa GO</h4>
             <p class="adm-hint">Activá Alfa GO para esta base y elegí la versión de API que va a utilizar.</p>
             <div class="adm-grid">
-                <AlfaSelect Label="Versión de la API" Required="true" Value="@_alfaGoBaseConfig.VersionApi" ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty" Options="AlfaGoApiVersionOptions" Placeholder="Elegí v2 o v3..." />
+                <AlfaSelect Label="Versión de la API" Value="@_alfaGoBaseConfig.VersionApi" ValueChanged="v => _alfaGoBaseConfig.VersionApi = v ?? string.Empty" Options="AlfaGoApiVersionOptions" Placeholder="Elegí v2 o v3..." />
                 <div class="adm-flags"><AlfaCheckbox Value="@_alfaGoBaseConfig.Habilitado" ValueChanged="v => _alfaGoBaseConfig.Habilitado = v == true">Activar Alfa GO para esta base</AlfaCheckbox></div>
             </div>
         </div>
