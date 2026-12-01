@@ -54,6 +54,7 @@ public sealed class AlfaGoBaseSessionDto
 public sealed class AlfaGoBaseReferenceDto
 {
     public int IdBase { get; init; }
+    public string IdCliente { get; init; } = string.Empty;
     public string Nombre { get; init; } = string.Empty;
 }
 
@@ -64,4 +65,5 @@ public sealed record AlfaGoLoginFailure(
     string? Email = null,
     int? IdBase = null,
     AlfaGoBaseReferenceDto? Base = null,
-    IReadOnlyList<AlfaGoBaseReferenceDto>? Bases = null);
+    IReadOnlyList<AlfaGoBaseReferenceDto>? Bases = null,
+    bool? SuperAdmin = null);

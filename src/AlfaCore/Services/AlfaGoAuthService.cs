@@ -47,8 +47,10 @@ public sealed class AlfaGoAuthService(
 
             var user = await central.QuerySingleOrDefaultAsync<CentralUser>(new CommandDefinition("""
                 SELECT [user] AS UserName, ISNULL(password, '') AS Password,
-                       LTRIM(RTRIM(ISNULL(idcliente, ''))) AS IdCliente
-                FROM dbo.users
+                       LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
+                       CAST(ISNULL(c.superadmin, 0) AS bit) AS SuperAdmin
+                FROM dbo.users u
+                LEFT JOIN dbo.clientes c ON c.idcliente = u.idcliente
                 WHERE UPPER(LTRIM(RTRIM([user]))) = UPPER(@Email);
                 """, new { Email = email }, cancellationToken: ct));
 
@@ -56,23 +58,24 @@ public sealed class AlfaGoAuthService(
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
 
             var accesses = (await central.QueryAsync<CentralAccess>(new CommandDefinition("""
-                SELECT a.Email, a.IdBase, a.Activo,
+                SELECT ISNULL(a.Email, @Email) AS Email, a.IdBase, ISNULL(a.Activo, 1) AS Activo,
                        LTRIM(RTRIM(ISNULL(b.idcliente, ''))) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
                        ISNULL(c.nombre, '') AS Cliente,
                        CAST(cfg.Habilitado AS bit) AS BaseHabilitada,
                        ISNULL(cfg.VersionApi, '') AS VersionApi,
                        ISNULL(cfg.Ddns, '') AS Ddns
-                FROM dbo.ALFAGO_ACCESO a
-                JOIN dbo.bases b ON b.id = a.IdBase
+                FROM dbo.bases b
                 LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
-                JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente))) AND cc.Habilitado = 1
                 JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = b.id AND cfg.Habilitado = 1
-                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email)
-                  AND UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente)
-                  AND a.Activo = 1
+                LEFT JOIN dbo.ALFAGO_ACCESO a ON a.IdBase = b.id
+                  AND UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email) AND a.Activo = 1
+                LEFT JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente)))
+                WHERE (@SuperAdmin = 1 OR (a.Id IS NOT NULL
+                       AND cc.Habilitado = 1
+                       AND UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente)))
                 ORDER BY b.nombre, b.id;
-                """, new { Email = email, user.IdCliente }, cancellationToken: ct))).ToList();
+                """, new { Email = email, user.IdCliente, user.SuperAdmin }, cancellationToken: ct))).ToList();
 
             if (accesses.Count == 0)
                 return Fail("ALFAGO_NO_HABILITADO", "Este email no tiene Alfa GO habilitado.", StatusCodes.Status403Forbidden);
@@ -82,7 +85,7 @@ public sealed class AlfaGoAuthService(
             {
                 if (accesses.Count > 1)
                     return Fail("BASE_REQUIERE_SELECCION", "Elegí la base en la que querés ingresar.", StatusCodes.Status409Conflict,
-                        email, null, null, accesses.Select(ToBaseReference).ToArray());
+                        email, null, null, accesses.Select(ToBaseReference).ToArray(), user.SuperAdmin);
                 access = accesses[0];
             }
             else
@@ -106,7 +109,8 @@ public sealed class AlfaGoAuthService(
             if (localUser is null || !localUser.Activo || localUser.EsGrupo)
                 return Fail("USUARIO_REQUIERE_LOGIN_SISTEMA", "Este email no tiene un usuario asociado en esta base.",
                     StatusCodes.Status401Unauthorized, email, access.IdBase,
-                    new AlfaGoBaseReferenceDto { IdBase = access.IdBase, Nombre = access.NombreBase.Trim() });
+                    new AlfaGoBaseReferenceDto { IdBase = access.IdBase, IdCliente = access.IdCliente.Trim(), Nombre = access.NombreBase.Trim() },
+                    superAdmin: user.SuperAdmin);
             if (!await HasPermissionAsync(local, localUser.Usuario, ct))
                 return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
@@ -143,32 +147,36 @@ public sealed class AlfaGoAuthService(
 
             var user = await central.QuerySingleOrDefaultAsync<CentralUser>(new CommandDefinition("""
                 SELECT [user] AS UserName, ISNULL(password, '') AS Password,
-                       LTRIM(RTRIM(ISNULL(idcliente, ''))) AS IdCliente
-                FROM dbo.users
+                       LTRIM(RTRIM(ISNULL(u.idcliente, ''))) AS IdCliente,
+                       CAST(ISNULL(c.superadmin, 0) AS bit) AS SuperAdmin
+                FROM dbo.users u
+                LEFT JOIN dbo.clientes c ON c.idcliente = u.idcliente
                 WHERE UPPER(LTRIM(RTRIM([user]))) = UPPER(@Email);
                 """, new { Email = email }, cancellationToken: ct));
             if (user is null)
                 return Fail("CREDENCIALES_INVALIDAS", "El email o la contraseña no son válidos.", StatusCodes.Status401Unauthorized);
 
             var access = await central.QuerySingleOrDefaultAsync<CentralAccess>(new CommandDefinition("""
-                SELECT TOP (1) a.Email, a.IdBase, a.Activo,
+                SELECT TOP (1) @Email AS Email, 1 AS Activo,
                        LTRIM(RTRIM(ISNULL(b.idcliente, ''))) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
                        ISNULL(c.nombre, '') AS Cliente,
                        CAST(cfg.Habilitado AS bit) AS BaseHabilitada,
                        ISNULL(cfg.VersionApi, '') AS VersionApi,
                        ISNULL(cfg.Ddns, '') AS Ddns
-                FROM dbo.ALFAGO_ACCESO a
-                JOIN dbo.bases b ON b.id = a.IdBase
+                FROM dbo.bases b
                 LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
-                JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente))) AND cc.Habilitado = 1
                 JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = b.id AND cfg.Habilitado = 1
-                WHERE UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email)
-                  AND a.IdBase = @IdBase;
-                """, new { Email = email, request.IdBase }, cancellationToken: ct));
+                LEFT JOIN dbo.ALFAGO_ACCESO a ON a.IdBase = b.id
+                  AND UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email) AND a.Activo = 1
+                LEFT JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente)))
+                WHERE b.id = @IdBase
+                  AND (@SuperAdmin = 1 OR (a.Id IS NOT NULL AND cc.Habilitado = 1
+                      AND UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente)));
+                """, new { Email = email, request.IdBase, user.IdCliente, user.SuperAdmin }, cancellationToken: ct));
             if (access is null || !access.Activo)
-                return Fail("BASE_NO_AUTORIZADA", "El email no está autorizado para la base solicitada.", StatusCodes.Status403Forbidden);
-            if (!string.Equals(access.IdCliente, user.IdCliente, StringComparison.OrdinalIgnoreCase))
+                return Fail("BASE_NO_AUTORIZADA", "El email no está autorizado para la base solicitada.", StatusCodes.Status403Forbidden, superAdmin: user.SuperAdmin);
+            if (!user.SuperAdmin && !string.Equals(access.IdCliente, user.IdCliente, StringComparison.OrdinalIgnoreCase))
                 return Fail("CLIENTE_INVALIDO", "El usuario no pertenece al cliente de la base asignada.", StatusCodes.Status403Forbidden);
 
             if (!access.BaseHabilitada)
@@ -395,13 +403,14 @@ public sealed class AlfaGoAuthService(
         string? email = null,
         int? idBase = null,
         AlfaGoBaseReferenceDto? @base = null,
-        IReadOnlyList<AlfaGoBaseReferenceDto>? bases = null)
-        => (null, new AlfaGoLoginFailure(code, message, status, email, idBase, @base, bases));
+        IReadOnlyList<AlfaGoBaseReferenceDto>? bases = null,
+        bool? superAdmin = null)
+        => (null, new AlfaGoLoginFailure(code, message, status, email, idBase, @base, bases, superAdmin));
 
     private static AlfaGoBaseReferenceDto ToBaseReference(CentralAccess access)
-        => new() { IdBase = access.IdBase, Nombre = access.NombreBase.Trim() };
+        => new() { IdBase = access.IdBase, IdCliente = access.IdCliente.Trim(), Nombre = access.NombreBase.Trim() };
 
-    private sealed class CentralUser { public string UserName { get; init; } = ""; public string Password { get; init; } = ""; public string IdCliente { get; init; } = ""; }
+    private sealed class CentralUser { public string UserName { get; init; } = ""; public string Password { get; init; } = ""; public string IdCliente { get; init; } = ""; public bool SuperAdmin { get; init; } }
     private sealed class CentralAccess { public string Email { get; init; } = ""; public int IdBase { get; init; } public bool Activo { get; init; } public string IdCliente { get; init; } = ""; public string NombreBase { get; init; } = ""; public string Cliente { get; init; } = ""; public bool BaseHabilitada { get; init; } public string VersionApi { get; init; } = ""; public string Ddns { get; init; } = ""; }
     private sealed class CentralBaseCredentials { public string DbServer { get; init; } = ""; public string DbName { get; init; } = ""; public string DbUser { get; init; } = ""; public string DbPassword { get; init; } = ""; }
     private sealed class LocalUser { public string Usuario { get; init; } = ""; public string IdVendedor { get; init; } = ""; public bool Activo { get; init; } public bool EsGrupo { get; init; } }

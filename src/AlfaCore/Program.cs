@@ -677,7 +677,7 @@ public class Program
 
             var failure = result.Failure!;
             return Results.Json(new { error = failure.Code, message = failure.Message, email = failure.Email,
-                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases }, statusCode: failure.StatusCode,
+                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases, superAdmin = failure.SuperAdmin }, statusCode: failure.StatusCode,
                 options: new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         }).DisableAntiforgery();
 
@@ -689,7 +689,7 @@ public class Program
 
             var failure = result.Failure!;
             return Results.Json(new { error = failure.Code, message = failure.Message, email = failure.Email,
-                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases }, statusCode: failure.StatusCode,
+                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases, superAdmin = failure.SuperAdmin }, statusCode: failure.StatusCode,
                 options: new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         }).DisableAntiforgery();
 
@@ -701,7 +701,7 @@ public class Program
 
             var failure = result.Failure!;
             return Results.Json(new { error = failure.Code, message = failure.Message, email = failure.Email,
-                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases }, statusCode: failure.StatusCode,
+                idBase = failure.IdBase, @base = failure.Base, bases = failure.Bases, superAdmin = failure.SuperAdmin }, statusCode: failure.StatusCode,
                 options: new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         }).DisableAntiforgery();
 
