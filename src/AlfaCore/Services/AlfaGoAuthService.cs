@@ -393,7 +393,7 @@ public sealed class AlfaGoAuthService(
 
     private static bool IsEmail(string email)
         => email.Length is >= 6 and <= 200 && email.Count(c => c == '@') == 1
-           && email.IndexOf('@') > 0 && email[(email.IndexOf('@') + 1)..].Contains('.')
+           && email.IndexOf('@') > 0 && email.IndexOf('@') < email.Length - 1
            && !email.Any(char.IsWhiteSpace);
 
     private static (AlfaGoLoginResponse? Response, AlfaGoLoginFailure? Failure) Fail(
