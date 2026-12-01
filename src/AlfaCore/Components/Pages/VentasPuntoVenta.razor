@@ -7105,11 +7105,11 @@
                             {
                                 <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @_topConfiguradoCount</button>
                             }
-                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
                             @foreach (var rubro in _rubros)
                             {
                                 <button type="button" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty)" style="@RubroStyle(rubro)" @onclick="() => SeleccionarRubroAsync(rubro.IdRubro)">@rubro.Descripcion</button>
                             }
+                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
                         </div>
 
                         @if (_catalogLoading)
@@ -7434,11 +7434,11 @@
                         {
                             <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @_topConfiguradoCount</button>
                         }
-                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
                         @foreach (var rubro in _rubros)
                         {
                             <button type="button" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty)" style="@RubroStyle(rubro)" @onclick="() => SeleccionarRubroAsync(rubro.IdRubro)">@rubro.Descripcion</button>
                         }
+                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
                     </div>
 
                     <div class="pos-split pos-split--rubros" data-pos-split="rubros" role="separator"

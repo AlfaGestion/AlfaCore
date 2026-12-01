@@ -48,7 +48,7 @@ public sealed class PuntoVentaCartaService(
                 FROM dbo.POS_PUNTOVENTA_RUBRO pr
                 LEFT JOIN dbo.V_TA_Rubros r ON LTRIM(RTRIM(r.IdRubro)) = LTRIM(RTRIM(pr.IDRUBRO))
                 WHERE pr.IDPUNTOVENTA = @Id
-                ORDER BY 1;
+                ORDER BY ISNULL(pr.ORDEN, 2147483647), 1;
                 SELECT LTRIM(RTRIM(ISNULL(pv.IDLISTA, ''))) + ISNULL(' · ' + NULLIF(LTRIM(RTRIM(c.Nombre)), ''), '')
                 FROM dbo.POS_PUNTOVENTA pv
                 OUTER APPLY (SELECT TOP (1) Nombre FROM dbo.V_MA_PreciosCab c

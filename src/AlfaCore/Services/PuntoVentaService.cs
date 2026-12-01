@@ -402,7 +402,13 @@ public sealed partial class PuntoVentaService(
 
             var pv = await GetPuntoVentaComercialAsync(cn, idPuntoVenta, token);
             if (pv.Rubros.Count > 0)
-                rows = rows.Where(r => pv.Rubros.Contains(r.IdRubro.Trim(), StringComparer.OrdinalIgnoreCase)).ToList();
+            {
+                // El punto de venta elige qué rubros vende y en qué orden se ven en la botonera.
+                var orden = pv.Rubros.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i, StringComparer.OrdinalIgnoreCase);
+                rows = rows.Where(r => orden.ContainsKey(r.IdRubro.Trim()))
+                    .OrderBy(r => orden[r.IdRubro.Trim()])
+                    .ToList();
+            }
             return (IReadOnlyList<PuntoVentaRubroDto>)rows;
         }, "No se pudieron cargar los rubros del punto de venta.", ct);
 
@@ -420,7 +426,8 @@ public sealed partial class PuntoVentaService(
         using var multi = await cn.QueryMultipleAsync(new CommandDefinition("""
             SELECT LTRIM(RTRIM(ISNULL(IDLISTA, ''))) AS IdLista, CLASEPRECIO AS ClasePrecio
             FROM dbo.POS_PUNTOVENTA WHERE ID = @Id;
-            SELECT LTRIM(RTRIM(IDRUBRO)) FROM dbo.POS_PUNTOVENTA_RUBRO WHERE IDPUNTOVENTA = @Id;
+            SELECT LTRIM(RTRIM(IDRUBRO)) FROM dbo.POS_PUNTOVENTA_RUBRO WHERE IDPUNTOVENTA = @Id
+            ORDER BY ISNULL(ORDEN, 2147483647), LTRIM(RTRIM(IDRUBRO));
             """, new { Id = idPuntoVenta }, cancellationToken: ct));
         var row = await multi.ReadFirstOrDefaultAsync<(string IdLista, int? ClasePrecio)>();
         var rubros = (await multi.ReadAsync<string>()).Where(r => !string.IsNullOrWhiteSpace(r)).ToList();

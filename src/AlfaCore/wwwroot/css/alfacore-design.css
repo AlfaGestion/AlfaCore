@@ -1716,3 +1716,11 @@
         order: 2;
     }
 }
+
+/* Reordenar arrastrando (AlfaSortable + alfa-sortable.js) */
+.alfa-sortable > [data-sort-key] { cursor: grab; }
+.alfa-sortable > .is-dragging { opacity: .45; }
+.alfa-sortable > .is-drop-before { box-shadow: 0 -2px 0 0 var(--alfa-accent, #2563eb); }
+.alfa-sortable > .is-drop-after { box-shadow: 0 2px 0 0 var(--alfa-accent, #2563eb); }
+.alfa-sortable > tr.is-drop-before > td { border-top: 2px solid var(--alfa-accent, #2563eb); }
+.alfa-sortable > tr.is-drop-after > td { border-bottom: 2px solid var(--alfa-accent, #2563eb); }

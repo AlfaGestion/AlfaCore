@@ -488,7 +488,7 @@ public sealed class PuntoVentaConfigService(
                 SELECT IDPUNTOVENTA, LTRIM(RTRIM(IDRUBRO))
                 FROM dbo.POS_PUNTOVENTA_RUBRO
                 WHERE @Id IS NULL OR IDPUNTOVENTA = @Id
-                ORDER BY IDPUNTOVENTA, IDRUBRO;
+                ORDER BY IDPUNTOVENTA, ISNULL(ORDEN, 2147483647), IDRUBRO;
             """, new { Id = id }, cancellationToken: ct));
         return rows.GroupBy(r => r.IdPuntoVenta).ToDictionary(g => g.Key, g => g.Select(r => r.IdRubro).ToList());
     }
@@ -496,10 +496,12 @@ public sealed class PuntoVentaConfigService(
     private static async Task GuardarRubrosAsync(SqlConnection cn, SqlTransaction tx, int id, IEnumerable<string> rubros, CancellationToken ct)
     {
         await cn.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.POS_PUNTOVENTA_RUBRO WHERE IDPUNTOVENTA = @Id;", new { Id = id }, tx, cancellationToken: ct));
+        // El orden de la lista recibida es el orden de la botonera (ORDEN 1..n).
+        var orden = 0;
         foreach (var rubro in rubros.Select(r => (r ?? string.Empty).Trim()).Where(r => r.Length is > 0 and <= 10).Distinct(StringComparer.OrdinalIgnoreCase))
             await cn.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO dbo.POS_PUNTOVENTA_RUBRO (IDPUNTOVENTA, IDRUBRO) VALUES (@Id, @Rubro);",
-                new { Id = id, Rubro = rubro }, tx, cancellationToken: ct));
+                "INSERT INTO dbo.POS_PUNTOVENTA_RUBRO (IDPUNTOVENTA, IDRUBRO, ORDEN) VALUES (@Id, @Rubro, @Orden);",
+                new { Id = id, Rubro = rubro, Orden = ++orden }, tx, cancellationToken: ct));
     }
 
     public Task<int> SavePuntoVentaAsync(PuntoVentaEntidadSaveRequest request, CancellationToken ct = default)
