@@ -190,7 +190,14 @@
     @@media (max-width: 650px) {
         .pv-admin-catalog-section__summary { grid-template-columns: 1fr; }
     }
-    .pv-admin-catalog-modal__card { width: min(900px, calc(100vw - 2rem)); }
+    .pv-admin-catalog-modal__card { width: min(1240px, calc(100vw - 2rem)); }
+    .pv-admin-catalog-modal__split { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap:1rem; margin-top:.7rem; align-items:start; }
+    @@media (max-width: 900px) { .pv-admin-catalog-modal__split { grid-template-columns: 1fr; } }
+    .pv-admin-catalog-modal__pane > h4 { margin:0 0 .35rem; font-size:.95rem; }
+    .pv-admin-catalog-modal__pane .pv-admin-catalog-modal__grid-wrap { margin-top:0; }
+    .pv-admin-catalog-modal__criterio { display:flex !important; align-items:center; gap:.45rem; }
+    .pv-admin-catalog-modal__criterio select { padding:.4rem .5rem; border:1px solid var(--color-border); border-radius:.4rem; background:var(--color-input); color:var(--color-text); font:inherit; }
+    .pv-admin-catalog-modal__remove { border:0; background:transparent; cursor:pointer; color:var(--color-danger); }
 
     .pv-admin-catalog-modal__top {
         display: flex;
@@ -1006,6 +1013,15 @@
                         <strong>Artículos más vendidos</strong>
                         <small>Elegí cuántos artículos detectar de los últimos 12 meses.</small>
                     </div>
+                    <div class="pv-admin-catalog-modal__detect pv-admin-catalog-modal__criterio">
+                        <label for="top-articulos-criterio">Ranking por</label>
+                        <select id="top-articulos-criterio" value="@_topCriterio" @onchange="CambiarCriterioTopAsync">
+                            @foreach (var c in PuntoVentaTopCriterio.Todos)
+                            {
+                                <option value="@c">@PuntoVentaTopCriterio.Etiqueta(c)</option>
+                            }
+                        </select>
+                    </div>
                     <div class="pv-admin-catalog-modal__detect">
                         <label for="top-articulos-limite">Cantidad</label>
                         <input id="top-articulos-limite" type="number" min="1" max="100" step="1" @bind="_topLimiteDraft" />
@@ -1020,63 +1036,64 @@
                     <div class="pv-admin-catalog-modal__feedback @(_catalogoFeedbackOk ? "is-ok" : "is-error")">@_catalogoFeedback</div>
                 }
 
-                @if (_topArticulos.Count > 1)
-                {
-                    <div class="pv-admin-catalog-modal__order">
-                        <button type="button" class="btn btn--ghost btn--sm" @onclick="OrdenarTopPorRubro">
-                            <i class="bi bi-sort-alpha-down"></i> Ordenar por rubro
-                        </button>
-                        @if (_topArticulos.Any(x => x.CantidadVendida > 0))
+                <div class="pv-admin-catalog-modal__split">
+                    <section class="pv-admin-catalog-modal__pane">
+                        <h4>Todos los artículos vendibles</h4>
+                        <PosCatalogoSelector Items="_articulosVendibles"
+                                             Seleccionados="_topSeleccionados"
+                                             Criterio="@_topCriterio"
+                                             OnToggle="AlternarTopArticuloAsync" />
+                    </section>
+                    <section class="pv-admin-catalog-modal__pane">
+                        <h4>Destacados (@_topArticulos.Count) · el orden es el del catálogo</h4>
+                        @if (_topArticulos.Count > 1)
                         {
-                            <button type="button" class="btn btn--ghost btn--sm" @onclick="OrdenarTopPorVentas">
-                                <i class="bi bi-sort-numeric-down"></i> Ordenar por ventas
-                            </button>
+                            <div class="pv-admin-catalog-modal__order">
+                                <button type="button" class="btn btn--ghost btn--sm" @onclick="OrdenarTopPorRubro">
+                                    <i class="bi bi-sort-alpha-down"></i> Ordenar por rubro
+                                </button>
+                                <button type="button" class="btn btn--ghost btn--sm" @onclick="OrdenarTopPorVentas">
+                                    <i class="bi bi-sort-numeric-down"></i> Ordenar por ventas
+                                </button>
+                                <small>Hacé clic en un artículo para sumarlo al final. Arrastrá las filas o usá las flechas para acomodarlas.</small>
+                            </div>
                         }
-                        <small>Arrastrá las filas o usá las flechas para acomodarlas. El orden se aplica al guardar.</small>
-                    </div>
-                }
-
-                <div class="pv-admin-catalog-modal__grid-wrap">
-                    <table class="pv-admin-catalog-modal__grid">
-                        <thead>
-                            <tr><th class="handle"></th><th>Pos.</th><th>Código</th><th>Descripción</th><th>Rubro</th><th class="numeric">Cantidad</th><th class="numeric">Total</th><th>Mover</th></tr>
-                        </thead>
-                        <tbody data-alfa-dropzone>
-                            @if (_topArticulos.Count == 0)
-                            {
-                                <tr><td colspan="8" class="empty">No hay artículos Top configurados. Presioná “Detectar Top @_topLimiteDraft”.</td></tr>
-                            }
-                            else
-                            {
-                                @for (var i = 0; i < _topArticulos.Count; i++)
-                                {
-                                    var indice = i;
-                                    var articulo = _topArticulos[indice];
-                                    <tr @key="articulo" draggable="true"
-                                        class="is-draggable @(_dragIndex == indice ? "is-dragging" : null) @(_dropIndex == indice && _dragIndex != indice ? "is-drop-target" : null)"
-                                        @ondragstart="() => _dragIndex = indice"
-                                        @ondragenter="() => _dropIndex = indice"
-                                        @ondragover:preventDefault="true"
-                                        @ondrop="() => SoltarTopEn(indice)"
-                                        @ondragend="FinArrastreTop">
-                                        <td class="handle" title="Arrastrar para mover"><i class="bi bi-grip-vertical" aria-hidden="true"></i></td>
-                                        <td>@articulo.Posicion</td>
-                                        <td><input class="pv-admin-catalog-modal__code-input" @bind="articulo.IdArticulo" aria-label="Código del artículo @articulo.Posicion" /></td>
-                                        <td>@articulo.Descripcion</td>
-                                        <td class="rubro">@(string.IsNullOrWhiteSpace(articulo.Rubro) ? "Sin rubro" : articulo.Rubro)</td>
-                                        <td class="numeric">@articulo.CantidadVendida.ToString("N2")</td>
-                                        <td class="numeric">@articulo.TotalVendido.ToString("C2", _culturaAr)</td>
-                                        <td>
-                                            <span class="pv-admin-catalog-modal__move">
-                                                <button type="button" title="Subir" aria-label="Subir @articulo.Descripcion" disabled="@(indice == 0)" @onclick="() => MoverTop(indice, indice - 1)"><i class="bi bi-arrow-up"></i></button>
-                                                <button type="button" title="Bajar" aria-label="Bajar @articulo.Descripcion" disabled="@(indice == _topArticulos.Count - 1)" @onclick="() => MoverTop(indice, indice + 1)"><i class="bi bi-arrow-down"></i></button>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
+                        <div class="pv-admin-catalog-modal__grid-wrap">
+                            <table class="pv-admin-catalog-modal__grid">
+                                <thead>
+                                    <tr><th class="handle"></th><th>Pos.</th><th>Código</th><th>Descripción</th><th>Rubro</th><th>Mover</th><th></th></tr>
+                                </thead>
+                                <AlfaSortable Tag="tbody" OnReorder="ReordenarTop">
+                                    @if (_topArticulos.Count == 0)
+                                    {
+                                        <tr><td colspan="7" class="empty">Todavía no hay destacados. Elegí artículos de la lista o presioná “Detectar Top @_topLimiteDraft”.</td></tr>
+                                    }
+                                    else
+                                    {
+                                        @for (var i = 0; i < _topArticulos.Count; i++)
+                                        {
+                                            var indice = i;
+                                            var articulo = _topArticulos[indice];
+                                            <tr @key="articulo.IdArticulo" draggable="true" data-sort-key="@articulo.IdArticulo">
+                                                <td class="handle" title="Arrastrar para mover"><i class="bi bi-grip-vertical" aria-hidden="true"></i></td>
+                                                <td>@articulo.Posicion</td>
+                                                <td>@articulo.IdArticulo</td>
+                                                <td>@articulo.Descripcion</td>
+                                                <td class="rubro">@(string.IsNullOrWhiteSpace(articulo.Rubro) ? "Sin rubro" : articulo.Rubro)</td>
+                                                <td>
+                                                    <span class="pv-admin-catalog-modal__move">
+                                                        <button type="button" title="Subir" aria-label="Subir @articulo.Descripcion" disabled="@(indice == 0)" @onclick="() => MoverTop(indice, indice - 1)"><i class="bi bi-arrow-up"></i></button>
+                                                        <button type="button" title="Bajar" aria-label="Bajar @articulo.Descripcion" disabled="@(indice == _topArticulos.Count - 1)" @onclick="() => MoverTop(indice, indice + 1)"><i class="bi bi-arrow-down"></i></button>
+                                                    </span>
+                                                </td>
+                                                <td><button type="button" class="pv-admin-catalog-modal__remove" title="Quitar de los destacados" aria-label="Quitar @articulo.Descripcion" @onclick="() => QuitarTop(articulo.IdArticulo)"><i class="bi bi-x-lg"></i></button></td>
+                                            </tr>
+                                        }
+                                    }
+                                </AlfaSortable>
+                            </table>
+                        </div>
+                    </section>
                 </div>
                 <small class="pv-admin-catalog-modal__note">Al guardar se actualiza la lista legacy global <code>GOUR_TOPVTAS</code>, que también utiliza Alfa Gestión.</small>
 
@@ -1433,8 +1450,9 @@
     private string _comprobanteHabitual = "FC";
     private bool _mostrarTodosRubros;
     private List<PuntoVentaTopArticuloDto> _topArticulos = [];
-    private int? _dragIndex;
-    private int? _dropIndex;
+    private List<PuntoVentaArticuloVendibleDto> _articulosVendibles = [];
+    private string _topCriterio = PuntoVentaTopCriterio.Frecuencia;
+    private HashSet<string> _topSeleccionados = new(StringComparer.OrdinalIgnoreCase);
     private string? _catalogoFeedback;
     private bool _catalogoFeedbackOk;
     private static readonly CultureInfo _culturaAr = CultureInfo.GetCultureInfo("es-AR");
@@ -1631,6 +1649,68 @@
             _catalogoFeedbackOk = false;
             _catalogoFeedback = result.Feedback?.Message ?? "No se pudo cargar la lista Top.";
         }
+        ActualizarTopSeleccionados();
+
+        var criterio = await UiOps.RunAsync(() => PosConfigSvc.GetTopCriterioAsync(), "No se pudo leer el criterio del Top.");
+        if (criterio.Success && criterio.Value is not null)
+            _topCriterio = criterio.Value;
+
+        var vendibles = await UiOps.RunAsync(() => PosConfigSvc.GetArticulosVendiblesAsync(), "No se pudieron cargar los artículos.");
+        if (vendibles.Success && vendibles.Value is not null)
+            _articulosVendibles = vendibles.Value.ToList();
+        else if (!vendibles.Success)
+        {
+            _catalogoFeedbackOk = false;
+            _catalogoFeedback = vendibles.Feedback?.Message ?? "No se pudieron cargar los artículos.";
+        }
+    }
+
+    private void ActualizarTopSeleccionados()
+        => _topSeleccionados = new HashSet<string>(_topArticulos.Select(x => x.IdArticulo), StringComparer.OrdinalIgnoreCase);
+
+    private async Task CambiarCriterioTopAsync(ChangeEventArgs args)
+    {
+        _topCriterio = PuntoVentaTopCriterio.Normalizar(args.Value?.ToString());
+        var result = await UiOps.RunAsync(() => PosConfigSvc.SaveTopCriterioAsync(_topCriterio), "No se pudo guardar el criterio del Top.");
+        if (!result.Success)
+        {
+            _catalogoFeedbackOk = false;
+            _catalogoFeedback = result.Feedback?.Message ?? "No se pudo guardar el criterio del Top.";
+        }
+    }
+
+    // Clic en un artículo de la lista: lo suma al final de los destacados (el orden es el de selección) o lo quita.
+    private Task AlternarTopArticuloAsync(PuntoVentaArticuloVendibleDto articulo)
+    {
+        if (_topSeleccionados.Contains(articulo.IdArticulo))
+            QuitarTop(articulo.IdArticulo);
+        else
+        {
+            _topArticulos.Add(new PuntoVentaTopArticuloDto
+            {
+                IdArticulo = articulo.IdArticulo,
+                Descripcion = articulo.Descripcion,
+                IdRubro = articulo.IdRubro,
+                Rubro = articulo.Rubro,
+                Frecuencia = articulo.Frecuencia,
+                CantidadVendida = articulo.CantidadVendida,
+                TotalVendido = articulo.TotalVendido
+            });
+            RenumerarTop();
+        }
+        return Task.CompletedTask;
+    }
+
+    private void QuitarTop(string idArticulo)
+    {
+        _topArticulos.RemoveAll(x => string.Equals(x.IdArticulo, idArticulo, StringComparison.OrdinalIgnoreCase));
+        RenumerarTop();
+    }
+
+    private void ReordenarTop(IReadOnlyList<string> claves)
+    {
+        _topArticulos = AlfaSortable.Reordenar(_topArticulos, claves, x => x.IdArticulo);
+        RenumerarTop();
     }
 
     private void CerrarEditorCatalogo() => _showCatalogoModal = false;
@@ -1648,9 +1728,8 @@
 
     private void OrdenarTopPorVentas()
     {
-        _topArticulos = _topArticulos
-            .OrderByDescending(x => x.CantidadVendida)
-            .ThenByDescending(x => x.TotalVendido)
+        _topArticulos = PuntoVentaTopCriterio.Ordenar(
+                _topArticulos, _topCriterio, x => x.Frecuencia, x => x.CantidadVendida, x => x.TotalVendido, x => x.Descripcion)
             .ToList();
         RenumerarTop();
     }
@@ -1666,23 +1745,11 @@
         RenumerarTop();
     }
 
-    private void SoltarTopEn(int indice)
-    {
-        if (_dragIndex is int desde)
-            MoverTop(desde, indice);
-        FinArrastreTop();
-    }
-
-    private void FinArrastreTop()
-    {
-        _dragIndex = null;
-        _dropIndex = null;
-    }
-
     private void RenumerarTop()
     {
         for (var i = 0; i < _topArticulos.Count; i++)
             _topArticulos[i].Posicion = i + 1;
+        ActualizarTopSeleccionados();
     }
 
     private async Task AbrirSectoresModalAsync()
@@ -1724,6 +1791,7 @@
         if (result.Success && result.Value is not null)
         {
             _topArticulos = result.Value.ToList();
+            ActualizarTopSeleccionados();
             _catalogoFeedbackOk = true;
             _catalogoFeedback = $"Se detectaron {_topArticulos.Count} artículos. Revisá la lista y guardala para usarla en el catálogo.";
         }

@@ -52,6 +52,22 @@ public sealed class PuntoVentaTopArticuloDto
     public string Descripcion { get; set; } = string.Empty;
     public string IdRubro { get; set; } = string.Empty;
     public string Rubro { get; set; } = string.Empty;
+    /// <summary>En cuántos comprobantes se vendió en los últimos 12 meses.</summary>
+    public int Frecuencia { get; set; }
+    public decimal CantidadVendida { get; set; }
+    public decimal TotalVendido { get; set; }
+}
+
+/// <summary>Artículo vendible con sus ventas de los últimos 12 meses (para elegir los destacados del catálogo).</summary>
+public sealed class PuntoVentaArticuloVendibleDto
+{
+    public string IdArticulo { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    public string IdFamilia { get; set; } = string.Empty;
+    public string Familia { get; set; } = string.Empty;
+    public string IdRubro { get; set; } = string.Empty;
+    public string Rubro { get; set; } = string.Empty;
+    public int Frecuencia { get; set; }
     public decimal CantidadVendida { get; set; }
     public decimal TotalVendido { get; set; }
 }

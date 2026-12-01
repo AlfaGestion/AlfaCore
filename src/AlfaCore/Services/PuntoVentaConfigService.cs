@@ -211,58 +211,135 @@ public sealed class PuntoVentaConfigService(
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
             var cantidad = Math.Clamp(limite, 1, 1000);
-            var vistaVentasDisponible = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
-                SELECT CASE WHEN OBJECT_ID(N'dbo.VT_DETALLEIVAPROFORMA', N'V') IS NULL THEN 0 ELSE 1 END;
-                """, cancellationToken: token));
-            var sql = vistaVentasDisponible == 1 ? """
-                SELECT TOP (@Limite)
-                       CONVERT(varchar(50), d.Articulo) AS IdArticulo,
-                       LTRIM(RTRIM(ISNULL(d.DESCRIPCION, ''))) AS Descripcion,
-                       CONVERT(decimal(18, 4), SUM(ISNULL(d.Consumo, 0))) AS CantidadVendida,
-                       CONVERT(decimal(18, 2), SUM(ISNULL(d.ValorVenta, 0))) AS TotalVendido
-                FROM dbo.VT_DETALLEIVAPROFORMA d
-                WHERE d.FECHA >= DATEADD(month, -12, CONVERT(date, GETDATE()))
-                  AND d.FECHA < DATEADD(day, 1, CONVERT(date, GETDATE()))
-                GROUP BY d.Articulo, d.DESCRIPCION
-                ORDER BY SUM(ISNULL(d.Consumo, 0)) DESC,
-                         SUM(ISNULL(d.ValorVenta, 0)) DESC,
-                         d.DESCRIPCION;
-                """ : """
-                SELECT TOP (@Limite)
-                       LTRIM(RTRIM(i.IDARTICULO)) AS IdArticulo,
-                       LTRIM(RTRIM(ISNULL(i.DESCRIPCION, a.DESCRIPCION))) AS Descripcion,
-                       CONVERT(decimal(18, 4), SUM(ISNULL(i.CANTIDAD, 0))) AS CantidadVendida,
-                       CONVERT(decimal(18, 2), SUM(ISNULL(i.TOTAL, 0))) AS TotalVendido
-                FROM dbo.V_MV_CPTEINSUMOS i
-                INNER JOIN dbo.V_MV_CPTE c
-                    ON c.TC = i.TC AND c.IDCOMPROBANTE = i.IDCOMPROBANTE
-                INNER JOIN dbo.V_MA_ARTICULOS a
-                    ON LTRIM(RTRIM(a.IDARTICULO)) = LTRIM(RTRIM(i.IDARTICULO))
-                WHERE ISNULL(c.ANULADA, 0) = 0
-                  AND i.TC IN (N'TK', N'TKFC', N'FC', N'ND', N'NC', N'FP', N'NCFP')
-                  AND c.FECHA >= DATEADD(month, -12, CONVERT(date, GETDATE()))
-                  AND c.FECHA < DATEADD(day, 1, CONVERT(date, GETDATE()))
-                GROUP BY i.IDARTICULO, i.DESCRIPCION, a.DESCRIPCION
-                ORDER BY SUM(ISNULL(i.CANTIDAD, 0)) DESC,
-                         SUM(ISNULL(i.TOTAL, 0)) DESC,
-                         i.DESCRIPCION;
-                """;
-            var rows = (await cn.QueryAsync<PuntoVentaTopArticuloDto>(new CommandDefinition(
-                sql, new { Limite = cantidad }, cancellationToken: token))).ToList();
+            var criterio = PuntoVentaTopCriterio.Normalizar(await LeerConfigAsync(cn, PuntoVentaTopCriterio.Clave, token));
 
-            var lista = rows
-                .Select((row, index) => new PuntoVentaTopArticuloDto
+            // Solo artículos vendibles que se vendieron en los últimos 12 meses, ordenados por el criterio configurado.
+            var vendibles = await LeerArticulosVendiblesAsync(cn, token);
+            var elegidos = PuntoVentaTopCriterio.Ordenar(
+                    vendibles.Where(x => x.Frecuencia > 0 || x.CantidadVendida > 0 || x.TotalVendido > 0), criterio)
+                .Take(cantidad)
+                .Select((x, index) => new PuntoVentaTopArticuloDto
                 {
                     Posicion = index + 1,
-                    IdArticulo = row.IdArticulo.Trim(),
-                    Descripcion = row.Descripcion,
-                    CantidadVendida = row.CantidadVendida,
-                    TotalVendido = row.TotalVendido
+                    IdArticulo = x.IdArticulo,
+                    Descripcion = x.Descripcion,
+                    IdRubro = x.IdRubro,
+                    Rubro = x.Rubro,
+                    Frecuencia = x.Frecuencia,
+                    CantidadVendida = x.CantidadVendida,
+                    TotalVendido = x.TotalVendido
                 })
                 .ToList();
-            await CompletarRubrosTopAsync(cn, lista, token);
-            return (IReadOnlyList<PuntoVentaTopArticuloDto>)lista;
+            return (IReadOnlyList<PuntoVentaTopArticuloDto>)elegidos;
         }, "No se pudo detectar los artículos más vendidos.", ct);
+
+    public Task<string> GetTopCriterioAsync(CancellationToken ct = default)
+        => ExecuteLoggedAsync(ModuleName, "GetTopCriterio", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            return PuntoVentaTopCriterio.Normalizar(await LeerConfigAsync(cn, PuntoVentaTopCriterio.Clave, token));
+        }, "No se pudo leer el criterio del Top de artículos.", ct);
+
+    public Task SaveTopCriterioAsync(string criterio, CancellationToken ct = default)
+        => ExecuteLoggedAsync(ModuleName, "SaveTopCriterio", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            await cn.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.TA_CONFIGURACION
+                SET VALOR = @Valor, FechaHora_Modificacion = GETDATE()
+                WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
+
+                IF @@ROWCOUNT = 0
+                BEGIN
+                    INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR, FechaHora_Grabacion)
+                    VALUES (N'DATOS', @Clave, @Valor, GETDATE());
+                END;
+                """, new { Clave = PuntoVentaTopCriterio.Clave, Valor = PuntoVentaTopCriterio.Normalizar(criterio) }, cancellationToken: token));
+            return 0;
+        }, "No se pudo guardar el criterio del Top de artículos.", ct);
+
+    public Task<IReadOnlyList<PuntoVentaArticuloVendibleDto>> GetArticulosVendiblesAsync(CancellationToken ct = default)
+        => ExecuteLoggedAsync(ModuleName, "GetArticulosVendibles", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            return (IReadOnlyList<PuntoVentaArticuloVendibleDto>)await LeerArticulosVendiblesAsync(cn, token);
+        }, "No se pudieron cargar los artículos vendibles.", ct);
+
+    private static async Task<string> LeerConfigAsync(SqlConnection cn, string clave, CancellationToken ct)
+        => await cn.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
+            SELECT TOP (1) ISNULL(VALOR, '')
+            FROM dbo.TA_CONFIGURACION
+            WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
+            """, new { Clave = clave.ToUpperInvariant() }, cancellationToken: ct)) ?? string.Empty;
+
+    /// <summary>
+    /// Artículos vendibles (no suspendidos) con familia, rubro y ventas de los últimos 12 meses.
+    /// Frecuencia = en cuántos comprobantes se vendió (las notas de crédito no suman); cantidad e importe
+    /// netean las notas de crédito. Los kilos y fracciones no distorsionan la frecuencia.
+    /// </summary>
+    private static async Task<List<PuntoVentaArticuloVendibleDto>> LeerArticulosVendiblesAsync(SqlConnection cn, CancellationToken ct)
+    {
+        var articulos = (await cn.QueryAsync<PuntoVentaArticuloVendibleDto>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(a.IDARTICULO)) AS IdArticulo,
+                   LTRIM(RTRIM(ISNULL(a.DESCRIPCION, ''))) AS Descripcion,
+                   LEFT(LTRIM(RTRIM(ISNULL(a.IdFamilia, ''))), 3) AS IdFamilia,
+                   LTRIM(RTRIM(ISNULL(f.Descripcion, ''))) AS Familia,
+                   LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) AS IdRubro,
+                   LTRIM(RTRIM(ISNULL(r.Descripcion, ISNULL(a.IDRUBRO, '')))) AS Rubro
+            FROM dbo.V_MA_ARTICULOS a
+            LEFT JOIN dbo.V_TA_FAMILIAS f
+                ON LEFT(LTRIM(RTRIM(ISNULL(a.IdFamilia, ''))), 3) = LTRIM(RTRIM(f.IdFamilia))
+            LEFT JOIN dbo.V_TA_Rubros r
+                ON LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = LTRIM(RTRIM(r.IdRubro))
+            WHERE ISNULL(a.Suspendido, 0) <> 1
+              AND ISNULL(a.SuspendidoV, 0) <> 1;
+            """, cancellationToken: ct))).ToList();
+
+        var vistaVentasDisponible = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT CASE WHEN OBJECT_ID(N'dbo.VT_DETALLEIVAPROFORMA', N'V') IS NULL THEN 0 ELSE 1 END;
+            """, cancellationToken: ct)) == 1;
+        var sqlVentas = vistaVentasDisponible ? """
+            SELECT LTRIM(RTRIM(CONVERT(varchar(50), d.Articulo))) AS IdArticulo,
+                   COUNT(DISTINCT CASE WHEN LTRIM(RTRIM(d.TC)) LIKE 'NC%' THEN NULL
+                                       ELSE LTRIM(RTRIM(d.TC)) + '|' + LTRIM(RTRIM(d.IDCOMPROBANTE)) END) AS Frecuencia,
+                   CONVERT(decimal(18, 4), SUM(CASE WHEN LTRIM(RTRIM(d.TC)) LIKE 'NC%' THEN -ISNULL(d.Consumo, 0) ELSE ISNULL(d.Consumo, 0) END)) AS CantidadVendida,
+                   CONVERT(decimal(18, 2), SUM(ISNULL(d.ValorVenta, 0))) AS TotalVendido
+            FROM dbo.VT_DETALLEIVAPROFORMA d
+            WHERE d.FECHA >= DATEADD(month, -12, CONVERT(date, GETDATE()))
+              AND d.FECHA < DATEADD(day, 1, CONVERT(date, GETDATE()))
+            GROUP BY LTRIM(RTRIM(CONVERT(varchar(50), d.Articulo)));
+            """ : """
+            SELECT LTRIM(RTRIM(i.IDARTICULO)) AS IdArticulo,
+                   COUNT(DISTINCT CASE WHEN LTRIM(RTRIM(i.TC)) LIKE 'NC%' THEN NULL
+                                       ELSE LTRIM(RTRIM(i.TC)) + '|' + LTRIM(RTRIM(i.IDCOMPROBANTE)) END) AS Frecuencia,
+                   CONVERT(decimal(18, 4), SUM(CASE WHEN LTRIM(RTRIM(i.TC)) LIKE 'NC%' THEN -ISNULL(i.CANTIDAD, 0) ELSE ISNULL(i.CANTIDAD, 0) END)) AS CantidadVendida,
+                   CONVERT(decimal(18, 2), SUM(CASE WHEN LTRIM(RTRIM(i.TC)) LIKE 'NC%' THEN -ISNULL(i.TOTAL, 0) ELSE ISNULL(i.TOTAL, 0) END)) AS TotalVendido
+            FROM dbo.V_MV_CPTEINSUMOS i
+            INNER JOIN dbo.V_MV_CPTE c
+                ON c.TC = i.TC AND c.IDCOMPROBANTE = i.IDCOMPROBANTE
+            WHERE ISNULL(c.ANULADA, 0) = 0
+              AND LTRIM(RTRIM(i.TC)) IN (N'TK', N'TKFC', N'FC', N'ND', N'NC', N'FP', N'NCFP')
+              AND c.FECHA >= DATEADD(month, -12, CONVERT(date, GETDATE()))
+              AND c.FECHA < DATEADD(day, 1, CONVERT(date, GETDATE()))
+            GROUP BY LTRIM(RTRIM(i.IDARTICULO));
+            """;
+        var ventas = (await cn.QueryAsync<PuntoVentaArticuloVendibleDto>(new CommandDefinition(sqlVentas, cancellationToken: ct)))
+            .GroupBy(x => x.IdArticulo, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var articulo in articulos)
+        {
+            if (!ventas.TryGetValue(articulo.IdArticulo, out var v))
+                continue;
+            articulo.Frecuencia = v.Frecuencia;
+            articulo.CantidadVendida = v.CantidadVendida;
+            articulo.TotalVendido = v.TotalVendido;
+        }
+        return articulos;
+    }
 
     public Task<int> GetTopArticulosConfiguradosCountAsync(CancellationToken ct = default)
         => ExecuteLoggedAsync(ModuleName, "GetTopArticulosConfiguradosCount", async token =>

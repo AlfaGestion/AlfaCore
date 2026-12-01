@@ -625,6 +625,14 @@ Criterio aplicado:
 - Datos que usa: `V_MV_CPTE` (teléfono de la NP, preferido al del cliente), claves `VENTAS-WA-COMPROBANTE-*` de `TA_CONFIGURACION`, plantillas de Conversaciones.
 - Observaciones: requiere una plantilla aprobada por Meta con PDF en el encabezado. El recibo de anticipo (CBCT) todavía no tiene PDF propio y no se envía.
 
+### PuntoVentaTopCatalogo y PosCatalogoSelector
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaTopCatalogo.cs`, `src/AlfaCore/Services/PuntoVentaConfigService.cs` y `src/AlfaCore/Components/Shared/PosCatalogoSelector.razor`
+- Propósito: elegir los artículos destacados del catálogo del POS. Muestra todos los artículos vendibles agrupados Familia → Rubro (o Rubro → Familia), cada grupo ordenado por más vendidos; el clic los suma al final de la lista Top y el orden se acomoda arrastrando o con flechas. «Detectar Top N» usa los últimos 12 meses con el criterio `PV_TOP_CRITERIO` (FRECUENCIA por defecto: en cuántos comprobantes se vendió; también CANTIDAD o IMPORTE; las notas de crédito no suman a la frecuencia y restan en cantidad e importe).
+- Datos que usa: `V_MA_ARTICULOS`, `V_TA_FAMILIAS`, `V_TA_Rubros`, `VT_DETALLEIVAPROFORMA` (o `V_MV_CPTEINSUMOS`/`V_MV_CPTE` si la vista no existe), `TA_CONFIGURACION` (`GOUR_TOPVTAS`, `PV_TOP_CRITERIO`).
+- Observaciones: la lista sigue guardándose en `GOUR_TOPVTAS` (global, la usa también Alfa Gestión). El reordenamiento por arrastre usa `AlfaSortable` (`wwwroot/js/alfa-sortable.js`), sin viajes al servidor mientras se arrastra. Tests en `PuntoVentaTopCatalogoTests`.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service

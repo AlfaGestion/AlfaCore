@@ -1,0 +1,98 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+
+<div class="pos-cat-selector">
+    <div class="pos-cat-selector__toolbar">
+        <div class="pos-cat-selector__toggle" role="group" aria-label="Agrupar por">
+            <button type="button" class="@(_porFamilia ? "is-active" : null)" @onclick="() => _porFamilia = true">Familia → Rubro</button>
+            <button type="button" class="@(!_porFamilia ? "is-active" : null)" @onclick="() => _porFamilia = false">Rubro → Familia</button>
+        </div>
+        <input type="search" class="pos-cat-selector__search" placeholder="Buscar artículo o código" aria-label="Buscar artículo"
+               value="@_texto" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" />
+    </div>
+
+    @if (Grupos.Count == 0)
+    {
+        <p class="pos-cat-selector__empty">No hay artículos para mostrar.</p>
+    }
+    else
+    {
+        <div class="pos-cat-selector__list">
+            @foreach (var grupo in Grupos)
+            {
+                var abiertoGrupo = Abierto(grupo.Clave);
+                <section class="pos-cat-selector__group">
+                    <button type="button" class="pos-cat-selector__group-title" aria-expanded="@abiertoGrupo.ToString().ToLowerInvariant()" @onclick="() => Alternar(grupo.Clave)">
+                        <i class="bi @(abiertoGrupo ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                        <strong>@grupo.Titulo</strong>
+                        <small>@grupo.Total</small>
+                    </button>
+                    @if (abiertoGrupo)
+                    {
+                        @foreach (var sub in grupo.Subgrupos)
+                        {
+                            var abiertoSub = Abierto(sub.Clave);
+                            <button type="button" class="pos-cat-selector__sub-title" aria-expanded="@abiertoSub.ToString().ToLowerInvariant()" @onclick="() => Alternar(sub.Clave)">
+                                <i class="bi @(abiertoSub ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                                <span>@sub.Titulo</span>
+                                <small>@sub.Items.Count</small>
+                            </button>
+                            @if (abiertoSub)
+                            {
+                                <ul class="pos-cat-selector__items">
+                                    @foreach (var articulo in sub.Items)
+                                    {
+                                        var marcado = Seleccionados.Contains(articulo.IdArticulo);
+                                        <li>
+                                            <button type="button" class="pos-cat-selector__item @(marcado ? "is-selected" : null)" aria-pressed="@marcado.ToString().ToLowerInvariant()"
+                                                    @onclick="() => OnToggle.InvokeAsync(articulo)">
+                                                <i class="bi @(marcado ? "bi-check-square-fill" : "bi-square")" aria-hidden="true"></i>
+                                                <span class="pos-cat-selector__item-name">@articulo.Descripcion</span>
+                                                <small class="pos-cat-selector__item-code">@articulo.IdArticulo</small>
+                                                <small class="pos-cat-selector__item-metric">@Metrica(articulo)</small>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    }
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Todos los artículos vendibles con sus ventas.</summary>
+    [Parameter] public IReadOnlyList<PuntoVentaArticuloVendibleDto> Items { get; set; } = [];
+    /// <summary>Códigos de artículo ya elegidos.</summary>
+    [Parameter] public IReadOnlySet<string> Seleccionados { get; set; } = new HashSet<string>();
+    /// <summary>FRECUENCIA | CANTIDAD | IMPORTE: ordena cada grupo de más a menos vendido.</summary>
+    [Parameter] public string Criterio { get; set; } = PuntoVentaTopCriterio.Frecuencia;
+    /// <summary>Se invoca al hacer clic en un artículo (marcar o desmarcar).</summary>
+    [Parameter] public EventCallback<PuntoVentaArticuloVendibleDto> OnToggle { get; set; }
+
+    private bool _porFamilia = true;
+    private string _texto = string.Empty;
+    private readonly HashSet<string> _abiertos = new(StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<PuntoVentaCatalogoGrupo> Grupos
+        => PuntoVentaCatalogoAgrupado.Agrupar(Items, _porFamilia, Criterio, _texto);
+
+    // Con una búsqueda activa se muestra todo lo que coincide, sin tener que abrir grupo por grupo.
+    private bool Abierto(string clave) => _texto.Trim().Length > 0 || _abiertos.Contains(clave);
+
+    private void Alternar(string clave)
+    {
+        if (!_abiertos.Remove(clave))
+            _abiertos.Add(clave);
+    }
+
+    private string Metrica(PuntoVentaArticuloVendibleDto a) => PuntoVentaTopCriterio.Normalizar(Criterio) switch
+    {
+        PuntoVentaTopCriterio.Cantidad => a.CantidadVendida.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR")),
+        PuntoVentaTopCriterio.Importe => a.TotalVendido.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")),
+        _ => a.Frecuencia > 0 ? $"{a.Frecuencia:N0} comp." : "sin ventas"
+    };
+}
