@@ -77,3 +77,16 @@
 .compra-camara ::deep input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .compra-camara--deshabilitada{opacity:.5;pointer-events:none}
 @media(pointer:coarse){.compra-camara{display:flex}}
+
+/* Confirmación: costos que actualiza el registro (proveedor que modifica costos). */
+.compra-costos{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--alfa-border-default);border-radius:6px;border-left:4px solid var(--alfa-color-primary,#4d9aff)}
+.compra-costos h3{margin:0;font-size:.95rem;font-weight:600;display:flex;gap:8px;align-items:center}
+.compra-costos p{margin:0}
+.compra-costos-lista{display:block;font-size:13px;white-space:nowrap}
+
+/* Elegir el tipo cuando la lectura no lo identificó */
+.compra-tipo-elegir{display:grid;gap:.5rem;max-height:55vh;overflow-y:auto}
+.compra-tipo-opcion{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;text-align:left;padding:.6rem .8rem;border:1px solid var(--alfa-border-default);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.compra-tipo-opcion:hover:not(:disabled),.compra-tipo-opcion:focus-visible{border-color:var(--alfa-color-primary);background:var(--alfa-bg-subtle)}
+.compra-tipo-opcion small{opacity:.75;line-height:1.3}
+.compra-tipo-opcion:disabled{opacity:.6;cursor:wait}

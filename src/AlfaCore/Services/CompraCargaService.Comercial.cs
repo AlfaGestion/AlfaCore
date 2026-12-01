@@ -64,6 +64,8 @@ public sealed partial class CompraCargaService
             // La OC no mueve stock (el legacy solo lo hace en garantías); el remito ingresa lo que controla existencias.
             await GrabarArticuloAsync(cn,tx,d,vista,l,i,!esOc&&!a.NoStock,"","",ct);
         }
+        // Proveedor que modifica costos: la OC actualiza el costo solo con CambiaCostoOC=SI (ActualizarCostoPorOC del legacy).
+        if(esOc)await AplicarCostosAsync(cn,tx,d,id,ct);
         await cn.ExecuteAsync(Q("""
             INSERT dbo.V_MV_CPTEACCIONES(TC,IDCOMPROBANTE,IDCOMPLEMENTO,TIPO_ACCION,FECHAHORA,USUARIO,PC,SYSTEMUSER,Fecha,Cuenta,Proceso)
             VALUES(@tc,@id,0,'A',GETDATE(),@usuario,HOST_NAME(),SYSTEM_USER,@fecha,@cuenta,N'AlfaCore: carga de OC / remito de compra');

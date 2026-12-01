@@ -258,3 +258,64 @@ public sealed class CompraImportadaPendiente
     public DateTime Fecha {get;set;}
     public decimal Total {get;set;}
 }
+
+/// <summary>Configuración de la carga por proveedor (solapa "Configuración" del legacy FrmPersonalizarCompra; mismas claves de TA_CONFIGURACION).</summary>
+public sealed class CompraProveedorConfiguracion
+{
+    public string Proveedor{get;set;}="";
+    /// <summary>% de seguro que se suma al costo de los artículos que se dan de alta (va a PRECIO3).</summary>
+    public decimal Seguro{get;set;}
+    /// <summary>% de utilidad para el precio de venta de las altas (solo retail).</summary>
+    public decimal Utilidad{get;set;}
+    /// <summary>Múltiplo al que se redondea hacia arriba el precio de venta de las altas (0 = sin redondeo).</summary>
+    public decimal Redondeo{get;set;}
+    /// <summary>Las altas se agregan a todas las listas de venta.</summary>
+    public bool TodasLasListas{get;set;}
+    /// <summary>Hasta 3 proveedores que usan los mismos códigos de artículo que este.</summary>
+    public List<string> Asociados{get;set;}=[];
+    /// <summary>Global: proveedor interno cuyas facturas vienen con los códigos propios de artículo.</summary>
+    public string ProveedorInterdeposito{get;set;}="";
+    /// <summary>Global: puntaje mínimo para aceptar un artículo encontrado automáticamente.</summary>
+    public int ScoreMinimo{get;set;}=60;
+    public bool Retail{get;set;}
+}
+
+/// <summary>Precio de venta de una lista recalculado con el margen actual (RespetarMKUP).</summary>
+public sealed record CompraCostoListaCambio(string Lista,string Nombre,decimal PrecioAnterior,decimal PrecioNuevo,decimal Margen);
+
+/// <summary>Cambio de costo de un artículo al registrar la compra (ActualizarCostoPorOC del legacy).</summary>
+public sealed class CompraCostoCambio
+{
+    public string Articulo{get;set;}="";
+    public string Descripcion{get;set;}="";
+    public string Unidad{get;set;}="";
+    public decimal CostoAnterior{get;set;}
+    public decimal CostoNuevo{get;set;}
+    /// <summary>Costo cargado en la factura, por unidad del artículo, con el descuento general.</summary>
+    public decimal CostoFactura{get;set;}
+    /// <summary>Retail: precio de lista del proveedor (clase ClasePrecioListaProv) y seguro (PRECIO3).</summary>
+    public decimal PrecioProveedor{get;set;}
+    public decimal Seguro{get;set;}
+    public bool Actualiza{get;set;}
+    /// <summary>Por qué no se actualiza (sin cambios, menor valor, costo cero).</summary>
+    public string Motivo{get;set;}="";
+    public List<CompraCostoListaCambio> Listas{get;set;}=[];
+}
+
+/// <summary>Qué hará el registro con los costos: se muestra antes de confirmar y se aplica en la misma transacción.</summary>
+public sealed class CompraCostosPlan
+{
+    /// <summary>El proveedor y la configuración habilitan la actualización.</summary>
+    public bool Aplica{get;set;}
+    /// <summary>Si no aplica, por qué (para mostrarlo en la confirmación).</summary>
+    public string Motivo{get;set;}="";
+    public bool Retail{get;set;}
+    public bool RespetaMargen{get;set;}
+    public bool AlBorrador{get;set;}
+    public bool UsaListaProveedor{get;set;}
+    public string ListaProveedor{get;set;}="";
+    public int ClaseProveedor{get;set;}
+    public int ClaseVenta{get;set;}
+    public List<CompraCostoCambio> Cambios{get;set;}=[];
+    public IEnumerable<CompraCostoCambio> Actualizados=>Cambios.Where(c=>c.Actualiza);
+}

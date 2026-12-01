@@ -151,13 +151,18 @@ public sealed partial class CompraCargaService(ISessionService sesiones,IAppUser
     private static async Task<CompraCargaProveedor> Proveedor(SqlConnection c,string codigo,CancellationToken t,SqlTransaction? tx=null)=>
         (await c.QueryAsync<CompraCargaProveedor>(Cmd(ProveedorSql,ParametrosProveedor(codigo,""),t,tx))).SingleOrDefault()
         ??throw new InvalidOperationException("Seleccioná un proveedor activo y habilitado de esta base.");
-    public Task<CompraCargaOrigen> OrigenAsync(long id,int? baseEsperada=null,CancellationToken ct=default)=>Ejecutar(baseEsperada,"DocumentoOrigen",async(c,t)=>
+    /// <param name="tipoElegido">Tipo de comprobante elegido por el operador cuando la lectura no lo identificó (p. ej. una proforma).</param>
+    public Task<CompraCargaOrigen> OrigenAsync(long id,int? baseEsperada=null,CancellationToken ct=default,string? tipoElegido=null)=>Ejecutar(baseEsperada,"DocumentoOrigen",async(c,t)=>
     {
         if(!await permisos.HasAccessAsync("D016004",t))throw new InvalidOperationException("No tenés permiso para consultar Recepción documental.");
         var documento=await documentos.GetByIdAsync(id,baseEsperada,t)??throw new InvalidOperationException("No se encontró el documento recibido.");
         if(documento.CompraRegistradaId is not null||documento.Eliminado||documento.EstadoCodigo is "ANULADO" or "RECHAZADO" or "REGISTRADO")throw new InvalidOperationException("El documento recibido está anulado o rechazado.");
         var lectura=documento.LecturaCompra??throw new InvalidOperationException("Primero procesá la lectura del documento en Recepción documental.");
-        var avisos=new List<string>();var borrador=CompraCargaOrigenLectura.Convertir(lectura,id,avisos);
+        var avisos=new List<string>();var borrador=CompraCargaOrigenLectura.Convertir(lectura,id,avisos,tipoElegido);
+        if(tipoElegido is not null&&!(await Contexto(c,t)).Tipos.Any(x=>x.Codigo==borrador.Tipo))
+            throw new InvalidOperationException("Ese tipo de comprobante no está configurado en Compras para esta base.");
+        // Sin tipo, la pantalla pide elegirlo y vuelve a pedir el documento: no hace falta resolver renglones ni buscar duplicados todavía.
+        if(borrador.Tipo.Length==0)return new CompraCargaOrigen(documento,borrador,avisos,[],null);
         var renglones=await AplicarRenglonesLeidosAsync(c,lectura,borrador,avisos,t);
         // Aviso siempre: si ese comprobante ya está cargado (importado de ARCA o por otra vía) se informa antes de que el operador siga.
         var existente=await BuscarExistenteAsync(c,borrador.Proveedor,borrador.Tipo,borrador.Letra,borrador.Sucursal,borrador.Numero,t);

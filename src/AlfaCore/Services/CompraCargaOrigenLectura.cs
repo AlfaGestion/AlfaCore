@@ -16,21 +16,47 @@ internal static class CompraCargaOrigenLectura
         if(n.Contains("REMITO"))return "RMC";
         return null;
     }
-    internal static CompraCargaBorrador Convertir(InterfacesCompraIaResultadoDto ia,long documento,List<string> avisos)
+    /// <summary>Si la IA puso otro texto en el tipo (p. ej. el encabezado del proveedor), el nombre del archivo suele decirlo: "FACT_A_0108-...", "NC_B_...".</summary>
+    internal static string? TipoPorArchivo(string? archivo)
+    {
+        if(string.IsNullOrWhiteSpace(archivo))return null;
+        var n=CompraArticuloTexto.SinAcentos(Path.GetFileNameWithoutExtension(archivo)).ToUpperInvariant();
+        var porTexto=TipoPorTexto(n.Replace('_',' ').Replace('-',' '));
+        if(porTexto is not null)return porTexto;
+        var partes=n.Split(['_','-',' ','.'],StringSplitOptions.RemoveEmptyEntries);
+        if(partes.Any(p=>p is "NC" or "NCC" or "NCRED"||p.StartsWith("NOTACRED",StringComparison.Ordinal)))return "NCC";
+        if(partes.Any(p=>p is "ND" or "NDC"||p.StartsWith("NOTADEB",StringComparison.Ordinal)))return "NDC";
+        if(partes.Any(p=>p is "FC" or "FCC" or "FA" or "FB" or "FCA" or "FCB"||p.StartsWith("FACT",StringComparison.Ordinal)))return "FCC";
+        return null;
+    }
+    /// <summary>Código elegido por el operador cuando la lectura no lo identificó (letras, hasta 6).</summary>
+    internal static string? NormalizarTipoElegido(string? tipo)
+    {
+        var t=(tipo??"").Trim().ToUpperInvariant();
+        if(t.Length==0)return null;
+        if(t.Length>6||!t.All(char.IsAsciiLetterUpper))throw new InvalidOperationException("Elegí un tipo de comprobante de compras válido.");
+        return t;
+    }
+    /// <summary>
+    /// Convierte la lectura en borrador. Si no se reconoce el tipo y no se eligió uno, el borrador vuelve con Tipo vacío:
+    /// la pantalla le pide al operador que lo elija (puede ser una proforma u otro comprobante) en lugar de frenar.
+    /// </summary>
+    internal static CompraCargaBorrador Convertir(InterfacesCompraIaResultadoDto ia,long documento,List<string> avisos,string? tipoElegido=null)
     {
         if(ia.Estado is "PENDIENTE_LECTURA" or "PROCESANDO_LECTURA" or "ERROR_LECTURA" or "CANCELADO" or "ELIMINADO" or "RECHAZADO" or "APROBADO")
             throw new InvalidOperationException("La lectura no está disponible para preparar una nueva compra. Revisá su estado en Recepción documental.");
         if(string.IsNullOrWhiteSpace(ia.JsonResultado))throw new InvalidOperationException("El documento todavía no tiene una lectura guardada. Procesalo desde Recepción documental y volvé a abrirlo.");
         var tipo=ia.TipoComprobante.Trim().ToUpperInvariant();
-        var tc=tipo switch
+        var tc=NormalizarTipoElegido(tipoElegido)??tipo switch
         {
             "FCC" or "FC" or "FACTURA" or "FACTURA A" or "FACTURA C" or "1" or "001" or "11" or "011"=>"FCC",
             "NCC" or "NC" or "NOTA DE CREDITO" or "NOTA DE CRÉDITO" or "3" or "003" or "13" or "013"=>"NCC",
             "NDC" or "ND" or "NOTA DE DEBITO" or "NOTA DE DÉBITO" or "2" or "002" or "12" or "012"=>"NDC",
             "OC" or "ORDEN DE COMPRA"=>"OC","RMC" or "REMITO" or "REMITO DE COMPRA"=>"RMC",
-            _=>TipoPorTexto(tipo)??throw new InvalidOperationException("El tipo de comprobante de la lectura no se pudo identificar. Revisalo en Recepción documental; no se convirtió en factura.")
+            _=>TipoPorTexto(tipo)??TipoPorArchivo(ia.ArchivoNombreOriginal)??TipoPorArchivo(ia.ArchivoNombreRenombrado)??""
         };
-        if(tc is not("FCC" or "NCC" or "NDC"))avisos.Add("Se identificó el tipo original del documento. Su circuito todavía no está implementado; no se lo convirtió en una factura ni se generará un asiento.");
+        if(tc.Length==0)avisos.Add("La lectura no indica con claridad qué tipo de comprobante es. Elegilo para continuar.");
+        else if(tc is not("FCC" or "NCC" or "NDC"))avisos.Add("Se identificó el tipo original del documento. Su circuito todavía no está implementado; no se lo convirtió en una factura ni se generará un asiento.");
         var moneda=ia.Moneda.Trim().ToUpperInvariant();
         if(moneda is not("" or "1" or "$" or "PES" or "ARS" or "PESOS"))throw new InvalidOperationException("Esta primera etapa admite compras en pesos. No se convirtió la moneda del documento.");
         if(ia.OtrosImpuestos.GetValueOrDefault()!=0)avisos.Add("El documento contiene otros tributos no cubiertos por esta etapa. Su total quedará sin cuadrar hasta ampliar el circuito.");

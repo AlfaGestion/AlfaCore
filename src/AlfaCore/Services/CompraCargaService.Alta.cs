@@ -69,13 +69,15 @@ public sealed partial class CompraCargaService
             var cuenta=(proveedor??"").Trim();
             var cfg=await ConfiguracionAsync(c,[cuenta+"_UTILIDAD",cuenta+"_REDONDEO",cuenta+"_TODASLASLISTAS",cuenta+"_SEGURO"],t);
             decimal Dec(string clave)=>decimal.TryParse(cfg.GetValueOrDefault(clave.ToUpperInvariant())?.Replace(',','.'),NumberStyles.Number,CultureInfo.InvariantCulture,out var v)?v:0m;
-            var costo=decimal.Round(p.Costo,4);
-            var seguro=Dec(cuenta+"_Seguro");if(seguro>0)costo=decimal.Round(costo*(1+seguro/100m),4);
+            // CmdAlta_Click del legacy: PRECIO1 = costo del proveedor (antes del seguro), PRECIO3 = importe del seguro y COSTO = costo + seguro.
+            var costoProveedor=decimal.Round(p.Costo,4);var costo=costoProveedor;
+            var porcSeguro=Dec(cuenta+"_Seguro");var importeSeguro=porcSeguro>0?decimal.Round(costoProveedor*porcSeguro/100m,3):0m;
+            costo+=importeSeguro;
             var utilidad=Dec(cuenta+"_Utilidad");var tasa=p.Exento?0:p.Tasa>0?p.Tasa:contexto.TasasFiscales.FirstOrDefault();
             // Retail: la clase 1 es el costo del proveedor y la clase 4 (venta) = costo + utilidad + IVA, redondeada (AltaEnTodasLasListasVenta del legacy).
             var precioVenta=esRetail&&utilidad>0?AjustarRedondeoPrecio(decimal.Round(costo*(1+utilidad/100m)*(1+tasa/100m),2),Dec(cuenta+"_Redondeo")):0m;
             var solicitud=new ArticuloSaveRequest{Codigo=p.Codigo.Trim(),CodigoBarra=p.CodigoBarra.Trim(),Descripcion=p.Descripcion.Trim(),RubroCodigo=p.Rubro.Trim(),MarcaCodigo=p.Tipo.Trim(),UnidadCodigo=p.Unidad.Trim(),
-                CuentaProveedor=cuenta,CodigoArtProveedor=p.CodigoProveedor.Trim(),Costo=costo,Precio1=esRetail?costo:0m,Precio4=precioVenta,Precio=precioVenta,Utilidad=utilidad,TasaIva=tasa,Exento=p.Exento,
+                CuentaProveedor=cuenta,CodigoArtProveedor=p.CodigoProveedor.Trim(),Costo=costo,Precio1=esRetail?costoProveedor:0m,Precio3=importeSeguro,Precio4=precioVenta,Precio=precioVenta,Utilidad=utilidad,TasaIva=tasa,Exento=p.Exento,
                 IncluirEnTodasLasListas=esRetail&&precioVenta>0&&cfg.GetValueOrDefault((cuenta+"_TODASLASLISTAS").ToUpperInvariant()) is "SI" or "1" or "S"};
             var codigo=await articulos.SaveAsync(solicitud,t);
             var creado=(await LeerArticulosAsync(c,"",contexto.Unidad,contexto.Depositos.FirstOrDefault()?.Codigo??"",[codigo.Trim()],t,null,contexto.TasasFiscales.FirstOrDefault(),conStock:false)).FirstOrDefault()

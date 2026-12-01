@@ -82,6 +82,30 @@ Elegí el comprobante de nota de crédito o débito. Los importes se cargan en p
 
 Si el comprobante trae artículos que no existen (por ejemplo, desde Recepción documental), en cada renglón aparecen [[bi:search]] **Buscar** (para elegir un artículo existente), [[bi:plus-circle]] **Alta** (para crearlo) y [[bi:trash]] **Descartar renglón**. [[bi:magic]] **Alta de todo lo nuevo** crea todos los que faltan juntos.
 
+Las altas respetan la **Configuración del proveedor** (ver abajo): el seguro se suma al costo, y en la configuración retail el precio de venta se calcula con la utilidad y el IVA, se redondea y, si está marcado, se agrega a todas las listas de venta.
+
+## Configuración del proveedor
+
+En el menú [[bi:three-dots]] → [[bi:sliders]] **Configuración del proveedor** (con un proveedor elegido). Es la misma configuración que la solapa *Configuración* de la carga asistida de Alfa Gestión: lo que se grabe en un sistema vale en el otro.
+
+- **Artículos nuevos**: **Seguro %** (se suma al costo y queda en el precio 3), **Utilidad %**, **Redondeo** (sube el precio al próximo múltiplo: con 10, 1.234 pasa a 1.240) e **Incluir en todas las listas de venta**. Utilidad, redondeo y listas se aplican solo con la configuración retail.
+- **Proveedores que comparten el mismo código de artículo**: hasta 3. Al leer la factura con IA y al buscar artículos (F5) también se reconocen los códigos que les dan esos proveedores, y aparecen primero sus artículos. Útil cuando varios distribuidores venden la misma marca con los mismos códigos.
+- **Proveedor interdepósito** (vale para todos): el proveedor interno, por ejemplo otra sucursal o empresa del grupo, que factura con **nuestros propios códigos** de artículo. Sus facturas se emparejan por el código del artículo y no por el código del proveedor. No mueve stock entre depósitos: solo cambia cómo se reconocen los artículos.
+- **Puntaje mínimo de búsqueda** (vale para todos): desde qué puntaje un artículo encontrado automáticamente se acepta sin revisar.
+
+## Unidades por bulto
+
+Si cambiás **U/bulto** en un renglón, el sistema lo recuerda en el momento para ese proveedor y artículo, aunque no registres la compra: la próxima factura del mismo proveedor ya lo propone. También podés volverlo a 1.
+
+## Actualización de costos al registrar
+
+Si el proveedor tiene marcado en su ficha que **modifica costos** y la empresa lo tiene habilitado para facturas (o para órdenes de compra), al registrar se actualiza el costo de los artículos comprados. La confirmación muestra antes cada artículo con su costo actual, el nuevo y la variación.
+
+- **Retail**: se reconstruye el precio de lista del proveedor con los descuentos y recargos del artículo (los de oferta solo dentro de sus fechas), se calcula el seguro y el costo final suma flete, seguro e impuestos internos. Si está activo *respetar margen*, cada lista de venta mantiene su margen actual sobre el costo nuevo.
+- **No retail**: el costo pasa a ser el de la factura y el artículo recalcula sus precios según su configuración.
+- Si los precios van por **borrador**, el costo se graba pero los precios de venta nuevos quedan en el borrador de precios para aprobarlos.
+- No se bajan costos si está configurado así, no se toman renglones con cantidad negativa y, si un artículo se usa como insumo, se recalculan los productos que lo usan.
+
 ## Desde Recepción documental
 
 1. Tocá [[bi:file-earmark-arrow-up]] **Desde Recepción** (o, en Recepción documental, abrí la ficha y tocá **Cargar compra**).

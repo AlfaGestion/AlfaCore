@@ -39,7 +39,7 @@ public sealed partial class CompraCargaService
         =>$"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(ISNULL({campo},'')),' ',''),'-',''),'.',''),'/',''),'\\',''),'_','')";
 
     /// <summary>Consulta de candidatos. Compatible con nivel de compatibilidad 100 (sin TRY_CONVERT ni STRING_SPLIT).</summary>
-    internal static (string Sql,DynamicParameters Parametros) ConsultaCandidatos(string codigo,IReadOnlyList<string> palabras,string palabraClave,string[] proveedores,decimal costo,bool amplia,string[]? aliasIds=null,bool codigoEnDescripcion=true)
+    internal static (string Sql,DynamicParameters Parametros) ConsultaCandidatos(string codigo,IReadOnlyList<string> palabras,string palabraClave,string[] proveedores,decimal costo,bool amplia,string[]? aliasIds=null,bool codigoEnDescripcion=true,bool codigoPropio=false)
     {
         var p=new DynamicParameters();
         var cod=CompraArticuloTexto.NormalizarCodigo(codigo);if(cod=="*")cod="";
@@ -49,9 +49,13 @@ public sealed partial class CompraCargaService
         var sinCeros=CompraArticuloTexto.QuitarCeros(cod);
         p.Add("codSinCeros",sinCeros.Length>=3&&sinCeros!=cod?sinCeros:"");
         var provIn="LTRIM(RTRIM(ISNULL(A.CUENTAPROVEEDOR,''))) IN @provs";
-        var codProv=Normalizado("A.CODIGOARTPROVEEDOR");
-        var condCodigo=tieneCodigo?$"(({codProv}=@cod) OR (@codNum IS NOT NULL AND CASE WHEN LTRIM(RTRIM(ISNULL(A.CODIGOARTPROVEEDOR,'')))<>'' AND LTRIM(RTRIM(A.CODIGOARTPROVEEDOR)) NOT LIKE '%[^0-9]%' AND LEN(LTRIM(RTRIM(A.CODIGOARTPROVEEDOR)))<=15 THEN CONVERT(bigint,LTRIM(RTRIM(A.CODIGOARTPROVEEDOR))) END=@codNum))":"0=1";
-        var barras=tieneCodigo?"("+string.Join(" OR ",new[]{"CODIGOBARRA","CODIGOBARRA1","CODIGOBARRA2","CODIGOBARRA3","CODIGOBARRA4","CodigoBarraDun"}.Select(c=>$"{Normalizado("A."+c)}=@cod"))+")":"0=1";
+        // Proveedor interdepósito (PROVEEDORINTER del legacy): sus facturas traen nuestros propios códigos, así que el código se compara
+        // con IDARTICULO, sin restringir al proveedor del artículo y sin códigos de barra (BuscarArticuloAutomaticoCompra, UsarIdArticulo).
+        var campo=codigoPropio?"A.IDARTICULO":"A.CODIGOARTPROVEEDOR";
+        var codProv=Normalizado(campo);
+        var condCodigo=tieneCodigo?$"(({codProv}=@cod) OR (@codNum IS NOT NULL AND CASE WHEN LTRIM(RTRIM(ISNULL({campo},'')))<>'' AND LTRIM(RTRIM({campo})) NOT LIKE '%[^0-9]%' AND LEN(LTRIM(RTRIM({campo})))<=15 THEN CONVERT(bigint,LTRIM(RTRIM({campo}))) END=@codNum))":"0=1";
+        var provCodigo=codigoPropio?"1=1":provIn;
+        var barras=tieneCodigo&&!codigoPropio?"("+string.Join(" OR ",new[]{"CODIGOBARRA","CODIGOBARRA1","CODIGOBARRA2","CODIGOBARRA3","CODIGOBARRA4","CodigoBarraDun"}.Select(c=>$"{Normalizado("A."+c)}=@cod"))+")":"0=1";
         // Alias aprendido: artículos para los que este proveedor ya usó ese código en facturas anteriores (se resuelve antes, una sola vez, sobre la lista de compra).
         p.Add("aliasIds",aliasIds is {Length:>0}?aliasIds:new[]{""});
         var lista=tieneCodigo&&aliasIds is {Length:>0}?"LTRIM(RTRIM(A.IDARTICULO)) IN @aliasIds":"0=1";
@@ -69,17 +73,17 @@ public sealed partial class CompraCargaService
         var matchClave=tienePalabraClave?"CASE WHEN UPPER(ISNULL(A.DESCRIPCION,'')) COLLATE Latin1_General_CI_AI LIKE @clave ESCAPE '\\' THEN 1 ELSE 0 END":"0";
         var scoreDesc=palabras.Count==0?"0":$"CONVERT(decimal(9,2),({sumaPalabras})*{PuntajeDescripcionMaximo}.0/{palabras.Count})";
         var scoreCosto=costo>0?$"CONVERT(decimal(9,2),CASE WHEN ISNULL(A.COSTO,0)>0 THEN CASE WHEN (1-ABS(A.COSTO-@costo)/CASE WHEN A.COSTO>@costo THEN A.COSTO ELSE @costo END)*{PuntajeCostoMaximo}<0 THEN 0 ELSE (1-ABS(A.COSTO-@costo)/CASE WHEN A.COSTO>@costo THEN A.COSTO ELSE @costo END)*{PuntajeCostoMaximo} END ELSE 0 END)":"CONVERT(decimal(9,2),0)";
-        var condicionCodigo=tieneCodigo?$"(({condCodigo} AND {provIn}) OR {lista} OR {barras} OR ({codEnDesc} AND {provIn}))":"0=1";
+        var condicionCodigo=tieneCodigo?$"(({condCodigo} AND {provCodigo}) OR {lista} OR {barras} OR ({codEnDesc} AND {provIn}))":"0=1";
         var condicionDescripcion=palabras.Count==0?"0=1":amplia
             ?"("+string.Join(" OR ",palabras.Select((_,i)=>$"UPPER(ISNULL(A.DESCRIPCION,'')) COLLATE Latin1_General_CI_AI LIKE @w{i} ESCAPE '\\'"))+")"
             :$"({matchClave}=1 AND ({sumaPalabras})>=@umbral)";
         var sql=$"""
             SELECT TOP({MaximoCandidatos}) X.* FROM (
               SELECT LTRIM(RTRIM(A.IDARTICULO)) IdArticulo,
-                CONVERT(decimal(9,2),CASE WHEN (({condCodigo} AND {provIn}) OR {lista}) THEN {PuntajeCodigo} WHEN {barras} THEN {PuntajeCodigo} WHEN ({codEnDesc} AND {provIn}) THEN {PuntajeCodigoEnDescripcion} ELSE 0 END) ScoreCodProv,
+                CONVERT(decimal(9,2),CASE WHEN (({condCodigo} AND {provCodigo}) OR {lista}) THEN {PuntajeCodigo} WHEN {barras} THEN {PuntajeCodigo} WHEN ({codEnDesc} AND {provIn}) THEN {PuntajeCodigoEnDescripcion} ELSE 0 END) ScoreCodProv,
                 CONVERT(decimal(9,2),CASE WHEN {provIn} THEN 20 ELSE 0 END) ScoreProv,
                 {scoreDesc} ScoreDesc,{scoreCosto} ScoreCosto,{matchClave} MatchClave,
-                CASE WHEN {condCodigo} AND {provIn} THEN 1 ELSE 0 END PorCodigo,CASE WHEN {lista} THEN 1 ELSE 0 END PorLista,CASE WHEN {barras} THEN 1 ELSE 0 END PorBarras,
+                CASE WHEN {condCodigo} AND {provCodigo} THEN 1 ELSE 0 END PorCodigo,CASE WHEN {lista} THEN 1 ELSE 0 END PorLista,CASE WHEN {barras} THEN 1 ELSE 0 END PorBarras,
                 A.DESCRIPCION
               FROM dbo.V_MA_ARTICULOS A WITH(NOLOCK)
               WHERE ISNULL(A.SUSPENDIDO,0)=0 AND ({condicionCodigo} OR {condicionDescripcion})
@@ -110,13 +114,14 @@ public sealed partial class CompraCargaService
     internal static async Task<List<CompraRenglonResuelto>> ResolverRenglonesAsync(SqlConnection c,IReadOnlyList<InterfacesCompraIaDetalleItemDto> items,string proveedor,string unidad,string deposito,decimal tasaPorDefecto,CancellationToken t)
     {
         proveedor=(proveedor??"").Trim();
-        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto],t);
+        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto,ClaveProveedorInter],t);
+        var interdeposito=proveedor.Length>0&&string.Equals(config.GetValueOrDefault(ClaveProveedorInter)?.Trim(),proveedor,StringComparison.OrdinalIgnoreCase);
         var minimo=int.TryParse(config.GetValueOrDefault("SCOREBUSQUEDAARTICULO"),out var m)&&m>0?m:PuntajeMinimoPorDefecto;
         var desvioCosto=NumeroIa(config.GetValueOrDefault(ClaveDesvioCosto)) is {} dc&&dc>1?dc:DesvioCostoPorDefecto;
         var unidadBulto=config.GetValueOrDefault(ClaveUnidadBulto) is {Length:>0} ub?ub:"BL";
         var proveedores=new List<string>();
         if(proveedor.Length>0)proveedores.Add(proveedor);
-        proveedores.AddRange((config.GetValueOrDefault("PROVEEDORESASOCIADOS_"+proveedor)??"").Split(',',';',' ').Select(x=>x.Trim()).Where(x=>x.Length>0));
+        proveedores.AddRange(ProveedoresAsociados(config.GetValueOrDefault("PROVEEDORESASOCIADOS_"+proveedor)));
         var provs=proveedores.Distinct().ToArray();
         var memoria=proveedor.Length==0?new Dictionary<string,decimal>():await UdsRecordadasAsync(c,proveedor,t);
         // Alias aprendidos: el código que este proveedor usó en facturas anteriores para cada artículo (lista de compra), en una sola consulta.
@@ -142,7 +147,7 @@ public sealed partial class CompraCargaService
             // Primero lo normal; si no aparece ningún candidato, vale cualquiera de las palabras (FiltroLikeDescripcionArticuloAuto del legacy).
             foreach(var amplia in new[]{false,true})
             {
-                var (sql,p)=ConsultaCandidatos(r.CodigoProveedor,palabras,CompraArticuloTexto.PalabraClave(r.Descripcion),provs,r.CostoLeido,amplia,aliasIds,true);
+                var (sql,p)=ConsultaCandidatos(r.CodigoProveedor,palabras,CompraArticuloTexto.PalabraClave(r.Descripcion),provs,r.CostoLeido,amplia,aliasIds,true,interdeposito);
                 filas=(await c.QueryAsync<FilaCandidato>(Cmd(sql,p,t))).AsList();
                 if(filas.Count>0)break;
             }

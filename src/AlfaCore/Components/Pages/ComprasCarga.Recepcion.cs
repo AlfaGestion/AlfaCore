@@ -15,6 +15,16 @@ public partial class ComprasCarga
     private IReadOnlyList<CompraLecturaArchivo> _resultadosLectura=[];
     /// <summary>La zona de archivos sigue en pantalla mientras se leen: quitarla borraría los archivos del navegador.</summary>
     private bool MuestraZonaArchivos=>PuedeRecepcion||_leyendoArchivos;
+    /// <summary>Documento leído cuyo tipo no se reconoció: queda esperando que el operador elija factura, nota, proforma, etc.</summary>
+    private long? _documentoSinTipo;
+    /// <summary>Un tipo por código (el talonario se elige después en la cabecera), solo los de esta unidad.</summary>
+    private IEnumerable<CompraCargaTipo> TiposParaElegir=>TiposVisibles.DistinctBy(t=>t.Codigo).OrderBy(t=>t.Codigo=="FCC"?0:1).ThenBy(t=>t.Descripcion);
+    private Task ElegirTipoDocumento(string codigo)=>Operar(async ct=>
+    {
+        if(_documentoSinTipo is not {} id)return;
+        await AplicarDocumentoAsync(id,ct,codigo);_mostrarRecepcion=false;
+    });
+    private void CancelarTipoDocumento(){if(!_busy)_documentoSinTipo=null;}
     private bool PuedeRecepcion=>!EdicionBloqueada&&_contexto is not null&&_borrador.CompraOrigenId is null;
 
     private Task AbrirRecepcion()=>Operar(async ct=>
@@ -103,13 +113,16 @@ public partial class ComprasCarga
     }
 
     /// <summary>Reemplaza lo que hay en pantalla por el documento leído: proveedor, cabecera, importes y lectura original para cotejar.</summary>
-    private async Task AplicarDocumentoAsync(long id,CancellationToken ct)
+    private async Task AplicarDocumentoAsync(long id,CancellationToken ct,string? tipoElegido=null)
     {
         var ctx=_contexto??throw new InvalidOperationException("La pantalla todavía no está lista.");
+        var origen=await Servicio.OrigenAsync(id,_baseCargada,ct,tipoElegido);
+        // La lectura no dice qué comprobante es: se pregunta antes de reemplazar lo que hay en pantalla.
+        if(origen.Borrador.Tipo.Length==0){_documentoSinTipo=id;return;}
         _origen=null;_vista=null;_proveedor=null;_filas.Clear();_registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;
         _impuestoInterno="0";_descuento="0";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();_percIva=_percIibb=_percGan="0";_totalDocumento="";_totalManual=false;_buscarProveedor="";
         _borrador=new(){Unidad=ctx.Unidad,Motivo=ctx.Motivo};
-        await CargarOrigenAsync(id,ct);
+        await AplicarOrigenAsync(origen,ct);
         if(_filas.Count==0)Agregar();
         PrepararTipoYDeposito(true);
         _feedback=AppUiMessage.Info("Datos completados desde el documento","Revisá proveedor, comprobante, importes y artículos contra el original antes de registrar.");

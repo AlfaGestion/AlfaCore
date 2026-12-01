@@ -47,6 +47,14 @@ public partial class ComprasCarga
             if(NumeroGrilla(CostoTexto(f)) is {} costo)f.CostoTexto=NumeroCompacto(decimal.Round(costo*anterior/nuevo.Value,4));
             f.UnidadesPorBulto=nuevo.Value;
         });
+        _=RecordarBultoAsync(f.Articulo,nuevo.Value);
+    }
+    /// <summary>Mejor esfuerzo: si no se puede recordar, la carga sigue igual (al registrar se vuelve a intentar).</summary>
+    private async Task RecordarBultoAsync(string articulo,decimal uds)
+    {
+        if(articulo.Length==0||_proveedor is null)return;
+        try{await Servicio.RecordarBultoAsync(_proveedor.Codigo,articulo,uds,_baseCargada,_vida.Token);}
+        catch(Exception ex) when(ex is not OutOfMemoryException){}
     }
     private decimal NetoFila(FilaCompra f)
     {

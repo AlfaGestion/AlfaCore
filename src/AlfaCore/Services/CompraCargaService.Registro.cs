@@ -157,6 +157,8 @@ public sealed partial class CompraCargaService
                 """,new{tcOperativo=d.Tipo,id,cuenta=proveedor.Codigo,descripcion=linea.Descripcion,importe=vista.Bases[i].Neto+vista.Bases[i].Iva,neto=vista.Bases[i].Neto,secuencia=i+1}));
         }
         await RegistrarMercaderiaAsync(cn,tx,d,vista,ct);
+        // Proveedor que modifica costos (OcCambiaCosto + CambiaCostoFCC): costos, márgenes, borrador y fórmulas, en la misma transacción.
+        await AplicarCostosAsync(cn,tx,d,id,ct);
         await AplicarNotaAsync(cn,tx,d,vista,equivalencia,ct);
         var balance=await cn.ExecuteScalarAsync<decimal>(Q("""
             SELECT SUM(CASE WHEN [DEBE-HABER]='D' THEN IMPORTE ELSE -IMPORTE END) FROM dbo.MV_ASIENTOS

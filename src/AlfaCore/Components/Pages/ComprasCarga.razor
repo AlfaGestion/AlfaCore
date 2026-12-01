@@ -287,6 +287,10 @@
     }
     else if(!_busy){<AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No se pudo abrir la preparación de compras" Message="Revisá el mensaje y la sesión activa." />}
 </div>
+@if(_proveedor is {} provCfg)
+{
+    <CompraProveedorConfiguracionDialog Open="_mostrarConfigProveedor" Proveedor="@provCfg.Codigo" NombreProveedor="@provCfg.Nombre" BaseEsperada="_baseCargada" OnClose="()=>_mostrarConfigProveedor=false" />
+}
 @if(_sesion is {} sesion&&_contexto is {} ctx)
 {
     <ProveedorAltaRapida Open="_mostrarAltaProveedor" Sesion="sesion" BaseEsperada="_baseCargada" MotivoInicial="@_borrador.Motivo" Motivos="ctx.Motivos" Cuentas="ctx.Cuentas" OnSeleccionado="ProveedorCreado" OnClose="CerrarAltaProveedor" />
@@ -308,6 +312,27 @@
             <p>Revisá las cuentas e importes del asiento antes de confirmar. No registra pagos. Los artículos directos afectan stock según el comprobante. Si proviene de un remito se conserva su stock sin duplicarlo.</p>
             }
             @foreach(var aviso in revision.Avisos.Where(a=>!a.StartsWith("Vista previa")&&!a.StartsWith("Comprobante C"))){<p>@aviso</p>}
+            @if(_planCostos is {Aplica:true} plan)
+            {
+                <section class="compra-costos" aria-label="Actualización de costos">
+                    <h3><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Actualización de costos</h3>
+                    @if(!plan.Actualizados.Any()){<p>El proveedor modifica costos, pero ningún artículo cambia (@string.Join(" ",plan.Cambios.Select(c=>c.Motivo).Distinct())).</p>}
+                    else
+                    {
+                        <p>El proveedor modifica costos: al confirmar se actualizan @plan.Actualizados.Count() artículo(s)@(plan.RespetaMargen?", y sus precios de venta mantienen el margen actual":plan.Retail?"; los precios de venta no cambian (RespetarMKUP no está activo)":"; el maestro recalcula sus precios según su configuración")@(plan.AlBorrador?". Los precios de venta nuevos quedan en el borrador de precios para aprobarlos":"").</p>
+                        <div class="compra-carga-scroll"><table><thead><tr><th>Artículo</th><th class="numero">Costo actual</th><th class="numero">Costo nuevo</th><th class="numero">Var.</th><th>Precios de venta</th></tr></thead><tbody>
+                        @foreach(var c in plan.Actualizados)
+                        {
+                            <tr><td>@c.Articulo · @c.Descripcion</td><td class="numero">@Dinero(c.CostoAnterior)</td><td class="numero">@Dinero(c.CostoNuevo)</td>
+                                <td class="numero">@(c.CostoAnterior>0?((c.CostoNuevo/c.CostoAnterior-1)*100).ToString("+0.0;-0.0;0")+"%":"")</td>
+                                <td>@foreach(var l in c.Listas){<span class="compra-costos-lista">@l.Nombre: @Dinero(l.PrecioAnterior) → <strong>@Dinero(l.PrecioNuevo)</strong></span>}</td></tr>
+                        }
+                        </tbody></table></div>
+                    }
+                    @if(plan.Cambios.Count(c=>!c.Actualiza)>0&&plan.Actualizados.Any()){<p class="compra-carga-ayuda">Sin cambio: @string.Join(", ",plan.Cambios.Where(c=>!c.Actualiza).Select(c=>$"{c.Articulo} ({c.Motivo.TrimEnd('.')})")).</p>}
+                </section>
+            }
+            else if(_planCostos is {Aplica:false,Motivo.Length:>0} sinPlan&&sinPlan.Motivo.StartsWith("No se pudo")){<p>@sinPlan.Motivo</p>}
         }
     </ChildContent>
     <Footer>
@@ -384,6 +409,22 @@
         </tbody></table></div>
         @if(_importadasPendientes.Count==0){<p>No hay importaciones de ARCA pendientes.</p>}
     </ChildContent><Footer><AlfaButton Disabled="_leyendoArchivos" OnClick="CerrarRecepcion">Cerrar</AlfaButton></Footer>
+</AlfaDialog>
+<AlfaDialog Open="_documentoSinTipo is not null" Title="¿Qué comprobante es?" Size="AlfaDialogSize.Md" CloseOnBackdrop="false" Loading="_busy" OnClose="CancelarTipoDocumento">
+    <ChildContent>
+        <AlfaFeedbackPanel Message="_feedback" Dismissible="false" />
+        <p>La IA leyó el documento pero no pudo determinar si es una factura, una nota de crédito, una proforma u otro comprobante. Elegí el tipo: el proveedor, los importes y los renglones leídos se completan igual.</p>
+        <div class="compra-tipo-elegir">
+            @foreach(var t in TiposParaElegir)
+            {
+                <button type="button" class="compra-tipo-opcion" disabled="@_busy" @onclick="()=>ElegirTipoDocumento(t.Codigo)">
+                    <strong>@t.Codigo · @t.Descripcion</strong><small>@t.Alcance</small>
+                </button>
+            }
+        </div>
+        @if(!TiposParaElegir.Any()){<p>No hay comprobantes de compras configurados para esta unidad de negocio.</p>}
+    </ChildContent>
+    <Footer><AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="_busy" OnClick="CancelarTipoDocumento">Cancelar</AlfaButton></Footer>
 </AlfaDialog>
 <AlfaDialog Open="_mostrarArticulos" Title="Buscar artículo de compra" Size="AlfaDialogSize.Xl" CloseOnBackdrop="false" OnClose="CerrarArticulos">
     <ChildContent><AlfaFeedbackPanel Message="_feedback" Dismissible="false" /><input class="compra-celda" id="@(_editorId+"-buscar-articulo")" data-compra-articulos="@_editorId" @onkeydown="ArticuloModalKeyDown" type="search" placeholder="Código, descripción o código de barras · flechas y Enter" aria-label="Buscar artículo" value="@_textoArticulos" @oninput="BuscarArticulosInput" />

@@ -210,3 +210,21 @@ Cafés La Virginia emparejados; registro con stock, aprendizaje y reemplazo de u
 - **Pantalla**: tres bloques numerados (Encabezado, Detalle, Totales). El asiento y las bases fiscales quedan detrás de **Ver asiento**; los avisos en **Observaciones (n)**; se quitó la barra fija de total calculado.
 - Tests: `CompraCargaNegativosDescuentoTests`.
 
+
+## Configuración del proveedor, interdepósito, bultos y actualización de costos (2026-12-01)
+
+Port de la solapa *Configuración* de `FrmPersonalizarCompra.frm` y de `ActualizarCostoPorOC` de `V_mv_Cpra.frm` (legacy `NMC_CONT\v_mv_cpra.vbp`). Se usan **las mismas claves** de `TA_CONFIGURACION` que el legacy (GRUPO `DATOS` para las nuevas, vía `ConfiguracionSql`).
+
+- **Configuración del proveedor** (`CompraCargaService.ConfiguracionProveedor.cs`, diálogo `Components/Shared/CompraProveedorConfiguracionDialog.razor`, menú … de la carga): `<CUENTA>_SEGURO`, `<CUENTA>_UTILIDAD`, `<CUENTA>_REDONDEO`, `<CUENTA>_TODASLASLISTAS`, `PROVEEDORESASOCIADOS_<CUENTA>` (CSV, hasta 3) y las globales `PROVEEDORINTER` y `SCOREBUSQUEDAARTICULO`.
+- **Alta de artículos**: `PRECIO1` = costo del proveedor *antes* del seguro y `PRECIO3` = importe del seguro (antes se grababa el costo con seguro en `PRECIO1` y no se grababa `PRECIO3`).
+- **Proveedores asociados**: además de la detección automática, ahora en la búsqueda F5 (`LeerArticulosAsync`, `proveedoresBusqueda`: código del proveedor en ficha o lista de compra, orden código exacto → artículos de esos proveedores → resto) y en la resolución por código.
+- **Interdepósito** (`PROVEEDORINTER`): sus facturas traen nuestros códigos. `ConsultaCandidatos(codigoPropio:true)` compara contra `IDARTICULO` sin filtrar proveedor ni usar códigos de barra; la resolución por código no filtra proveedor. No tiene efecto de stock (el legacy tampoco).
+- **Unidades por bulto**: se graban al editar la celda (`RecordarBultoAsync`, incluye volver a 1). Corregido: el alta en `IA_ProveedorArticuloUdsXBl` insertaba el código formateado a 25 en una columna `nvarchar(20)` y fallaba en silencio con códigos numéricos; ahora se guarda con TRIM como el legacy.
+- **Actualización de costos** (`CompraCargaService.Costos.cs`): `PlanificarCostosAsync` (puro cálculo, también para la vista previa en la confirmación) y `AplicarCostosAsync` (dentro de la transacción del registro, FCC/LIQC/LIQV/FPC y OC).
+  - Condiciones: `VT_PROVEEDORES.OcCambiaCosto`, `CambiaCostoFCC` / `CambiaCostoOC`, sucursal ≠ 9990, `NoCambiaCostoPorMenorValor`.
+  - Retail: `CalcularCostoRetail` (lista del proveedor en `PRECIO<ClasePrecioListaProv>`, `CompraImporteListaBruto`, Dto1-9/Rec1-3 del maestro con oferta 4-6 por `FhDtoDesde/Hasta`, seguro por `PorcSeguro`, costo = neto + `PRECIO2` + seguro + `IMPUESTOS`) y, con `RespetarMKUP`, `PrecioConMargen` por lista de venta en `PRECIO<ClasePrecioVenta>`.
+  - No retail: `COSTO` = costo cargado con `DesdeTrigger=0`.
+  - `UsaListasDePreciosProveedores` + `VT_PROVEEDORES.IdLista`: actualiza la lista de compra (`TIPOLISTA='C'`).
+  - Borrador: la escritura va dentro de `ArticulosService.RetenerPreciosArticulosAsync`; después `ArticulosService.PropagarCostosAsync` (fórmulas). Historial en `V_MV_PRECIOSHIS`; `FhUltimoCosto` de todo lo comprado.
+  - Diferencias con el legacy: renglones con cantidad ≤ 0 no definen costo; artículo repetido = último renglón; el descuento general (importe) se traslada al costo en proporción; sin seguro de cabecera (AlfaCore no lo tiene) ni equivalencias de unidad/moneda (esos artículos son "especiales" y no entran por esta pantalla); no se usa `ClasePr` de cabecera (no existe en AlfaCore).
+- Tests: `CompraProveedorConfiguracionTests`, `CompraCostosTests`.

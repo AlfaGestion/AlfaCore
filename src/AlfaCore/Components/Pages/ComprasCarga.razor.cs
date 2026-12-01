@@ -16,7 +16,7 @@ public partial class ComprasCarga
     [SupplyParameterFromQuery(Name="copiar")] public int? CopiarCompraId{get;set;}
     private readonly CancellationTokenSource _vida=new();
     private bool _busy,_disposed;private int? _baseCargada;private Guid? _sesion;
-    private bool _mostrarAltaProveedor,_puedeAltaProveedor,_mostrarConsulta,_mostrarBorradores;
+    private bool _mostrarConfigProveedor,_mostrarAltaProveedor,_puedeAltaProveedor,_mostrarConsulta,_mostrarBorradores;
     private Guid _borradorId=Guid.NewGuid();private int _borradorVersion;private IReadOnlyList<CompraBorradorGuardado> _borradores=[];
     private CompraCargaService.FacturaNota? _facturaNota;private string _buscarFacturaNota="",_notaAplicar="0",_impuestoInterno="0",_descuento="0";
     private bool _verAsiento;
@@ -74,7 +74,11 @@ public partial class ComprasCarga
         _borrador=new(){Unidad=_contexto.Unidad,Motivo=_contexto.Motivo};_identidades.Clear();
         _puedeAltaProveedor=await Permisos.HasAccessAsync(ProveedorAltaRapidaService.PermisoProveedor,ct);
         _percIva=_percIibb=_percGan="0";_totalDocumento="";_totalManual=false;_buscarProveedor="";
-        if(Documento is {} id)await CargarOrigenAsync(id,ct);
+        if(Documento is {} id)
+        {
+            var origen=await Servicio.OrigenAsync(id,_baseCargada,ct);
+            if(origen.Borrador.Tipo.Length==0)_documentoSinTipo=id;else await AplicarOrigenAsync(origen,ct);
+        }
         if(_filas.Count==0&&Documento is not null)Agregar();
         PrepararTipoYDeposito(Documento is not null);
         if(OrigenMercaderia is {} origenId)await AplicarBorradorAsync(await Servicio.PrepararDesdeOrigenAsync(origenId,_baseCargada,ct),ct);
@@ -83,9 +87,9 @@ public partial class ComprasCarga
     });
     }
     /// <summary>Carga en pantalla un documento de Recepción documental ya leído por la IA (proveedor, cabecera, importes y lectura original).</summary>
-    private async Task CargarOrigenAsync(long id,CancellationToken ct)
+    private async Task AplicarOrigenAsync(CompraCargaOrigen origen,CancellationToken ct)
     {
-            _origen=await Servicio.OrigenAsync(id,_baseCargada,ct);_borrador=_origen.Borrador;_renglonesPendientes=(_origen.Renglones??[]).Where(r=>!r.Resuelto).ToList();_candidatoElegido.Clear();AplicarExistente(_origen.Existente);_borrador.Unidad=_contexto.Unidad;_borrador.Motivo=_contexto.Motivo;
+            _documentoSinTipo=null;_origen=origen;_borrador=_origen.Borrador;_renglonesPendientes=(_origen.Renglones??[]).Where(r=>!r.Resuelto).ToList();_candidatoElegido.Clear();AplicarExistente(_origen.Existente);_borrador.Unidad=_contexto.Unidad;_borrador.Motivo=_contexto.Motivo;
             foreach(var l in _borrador.Lineas)_filas.Add(new(){Descripcion=l.Descripcion,Cuenta=l.Cuenta,Tratamiento=l.Tratamiento,Articulo=l.Articulo,ArticuloHuella=l.ArticuloHuella,UnidadArticulo=l.UnidadArticulo,Cantidad=l.Cantidad,CostoUnitario=l.CostoUnitario,Neto=NumeroTexto(l.Neto),Tasa=NumeroTexto(l.Tasa),Iva=l.IvaInformado is {} iva?NumeroTexto(iva):"",CodigoProveedor=l.CodigoProveedor,UnidadesPorBulto=l.UnidadesPorBulto,Nota=l.Nota});
             _impuestoInterno=NumeroTexto(_borrador.ImpuestoInterno);_descuento=NumeroTexto(_borrador.Descuento);_percIva=NumeroTexto(_borrador.PercepcionIva);_percIibb=NumeroTexto(_borrador.PercepcionIibb);_percGan=NumeroTexto(_borrador.PercepcionGanancias);_totalDocumento=_borrador.TotalDocumento is {} total?NumeroTexto(total):"";_totalManual=_totalDocumento.Length>0;
             if(_borrador.Proveedor.Length>0)
@@ -206,8 +210,13 @@ public partial class ComprasCarga
         if(!await VerificarComprobanteExistenteAsync(ct))return;
         ArmarBorrador();_vista=await Servicio.PrepararAsync(_borrador,_baseCargada,ct);
         if(_vista.Errores.Count>0){_feedback=AppUiMessage.Warning("Revisá la compra antes de registrar",string.Join(" ",_vista.Errores));return;}
+        // Qué costos y precios cambiará el registro (proveedor que modifica costos). Si no se puede calcular, se registra igual y se avisa.
+        _planCostos=null;
+        try{_planCostos=await Servicio.PrevisualizarCostosAsync(_borrador,_baseCargada,ct);}
+        catch(Exception ex) when(ex is not OperationCanceledException){_planCostos=new(){Motivo="No se pudo calcular la vista previa de costos; se aplicará igual al confirmar."};}
         _confirmarRegistro=true;
     });
+    private CompraCostosPlan? _planCostos;
     private Task RegistrarCompra()=>Operar(async ct=>{
         if(_vista is null||_sesion is null||_registrada is not null)return;
         _registrada=await Servicio.RegistrarAsync(new(_operacion,_sesion.Value,_borrador,_vista.Huella),_baseCargada,ct);
@@ -282,6 +291,8 @@ public partial class ComprasCarga
             new(){Key="borradores",Label="Borradores",Icon="bi-folder",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=VerBorradores}
         };
         if(_registrada is not null)acciones.Add(new(){Key="nueva",Label="Nueva compra",Icon="bi-plus",Disabled=_busy,OnClick=()=>{Nav.NavigateTo(RouteContext.BuildRoute("/compras/carga")+(Directo?"?directo=1":""),true);return Task.CompletedTask;}});
+        // Solapa "Configuración" del legacy: seguro/utilidad de altas, proveedores asociados, interdepósito y puntaje mínimo.
+        acciones.Add(new(){Key="config-proveedor",Label="Configuración del proveedor",Icon="bi-sliders",Priority=PageHeaderActionPriority.Overflow,Disabled=_busy||_proveedor is null,OnClick=()=>{_mostrarConfigProveedor=true;return InvokeAsync(StateHasChanged);}});
         if(_puedeAltaProveedor&&_contexto is not null)acciones.Add(new(){Key="proveedor-nuevo",Label="Nuevo proveedor",Icon="bi-person-plus",Disabled=EdicionBloqueada,OnClick=()=>{_mostrarAltaProveedor=true;return InvokeAsync(StateHasChanged);}});
         if(!Directo&&_origen is {} o)acciones.Add(new(){Key="origen",Label="Recepción documental",Icon="bi-file-earmark",Disabled=_busy,OnClick=()=>{Nav.NavigateTo(RouteContext.BuildRoute($"/interfaces/{o.Documento.IdComprobanteRecibido}"));return Task.CompletedTask;}});
         PageHeader.Set(_header=new(){ModuleKey="compras",ShellMode=PageHeaderShellMode.AlfaDesignPilot,Title="Carga de comprobantes de compras",Breadcrumb=["Compras","Carga de comprobantes de compras"],ShowHistoryNavigation=false,ResponsiveToolbar=true,

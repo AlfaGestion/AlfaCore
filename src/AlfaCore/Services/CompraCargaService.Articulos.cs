@@ -13,8 +13,22 @@ public sealed partial class CompraCargaService
             var contexto=await Contexto(c,t);
             if(texto.Length>100||!contexto.Unidades.Any(u=>u.Codigo==unidad)||deposito.Length>0&&!contexto.Depositos.Any(d=>d.Codigo==deposito))
                 throw new InvalidOperationException("Revisá el texto, la unidad y el depósito para buscar artículos.");
-            return await LeerArticulosAsync(c,texto.Trim(),unidad,deposito,[],t,tasaPorDefecto:contexto.TasasFiscales.FirstOrDefault(),proveedor:proveedor);
+            var (provs,_)=await ProveedoresBusquedaAsync(c,proveedor,t);
+            return await LeerArticulosAsync(c,texto.Trim(),unidad,deposito,[],t,tasaPorDefecto:contexto.TasasFiscales.FirstOrDefault(),proveedor:proveedor,proveedoresBusqueda:provs);
         },ct);
+
+    /// <summary>
+    /// Proveedores cuyos códigos valen para esta factura: el de la carga y los que comparten sus códigos (PROVEEDORESASOCIADOS_&lt;cuenta&gt;),
+    /// y si es el proveedor interdepósito (PROVEEDORINTER), cuyas facturas traen nuestros propios códigos.
+    /// </summary>
+    internal static async Task<(string[] Proveedores,bool Interdeposito)> ProveedoresBusquedaAsync(SqlConnection c,string? proveedor,CancellationToken t)
+    {
+        var cuenta=(proveedor??"").Trim();
+        if(cuenta.Length==0)return ([],false);
+        var cfg=await ConfiguracionAsync(c,[ClaveAsociados(cuenta),ClaveProveedorInter],t);
+        var provs=new[]{cuenta}.Concat(ProveedoresAsociados(cfg.GetValueOrDefault(ClaveAsociados(cuenta)))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return (provs,string.Equals(cfg.GetValueOrDefault(ClaveProveedorInter)?.Trim(),cuenta,StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
     /// Código exacto como V_mv_Cpra: primero IDARTICULO, luego código de barras y por último el código del artículo en el proveedor elegido
@@ -27,27 +41,37 @@ public sealed partial class CompraCargaService
             codigo=(codigo??"").Trim();
             if(codigo.Length is 0 or >100||!contexto.Unidades.Any(u=>u.Codigo==unidad)||deposito.Length>0&&!contexto.Depositos.Any(d=>d.Codigo==deposito))
                 throw new InvalidOperationException("Revisá el código, la unidad y el depósito para buscar artículos.");
+            // Código del proveedor: el de la carga y sus asociados; el interdepósito no filtra por proveedor (CampoValida "CodigoArtProveedor" del legacy).
+            var (provs,interdeposito)=await ProveedoresBusquedaAsync(c,proveedor,t);
+            string EnProveedores(string alias)=>interdeposito?"1=1":$"LTRIM(RTRIM(ISNULL({alias}.CUENTAPROVEEDOR,''))) IN @provs";
             string[] criterios=[
                 "LTRIM(RTRIM(a.IDARTICULO))=@codigo",
                 "LTRIM(RTRIM(ISNULL(a.CODIGOBARRA,'')))=@codigo",
-                "@proveedor<>'' AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@codigo",
-                """
-                @proveedor<>'' AND EXISTS(SELECT 1 FROM dbo.V_MA_PRECIOS p WITH(NOLOCK) WHERE p.TipoLista='C' AND p.IDARTICULO=a.IDARTICULO
-                    AND LTRIM(RTRIM(ISNULL(p.CUENTAPROVEEDOR,'')))=@proveedor AND LTRIM(RTRIM(ISNULL(p.IDARTICULOPROVEEDOR,'')))=@codigo)
+                $"@hayProveedor=1 AND {EnProveedores("a")} AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@codigo",
+                $"""
+                @hayProveedor=1 AND EXISTS(SELECT 1 FROM dbo.V_MA_PRECIOS p WITH(NOLOCK) WHERE p.TipoLista='C' AND p.IDARTICULO=a.IDARTICULO
+                    AND {EnProveedores("p")} AND LTRIM(RTRIM(ISNULL(p.IDARTICULOPROVEEDOR,'')))=@codigo)
                 """];
             foreach(var criterio in criterios)
             {
-                var id=await c.QueryFirstOrDefaultAsync<string>(Cmd($"SELECT TOP(1) LTRIM(RTRIM(a.IDARTICULO)) FROM dbo.V_MA_ARTICULOS a WHERE ISNULL(a.SUSPENDIDO,0)=0 AND {criterio} ORDER BY a.IDARTICULO;",new{codigo,proveedor=(proveedor??"").Trim()},t,null));
+                // Si varios proveedores comparten el código, primero el artículo del proveedor de la factura.
+                var id=await c.QueryFirstOrDefaultAsync<string>(Cmd($"SELECT TOP(1) LTRIM(RTRIM(a.IDARTICULO)) FROM dbo.V_MA_ARTICULOS a WHERE ISNULL(a.SUSPENDIDO,0)=0 AND {criterio} ORDER BY CASE WHEN LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor THEN 0 ELSE 1 END,a.IDARTICULO;",
+                    new{codigo,proveedor=(proveedor??"").Trim(),provs=provs.Length>0?provs:SinProveedores,hayProveedor=provs.Length>0},t,null));
                 if(id is null)continue;
                 return (await LeerArticulosAsync(c,"",unidad,deposito,[id],t,null,contexto.TasasFiscales.FirstOrDefault(),proveedor:proveedor??"")).FirstOrDefault();
             }
             return null;
         },ct);
 
+    /// <summary>Marcador para un IN sin proveedores (Dapper no acepta listas vacías).</summary>
+    private static readonly string[] SinProveedores=["\u0001"];
     private sealed class StockArticulo{public string Id{get;set;}="";public decimal Cantidad{get;set;}}
 
-    internal static async Task<List<CompraArticulo>> LeerArticulosAsync(SqlConnection c,string texto,string unidad,string deposito,string[] codigos,CancellationToken ct,SqlTransaction? tx=null,decimal tasaPorDefecto=0,string proveedor="",bool conStock=true)
+    internal static async Task<List<CompraArticulo>> LeerArticulosAsync(SqlConnection c,string texto,string unidad,string deposito,string[] codigos,CancellationToken ct,SqlTransaction? tx=null,decimal tasaPorDefecto=0,string proveedor="",bool conStock=true,string[]? proveedoresBusqueda=null)
     {
+        // Búsqueda por texto (F5): también por el código que les dan el proveedor y sus asociados, en la ficha o en su lista de compra,
+        // y primero los artículos de esos proveedores (FrmBuscarArticuloCompra del legacy).
+        var provs=proveedoresBusqueda is {Length:>0}?proveedoresBusqueda:SinProveedores;
         var literal=texto.Replace("\\","\\\\").Replace("%","\\%").Replace("_","\\_").Replace("[","\\[");
         var filas=(await c.QueryAsync<CompraArticulo>(Cmd($"""
             SELECT TOP(100) LTRIM(RTRIM(a.IDARTICULO)) Codigo,a.DESCRIPCION Descripcion,LTRIM(RTRIM(ISNULL(a.IDUNIDAD,''))) Unidad,
@@ -64,9 +88,14 @@ public sealed partial class CompraCargaService
             FROM dbo.V_MA_ARTICULOS a WHERE ISNULL(a.SUSPENDIDO,0)=0 AND
               ((@porCodigo=1 AND LTRIM(RTRIM(a.IDARTICULO)) IN @codigos) OR (@porCodigo=0 AND
                 (@texto='' OR LTRIM(RTRIM(a.IDARTICULO)) LIKE @patron ESCAPE '\'
-                  OR a.DESCRIPCION COLLATE Latin1_General_CI_AI LIKE @patron ESCAPE '\' OR a.CODIGOBARRA LIKE @patron ESCAPE '\')))
-            ORDER BY CASE WHEN LTRIM(RTRIM(a.IDARTICULO))=@texto OR LTRIM(RTRIM(a.CODIGOBARRA))=@texto OR (@proveedor<>'' AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@texto AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,'')))=@proveedor) THEN 0 ELSE 1 END,a.DESCRIPCION,a.IDARTICULO;
-            """,new{texto,unidad,deposito,proveedor=(proveedor??"").Trim(),porCodigo=codigos.Length>0,codigos,patron="%"+literal+"%"},ct,tx))).AsList();
+                  OR a.DESCRIPCION COLLATE Latin1_General_CI_AI LIKE @patron ESCAPE '\' OR a.CODIGOBARRA LIKE @patron ESCAPE '\'
+                  OR (@texto<>'' AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,''))) IN @provs AND LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,''))) LIKE @patron ESCAPE '\')
+                  OR (@texto<>'' AND EXISTS(SELECT 1 FROM dbo.V_MA_PRECIOS pc WITH(NOLOCK) WHERE pc.TipoLista='C' AND pc.IDARTICULO=a.IDARTICULO
+                      AND LTRIM(RTRIM(ISNULL(pc.CUENTAPROVEEDOR,''))) IN @provs AND LTRIM(RTRIM(ISNULL(pc.IDARTICULOPROVEEDOR,''))) LIKE @patron ESCAPE '\')))))
+            ORDER BY CASE WHEN LTRIM(RTRIM(a.IDARTICULO))=@texto OR LTRIM(RTRIM(a.CODIGOBARRA))=@texto
+                  OR (LTRIM(RTRIM(ISNULL(a.CodigoArtProveedor,'')))=@texto AND LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,''))) IN @provs) THEN 0
+                WHEN LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR,''))) IN @provs THEN 1 ELSE 2 END,a.DESCRIPCION,a.IDARTICULO;
+            """,new{texto,unidad,deposito,proveedor=(proveedor??"").Trim(),porCodigo=codigos.Length>0,codigos,patron="%"+literal+"%",provs},ct,tx))).AsList();
         // El stock se calcula una sola vez para todos los resultados (una consulta agrupada); una subconsulta por artículo tardaba decenas de segundos.
         if(conStock&&filas.Count>0)
         {

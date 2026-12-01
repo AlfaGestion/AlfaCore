@@ -45,17 +45,37 @@ public sealed partial class CompraCargaService
                     """,new{codigo=codigoProveedor,codigoLimpio=codigoProveedor.Trim(),articulo=l.Articulo.Trim(),cuenta,usuario},t,tx));
             }
             foreach(var l in d.Lineas.Where(l=>l.Articulo.Length>0&&l.UnidadesPorBulto>1))
-                await c.ExecuteAsync(Cmd("""
-                    IF OBJECT_ID('dbo.IA_ProveedorArticuloUdsXBl') IS NOT NULL
-                    BEGIN
-                      UPDATE dbo.IA_ProveedorArticuloUdsXBl SET UdsXBl=@uds,FechaModificacion=GETDATE(),Usuario=@usuario WHERE LTRIM(RTRIM(CuentaProveedor))=@cuenta AND LTRIM(RTRIM(IdArticulo))=@articulo;
-                      IF @@ROWCOUNT=0 INSERT dbo.IA_ProveedorArticuloUdsXBl(CuentaProveedor,IdArticulo,UdsXBl,Usuario) VALUES(@cuenta,@articuloFmt,@uds,@usuario);
-                    END
-                    """,new{cuenta,articulo=l.Articulo.Trim(),articuloFmt=CodigoPk.Format(l.Articulo.Trim(),25),uds=l.UnidadesPorBulto,usuario},t,tx));
+                await GrabarBultoRecordadoAsync(c,cuenta,l.Articulo,l.UnidadesPorBulto,usuario,t,tx);
         }
         catch(OperationCanceledException){throw;}
         catch(Exception ex){await eventos.LogErrorAsync("CargaCompras","AprenderEquivalencias",ex,"No se pudieron guardar las equivalencias del proveedor.",ct:t);}
     }
+
+    /// <summary>
+    /// Unidades por bulto del proveedor para el artículo (GrabarBultosRecordadosProveedorArticulo del legacy). Se guardan con TRIM como el
+    /// legacy: la tabla tiene IdArticulo nvarchar(20) y el código formateado a 25 no entraba (el alta fallaba en silencio).
+    /// </summary>
+    private static Task GrabarBultoRecordadoAsync(SqlConnection c,string cuenta,string articulo,decimal uds,string usuario,CancellationToken t,SqlTransaction? tx=null)
+        =>c.ExecuteAsync(Cmd("""
+            IF OBJECT_ID('dbo.IA_ProveedorArticuloUdsXBl') IS NOT NULL
+            BEGIN
+              UPDATE dbo.IA_ProveedorArticuloUdsXBl SET UdsXBl=@uds,FechaModificacion=GETDATE(),Usuario=@usuario WHERE LTRIM(RTRIM(CuentaProveedor))=@cuenta AND LTRIM(RTRIM(IdArticulo))=@articulo;
+              IF @@ROWCOUNT=0 INSERT dbo.IA_ProveedorArticuloUdsXBl(CuentaProveedor,IdArticulo,UdsXBl,Usuario) VALUES(@cuenta,@articulo,@uds,@usuario);
+            END
+            """,new{cuenta=cuenta.Trim(),articulo=articulo.Trim(),uds,usuario=usuario.Length>50?usuario[..50]:usuario},t,tx));
+
+    /// <summary>
+    /// El operador cambió las unidades por bulto en la grilla: se recuerdan en el momento para la próxima factura del proveedor,
+    /// aunque esta carga no se registre (como CampoValida "UdsXBl" del legacy). Incluye volver a 1.
+    /// </summary>
+    public Task RecordarBultoAsync(string proveedor,string articulo,decimal uds,int? baseEsperada=null,CancellationToken ct=default)
+        =>Ejecutar(baseEsperada,"RecordarBulto",async(c,t)=>
+        {
+            var cuenta=(proveedor??"").Trim();var codigo=(articulo??"").Trim();
+            if(cuenta.Length is 0 or >20||codigo.Length is 0 or >20||codigo=="*"||uds is <=0 or >10000)return false;
+            await GrabarBultoRecordadoAsync(c,cuenta,codigo,uds,usuarios.GetCurrentUserName(),t);
+            return true;
+        },ct,registrarErrores:false);
 
     /// <summary>Lista de compra del proveedor: la asignada en su ficha, la que ya usa en V_MA_PRECIOS o una nueva con su nombre.</summary>
     private static async Task<(string Id,string Nombre)> ListaComprasProveedorAsync(SqlConnection c,string cuenta,CancellationToken t,SqlTransaction? tx=null)

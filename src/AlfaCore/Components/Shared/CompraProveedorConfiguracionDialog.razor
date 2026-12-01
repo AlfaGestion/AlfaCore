@@ -1,0 +1,102 @@
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject CompraCargaService Servicio
+@inject IAppUiOperationService UiOps
+@inject IAppEventService Eventos
+@implements IDisposable
+
+@* Solapa "Configuración" de FrmPersonalizarCompra (legacy): mismas claves de TA_CONFIGURACION, así ambos sistemas comparten lo configurado. *@
+<AlfaDialog Open="Open" Title="Configuración del proveedor" Description="@($"{Proveedor} · {NombreProveedor}")" CloseOnBackdrop="false" Loading="_busy" Size="AlfaDialogSize.Lg" OnClose="Cerrar">
+    <ChildContent>
+        <AlfaFeedbackPanel Message="@(_busy?AppUiMessage.InProgress("Procesando…","Esperá mientras se lee o guarda la configuración."):_feedback)" />
+        @if(_cfg is {} cfg)
+        {
+            <section class="compra-cfg-bloque">
+                <h3>Artículos nuevos (altas desde la factura)</h3>
+                <div class="compra-cfg-grilla">
+                    <AlfaInput Label="Seguro %" Type="number" Step="0.01" Value="@Num(cfg.Seguro)" ValueChanged="v=>cfg.Seguro=Dec(v)" Disabled="_busy" HelpText="Se suma al costo del artículo y queda en el precio 3." />
+                    <AlfaInput Label="Utilidad %" Type="number" Step="0.01" Value="@Num(cfg.Utilidad)" ValueChanged="v=>cfg.Utilidad=Dec(v)" Disabled="@(_busy||!cfg.Retail)" HelpText="Precio de venta = costo + utilidad + IVA." />
+                    <AlfaInput Label="Redondeo" Type="number" Step="0.01" Value="@Num(cfg.Redondeo)" ValueChanged="v=>cfg.Redondeo=Dec(v)" Disabled="@(_busy||!cfg.Retail)" HelpText="Sube el precio al próximo múltiplo (ej. 10 → 1.234 pasa a 1.240). 0 = sin redondeo." />
+                </div>
+                <AlfaCheckbox Value="@cfg.TodasLasListas" ValueChanged="v=>cfg.TodasLasListas=v==true" Disabled="@(_busy||!cfg.Retail)">Incluir en todas las listas de venta</AlfaCheckbox>
+                @if(!cfg.Retail){<p class="compra-cfg-ayuda">Utilidad, redondeo y listas se aplican solo con la configuración retail (RETAIL = SI). El seguro se aplica siempre.</p>}
+            </section>
+            <section class="compra-cfg-bloque">
+                <h3>Proveedores que comparten el mismo código de artículo</h3>
+                <p class="compra-cfg-ayuda">Al leer o buscar artículos de este proveedor también se reconocen los códigos que les dan estos proveedores (hasta 3). Útil para distribuidores de la misma marca.</p>
+                <div class="compra-cfg-grilla">
+                    @for(var i=0;i<3;i++)
+                    {
+                        var indice=i;
+                        <AlfaInput Label="@($"Proveedor {indice+1}")" Value="@_asociados[indice]" ValueChanged="v=>_asociados[indice]=v??string.Empty" MaxLength="20" Disabled="_busy" Placeholder="Código" />
+                    }
+                </div>
+            </section>
+            <section class="compra-cfg-bloque">
+                <h3>General (para todos los proveedores)</h3>
+                <div class="compra-cfg-grilla">
+                    <AlfaInput Label="Proveedor interdepósito" Value="@cfg.ProveedorInterdeposito" ValueChanged="v=>cfg.ProveedorInterdeposito=v??string.Empty" MaxLength="20" Disabled="_busy" Placeholder="Código"
+                        HelpText="Proveedor interno (otra sucursal o empresa del grupo) que factura con nuestros propios códigos de artículo." />
+                    <AlfaInput Label="Puntaje mínimo de búsqueda" Type="number" Step="1" Value="@cfg.ScoreMinimo.ToString(CultureInfo.InvariantCulture)" ValueChanged="v=>cfg.ScoreMinimo=(int)Dec(v)" Disabled="_busy"
+                        HelpText="Puntaje desde el que un artículo encontrado automáticamente se acepta sin revisar (60 por defecto)." />
+                </div>
+            </section>
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="_busy" OnClick="Cerrar">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check2" Loading="_busy" Disabled="@(_busy||_cfg is null)" OnClick="Guardar">Guardar configuración</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    [Parameter] public bool Open{get;set;}
+    [Parameter] public string Proveedor{get;set;}="";
+    [Parameter] public string NombreProveedor{get;set;}="";
+    [Parameter] public int? BaseEsperada{get;set;}
+    [Parameter] public EventCallback OnClose{get;set;}
+    private bool _abierto,_busy,_disposed;private string _proveedorAbierto="";
+    private CancellationTokenSource? _cts;private CompraProveedorConfiguracion? _cfg;private AppUiMessage? _feedback;
+    private readonly string[] _asociados=["","",""];
+
+    private static string Num(decimal v)=>v.ToString("0.####",CultureInfo.InvariantCulture);
+    private static decimal Dec(string? v)=>decimal.TryParse((v??"").Trim().Replace(',','.'),NumberStyles.Number,CultureInfo.InvariantCulture,out var n)?n:0m;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if(!Open){_cts?.Cancel();_abierto=false;return;}
+        if(_abierto&&_proveedorAbierto==Proveedor)return;
+        _abierto=true;_proveedorAbierto=Proveedor;_cts?.Cancel();_cts?.Dispose();_cts=new();_feedback=null;_cfg=null;
+        await Operar(async ct=>
+        {
+            _cfg=await Servicio.ConfiguracionProveedorAsync(Proveedor,BaseEsperada,ct);
+            for(var i=0;i<3;i++)_asociados[i]=_cfg.Asociados.ElementAtOrDefault(i)??"";
+        });
+    }
+
+    private Task Guardar()=>Operar(async ct=>
+    {
+        if(_cfg is null)return;
+        _cfg.Asociados=_asociados.Where(x=>x.Trim().Length>0).ToList();
+        await Servicio.GrabarConfiguracionProveedorAsync(_cfg,BaseEsperada,ct);
+        await OnClose.InvokeAsync();
+    });
+
+    private Task Cerrar()=>_busy?Task.CompletedTask:OnClose.InvokeAsync();
+
+    private async Task Operar(Func<CancellationToken,Task> accion)
+    {
+        if(_busy||_disposed||_cts is null)return;_busy=true;_feedback=null;
+        try{await InvokeAsync(StateHasChanged);await accion(_cts.Token);}
+        catch(OperationCanceledException){}
+        catch(Exception ex)
+        {
+            if(ex is not AppUserFacingException){var mensaje=ex is InvalidOperationException?ex.Message:"No se pudo completar la configuración del proveedor.";var codigo=await Eventos.LogErrorAsync("CargaCompras","ConfiguracionProveedorPantalla",ex,mensaje);ex=new AppUserFacingException(mensaje,codigo,ex);}
+            _feedback=UiOps.BuildMessage(ex,"Configuración del proveedor");
+        }
+        finally{_busy=false;if(!_disposed)await InvokeAsync(StateHasChanged);}
+    }
+
+    public void Dispose(){_disposed=true;_cts?.Cancel();_cts?.Dispose();}
+}
