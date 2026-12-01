@@ -1,0 +1,45 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+
+@if (Lineas.Count > 0)
+{
+    <section class="pos-existente" aria-label="@Titulo">
+        <header class="pos-existente__header">
+            <strong>@Titulo</strong>
+            <span>@FmtMoney(Total)</span>
+        </header>
+        <ul class="pos-existente__list">
+            @foreach (var linea in Lineas)
+            {
+                <li class="pos-existente__line">
+                    <span class="pos-existente__qty">@FmtQty(linea.Cantidad)</span>
+                    <span class="pos-existente__desc">
+                        @(string.IsNullOrWhiteSpace(linea.Descripcion) ? linea.IdArticulo : linea.Descripcion)
+                        @foreach (var adicional in linea.Adicionales)
+                        {
+                            <small>– @adicional.Texto</small>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(linea.Observaciones))
+                        {
+                            <small>@linea.Observaciones</small>
+                        }
+                    </span>
+                    <span class="pos-existente__amount">@FmtMoney(linea.Subtotal)</span>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    /// <summary>Líneas ya cargadas del pedido (se agrupan las rondas repetidas). Solo lectura.</summary>
+    [Parameter] public IReadOnlyList<PuntoVentaPedidoItemDto> Items { get; set; } = [];
+    [Parameter] public string Titulo { get; set; } = "Ya cargado";
+
+    private IReadOnlyList<PuntoVentaPedidoItemDto> Lineas => PuntoVentaPedidoAgrupado.AgruparRondas(Items);
+    private decimal Total => Items.Sum(x => x.Subtotal);
+
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private static string FmtMoney(decimal v) => v.ToString("$ #,##0.00", Ar);
+    private static string FmtQty(decimal v) => v.ToString("#,##0.##", Ar);
+}

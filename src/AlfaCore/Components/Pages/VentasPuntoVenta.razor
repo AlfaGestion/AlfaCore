@@ -433,6 +433,15 @@
         padding: 0 0.7rem 0.8rem;
     }
 
+    .pos-sidebar__new-title {
+        margin: 0 0 0.35rem;
+        padding: 0.25rem 0.5rem;
+        border-left: 3px solid var(--color-primary, #2563eb);
+        background: color-mix(in srgb, var(--color-primary, #2563eb) 10%, transparent);
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+
     .pos-sidebar__empty {
         display: grid;
         gap: 0.35rem;
@@ -7198,6 +7207,10 @@
                         </button>
 
                         <div class="pos-mobile-review__items">
+                            @if (MostrarPedidoExistenteSalon)
+                            {
+                                <PosPedidoExistente Items="_pedidoContexto!.Items" Titulo="Ya en la mesa (no se vuelve a enviar)" />
+                            }
                             @if (!_cartItems.Any())
                             {
                                 <div class="pos-mobile-state">No hay artículos seleccionados.</div>
@@ -7268,15 +7281,23 @@
         <section class="pos-stage @(_settings.ModoIngresoRapido != PuntoVentaIngresoRapidoModoKeys.Deshabilitado ? "pos-stage--quick" : string.Empty)">
             <aside class="pos-sidebar">
                 <div class="pos-sidebar__items" @ref="_cartItemsRef">
+                    @if (MostrarPedidoExistenteSalon)
+                    {
+                        <PosPedidoExistente Items="_pedidoContexto!.Items" Titulo="Ya en la mesa (no se vuelve a enviar)" />
+                    }
                     @if (!_cartItems.Any())
                     {
                         <div class="pos-sidebar__empty">
-                            <strong>Carrito vacio</strong>
-                            <span>Agrega articulos desde el catalogo para empezar a vender.</span>
+                            <strong>@(MostrarPedidoExistenteSalon ? "Todavía no agregaste nada nuevo" : "Carrito vacio")</strong>
+                            <span>@(MostrarPedidoExistenteSalon ? "Lo que agregues acá se envía a cocina/barra." : "Agrega articulos desde el catalogo para empezar a vender.")</span>
                         </div>
                     }
                     else
                     {
+                        @if (MostrarPedidoExistenteSalon)
+                        {
+                            <div class="pos-sidebar__new-title"><i class="bi bi-send"></i> Nuevo: se envía a cocina/barra</div>
+                        }
                         @foreach (var item in _cartItems)
                         {
                             <article class="pos-line" @onclick="() => OpenCartItemModal(item)">
@@ -9869,6 +9890,11 @@
     // como una ronda nueva (PuntoVentaSalonService.AgregarItemsAsync), sin tocar lo ya enviado a cocina.
     private bool EsPedidoSalon => string.Equals(_pedidoContexto?.Modalidad, PuntoVentaPedidoModalidadKeys.Salon, StringComparison.OrdinalIgnoreCase);
     private decimal _salonTotalCargado;
+
+    // Al agregar artículos a una mesa abierta se muestra lo que ya está pedido (gris, solo lectura);
+    // el carrito conserva únicamente lo nuevo, que es lo único que genera comanda a cocina/barra.
+    private bool MostrarPedidoExistenteSalon
+        => EsPedidoSalon && !EsCierrePedido && _pedidoContexto is { Items.Count: > 0 };
     private string RutaSalon => $"/ventas/punto-venta/salon?idPuntoVenta={_pedidoContexto?.IdPuntoVenta}";
 
     private PuntoVentaPedidoDto? _pedidoContexto;
@@ -10105,25 +10131,7 @@
                         // Al cobrar una mesa se agrupan las rondas (mismo artículo y precio) en una sola línea;
                         // al agregar, el carrito arranca vacío.
                         itemsACargar = EsCierrePedido
-                            ? _pedidoContexto.Items
-                                .GroupBy(i => new { IdArticulo = i.IdArticulo.Trim(), i.Precio, i.TasaIva, i.Exento, i.Observaciones,
-                                    IdLinea = i.Adicionales.Count > 0 ? i.Id : 0,
-                                    Combinacion = PuntoVentaAdicionalesService.ClaveCombinacion(i.Adicionales) })
-                                .Select(g => new PuntoVentaPedidoItemDto
-                                {
-                                    Id = g.Key.IdLinea,
-                                    IdArticulo = g.Key.IdArticulo,
-                                    Descripcion = g.First().Descripcion,
-                                    Presentacion = g.First().Presentacion,
-                                    Precio = g.Key.Precio,
-                                    Cantidad = g.Sum(x => x.Cantidad),
-                                    TasaIva = g.Key.TasaIva,
-                                    Exento = g.Key.Exento,
-                                    Familia = g.First().Familia,
-                                    Observaciones = g.Key.Observaciones,
-                                    Adicionales = g.First().Adicionales
-                                })
-                                .ToList()
+                            ? PuntoVentaPedidoAgrupado.AgruparRondas(_pedidoContexto.Items)
                             : [];
                     }
 

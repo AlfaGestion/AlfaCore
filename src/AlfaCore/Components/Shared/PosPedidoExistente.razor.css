@@ -1,0 +1,8 @@
+/* Líneas ya enviadas: gris y sin controles, para que no se confundan con lo que se está agregando. */
+.pos-existente { margin: 0 0 .6rem; border: 1px solid var(--color-border, #d9dde3); border-radius: .5rem; background: rgba(148, 163, 184, .12); color: var(--color-muted, #64748b); }
+.pos-existente__header { display: flex; justify-content: space-between; padding: .4rem .65rem; border-bottom: 1px solid var(--color-border, #d9dde3); font-size: .82rem; }
+.pos-existente__list { list-style: none; margin: 0; padding: .25rem .65rem .4rem; display: grid; gap: .15rem; }
+.pos-existente__line { display: grid; grid-template-columns: 2.4rem 1fr auto; gap: .5rem; font-size: .82rem; }
+.pos-existente__qty { text-align: right; }
+.pos-existente__desc small { display: block; opacity: .8; }
+.pos-existente__amount { white-space: nowrap; }

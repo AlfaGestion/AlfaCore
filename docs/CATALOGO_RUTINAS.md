@@ -633,6 +633,14 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS`, `V_TA_FAMILIAS`, `V_TA_Rubros`, `VT_DETALLEIVAPROFORMA` (o `V_MV_CPTEINSUMOS`/`V_MV_CPTE` si la vista no existe), `TA_CONFIGURACION` (`GOUR_TOPVTAS`, `PV_TOP_CRITERIO`).
 - Observaciones: la lista sigue guardándose en `GOUR_TOPVTAS` (global, la usa también Alfa Gestión). El reordenamiento por arrastre usa `AlfaSortable` (`wwwroot/js/alfa-sortable.js`), sin viajes al servidor mientras se arrastra. Tests en `PuntoVentaTopCatalogoTests`.
 
+### PuntoVentaPedidoAgrupado y PosPedidoExistente
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaPedidoAgrupado.cs` y `src/AlfaCore/Components/Shared/PosPedidoExistente.razor`
+- Propósito: al agregar artículos a una mesa abierta del Salón, el Mostrador muestra lo ya pedido en gris y solo lectura («Ya en la mesa») y el carrito conserva únicamente lo nuevo, que es lo único que genera comanda a cocina/barra. `AgruparRondas` une las rondas repetidas (mismo artículo, precio e IVA) y también lo usa el cobro de la mesa.
+- Datos que usa: `POS_PEDIDO_DET` (a través de `PuntoVentaPedidoDto.Items`).
+- Observaciones: el componente es genérico y sirve también para Delivery. `PuntoVentaSalonService.AgregarItemsAsync` solo recibe el carrito. Tests en `PuntoVentaPedidoAgrupadoTests`.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service
