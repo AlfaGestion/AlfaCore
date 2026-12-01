@@ -2295,7 +2295,7 @@
             _baseForm.IdCliente = _selectedClientId ?? string.Empty;
     }
 
-    private async Task EditBaseAsync(AdminBaseDto item)
+    private Task EditBaseAsync(AdminBaseDto item)
     {
         _showBaseEditor = true;
         _editingBase = true;
@@ -2314,20 +2314,7 @@
         _alfaGoBaseConfig.VersionApi = string.Empty;
         _alfaGoBaseConfig.Ddns = string.Empty;
         _alfaGoBaseConfig.Habilitado = false;
-        try
-        {
-            var config = await AlfaGoSvc.GetBaseConfigAsync(item.IdBase);
-            _alfaGoBaseConfig.Email = config?.Email ?? string.Empty;
-            _alfaGoBaseConfig.VersionApi = config?.VersionApi ?? string.Empty;
-            _alfaGoBaseConfig.Ddns = config?.Ddns ?? string.Empty;
-            _alfaGoBaseConfig.Habilitado = config?.Habilitado ?? false;
-        }
-        catch (Exception ex)
-        {
-            _error = ex is AlfaCore.Services.AppUserFacingException userFacing
-                ? userFacing.UserMessage
-                : "No se pudo cargar la configuración de Alfa GO. Podés editar los datos de la base y aplicar luego el script central.";
-        }
+        return Task.CompletedTask;
     }
 
     private async Task SafeEditBaseAsync(AdminBaseDto item)
