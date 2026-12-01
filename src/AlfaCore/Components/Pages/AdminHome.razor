@@ -347,7 +347,7 @@
                                         <td class="adm-actions-col">
                                             <div class="adm-row-actions">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plug" OnClick="_ => OpenSyncConfigAsync(item)">Config Sync</AlfaButton>
-                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => EditBaseAsync(item)">Editar</AlfaButton>
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => SafeEditBaseAsync(item)">Editar</AlfaButton>
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="_ => DeleteBaseAsync(item)">Eliminar</AlfaButton>
                                             </div>
                                         </td>
@@ -2327,6 +2327,21 @@
             _error = ex is AlfaCore.Services.AppUserFacingException userFacing
                 ? userFacing.UserMessage
                 : "No se pudo cargar la configuración de Alfa GO. Podés editar los datos de la base y aplicar luego el script central.";
+        }
+    }
+
+    private async Task SafeEditBaseAsync(AdminBaseDto item)
+    {
+        try
+        {
+            await EditBaseAsync(item);
+        }
+        catch (Exception ex)
+        {
+            _showBaseEditor = false;
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing
+                ? userFacing.UserMessage
+                : "No se pudo abrir la edición de la base. Revisá la conexión con ALFA_CENTRAL.";
         }
     }
 
