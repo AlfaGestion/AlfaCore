@@ -212,6 +212,7 @@ public static class ModuleTopNavPresets
         => Build(routeContext, nav, activeKey,
         [
             ("tablas", "Tablas de referencia", "/archivos/tablas"),
+            ("vendedores", "Vendedores", "/archivos/vendedores"),
             ("chequeras", "Chequeras", "/archivos/chequeras"),
             ("comprobantes", "Comprobantes", "/archivos/comprobantes"),
             ("bancos", "Bancos", "/archivos/bancos")

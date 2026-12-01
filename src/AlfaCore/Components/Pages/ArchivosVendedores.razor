@@ -1,0 +1,111 @@
+@page "/archivos/vendedores"
+@page "/{idweb}/{idbase:int}/archivos/vendedores"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IVendedoresMaestroService Service
+@inject IAppUiOperationService UiOps
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Vendedores | Alfa Gestión</PageTitle>
+
+<div class="gd-page gd">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+    @if (!_cargado)
+    {
+        <AlfaEmptyState Title="Cargando vendedores" Message="Buscando el maestro de vendedores de la base activa." />
+    }
+    else if (!Filtrados.Any())
+    {
+        <AlfaEmptyState Title="Sin vendedores" Message="No hay vendedores que coincidan con la búsqueda." />
+    }
+    else
+    {
+        <section class="panel-card">
+            <div class="panel-card__header"><div><h3 class="panel-card__title">Vendedores</h3><p class="panel-card__subtitle">Maestro V_TA_VENDEDORES</p></div></div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Código</th><th>Nombre</th><th>Localidad</th><th>Teléfono</th><th>Email</th><th>Venta</th><th>Cobranza</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var v in Filtrados)
+                    {
+                        <tr @onclick="() => Editar(v)">
+                            <td><strong>@v.IdVendedor</strong></td><td>@v.Nombre</td><td>@v.Localidad</td><td>@v.Telefono</td><td>@v.Email</td>
+                            <td>@v.PorcVenta.ToString("N2")%</td><td>@v.PorcCobranza.ToString("N2")%</td>
+                            <td><AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" OnClick="_ => Editar(v)">Editar</AlfaButton></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+<AlfaDialog Open="@(_edit is not null)" Title="@(_nuevo ? "Nuevo vendedor" : "Vendedor")" Size="AlfaDialogSize.Lg" Loading="@_busy" ErrorMessage="@_error" CloseOnBackdrop="false" OnClose="() => _edit = null">
+    <ChildContent>
+    @if (_edit is { } v)
+    {
+        <div class="adm-grid">
+            <AlfaInput Label="Código" Value="@v.IdVendedor" ValueChanged="x => v.IdVendedor = x ?? string.Empty" MaxLength="4" Disabled="@(!_nuevo)" />
+            <AlfaInput Label="Nombre" Value="@v.Nombre" ValueChanged="x => v.Nombre = x ?? string.Empty" MaxLength="100" />
+            <AlfaInput Label="Domicilio" Value="@v.Domicilio" ValueChanged="x => v.Domicilio = x ?? string.Empty" MaxLength="100" />
+            <AlfaInput Label="Localidad" Value="@v.Localidad" ValueChanged="x => v.Localidad = x ?? string.Empty" MaxLength="100" />
+            <AlfaInput Label="Provincia" Value="@v.IdProvincia" ValueChanged="x => v.IdProvincia = x ?? string.Empty" MaxLength="4" />
+            <AlfaInput Label="Código postal" Value="@v.CodigoPostal" ValueChanged="x => v.CodigoPostal = x ?? string.Empty" MaxLength="50" />
+            <AlfaInput Label="Teléfono" Value="@v.Telefono" ValueChanged="x => v.Telefono = x ?? string.Empty" MaxLength="100" />
+            <AlfaInput Label="Email" Value="@v.Email" ValueChanged="x => v.Email = x ?? string.Empty" MaxLength="100" />
+            <AlfaInput Label="Porcentaje de venta" Type="number" Value="@v.PorcVenta.ToString()" ValueChanged="x => v.PorcVenta = decimal.TryParse(x, out var n) ? n : 0" />
+            <AlfaInput Label="Porcentaje de cobranza" Type="number" Value="@v.PorcCobranza.ToString()" ValueChanged="x => v.PorcCobranza = decimal.TryParse(x, out var n) ? n : 0" />
+            <AlfaInput Label="Depósito" Value="@v.IdDeposito" ValueChanged="x => v.IdDeposito = x ?? string.Empty" MaxLength="4" />
+            <AlfaInput Label="Lista de precios" Value="@v.IdLista" ValueChanged="x => v.IdLista = x ?? string.Empty" MaxLength="4" />
+            <div class="adm-span-all"><AlfaInput Label="Notas" Value="@v.Notas" ValueChanged="x => v.Notas = x ?? string.Empty" /></div>
+        </div>
+    }
+    </ChildContent>
+    <Footer>
+        @if (!_nuevo && _edit is { EnUso: false }) { <AlfaButton Variant="AlfaButtonVariant.Danger" OnClick="_ => EliminarAsync()">Borrar</AlfaButton> }
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_busy" OnClick="_ => _edit = null">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@_busy" OnClick="_ => GuardarAsync()">Grabar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private IReadOnlyList<VendedorMaestro> _lista = [];
+    private VendedorMaestro? _edit;
+    private bool _nuevo, _busy, _cargado;
+    private string _texto = string.Empty;
+    private string? _error;
+    private AppUiMessage? _feedback;
+    private PageHeaderConfig? _header;
+    private IEnumerable<VendedorMaestro> Filtrados => _lista.Where(v => string.IsNullOrWhiteSpace(_texto) || $"{v.IdVendedor} {v.Nombre} {v.Localidad} {v.Telefono} {v.Email}".Contains(_texto.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() { UpdateHeader(); await CargarAsync(); }
+    private async Task CargarAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.ListarAsync(), "Vendedores");
+        if (r.Success) _lista = r.Value!; else _feedback = r.Feedback;
+        _cargado = true; UpdateHeader();
+    }
+    private Task Nuevo() { _nuevo = true; _error = null; _edit = new(); return Task.CompletedTask; }
+    private void Editar(VendedorMaestro v) { _nuevo = false; _error = null; _edit = new() { IdVendedor=v.IdVendedor, Nombre=v.Nombre, Domicilio=v.Domicilio, Localidad=v.Localidad, IdProvincia=v.IdProvincia, CodigoPostal=v.CodigoPostal, Telefono=v.Telefono, Email=v.Email, PorcVenta=v.PorcVenta, PorcCobranza=v.PorcCobranza, IdDeposito=v.IdDeposito, IdLista=v.IdLista, Notas=v.Notas, EnUso=v.EnUso }; }
+    private async Task GuardarAsync()
+    {
+        if (_edit is null || _busy) return; _busy = true; _error = null;
+        try { var nuevo = _nuevo; var g = await Service.GuardarAsync(_edit, nuevo); _edit = null; _feedback = AppUiMessage.Success(nuevo ? "Vendedor agregado" : "Vendedor grabado", $"{g.IdVendedor} · {g.Nombre}."); await CargarAsync(); }
+        catch (Exception ex) { _error = ex is AppUserFacingException or InvalidOperationException ? ex.Message : "No se pudo grabar el vendedor."; }
+        finally { _busy = false; UpdateHeader(); }
+    }
+    private async Task EliminarAsync()
+    {
+        if (_edit is null || _busy) return; _busy = true; _error = null;
+        try { await Service.EliminarAsync(_edit.IdVendedor); _edit = null; _feedback = AppUiMessage.Success("Vendedor borrado", "Se eliminó el vendedor."); await CargarAsync(); }
+        catch (Exception ex) { _error = ex is AppUserFacingException or InvalidOperationException ? ex.Message : "No se pudo borrar el vendedor."; }
+        finally { _busy = false; UpdateHeader(); }
+    }
+    private Task CambiarTexto(string texto) { _texto = texto; StateHasChanged(); return Task.CompletedTask; }
+    private void UpdateHeader() => PageHeader.Set(_header = new PageHeaderConfig { ShellMode=PageHeaderShellMode.AlfaDesignPilot, ModuleKey="archivos", Title="Vendedores", Breadcrumb=["Archivos","Maestros","Vendedores"], TopNavigationItems=ModuleTopNavPresets.BuildArchivos(RouteContext, Nav, "vendedores"), State=_busy ? PageHeaderState.Loading : PageHeaderState.List, Search=new PageHeaderSearchConfig { Text=_texto, Placeholder="Buscar por código, nombre, localidad o email", OnTextChanged=CambiarTexto }, Actions=[new() { Key="nuevo", Label="Nuevo vendedor", Icon="bi-plus-lg", Style=PageHeaderActionStyle.Primary, Disabled=_busy, OnClick=Nuevo }] });
+    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+}

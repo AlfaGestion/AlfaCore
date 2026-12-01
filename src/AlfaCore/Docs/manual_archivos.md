@@ -2,6 +2,20 @@
 
 Archivos reúne los datos base que usan todos los módulos: clientes, proveedores, artículos, técnicos, contactos, tablas y listas de precios. Sigue la misma organización que Alfa Gestión: **Maestros**, **Tablas**, **Precios**, **Seguridad** e **Interfaces**.
 
+## Vendedores
+
+En **Archivos → Maestros → Vendedores** se administra el maestro de vendedores que utiliza Alfa Gestión.
+
+### Crear o editar un vendedor
+
+1. Tocá [[bi:plus-circle]] **Nuevo vendedor** o abrí una fila para editarla.
+2. Completá el **Código**, **Nombre**, datos de contacto y, si corresponde, los porcentajes de venta y cobranza.
+3. Tocá **Grabar**. El código tiene hasta cuatro letras o números y no se puede modificar después de crear el vendedor.
+
+### Borrar un vendedor
+
+Desde la ficha tocá **Borrar**. Solo se puede borrar un vendedor que todavía no esté utilizado en movimientos o cuentas.
+
 ## Cómo se trabaja en los maestros
 
 Clientes, Proveedores, Artículos, Técnicos y Contactos tienen la misma pantalla.

@@ -133,6 +133,7 @@ public static class AyudaManuales
         ("/archivos/chequeras","archivos","Chequeras"),
         ("/archivos/comprobantes","archivos","Tabla de comprobantes"),
         ("/archivos/bancos","archivos","Bancos"),
+        ("/archivos/vendedores","archivos","Vendedores"),
         ("/auditoria/error","auditoria","Errores del sistema"),
         ("/auditoria/comprobantes","auditoria","Auditoría de comprobantes"),
         ("/auditoria/usuarios","auditoria","Actividad de usuarios"),
