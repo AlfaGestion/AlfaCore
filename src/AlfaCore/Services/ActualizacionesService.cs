@@ -448,6 +448,8 @@ public sealed class ActualizacionesService(
         ["2026-11-26-003__ventas_pos_catalogo_top.sql"] = "2026-11-26-011__ventas_pos_catalogo_top.sql",
         // Aplicado en ALFANET desde una copia local con la 003; se publicó como 020 (rama feature/mcp-dir-consulta-ia).
         ["2026-11-26-003__archivos_tabla_comprobantes_menu_web.sql"] = "2026-11-26-020__archivos_tabla_comprobantes_menu_web.sql",
+        // 2026-12-01: el maestro de vendedores se publicó con la 001, que ya usaba ventas_facturacion_automatica_config; pasó a 003.
+        ["2026-12-01-001__archivos_vendedores_menu_web.sql"] = "2026-12-01-003__archivos_vendedores_menu_web.sql",
     };
 
     /// <summary>

@@ -306,7 +306,7 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "AlfaCore", "App_Data", "updates"))) dir = dir.Parent;
-        var sql = File.ReadAllText(Path.Combine(dir!.FullName, "src", "AlfaCore", "App_Data", "updates", "2026-11-19-060__articulos_auditoria_maestro.sql"));
+        var sql = File.ReadAllText(Path.Combine(dir!.FullName, "src", "AlfaCore", "App_Data", "updates", "2026-11-19-062__articulos_auditoria_maestro.sql"));
         Assert.Contains("FROM sys.columns c", sql);
         Assert.Contains("UPDATE(Usuario)", sql);
         foreach (var excluida in new[] { "N'COSTO'", "N'PRECIO1'", "N'PRECIO8'", "N'DESDETRIGGER'" }) Assert.Contains(excluida, sql);

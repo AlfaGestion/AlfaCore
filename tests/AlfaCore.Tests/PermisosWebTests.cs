@@ -45,18 +45,25 @@ public class PermisosWebTests
     }
 
     [Fact]
-    public void Catalogo_TodasLasAccionesCuelganDeConversaciones_YEstanEnElScript()
+    public void Catalogo_AccionesDeConversacionesEnSuScript_YCadaAccionEnAlgunScript()
     {
-        // Solo el código del script, sin los comentarios (que sí nombran TA_MENU/TA_TAREAS para explicar).
+        // Solo el código de los scripts, sin los comentarios (que sí nombran TA_MENU/TA_TAREAS para explicar).
         var updates = Path.Combine(RepoRoot(), "src", "AlfaCore", "App_Data", "updates");
-        var script = string.Join(Environment.NewLine,
-            new[] { "2026-11-18-001__seguridad_permisos_perfiles_menu_web.sql", "2026-11-18-002__seguridad_accesos_conversaciones_menu_web.sql" }
-                .SelectMany(f => File.ReadAllLines(Path.Combine(updates, f)))
-                .Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
+        static string Codigo(IEnumerable<string> archivos) => string.Join(Environment.NewLine,
+            archivos.SelectMany(File.ReadAllLines).Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
+        var script = Codigo(new[] { "2026-11-18-001__seguridad_permisos_perfiles_menu_web.sql", "2026-11-18-002__seguridad_accesos_conversaciones_menu_web.sql" }
+            .Select(f => Path.Combine(updates, f)));
+        var todos = Codigo(Directory.GetFiles(updates, "*.sql"));
         foreach (var accion in PermisosWebCatalogo.Acciones)
         {
-            Assert.Equal(PermisosWebCatalogo.Conversaciones, accion.PadreClave);
-            Assert.Contains(accion.Clave, script);
+            // Las de Conversaciones nacieron con los scripts de seguridad; las de otros módulos (Alfa GO, Punto de Venta) tienen el suyo.
+            if (accion.Clave.StartsWith("D010185-WEB-CONV", StringComparison.Ordinal))
+            {
+                Assert.Equal(PermisosWebCatalogo.Conversaciones, accion.PadreClave);
+                Assert.Contains(accion.Clave, script);
+            }
+            Assert.Contains(accion.Clave, todos);
+            Assert.Contains(accion.PadreClave, todos);
             Assert.True(accion.Clave.Length <= 50, accion.Clave);
         }
         Assert.Contains(PermisosWebCatalogo.PerfilesMenu, script);
