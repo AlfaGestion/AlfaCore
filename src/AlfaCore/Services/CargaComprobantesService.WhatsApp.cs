@@ -38,7 +38,8 @@ public sealed partial class CargaComprobantesService
             var borrador = new ComprobanteWhatsAppBorrador
             {
                 Tc = datos.Tc, IdComprobante = datos.IdComprobante, Cliente = datos.Nombre,
-                Telefono = await TelefonoClienteAsync(cn, datos.Cuenta, token),
+                Telefono = await TelefonoNotaPedidoAsync(cn, datos.Tc, datos.IdComprobante, token)
+                    ?? await TelefonoClienteAsync(cn, datos.Cuenta, token),
                 TelefonoPrueba = config.WhatsAppPrueba.Length > 0 ? config.WhatsAppPrueba : null
             };
             if (conversaciones is null || conversacionesConfig is null)
@@ -181,6 +182,22 @@ public sealed partial class CargaComprobantesService
     /// Celular para WhatsApp: el de un contacto encargado de pagos/cobranzas del cliente (como el Reclamo de saldos),
     /// si no el del cliente (campo FAX, donde Alfa Gestión guarda el celular), si no el de cualquier contacto del cliente.
     /// </summary>
+    /// <summary>
+    /// Una nota de pedido guarda el teléfono de contacto que se cargó al tomar el pedido (la cuenta suele ser
+    /// Consumidor Final). Si es utilizable, se prefiere al del cliente; si no, null y se usa el de la cuenta.
+    /// </summary>
+    private static async Task<string?> TelefonoNotaPedidoAsync(SqlConnection cn, string tc, string idComprobante, CancellationToken ct)
+    {
+        if (!string.Equals(tc?.Trim(), "NP", StringComparison.OrdinalIgnoreCase)) return null;
+        var telefono = await cn.ExecuteScalarAsync<string?>(new CommandDefinition("""
+            SELECT TOP (1) LTRIM(RTRIM(ISNULL(TELEFONO, '')))
+            FROM dbo.V_MV_CPTE
+            WHERE LTRIM(RTRIM(TC)) = 'NP' AND LTRIM(RTRIM(IDCOMPROBANTE)) = @Id
+            ORDER BY ID DESC;
+            """, new { Id = idComprobante.Trim() }, cancellationToken: ct));
+        return PuntoVentaNpValidacion.ContarDigitos(telefono) >= PuntoVentaNpValidacion.TelefonoMinDigitosPorDefecto ? telefono : null;
+    }
+
     private static async Task<string> TelefonoClienteAsync(SqlConnection cn, string cuenta, CancellationToken ct)
     {
         if (cuenta.Length == 0) return string.Empty;

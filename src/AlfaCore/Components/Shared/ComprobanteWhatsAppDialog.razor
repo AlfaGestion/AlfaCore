@@ -1,0 +1,95 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject ICargaComprobantesService Service
+@inject IAppUiOperationService UiOps
+
+<AlfaDialog Open="Open" Title="Enviar por WhatsApp" Eyebrow="@($"{Tc} {IdComprobante}")" Size="AlfaDialogSize.Md"
+            Loading="_cargando || _enviando" ErrorMessage="@_error" OnClose="CerrarAsync">
+    <ChildContent>
+    @if (_borrador is null)
+    {
+        <p>Preparando el envío...</p>
+    }
+    else if (_borrador.Problema.Length > 0)
+    {
+        <p>@_borrador.Problema</p>
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(_borrador.TelefonoPrueba))
+        {
+            <p>Modo prueba: el WhatsApp va a @_borrador.TelefonoPrueba, no al cliente.</p>
+        }
+        <AlfaInput Label="Celular" Value="@_borrador.Telefono" ValueChanged="v => _borrador.Telefono = v ?? string.Empty"
+                   Placeholder="+5492944123456" />
+        <AlfaSelect Label="Plantilla" Value="@_borrador.IdPlantilla.ToString()"
+                    ValueChanged="v => _borrador.IdPlantilla = long.TryParse(v, out var id) ? id : 0"
+                    Options="@(_borrador.Plantillas.Select(p => new AlfaSelectOption(p.IdPlantilla.ToString(), p.Nombre)).ToList())" />
+        <p>@Vista()</p>
+        @if (!string.IsNullOrWhiteSpace(_resultado))
+        {
+            <p>@_resultado</p>
+        }
+    }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="CerrarAsync">Cerrar</AlfaButton>
+        @if (_borrador is { Problema.Length: 0 } && !_enviado)
+        {
+            <AlfaButton Disabled="@(_enviando || _borrador.IdPlantilla <= 0)" OnClick="EnviarAsync">@(_enviando ? "Enviando..." : "Enviar")</AlfaButton>
+        }
+    </Footer>
+</AlfaDialog>
+
+@code {
+    /// <summary>Tipo de comprobante a compartir (NP, FC...). El PDF sale del diseñador de comprobantes.</summary>
+    [Parameter] public string Tc { get; set; } = string.Empty;
+    [Parameter] public string IdComprobante { get; set; } = string.Empty;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ComprobanteWhatsAppBorrador? _borrador;
+    private bool _cargando, _enviando, _enviado;
+    private string? _error, _resultado;
+    private string _clave = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var clave = $"{Open}|{Tc}|{IdComprobante}";
+        if (clave == _clave) return;
+        _clave = clave;
+        if (!Open) { _borrador = null; _error = null; _resultado = null; _enviado = false; return; }
+
+        _cargando = true; _error = null; _resultado = null; _enviado = false; _borrador = null;
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.PrepararWhatsAppComprobanteAsync(Tc, IdComprobante), "Compartir por WhatsApp");
+            if (r.Success) _borrador = r.Value; else _error = r.Feedback?.Message ?? "No se pudo preparar el envío.";
+        }
+        finally { _cargando = false; }
+    }
+
+    private string Vista()
+    {
+        if (_borrador?.Plantillas.FirstOrDefault(p => p.IdPlantilla == _borrador.IdPlantilla) is not { } p) return string.Empty;
+        var valores = _borrador.Valores.TryGetValue(p.IdPlantilla, out var v) ? v : [];
+        return ReclamoSaldosPlantilla.RellenarPlantilla(p.Cuerpo, valores);
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_borrador is not { } b || b.IdPlantilla <= 0) return;
+        _enviando = true; _error = null; _resultado = null;
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.EnviarWhatsAppComprobanteAsync(b.Tc, b.IdComprobante, b.Telefono, b.IdPlantilla), "Compartir por WhatsApp");
+            if (!r.Success) _error = r.Feedback?.Message ?? "No se pudo enviar el WhatsApp.";
+            else if (r.Value is { Enviado: false } fallo) _error = fallo.Mensaje;
+            else { _enviado = true; _resultado = r.Value?.Mensaje ?? "Enviado."; }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _enviando = false; }
+    }
+
+    private Task CerrarAsync() => OnClose.InvokeAsync();
+}

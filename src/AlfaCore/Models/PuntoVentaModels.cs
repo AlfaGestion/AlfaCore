@@ -132,6 +132,10 @@ public sealed class PuntoVentaSettingsDto
 {
     public string ClasePrecioDefault { get; set; } = "1";
     /// <summary>Dígitos mínimos del teléfono de una nota de pedido (TA_CONFIGURACION: NP_TELEFONO_MIN_DIGITOS).</summary>
+    /// <summary>Horario de entrega de las NP (TA_CONFIGURACION: NP_HORA_ENTREGA_DESDE / HASTA / PASO_MIN).</summary>
+    public TimeOnly NpHoraEntregaDesde { get; set; } = AlfaCore.Services.HoraEntregaFranjas.DesdePorDefecto;
+    public TimeOnly NpHoraEntregaHasta { get; set; } = AlfaCore.Services.HoraEntregaFranjas.HastaPorDefecto;
+    public int NpHoraEntregaPasoMin { get; set; } = AlfaCore.Services.HoraEntregaFranjas.PasoMinPorDefecto;
     public int NpTelefonoMinDigitos { get; set; } = AlfaCore.Services.PuntoVentaNpValidacion.TelefonoMinDigitosPorDefecto;
     public string ComprobanteHabitual { get; set; } = "FC";
     public string SucursalDefault { get; set; } = string.Empty;

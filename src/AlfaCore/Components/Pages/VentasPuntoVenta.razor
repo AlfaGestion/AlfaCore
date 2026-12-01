@@ -7849,7 +7849,10 @@
                         </label>
                         <label class="pos-charge-modal__field">
                             <span>Hora de entrega</span>
-                            <input type="time" @bind="_npHoraEntregaInput" />
+                            <AlfaTimeSlotSelect @bind-Value="_npHoraEntregaInput"
+                                                Desde="_settings.NpHoraEntregaDesde"
+                                                Hasta="_settings.NpHoraEntregaHasta"
+                                                PasoMin="_settings.NpHoraEntregaPasoMin" />
                         </label>
                     </div>
                     @if (_npEntregaADomicilioInput)
@@ -8124,6 +8127,14 @@
                 </button>
             }
 
+            @if (_lastSaleResult is { } resultadoWa && string.Equals(resultadoWa.TipoComprobante.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
+            {
+                <button type="button" class="pos-receipt-modal__print" @onclick="() => _showNpWhatsApp = true">
+                    <i class="bi bi-whatsapp"></i>
+                    Enviar nota de pedido por WhatsApp
+                </button>
+            }
+
             <div class="pos-receipt-modal__contact-grid">
                 <div class="pos-receipt-modal__mail">
                     <label for="pos-receipt-email">Enviar por email</label>
@@ -8355,6 +8366,12 @@
             </div>
         }
     </section>
+}
+
+@if (_showNpWhatsApp && _lastSaleResult is not null)
+{
+    <ComprobanteWhatsAppDialog Open="true" Tc="@_lastSaleResult.TipoComprobante.Trim()" IdComprobante="@_lastSaleResult.IdComprobanteTexto.Trim()"
+                               OnClose="() => _showNpWhatsApp = false" />
 }
 
 @if (_showNpAnticiposModal && EsMostradorProduccion)
@@ -9705,6 +9722,7 @@
     private string _paymentMethodCodeFilter = string.Empty;
     private string _tipoComprobanteSeleccionado = "FC";
     private string _receiptEmail = string.Empty;
+    private bool _showNpWhatsApp;
     private bool _pendingDraftRecoveryChecked;
     private bool _pendingDraftRestoring;
     private string? _lastPendingDraftJson;
@@ -10588,6 +10606,10 @@
             var closeAfterPrint = _closeReceiptAfterPrint;
             _closeReceiptAfterPrint = false;
             await PrintReceiptAsync();
+            // Nota de pedido con seña: el recibo de anticipo sale a continuación del comprobante,
+            // así se pegan juntos en el cuaderno sin un segundo clic.
+            if (_anticipoReceiptData is not null && !string.IsNullOrWhiteSpace(_anticipoReceiptPreviewHtml))
+                await PrintAnticipoReceiptAsync();
             if (closeAfterPrint && string.IsNullOrWhiteSpace(_receiptPreviewError))
             {
                 CloseReceiptAfterAutomaticPrint();
@@ -13855,7 +13877,7 @@
 
             await OpenReceiptModalAsync(result, receiptItems, soldPayments);
             if (tieneAnticipoRegistrado)
-                await PrepararAnticipoReceiptPreviewAsync(result.IdCobranza);
+                await PrepararAnticipoReceiptPreviewAsync(result.IdCobranza, result.IdComprobanteTexto);
             // La próxima venta debe iniciar nuevamente con Consumidor Final.
             // Se hace después de preparar el comprobante para no alterar el cliente
             // de la venta recién grabada.
@@ -14068,7 +14090,11 @@
         await LoadReceiptDesignerPreviewAsync();
     }
 
-    private async Task PrepararAnticipoReceiptPreviewAsync(int idCobranza)
+    /// <summary>
+    /// Prepara el recibo de anticipo con los datos grabados de la nota de pedido (total, cliente y entrega),
+    /// no con lo que haya en pantalla: así sale igual al imprimir que al reimprimir.
+    /// </summary>
+    private async Task PrepararAnticipoReceiptPreviewAsync(int idCobranza, string idNotaPedido)
     {
         _anticipoReceiptData = null;
         _anticipoReceiptPreviewHtml = null;
@@ -14077,8 +14103,23 @@
         try
         {
             var receipt = await PuntoVentaSvc.GetReceiptDataAsync(idCobranza);
+            var notaPedido = await AnticiposSvc.GetNotaPedidoAsync(idNotaPedido)
+                ?? throw new InvalidOperationException($"No se encontró la nota de pedido {idNotaPedido}.");
+            var anticipoRecibo = receipt.Pagos.Sum(x => x.Importe);
             _anticipoReceiptData = receipt;
-            _anticipoReceiptPreviewHtml = BuildAnticipoReceiptHtml(receipt);
+            _anticipoReceiptPreviewHtml = PuntoVentaAnticipoTicketHtml.Build(
+                new PuntoVentaAnticipoTicketDatos(
+                    receipt.Contexto.Empresa,
+                    $"NP {notaPedido.IdComprobante}",
+                    $"{receipt.Resultado.TipoComprobante} {receipt.Resultado.IdComprobanteTexto}",
+                    notaPedido.Cliente,
+                    notaPedido.ImporteComercial,
+                    anticipoRecibo,
+                    notaPedido.TotalAnticiposVerificado ? notaPedido.TotalAnticiposVigentes ?? anticipoRecibo : anticipoRecibo,
+                    receipt.Pagos.Select(x => (x.DescripcionMedioPago, x.Importe)).ToList(),
+                    notaPedido.FechaEntrega,
+                    AppUserSession.GetCurrentUserName(string.Empty)),
+                _settings);
         }
         catch (Exception ex)
         {
@@ -14086,53 +14127,6 @@
         }
 
         await InvokeAsync(StateHasChanged);
-    }
-
-    private string BuildAnticipoReceiptHtml(PuntoVentaReceiptDataDto receipt)
-    {
-        var esA4 = string.Equals(_settings.FormatoReciboAnticipo, PuntoVentaReciboAnticipoFormatoKeys.A4, StringComparison.OrdinalIgnoreCase);
-        var total = receipt.Resultado.Total;
-        var anticipo = receipt.Pagos.Sum(x => x.Importe);
-        var saldo = Math.Max(total - anticipo, 0m);
-        var empresa = HtmlEncode(string.IsNullOrWhiteSpace(receipt.Contexto.Empresa) ? "LA NUEVA" : receipt.Contexto.Empresa);
-        var pedido = HtmlEncode($"NP {_lastSaleResult?.IdComprobanteTexto ?? "-"}");
-        var cobranza = HtmlEncode($"{receipt.Resultado.TipoComprobante} {receipt.Resultado.IdComprobanteTexto}");
-        var cliente = HtmlEncode(_cuentaClienteNombre);
-        var fechaEntrega = CombinarNpFechaHora()?.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("<!doctype html><html lang='es'><head><meta charset='utf-8'><style>");
-        sb.AppendLine(esA4
-            ? "@page{size:A4;margin:14mm}body{width:auto;font-size:12px}"
-            : "@page{size:80mm auto;margin:0}body{width:80mm;font-size:10.5px}");
-        sb.AppendLine("body{margin:0;padding:0;font-family:Arial,sans-serif;color:#111}.ticket{box-sizing:border-box;padding:4mm}.center{text-align:center}.brand{font-size:16px;font-weight:800}.title{margin:5mm 0 3mm;text-align:center;font-weight:800;font-size:14px}.line{border-top:1px dashed #555;margin:3mm 0}.row{display:flex;justify-content:space-between;gap:4mm;margin:2mm 0}.row span{color:#555}.row strong{text-align:right}.total{border-top:1px solid #111;margin-top:4mm;padding-top:3mm;font-size:13px;font-weight:800}.footer{text-align:center;border-top:1px dashed #555;margin-top:6mm;padding-top:3mm;color:#555;font-size:9px}");
-        sb.AppendLine("</style></head><body><main class='ticket'>");
-        if (_settings.ReciboAnticipoMuestraEmpresa)
-            sb.AppendLine($"<div class='center'><div class='brand'>{empresa}</div><div>RECIBO DE ANTICIPO</div></div>");
-        else
-            sb.AppendLine("<div class='title'>RECIBO DE ANTICIPO</div>");
-        sb.AppendLine("<div class='line'></div>");
-        if (_settings.ReciboAnticipoMuestraPedido)
-        {
-            sb.AppendLine($"<div class='row'><span>Pedido</span><strong>{pedido}</strong></div>");
-            sb.AppendLine($"<div class='row'><span>Cobranza</span><strong>{cobranza}</strong></div>");
-        }
-        if (_settings.ReciboAnticipoMuestraCliente)
-            sb.AppendLine($"<div class='row'><span>Cliente</span><strong>{(string.IsNullOrWhiteSpace(cliente) ? "-" : cliente)}</strong></div>");
-        if (_settings.ReciboAnticipoMuestraImportes)
-        {
-            sb.AppendLine($"<div class='row'><span>Total del pedido</span><strong>{HtmlEncode(FmtMoney(total))}</strong></div>");
-            sb.AppendLine($"<div class='row'><span>Anticipo recibido</span><strong>{HtmlEncode(FmtMoney(anticipo))}</strong></div>");
-            sb.AppendLine($"<div class='row total'><span>Saldo pendiente</span><strong>{HtmlEncode(FmtMoney(saldo))}</strong></div>");
-        }
-        if (_settings.ReciboAnticipoMuestraMediosPago)
-            foreach (var pago in receipt.Pagos)
-                sb.AppendLine($"<div class='row'><span>{HtmlEncode(pago.DescripcionMedioPago)}</span><strong>{HtmlEncode(FmtMoney(pago.Importe))}</strong></div>");
-        if (_settings.ReciboAnticipoMuestraEntrega)
-            sb.AppendLine($"<div class='row'><span>Entrega</span><strong>{HtmlEncode(fechaEntrega)}</strong></div>");
-        if (_settings.ReciboAnticipoMuestraUsuario)
-            sb.AppendLine($"<div class='row'><span>Usuario</span><strong>{HtmlEncode(AppUserSession.GetCurrentUserName(string.Empty))}</strong></div>");
-        sb.AppendLine("<div class='footer'>No es un comprobante fiscal<br>Gracias por su compra</div></main></body></html>");
-        return sb.ToString();
     }
 
     private async Task PrintAnticipoReceiptAsync()
@@ -14218,7 +14212,7 @@
                     var cobranzaAnticipo = notaPedido?.Cobranzas
                         .FirstOrDefault(x => !x.Anulada && x.ImporteOriginal > 0m);
                     if (cobranzaAnticipo is not null)
-                        await PrepararAnticipoReceiptPreviewAsync(cobranzaAnticipo.Id);
+                        await PrepararAnticipoReceiptPreviewAsync(cobranzaAnticipo.Id, receipt.Resultado.IdComprobanteTexto);
                 }
                 catch (Exception ex)
                 {
@@ -14234,6 +14228,7 @@
 
     private void CloseReceiptModal()
     {
+        _showNpWhatsApp = false;
         _showReceiptModal = false;
         _showPublicQrModal = false;
         _mobileReceiptPreviewOpen = false;

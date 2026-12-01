@@ -601,6 +601,30 @@ Criterio aplicado:
 - Datos que usa: `TA_CONFIGURACION` (`NP_TELEFONO_MIN_DIGITOS`, por defecto 6), `V_MV_CPTEINSUMOS`.
 - Observaciones: la usan `PuntoVentaService` (alta y edición de NP), `PuntoVentaAnticiposService`, `CotizacionDocumentService` y `VentasPuntoVenta.razor`. Tests en `PuntoVentaNpValidacionTests`.
 
+### HoraEntregaFranjas y AlfaTimeSlotSelect
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/HoraEntregaFranjas.cs` y `src/AlfaCore/Components/Shared/AlfaDesign/AlfaTimeSlotSelect.razor`
+- Propósito: franjas de hora seleccionables (rango del día en pasos de minutos) y el selector genérico que las muestra; reutilizable en Salón o reservas. En la nota de pedido limita la hora de entrega al horario del negocio.
+- Datos que usa: `TA_CONFIGURACION` (`NP_HORA_ENTREGA_DESDE` 06:00, `NP_HORA_ENTREGA_HASTA` 20:00, `NP_HORA_ENTREGA_PASO_MIN` 15).
+- Observaciones: al editar una NP se respeta una hora ya guardada fuera del horario (se muestra marcada). El servidor valida el horario solo en NP nuevas. Tests en `HoraEntregaFranjasTests`.
+
+### PuntoVentaAnticipoTicketHtml
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaAnticipoTicketHtml.cs`
+- Propósito: arma el HTML del recibo de anticipo de una NP (ticket de 80 mm o A4) con datos grabados (total y entrega de la NP, medios de pago del CBCT), igual al imprimir y al reimprimir.
+- Datos que usa: ninguno directo; recibe los datos y la configuración del punto de venta (`POS_PUNTOVENTA.RECIBO_ANTICIPO_*`).
+- Observaciones: la pantalla de Mostrador imprime este recibo a continuación del comprobante de la NP. Tests en `PuntoVentaAnticipoTicketHtmlTests`.
+
+### ComprobanteWhatsAppDialog
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Components/Shared/ComprobanteWhatsAppDialog.razor` (servicio: `src/AlfaCore/Services/CargaComprobantesService.WhatsApp.cs`)
+- Propósito: diálogo genérico para enviar un comprobante en PDF por WhatsApp con una plantilla aprobada (usa `CargaComprobantesService.PrepararWhatsAppComprobanteAsync` / `EnviarWhatsAppComprobanteAsync`). Lo usa el recibo de la NP en Mostrador.
+- Datos que usa: `V_MV_CPTE` (teléfono de la NP, preferido al del cliente), claves `VENTAS-WA-COMPROBANTE-*` de `TA_CONFIGURACION`, plantillas de Conversaciones.
+- Observaciones: requiere una plantilla aprobada por Meta con PDF en el encabezado. El recibo de anticipo (CBCT) todavía no tiene PDF propio y no se envía.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service

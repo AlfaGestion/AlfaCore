@@ -1,0 +1,60 @@
+@using AlfaCore.Services
+
+<AlfaSelect Label="@Label"
+            Value="@ValorTexto"
+            ValueChanged="OnValueChangedAsync"
+            Options="@Opciones"
+            Placeholder="@Placeholder"
+            ErrorText="@ErrorText"
+            Disabled="@Disabled"
+            Id="@Id"
+            Class="@Class" />
+
+@code {
+    /// <summary>Hora elegida (null = sin hora).</summary>
+    [Parameter] public TimeOnly? Value { get; set; }
+    [Parameter] public EventCallback<TimeOnly?> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Placeholder { get; set; } = "Sin hora";
+    [Parameter] public string? ErrorText { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Primera hora seleccionable.</summary>
+    [Parameter] public TimeOnly Desde { get; set; } = HoraEntregaFranjas.DesdePorDefecto;
+    /// <summary>Última hora seleccionable.</summary>
+    [Parameter] public TimeOnly Hasta { get; set; } = HoraEntregaFranjas.HastaPorDefecto;
+    /// <summary>Minutos entre una opción y la siguiente.</summary>
+    [Parameter] public int PasoMin { get; set; } = HoraEntregaFranjas.PasoMinPorDefecto;
+
+    private string? ValorTexto => Value is { } hora ? HoraEntregaFranjas.Formatear(hora) : string.Empty;
+
+    private IReadOnlyList<AlfaSelectOption> Opciones
+    {
+        get
+        {
+            var franjas = HoraEntregaFranjas.Generar(Desde, Hasta, PasoMin).ToList();
+            var opciones = franjas.Select(h => new AlfaSelectOption(HoraEntregaFranjas.Formatear(h), HoraEntregaFranjas.Formatear(h))).ToList();
+
+            // Un dato ya guardado fuera del horario actual (por ejemplo al editar una NP vieja) no se pierde:
+            // se muestra tal cual, marcado, hasta que el usuario elija otra hora.
+            if (Value is { } actual && !franjas.Contains(new TimeOnly(actual.Hour, actual.Minute)))
+            {
+                var texto = HoraEntregaFranjas.Formatear(actual);
+                var posicion = opciones.FindIndex(o => string.CompareOrdinal(o.Value, texto) > 0);
+                var extra = new AlfaSelectOption(texto, $"{texto} (fuera de horario)");
+                if (posicion < 0) opciones.Add(extra); else opciones.Insert(posicion, extra);
+            }
+
+            return opciones;
+        }
+    }
+
+    private async Task OnValueChangedAsync(string? texto)
+    {
+        Value = TimeOnly.TryParseExact(texto, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var hora) ? hora : null;
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

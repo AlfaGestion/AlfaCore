@@ -178,6 +178,9 @@ public sealed partial class PuntoVentaService(
                 DistanciaMaximaEntregaKm = await TryReadConfigValueAsync(cn, "POS_MAX_KM_ENTREGA", token),
                 RelacionaCobranzasConNotasPedido = ParseBooleanConfig(
                     await TryReadConfigValueAsync(cn, "RelacionaCBaNP", token), false),
+                NpHoraEntregaDesde = HoraEntregaFranjas.ParseHora(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClaveDesde, token), HoraEntregaFranjas.DesdePorDefecto),
+                NpHoraEntregaHasta = HoraEntregaFranjas.ParseHora(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClaveHasta, token), HoraEntregaFranjas.HastaPorDefecto),
+                NpHoraEntregaPasoMin = HoraEntregaFranjas.ParsePasoMin(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClavePasoMin, token)),
                 NpTelefonoMinDigitos = PuntoVentaNpValidacion.ParseTelefonoMinDigitos(await TryReadConfigValueAsync(cn, PuntoVentaNpValidacion.ClaveTelefonoMinDigitos, token)),
                 CargaRapidaGrafica = false,
                 ConfirmarCantidadPrecio = ParseBooleanConfig(
@@ -2517,6 +2520,18 @@ public sealed partial class PuntoVentaService(
         var contacto = PuntoVentaNpValidacion.ValidarContacto(request.NombreContacto, request.TelefonoContacto, minDigitos);
         if (!contacto.IsValid)
             throw new AppValidationException(PuntoVentaNpValidacion.Mensaje(contacto), contacto);
+
+        // La hora de entrega de una NP nueva debe caer en el horario del negocio. Al editar se respeta
+        // la hora que ya tenía la NP (puede haberse grabado antes de configurar el horario).
+        if (request.IdNotaPedidoEdicion is not > 0 && request.FechaEntrega is { } entrega && entrega.TimeOfDay != TimeSpan.Zero)
+        {
+            var desde = HoraEntregaFranjas.ParseHora(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClaveDesde, ct), HoraEntregaFranjas.DesdePorDefecto);
+            var hasta = HoraEntregaFranjas.ParseHora(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClaveHasta, ct), HoraEntregaFranjas.HastaPorDefecto);
+            var paso = HoraEntregaFranjas.ParsePasoMin(await TryReadConfigValueAsync(cn, HoraEntregaFranjas.ClavePasoMin, ct));
+            if (!HoraEntregaFranjas.EstaEnFranja(TimeOnly.FromDateTime(entrega), desde, hasta, paso))
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoHoraEntrega,
+                    $"La hora de entrega debe estar entre {HoraEntregaFranjas.Formatear(desde)} y {HoraEntregaFranjas.Formatear(hasta)}, cada {paso} minutos.");
+        }
 
         if (!request.EsEntregaADomicilio)
             return;

@@ -12,6 +12,7 @@ public static class PuntoVentaNpValidacion
     public const string CampoTelefono = "telefono";
     public const string CampoAnticipo = "anticipo";
     public const string CampoNotaPedido = "notaPedido";
+    public const string CampoHoraEntrega = "horaEntrega";
 
     /// <summary>Clave de TA_CONFIGURACION con la cantidad mínima de dígitos del teléfono de una NP.</summary>
     public const string ClaveTelefonoMinDigitos = "NP_TELEFONO_MIN_DIGITOS";
