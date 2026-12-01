@@ -2309,12 +2309,25 @@
         _baseForm.DbUser = item.DbUser;
         _baseForm.DbPassword = item.DbPassword;
         _baseLicencia = SelectedClientLicencia;
-        var config = await AlfaGoSvc.GetBaseConfigAsync(item.IdBase);
         _alfaGoBaseConfig.IdBase = item.IdBase;
-        _alfaGoBaseConfig.Email = config?.Email ?? string.Empty;
-        _alfaGoBaseConfig.VersionApi = config?.VersionApi ?? string.Empty;
-        _alfaGoBaseConfig.Ddns = config?.Ddns ?? string.Empty;
-        _alfaGoBaseConfig.Habilitado = config?.Habilitado ?? false;
+        _alfaGoBaseConfig.Email = string.Empty;
+        _alfaGoBaseConfig.VersionApi = string.Empty;
+        _alfaGoBaseConfig.Ddns = string.Empty;
+        _alfaGoBaseConfig.Habilitado = false;
+        try
+        {
+            var config = await AlfaGoSvc.GetBaseConfigAsync(item.IdBase);
+            _alfaGoBaseConfig.Email = config?.Email ?? string.Empty;
+            _alfaGoBaseConfig.VersionApi = config?.VersionApi ?? string.Empty;
+            _alfaGoBaseConfig.Ddns = config?.Ddns ?? string.Empty;
+            _alfaGoBaseConfig.Habilitado = config?.Habilitado ?? false;
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AlfaCore.Services.AppUserFacingException userFacing
+                ? userFacing.UserMessage
+                : "No se pudo cargar la configuración de Alfa GO. Podés editar los datos de la base y aplicar luego el script central.";
+        }
     }
 
     private async Task SaveBaseAsync()
@@ -2338,7 +2351,8 @@
 
             if (_editingBase)
                 _alfaGoBaseConfig.IdBase = _baseForm.IdBase ?? 0;
-            if (_alfaGoBaseConfig.IdBase > 0)
+            if (_alfaGoBaseConfig.IdBase > 0 &&
+                (_alfaGoBaseConfig.Habilitado || !string.IsNullOrWhiteSpace(_alfaGoBaseConfig.VersionApi)))
                 await AlfaGoSvc.GuardarBaseConfigAsync(_alfaGoBaseConfig);
 
             // Licencia del cliente: se crea (= la cuenta) si no tenía, o se cambia si la editaron.
