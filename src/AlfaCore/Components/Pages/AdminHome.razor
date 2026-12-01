@@ -744,14 +744,23 @@
     </Footer>
 </AlfaDialog>
 
-<AlfaDialog Open="@_showBaseEditor"
-            Title="@(_editingBase ? "Editar base" : "Registrar base")"
-            Eyebrow="@_baseForm.IdCliente"
-            Description="La base queda asociada al cliente seleccionado."
-            ErrorMessage="@NullIfEmpty(_error)"
-            Size="AlfaDialogSize.Lg"
-            OnClose="CancelBaseEditor">
-    <ChildContent>
+@if (_showBaseEditor)
+{
+    <div class="alfa-dialog__backdrop" @onclick="CancelBaseEditor">
+        <section class="alfa-dialog alfa-dialog--lg" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <header class="alfa-dialog__header">
+                <div class="alfa-dialog__heading">
+                    <span class="alfa-dialog__eyebrow">@_baseForm.IdCliente</span>
+                    <h2>@(_editingBase ? "Editar base" : "Registrar base")</h2>
+                    <p>La base queda asociada al cliente seleccionado.</p>
+                </div>
+                <AlfaIconButton Icon="bi bi-x-lg" Label="Cerrar" Size="AlfaSize.Sm" OnClick="_ => CancelBaseEditor()" />
+            </header>
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alfa-dialog__error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>@_error</span></div>
+            }
+            <div class="alfa-dialog__body">
         <div class="adm-grid">
             <AlfaInput Label="Nombre" Required="true" Value="@_baseForm.Nombre" ValueChanged="v => _baseForm.Nombre = v ?? string.Empty" />
             <AlfaInput Label="Server" Required="true" Value="@_baseForm.DbServer" ValueChanged="v => _baseForm.DbServer = v ?? string.Empty" />
@@ -780,12 +789,14 @@
                 </div>
             </div>
         </div>
-    </ChildContent>
-    <Footer>
-        <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CancelBaseEditor()">Cancelar</AlfaButton>
-        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" OnClick="_ => SaveBaseAsync()">@(_editingBase ? "Guardar cambios" : "Grabar base")</AlfaButton>
-    </Footer>
-</AlfaDialog>
+            </div>
+            <footer class="alfa-dialog__footer">
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CancelBaseEditor()">Cancelar</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" OnClick="_ => SaveBaseAsync()">@(_editingBase ? "Guardar cambios" : "Grabar base")</AlfaButton>
+            </footer>
+        </section>
+    </div>
+}
 
 <AlfaDialog Open="@_showResetClienteModal"
             Title="Reset completo de cliente de prueba"
