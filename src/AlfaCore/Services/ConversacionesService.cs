@@ -9550,6 +9550,22 @@ public sealed partial class ConversacionesService(
     private static string NotaIdentidadPreguntada(ConversacionCuentaVinculadaDto cuenta)
         => $"🔐 El asistente le pidió al contacto confirmar que escribe por {CuentaParaNota(cuenta)}.";
 
+    /// <summary>
+    /// Respuesta de la IA + el texto de autogestión (enlace y, si corresponde, saldo). Si la IA ya incluyó el
+    /// enlace queda su texto tal cual; si no contestó nada, va sólo el de autogestión.
+    /// </summary>
+    internal static string CombinarConAutogestion(string? respuestaIa, string autogestion)
+    {
+        var ia = (respuestaIa ?? string.Empty).Trim();
+        var extra = (autogestion ?? string.Empty).Trim();
+        if (ia.Length == 0)
+            return extra;
+        var enlace = Regex.Match(extra, @"https?://\S+").Value;
+        if (enlace.Length > 0 && ia.Contains(enlace, StringComparison.Ordinal))
+            return ia;
+        return extra.Length == 0 ? ia : $"{ia}\n\n{extra}";
+    }
+
     private static string NotaAutogestionPendiente(ConversacionCuentaVinculadaDto cuenta, string destino)
         => $"Autogestión pendiente de confirmar para {CuentaParaNota(cuenta)}. Sección: {destino}.";
 
@@ -10129,13 +10145,6 @@ public sealed partial class ConversacionesService(
                     ? null
                     : ObtenerMensajePrevioCliente(mensajes, texto, BusinessNow(), VentanaMensajePrevioHerramientas);
                 IReadOnlyList<ConversacionAsistenteHerramientaDefinicionDto> herramientas = asistenteHerramientasService.ObtenerHerramientasDisponibles(config, cuentaVinculada);
-                // Sin catálogo web con carrito no hay de dónde armar el pedido: sin la herramienta, el prompt le
-                // indica cómo comprar en vez de preguntarle "¿qué artículos?" y después fallar (Las Vertientes
-                // 191, 2026-12-01: "Tomar pedidos" prendido sin ningún catálogo publicado).
-                if (botPedidosService is not null
-                    && herramientas.Any(h => h.Nombre == ConversacionAsistenteHerramientasService.ToolPrepararPedido)
-                    && !await botPedidosService.PuedeTomarPedidosAsync(token).ConfigureAwait(false))
-                    herramientas = [.. herramientas.Where(h => h.Nombre != ConversacionAsistenteHerramientasService.ToolPrepararPedido)];
                 if (pedirDatosWeb)
                     herramientas = [.. herramientas, HerramientaGuardarContactoWeb];
                 if (identidadPendiente && identidadYaPreguntada)
@@ -10151,6 +10160,7 @@ public sealed partial class ConversacionesService(
                 var aclaracionesSeguidas = await AclaracionesBotSeguidasAsync(idConversacion, token).ConfigureAwait(false);
                 var ultimaRespuestaFueAclaracion = aclaracionesSeguidas > 0;
                 var identidadPreguntadaAhora = false;
+                var oportunidadConfirmarDada = false;
                 // El resumen de un pedido armado/actualizado ahora no es "otra aclaración": "agregale 2 aaa"
                 // con el pedido pendiente salía como contención + ticket (batería 4264, 2026-10-28).
                 var pedidoPreparadoAhora = false;
@@ -10170,17 +10180,18 @@ public sealed partial class ConversacionesService(
                                 if (cuentaPorConfirmar.PorTelefono)
                                     await VincularClienteReconocidoAsync(idConversacion, cuentaPorConfirmar, ctHerramienta).ConfigureAwait(false);
                                 identidadPendiente = false;
+                                // Lo que había pedido antes de la pregunta lo retoma la IA con su último mensaje: antes
+                                // se mandaba solo el enlace pendiente y "2 brownies y una limonada" recibía el link al
+                                // carrito en vez del pedido (copia local, 2026-12-02).
+                                var pendienteAntes = string.Empty;
                                 if (config.AsistenteAutogestionPortal && config.AsistenteHerramientaPortalLink)
-                                {
                                     foreach (var destino in new[] { "cuenta-corriente", "carrito" })
-                                    {
-                                        if (!await ExisteNotaInternaHoyAsync(idConversacion, NotaAutogestionPendiente(cuentaPorConfirmar, destino), ctHerramienta).ConfigureAwait(false))
-                                            continue;
-
-                                        return await EnviarAutogestionAsync(JsonSerializer.Serialize(new { destino }), ctHerramienta).ConfigureAwait(false);
-                                    }
-                                }
-                                return "Confirmado: escribe por esa cuenta. Ya podés usar las herramientas de su cuenta y responder lo que había pedido antes de la pregunta.";
+                                        if (await ExisteNotaInternaHoyAsync(idConversacion, NotaAutogestionPendiente(cuentaPorConfirmar, destino), ctHerramienta).ConfigureAwait(false))
+                                            pendienteAntes = destino == "carrito"
+                                                ? " Antes de la pregunta quería hacer un pedido o ver productos."
+                                                : " Antes de la pregunta consultó su saldo o cuenta corriente.";
+                                return "Confirmado: escribe por esa cuenta." + pendienteAntes
+                                    + " Ahora usá las herramientas de su cuenta en este mismo turno para responder lo que había pedido, teniendo en cuenta también su último mensaje (si ya dijo qué y cuántos quiere, armá el pedido).";
                             }
 
                             await AddInternalEventCoreAsync(idConversacion, NotaIdentidadNegada(cuentaPorConfirmar), null, null, "AlfaCore", "BOT", ctHerramienta).ConfigureAwait(false);
@@ -10227,6 +10238,15 @@ public sealed partial class ConversacionesService(
                             pidioPedidoPuntual = true;
                         if (identidadPendiente && cuentaVinculada is not null && EsHerramientaConDatosPrivados(nombreHerramienta))
                         {
+                            // Ya se le preguntó en un mensaje anterior: antes de repetirle la pregunta, la IA tiene una
+                            // oportunidad de registrar la respuesta ("si" se volvía a preguntar porque fue directo a
+                            // armar el pedido; copia local, 2026-12-02).
+                            if (identidadYaPreguntada && !oportunidadConfirmarDada && !identidadPreguntadaAhora)
+                            {
+                                oportunidadConfirmarDada = true;
+                                return "Todavía no se registró la respuesta a si escribe por " + cuentaVinculada.RazonSocial.Trim()
+                                    + ". Si su último mensaje dice que sí, llamá primero confirmar_identidad con confirma=true y después repetí esta herramienta. Si dijo que no, confirma=false. Si no se puede saber, no uses esta herramienta.";
+                            }
                             if (!identidadPreguntadaAhora)
                             {
                                 await AddInternalEventCoreAsync(idConversacion, NotaIdentidadPreguntada(cuentaVinculada), null, null, "AlfaCore", "BOT", ctHerramienta).ConfigureAwait(false);
@@ -10418,8 +10438,16 @@ public sealed partial class ConversacionesService(
                     // La IA confirmó o canceló el pedido / alta: el cliente recibe el resultado de la grabación tal cual.
                     if (respuestaPedidoChat is not null)
                         result = new ConversacionAsistenteRespuesta { Tipo = "RESUELVE", PuedeResponder = true, Respuesta = respuestaPedidoChat };
+                    // El enlace se suma a lo que contestó la IA (si no lo incluyó ella): antes la reemplazaba y
+                    // "¿tienen dispenser?" o "quiero 10 bidones" recibían sólo el link (Las Vertientes 2026-12-02).
                     else if (respuestaAutogestionChat is not null && !identidadNegadaAhora)
-                        result = new ConversacionAsistenteRespuesta { Tipo = "RESUELVE", PuedeResponder = true, Respuesta = respuestaAutogestionChat };
+                        result = new ConversacionAsistenteRespuesta
+                        {
+                            Tipo = "RESUELVE",
+                            PuedeResponder = true,
+                            Respuesta = CombinarConAutogestion(result?.Respuesta, respuestaAutogestionChat),
+                            ResumenCaso = result?.ResumenCaso ?? string.Empty
+                        };
                     // La pregunta de identidad la arma el servidor (no el modelo): texto fijo con la cuenta.
                     else if (identidadPreguntadaAhora && cuentaVinculada is not null)
                         result = new ConversacionAsistenteRespuesta { Tipo = "ACLARA", PuedeResponder = false, Respuesta = PreguntaIdentidad(cuentaVinculada) };
@@ -11402,7 +11430,9 @@ public sealed partial class ConversacionesService(
     internal static readonly ConversacionAsistenteHerramientaDefinicionDto HerramientaConfirmarIdentidad = new()
     {
         Nombre = ToolConfirmarIdentidad,
-        Descripcion = "Le preguntaste si escribe por la cuenta vinculada. Usala cuando, leyendo su respuesta y la conversación, contestó esa pregunta: confirma=true si escribe por esa cuenta, false si dijo que no. Si habla de otra cosa, no la uses.",
+        // "2 brownies" como respuesta a "¿me confirmás que escribís por AlfaNet?" se tomó como un "no" y lo
+        // atendió todo el día como desconocido (copia local, 2026-12-02): false es sólo para un "no" real.
+        Descripcion = "Le preguntaste si escribe por la cuenta vinculada. Usala sólo si contestó esa pregunta: confirma=true si dijo que sí (o que es él / esa empresa), confirma=false sólo si dijo claramente que no es esa cuenta. Si en vez de contestar sigue con otra cosa (lo que quiere pedir, una pregunta, un dato), no la uses: no es un no; volvé a preguntarle si escribe por esa cuenta.",
         ParametrosJsonSchema = ParametrosConfirma
     };
 

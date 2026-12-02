@@ -10,14 +10,16 @@ namespace AlfaCore.Services;
 
 // Pedidos desde el chat (F05, 2026-10-27). Reglas:
 // - Sólo Cliente identificado (la cuenta la resuelve ConversacionesService, nunca el modelo).
-// - Artículos y precios del catálogo web por defecto, igual que el carrito: lo que se le muestra al
-//   cliente es lo que se graba (ConfirmarPedidoCarritoAsync vuelve a validar todo).
+// - Artículos y precios del carrito general del cliente, el mismo que abre el link del Portal Cliente:
+//   lo que se le muestra es lo que se graba (ConfirmarPedidoPublicoAsync vuelve a validar todo). Antes
+//   salían del catálogo web publicado y, sin catálogo, no se podía pedir por chat (Las Vertientes 191,
+//   2026-12-02). Un borrador viejo con IdInsertCatalogo > 0 se confirma igual contra su catálogo.
 // - El modelo sólo puede PREPARAR. Confirmar/cancelar lo decide ConversacionesService con la respuesta
 //   literal del cliente ("sí"/"no") contra el borrador guardado: la IA no puede registrar un pedido sola.
 public sealed class ConversacionBotPedidosService(
     IConfiguration configuration,
     ISessionService sessionService,
-    IInterfacesCatalogosService catalogosService,
+    ICarritoComprasService carritoService,
     IAppEventService appEvents) : IConversacionBotPedidosService
 {
     private const string ModuleName = "Conversaciones";
@@ -47,25 +49,16 @@ public sealed class ConversacionBotPedidosService(
         }
     }
 
-    public async Task<bool> PuedeTomarPedidosAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Carrito general del cliente con sus precios. Sólo artículos con precio: los de precio 0 (envases
+    /// vacíos, bidón pinchado) no se venden por chat.
+    /// </summary>
+    private async Task<IReadOnlyList<CatalogosCatalogoItemDto>> ArticulosDelCarritoAsync(string codigoCliente, int idBase, CancellationToken ct)
     {
-        try
-        {
-            return await ObtenerCatalogoConCarritoAsync(sessionService.GetActiveSession()?.BaseId ?? 0, ct) is not null;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Ante la duda se ofrece la herramienta, como antes: si falla al armar, ella misma lo explica.
-            await appEvents.LogErrorAsync(ModuleName, "BotPedidoCatalogo", ex,
-                "No se pudo verificar el catálogo web para pedidos por chat.", null, AppEventSeverity.Warning, ct);
-            return true;
-        }
-    }
-
-    private async Task<CatalogosCatalogoDetalleDto?> ObtenerCatalogoConCarritoAsync(int idBase, CancellationToken ct)
-    {
-        var catalogo = idBase > 0 ? await catalogosService.GetCatalogoPublicoAsync(0, expectedBaseId: idBase, ct) : null;
-        return catalogo is { HabilitarCarrito: true } ? catalogo : null;
+        var carrito = await carritoService.GetPublicCartAsync(0, null, codigoCliente.Trim(), idBase > 0 ? idBase : null, ct);
+        return carrito is { HabilitarCarrito: true }
+            ? carrito.Articulos.Where(a => CatalogosPriceDisplayHelper.GetPrecioAplicado(a) > 0m).ToList()
+            : [];
     }
 
     private async Task<string> PrepararCoreAsync(long idConversacion, ConversacionCuentaVinculadaDto cuenta, string argumentosJson, CancellationToken ct)
@@ -78,12 +71,9 @@ public sealed class ConversacionBotPedidosService(
             return "No se indicaron artículos. Respondé tipo ACLARA preguntando qué artículos y cuántos quiere.";
 
         var idBase = sessionService.GetActiveSession()?.BaseId ?? 0;
-        var catalogo = await ObtenerCatalogoConCarritoAsync(idBase, ct);
-        if (catalogo is null)
-            return "Por chat no se pueden tomar pedidos porque el catálogo web no tiene habilitada la toma de pedidos. Ofrecele hacerlo desde el link del portal (generar_link_portal) o que un asesor lo toma.";
-
-        // Precio del cliente (el que informa consultar_precio y el que graba ConfirmarPedidoCarritoAsync).
-        var articulosCliente = await catalogosService.AplicarPrecioClienteAsync(catalogo.Articulos, cuenta.Codigo, idBase, ct);
+        var articulosCliente = await ArticulosDelCarritoAsync(cuenta.Codigo, idBase, ct);
+        if (articulosCliente.Count == 0)
+            return "Por chat no se pueden tomar pedidos para esta cuenta (no hay artículos con precio para el cliente). Respondé tipo DERIVA: un asesor le toma el pedido.";
 
         var lineas = new List<LineaBorrador>();
         var problemas = new StringBuilder();
@@ -97,7 +87,7 @@ public sealed class ConversacionBotPedidosService(
 
             var candidatos = BuscarEnCatalogo(articulosCliente, articulo);
             if (candidatos.Count == 0)
-                problemas.AppendLine($"- \"{articulo}\": no está en el catálogo web.");
+                problemas.AppendLine($"- \"{articulo}\": no lo encontré entre los artículos a la venta (probá con otro nombre o preguntale cuál es).");
             else if (candidatos.Count > 1)
                 problemas.AppendLine($"- \"{articulo}\": hay varias opciones: "
                     + string.Join("; ", candidatos.Take(MaxOpciones).Select(a => $"{a.DescripcionArticulo.Trim()} (código {a.IdArticulo.Trim()})")) + ".");
@@ -128,7 +118,7 @@ public sealed class ConversacionBotPedidosService(
                 """,
                 new
                 {
-                    IdConversacion = idConversacion, Cliente = cuenta.Codigo.Trim(), IdInsert = catalogo.IdInsert,
+                    IdConversacion = idConversacion, Cliente = cuenta.Codigo.Trim(), IdInsert = 0,
                     Lineas = JsonSerializer.Serialize(lineas), Total = total,
                     Direccion = direccionEntrega.Length == 0 ? null : (direccionEntrega.Length > 200 ? direccionEntrega[..200] : direccionEntrega)
                 },
@@ -186,7 +176,7 @@ public sealed class ConversacionBotPedidosService(
         var (idBorrador, idInsert, lineas, direccionEntrega) = pendiente.Value;
         try
         {
-            var resultado = await catalogosService.ConfirmarPedidoCarritoAsync(new CatalogoPedidoConfirmarRequestDto
+            var resultado = await carritoService.ConfirmarPedidoPublicoAsync(new CatalogoPedidoConfirmarRequestDto
             {
                 IdInsert = idInsert,
                 CodigoCliente = cuenta.Codigo.Trim(),

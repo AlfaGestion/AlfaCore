@@ -298,7 +298,9 @@ public sealed class ConversacionAsistenteHerramientasService(
         var usaAutogestion = esCliente && config.AsistenteHerramientaPortalLink && config.AsistenteAutogestionPortal;
         var puedeInformarPrecio = !esAmbigua && (esCliente || config.CatalogoMuestraPrecioConsumidor);
 
-        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio && !usaAutogestion)
+        // Con autogestión también se busca y se informa el artículo: el link del carrito es una opción más,
+        // no la única respuesta ("¿tienen dispenser?" recibía sólo el link; Las Vertientes 2026-12-02).
+        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -342,7 +344,8 @@ public sealed class ConversacionAsistenteHerramientasService(
             });
         }
 
-        if (esCliente && config.AsistenteHerramientaTomarPedidos && !usaAutogestion)
+        // Dos caminos para pedir: por el chat (preparar_pedido) o él mismo en el carrito (autogestión).
+        if (esCliente && config.AsistenteHerramientaTomarPedidos)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -372,7 +375,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
                 Nombre = ToolAutogestionPortal,
-                Descripcion = "Usala para toda consulta de precios o productos, para hacer un pedido nuevo y para consultar saldo, deuda, facturas o cuenta corriente. Devuelve el enlace al carrito o a Cuenta corriente y, si está habilitado, el saldo real.",
+                Descripcion = "Enlace personal al Portal Cliente. destino carrito: para que el cliente vea los artículos con fotos y precios y arme el pedido él mismo. destino cuenta-corriente: para saldo, deuda, facturas o movimientos; devuelve también el saldo real si está habilitado.",
                 ParametrosJsonSchema = """
                     {"type":"object","properties":{"destino":{"type":"string","enum":["carrito","cuenta-corriente"],"description":"carrito para precios, productos y pedidos nuevos. cuenta-corriente para saldo, deuda, facturas o movimientos."}},"required":["destino"]}
                     """

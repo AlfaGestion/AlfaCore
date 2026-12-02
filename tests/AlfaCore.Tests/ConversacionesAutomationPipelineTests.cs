@@ -823,7 +823,6 @@ public sealed class ConversacionesAutomationPipelineTests
             return Task.FromResult("Pedido armado (todavía SIN registrar)");
         }
 
-        public Task<bool> PuedeTomarPedidosAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task<bool> HayPendienteAsync(long idConversacion, string codigoCliente, CancellationToken ct = default) => Task.FromResult(false);
         public Task<string> ConfirmarAsync(long idConversacion, ConversacionCuentaVinculadaDto cuenta, CancellationToken ct = default) => Task.FromResult(string.Empty);
         public Task<string> CancelarAsync(long idConversacion, string codigoCliente, CancellationToken ct = default) => Task.FromResult(string.Empty);
@@ -958,7 +957,11 @@ public sealed class ConversacionesAutomationPipelineTests
             new ConversacionCuentaVinculadaDto("C001", CuentaComercialTipo.Cliente, "Cliente Uno"));
 
         Assert.Contains(herramientas, h => h.Nombre == ConversacionAsistenteHerramientasService.ToolAutogestionPortal);
-        Assert.DoesNotContain(herramientas, h => h.Nombre is "consultar_precio" or "consultar_saldo_total" or "preparar_pedido");
+        // Dos caminos (2026-12-02): el link al carrito y, además, buscar el artículo y tomar el pedido por chat.
+        // El saldo lo devuelve la autogestión junto con el enlace.
+        Assert.Contains(herramientas, h => h.Nombre == "consultar_precio");
+        Assert.Contains(herramientas, h => h.Nombre == "preparar_pedido");
+        Assert.DoesNotContain(herramientas, h => h.Nombre == "consultar_saldo_total");
         Assert.True(ConversacionesService.EsHerramientaConDatosPrivados(ConversacionAsistenteHerramientasService.ToolAutogestionPortal));
         Assert.DoesNotContain(service.ObtenerHerramientasDisponibles(config, null),
             h => h.Nombre == ConversacionAsistenteHerramientasService.ToolAutogestionPortal);
@@ -1285,6 +1288,19 @@ public sealed class ConversacionesAutomationPipelineTests
             Assert.Contains("PILA DURACELL - AA (código 01): $ 2.500,00", result);
             Assert.DoesNotContain("AAA", result);
         }
+    }
+
+    // Las Vertientes (2026-12-02): el enlace de autogestión reemplazaba la respuesta de la IA.
+    [Fact]
+    public void Autogestion_ElEnlaceSeSumaALaRespuestaDeLaIa()
+    {
+        const string autogestion = "Podés ver tus precios y hacer tu pedido en el carrito:\nhttps://x.test/portal?token=abc";
+
+        Assert.Equal("Sí, tenemos dispenser de plástico a $ 10.000.\n\n" + autogestion,
+            ConversacionesService.CombinarConAutogestion("Sí, tenemos dispenser de plástico a $ 10.000.", autogestion));
+        Assert.Equal("Tu saldo es $ 0. Entrá acá: https://x.test/portal?token=abc",
+            ConversacionesService.CombinarConAutogestion("Tu saldo es $ 0. Entrá acá: https://x.test/portal?token=abc", autogestion));
+        Assert.Equal(autogestion, ConversacionesService.CombinarConAutogestion("  ", autogestion));
     }
 
     // Copia local de Las Vertientes (2026-12-01): a un cliente identificado cuya lista no tiene el
