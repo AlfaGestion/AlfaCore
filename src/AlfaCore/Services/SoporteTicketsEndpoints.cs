@@ -1,4 +1,5 @@
 using AlfaCore.Models;
+using Dapper;
 using Microsoft.Data.SqlClient;
 
 namespace AlfaCore.Services;
@@ -40,9 +41,72 @@ public static class SoporteTicketsEndpoints
         public string Informe { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// Tramo de una sesion de IA (Claude Code / Codex) del puesto de soporte. Lo arma
+    /// herramientas\partes.py desde los hooks de la sesion y lo reenvia mientras la sesion sigue:
+    /// ClaveExterna identifica el tramo y el parte se actualiza (no se duplica) mientras siga en BORRADOR.
+    /// </summary>
+    public sealed class SoporteParteHorasRequest
+    {
+        public string Usuario { get; set; } = string.Empty;
+        public string Clave { get; set; } = string.Empty;
+        public string Origen { get; set; } = string.Empty;
+        public string ClaveExterna { get; set; } = string.Empty;
+        public string Tecnico { get; set; } = string.Empty;
+        public string? ClienteCodigo { get; set; }
+        public int? NumeroTicket { get; set; }
+        public string TipoTrabajo { get; set; } = ParteHoraTipoTrabajoKeys.Soporte;
+        public DateTime Desde { get; set; }
+        public DateTime Hasta { get; set; }
+        public int Minutos { get; set; }
+        public string Descripcion { get; set; } = string.Empty;
+    }
+
+    private static readonly string[] OrigenesIa = ["CLAUDE", "CODEX"];
+    private const int MaxDescripcionParte = 1000;
+
     public static void MapSoporteTicketsEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/soporte").AllowAnonymous().DisableAntiforgery();
+
+        group.MapPost("/tecnicos", async (SoporteAuthRequest body, HttpContext http, IServiceProvider sp, CancellationToken ct) =>
+        {
+            var (error, _) = await AutenticarAsync(http, sp, body.Usuario, body.Clave, ct);
+            if (error is not null)
+                return error;
+
+            var lookups = await sp.GetRequiredService<IPartesHorasService>().GetLookupsAsync(ct);
+            return Results.Json(new
+            {
+                ok = true,
+                tecnicos = lookups.Tecnicos.Select(t => new { codigo = t.Codigo, nombre = t.Titulo, usuario = t.Subtitulo })
+            });
+        });
+
+        group.MapPost("/parte-horas", async (SoporteParteHorasRequest body, HttpContext http, IServiceProvider sp, ILogger<SoporteTicketsLog> logger, CancellationToken ct) =>
+        {
+            var (error, usuario) = await AutenticarAsync(http, sp, body.Usuario, body.Clave, ct);
+            if (error is not null)
+                return error;
+
+            try
+            {
+                return await RegistrarParteHorasAsync(body, usuario, sp, logger, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (AppValidationException ex)
+            {
+                return Results.Json(new { ok = false, error = ex.Message }, statusCode: StatusCodes.Status400BadRequest);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Soporte: no se pudo registrar el parte de horas {Clave} (usuario {Usuario}).", body.ClaveExterna, usuario);
+                return Results.Json(new { ok = false, error = ex.Message }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
 
         group.MapPost("/login", async (SoporteAuthRequest body, HttpContext http, IServiceProvider sp, CancellationToken ct) =>
         {
@@ -150,6 +214,150 @@ public static class SoporteTicketsEndpoints
                 logger.LogError(ex, "Soporte: no se pudo registrar el informe (usuario {Usuario}).", usuario);
                 return Results.Json(new { ok = false, error = ex.Message }, statusCode: StatusCodes.Status500InternalServerError);
             }
+        });
+    }
+
+    private sealed class TecnicoRow
+    {
+        public string IdTecnico { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public string UsuarioAsociado { get; set; } = string.Empty;
+    }
+
+    private sealed class ParteExistenteRow
+    {
+        public long IdParteHora { get; set; }
+        public string Estado { get; set; } = string.Empty;
+    }
+
+    private static IResult Rechazo(string mensaje)
+        => Results.Json(new { ok = false, error = mensaje }, statusCode: StatusCodes.Status400BadRequest);
+
+    private static async Task<IResult> RegistrarParteHorasAsync(
+        SoporteParteHorasRequest body, string usuario, IServiceProvider sp, ILogger logger, CancellationToken ct)
+    {
+        var origen = (body.Origen ?? string.Empty).Trim().ToUpperInvariant();
+        if (!OrigenesIa.Contains(origen))
+            return Rechazo("Origen invalido (CLAUDE o CODEX).");
+
+        var claveExterna = (body.ClaveExterna ?? string.Empty).Trim();
+        if (claveExterna.Length == 0 || claveExterna.Length > 120)
+            return Rechazo("Falta la clave del tramo de sesion (hasta 120 caracteres).");
+        claveExterna = origen + ":" + claveExterna;
+        if (claveExterna.Length > 120)
+            claveExterna = claveExterna[..120];
+
+        if (body.Minutos <= 0)
+            return Results.Json(new { ok = true, registrado = false, motivo = "Sin minutos para registrar." });
+        if (body.Minutos > 24 * 60)
+            return Rechazo("Un tramo no puede superar 24 horas.");
+
+        var tipo = (body.TipoTrabajo ?? string.Empty).Trim().ToUpperInvariant();
+        if (!ParteHoraTipoTrabajoKeys.All.Contains(tipo))
+            return Rechazo("Tipo de trabajo invalido.");
+
+        var descripcion = (body.Descripcion ?? string.Empty).Replace("\r\n", "\n").Trim();
+        if (descripcion.Length == 0)
+            return Rechazo("Falta la descripcion del trabajo.");
+        if (descripcion.Length > MaxDescripcionParte)
+            descripcion = descripcion[..(MaxDescripcionParte - 3)] + "...";
+
+        var cs = sp.GetRequiredService<IConfiguration>().GetConnectionString("AlfaGestion")!;
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync(ct);
+
+        // Tecnico: por codigo o por nombre (sin distinguir mayusculas ni acentos); tiene que ser uno solo.
+        var tecnicoTexto = (body.Tecnico ?? string.Empty).Trim();
+        if (tecnicoTexto.Length == 0)
+            return Rechazo("Falta el tecnico.");
+        var tecnicos = (await cn.QueryAsync<TecnicoRow>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(ISNULL(IdTecnico, ''))) AS IdTecnico,
+                   LTRIM(RTRIM(ISNULL(Nombre, ''))) AS Nombre,
+                   LTRIM(RTRIM(ISNULL(UsuarioAsociado, ''))) AS UsuarioAsociado
+            FROM dbo.V_TA_Tecnicos
+            WHERE ISNULL(Baja, 0) = 0
+              AND (LTRIM(RTRIM(IdTecnico)) = @Texto
+                   OR LTRIM(RTRIM(Nombre)) COLLATE Latin1_General_CI_AI = @Texto
+                   OR LTRIM(RTRIM(ISNULL(UsuarioAsociado, ''))) COLLATE Latin1_General_CI_AI = @Texto);
+            """, new { Texto = tecnicoTexto }, cancellationToken: ct))).ToList();
+        if (tecnicos.Count != 1)
+            return Rechazo(tecnicos.Count == 0
+                ? $"No existe el tecnico '{tecnicoTexto}'."
+                : $"Hay mas de un tecnico que coincide con '{tecnicoTexto}': usar el codigo.");
+        var tecnico = tecnicos[0];
+
+        long? idTicket = null;
+        var cliente = (body.ClienteCodigo ?? string.Empty).Trim().ToUpperInvariant();
+        if (body.NumeroTicket is > 0)
+        {
+            var t = await sp.GetRequiredService<ITicketsService>().GetByNumeroAsync(body.NumeroTicket.Value, ct);
+            if (t is null)
+                return Rechazo($"No existe el ticket {body.NumeroTicket}.");
+            idTicket = t.IdTicket;
+            if (cliente.Length == 0)
+                cliente = (t.ClienteCodigo ?? string.Empty).Trim().ToUpperInvariant();
+        }
+
+        if (cliente.Length > 0)
+        {
+            var existe = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(1) FROM dbo.VT_CLIENTES WHERE UPPER(LTRIM(RTRIM(CODIGO))) = @Cliente;",
+                new { Cliente = cliente }, cancellationToken: ct));
+            if (existe == 0)
+                return Rechazo($"No existe el cliente '{cliente}'.");
+        }
+        else if (tipo != ParteHoraTipoTrabajoKeys.Interno)
+        {
+            return Rechazo("Falta el cliente (o usar tipo INTERNO).");
+        }
+
+        var existente = await cn.QueryFirstOrDefaultAsync<ParteExistenteRow>(new CommandDefinition("""
+            SELECT IdParteHora, ISNULL(Estado, '') AS Estado
+            FROM dbo.ALFACORE_PARTES_HORAS
+            WHERE ClaveExterna = @Clave AND ISNULL(Baja, 0) = 0;
+            """, new { Clave = claveExterna }, cancellationToken: ct));
+
+        // Ya revisado por el responsable: no se pisa.
+        if (existente is not null && existente.Estado != ParteHoraEstadoKeys.Borrador)
+            return Results.Json(new { ok = true, registrado = false, existente.IdParteHora, motivo = $"El parte ya esta {existente.Estado}." });
+
+        var desde = body.Desde == default ? DateTime.Now : body.Desde;
+        var hasta = body.Hasta == default || body.Hasta < desde ? desde : body.Hasta;
+
+        var id = await sp.GetRequiredService<IPartesHorasService>().SaveAsync(new ParteHoraSaveRequest
+        {
+            IdParteHora = existente?.IdParteHora,
+            Fecha = desde.Date,
+            ClienteCodigo = cliente,
+            IdTicket = idTicket,
+            IdTecnico = tecnico.IdTecnico,
+            Usuario = tecnico.UsuarioAsociado.Length > 0 ? tecnico.UsuarioAsociado : tecnico.Nombre,
+            TipoTrabajo = tipo,
+            Minutos = body.Minutos,
+            Facturable = tipo != ParteHoraTipoTrabajoKeys.Interno,
+            Estado = ParteHoraEstadoKeys.Borrador,
+            Descripcion = descripcion,
+            UsuarioAccion = usuario,
+            RegistrarActividadTicket = existente is null
+        }, ct);
+
+        await cn.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.ALFACORE_PARTES_HORAS
+            SET Origen = @Origen, ClaveExterna = @Clave, FechaHoraDesde = @Desde, FechaHoraHasta = @Hasta
+            WHERE IdParteHora = @Id;
+            """, new { Origen = origen, Clave = claveExterna, Desde = desde, Hasta = hasta, Id = id }, cancellationToken: ct));
+
+        logger.LogInformation("Soporte: parte de horas {Id} ({Clave}) {Minutos} min tecnico {Tecnico} cliente {Cliente} por {Usuario}.",
+            id, claveExterna, body.Minutos, tecnico.IdTecnico, cliente, usuario);
+        return Results.Json(new
+        {
+            ok = true,
+            registrado = true,
+            creado = existente is null,
+            IdParteHora = id,
+            Tecnico = tecnico.Nombre,
+            ClienteCodigo = cliente,
+            body.Minutos
         });
     }
 
