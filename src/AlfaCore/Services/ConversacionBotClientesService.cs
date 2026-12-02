@@ -232,14 +232,14 @@ public sealed class ConversacionBotClientesService(
             return null;
 
         var filas = await cn.QueryAsync<ClienteExistente>(new CommandDefinition(
-            """
+            $"""
             SELECT TOP (50) LTRIM(RTRIM(CODIGO)) AS Codigo, ISNULL(LTRIM(RTRIM(RAZON_SOCIAL)), N'') AS RazonSocial,
-                   ISNULL(TELEFONO, N'') AS Telefono
+                   {SqlTelefonosCliente} AS Telefono
             FROM dbo.VT_CLIENTES
             WHERE ISNULL(Dada_De_Baja, 0) = 0
-              AND TELEFONO LIKE N'%' + @Ultimos + N'%';
+              AND {SqlAlgunTelefonoContiene};
             """,
-            new { Ultimos = nacional[^6..] }, cancellationToken: ct));
+            new { Telefono = nacional[^6..] }, cancellationToken: ct));
 
         var coinciden = filas.Where(f => TelefonoCoincide(f.Telefono, telefono))
             .GroupBy(f => f.Codigo, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
@@ -262,13 +262,13 @@ public sealed class ConversacionBotClientesService(
             $"""
             SELECT TOP ({MaxCandidatos}) LTRIM(RTRIM(CODIGO)) AS Codigo, ISNULL(LTRIM(RTRIM(RAZON_SOCIAL)), N'') AS RazonSocial,
                    ISNULL(LTRIM(RTRIM(CALLE)), N'') AS Calle, ISNULL(LTRIM(RTRIM(NUMERO)), N'') AS Numero,
-                   ISNULL(LTRIM(RTRIM(LOCALIDAD)), N'') AS Localidad, ISNULL(TELEFONO, N'') AS Telefono,
+                   ISNULL(LTRIM(RTRIM(LOCALIDAD)), N'') AS Localidad, {SqlTelefonosCliente} AS Telefono,
                    ISNULL(LTRIM(RTRIM(NUMERO_DOCUMENTO)), N'') AS Documento
             FROM dbo.VT_CLIENTES
             WHERE ISNULL(Dada_De_Baja, 0) = 0
               AND (
                     (@Documento <> N'' AND REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(NUMERO_DOCUMENTO, N''))), N'.', N''), N'-', N''), N' ', N'') LIKE N'%' + @Documento + N'%')
-                 OR (@Telefono <> N'' AND TELEFONO LIKE N'%' + @Telefono + N'%')
+                 OR (@Telefono <> N'' AND {SqlAlgunTelefonoContiene})
                  OR (@Nombre <> N'' AND RAZON_SOCIAL LIKE N'%' + @Nombre + N'%')
                  OR (@Calle <> N'' AND CALLE LIKE N'%' + @Calle + N'%')
               );
@@ -347,14 +347,50 @@ public sealed class ConversacionBotClientesService(
 
         foreach (var parte in Regex.Split(telefonoCliente, @"[/,;]|\by\b|\bo\b"))
         {
-            var digitos = SoloDigitos(parte);
-            if (digitos.Length >= 10 && TelefonoNacional(digitos) == chat)
-                return true;
-            if (digitos.Length is >= 6 and <= 8 && chat.EndsWith(digitos, StringComparison.Ordinal))
-                return true;
+            foreach (var digitos in FormasDelNumero(SoloDigitos(parte)))
+            {
+                if (digitos.Length >= 10 && TelefonoNacional(digitos) == chat)
+                    return true;
+                if (digitos.Length is >= 6 and <= 8 && chat.EndsWith(digitos, StringComparison.Ordinal))
+                    return true;
+            }
         }
         return false;
     }
+
+    /// <summary>
+    /// El número tal cual y, si es un celular argentino cargado con el 15 ("02944 15 534818", "15-534818"),
+    /// también sin el 15. Las Vertientes (191) carga el WhatsApp en la ficha del cliente, así, y no lo
+    /// reconocía (2026-12-02). No adivina: el llamador exige que coincida exacto con el número del chat.
+    /// </summary>
+    private static IEnumerable<string> FormasDelNumero(string digitos)
+    {
+        yield return digitos;
+        var sinCero = digitos.StartsWith('0') ? digitos[1..] : digitos;
+        // Característica (2 a 4 dígitos) + 15 + número: 12 dígitos sin el 0 inicial.
+        if (sinCero.Length == 12)
+            for (var largoArea = 2; largoArea <= 4; largoArea++)
+                if (sinCero.Substring(largoArea, 2) == "15")
+                    yield return sinCero[..largoArea] + sinCero[(largoArea + 2)..];
+        // Sin característica: 15 + número local de 6 a 8 dígitos.
+        if (sinCero.Length is >= 8 and <= 10 && sinCero.StartsWith("15", StringComparison.Ordinal))
+            yield return sinCero[2..];
+    }
+
+    /// <summary>SQL: el campo de teléfono sin espacios, guiones, puntos, barras ni paréntesis, para buscar dígitos seguidos.</summary>
+    private static string SqlSoloDigitos(string columna)
+        => $"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(ISNULL({columna}, N''), N' ', N''), N'-', N''), N'.', N''), N'(', N''), N')', N''), N'/', N'')";
+
+    /// <summary>
+    /// Los tres teléfonos de la ficha del cliente juntos: muchas empresas cargan el WhatsApp en el cliente
+    /// (no en Contactos) y no siempre en TELEFONO. TelefonoCoincide los separa por la barra.
+    /// </summary>
+    private const string SqlTelefonosCliente =
+        "ISNULL(TELEFONO, N'') + N' / ' + ISNULL(FAX, N'') + N' / ' + ISNULL(TELEFONO_FIS, N'')";
+
+    /// <summary>Filtro previo: alguno de los tres teléfonos contiene los dígitos de @Telefono.</summary>
+    private static readonly string SqlAlgunTelefonoContiene =
+        $"({SqlSoloDigitos("TELEFONO")} LIKE N'%' + @Telefono + N'%' OR {SqlSoloDigitos("FAX")} LIKE N'%' + @Telefono + N'%' OR {SqlSoloDigitos("TELEFONO_FIS")} LIKE N'%' + @Telefono + N'%')";
 
     /// <summary>Últimos 10 dígitos (código de área + número, sin 54 ni 9 de celular), o todos si son menos.</summary>
     internal static string TelefonoNacional(string? telefono)

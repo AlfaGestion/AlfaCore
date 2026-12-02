@@ -22,7 +22,13 @@ public class ConversacionBotClientesTests
     [Theory]
     [InlineData("2944534818", "+5492944534818", true)]       // celular con 54 9 en el chat
     [InlineData("2944-534818", "5492944534818", true)]       // con guion
-    [InlineData("0294415534818", "5492944534818", false)]    // otro formato que no termina igual: no adivina
+    [InlineData("0294415534818", "5492944534818", true)]     // celular con 0 y 15 (Las Vertientes, 2026-12-02)
+    [InlineData("02944 15 534818", "5492944534818", true)]   // ídem, con espacios
+    [InlineData("011 15 5695-5241", "5491156955241", true)]  // característica de 2 dígitos
+    [InlineData("15-534818", "5492944534818", true)]         // 15 sin característica
+    [InlineData(" /  / 2944 53-4818", "5492944534818", true)] // TELEFONO y FAX vacíos, el WhatsApp en TELEFONO_FIS
+    [InlineData("0294415534819", "5492944534818", false)]    // con 15 pero otro número
+    [InlineData("0294415534818", "5492944999999", false)]
     [InlineData("534818", "5492944534818", true)]            // número local sin característica
     [InlineData("4444444 / 2944534818", "+5492944534818", true)] // varios teléfonos en el campo
     [InlineData("2944534819", "+5492944534818", false)]
