@@ -40,7 +40,8 @@ public sealed partial class ConversacionesService(
     IServiceProvider? serviceProvider = null,
     IConversacionBotPedidosService? botPedidosService = null,
     IWhatsAppCoexistenceConnectionStore? coexistenceConnectionStore = null,
-    IConversacionBotClientesService? botClientesService = null) : IConversacionesService
+    IConversacionBotClientesService? botClientesService = null,
+    IConversacionBotComprobantesService? botComprobantesService = null) : IConversacionesService
 {
     private readonly IAppEventService _appEvents = appEvents;
     private readonly INotificacionesPushService _notificacionesPushService = notificacionesPushService;
@@ -9531,7 +9532,8 @@ public sealed partial class ConversacionesService(
         ConversacionAsistenteHerramientasService.ToolConsultarPedidos,
         ConversacionAsistenteHerramientasService.ToolGenerarLinkPortal,
         ConversacionAsistenteHerramientasService.ToolAutogestionPortal,
-        ConversacionAsistenteHerramientasService.ToolPrepararPedido
+        ConversacionAsistenteHerramientasService.ToolPrepararPedido,
+        ConversacionAsistenteHerramientasService.ToolEnviarComprobante
     };
 
     internal static bool EsHerramientaConDatosPrivados(string nombreHerramienta) => HerramientasConDatosPrivados.Contains(nombreHerramienta);
@@ -9549,6 +9551,52 @@ public sealed partial class ConversacionesService(
 
     private static string NotaIdentidadPreguntada(ConversacionCuentaVinculadaDto cuenta)
         => $"🔐 El asistente le pidió al contacto confirmar que escribe por {CuentaParaNota(cuenta)}.";
+
+    /// <summary>
+    /// Herramienta enviar_comprobante: el PDF de un comprobante de la cuenta del cliente, como adjunto del bot (no
+    /// cuenta como respuesta de una persona). Lo que devuelve es la instrucción para la IA.
+    /// </summary>
+    private async Task<string> EnviarComprobanteBotAsync(long idConversacion, ConversacionCuentaVinculadaDto? cuenta, string argumentosJson, CancellationToken ct)
+    {
+        if (botComprobantesService is null || cuenta is not { Tipo: CuentaComercialTipo.Cliente, EsAmbigua: false })
+            return "No se puede mandar el comprobante: la conversación no está vinculada a un cliente.";
+
+        string? pedido = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentosJson) ? "{}" : argumentosJson);
+            if (doc.RootElement.TryGetProperty("comprobante", out var c) && c.ValueKind == JsonValueKind.String)
+                pedido = c.GetString();
+        }
+        catch (JsonException) { }
+
+        var comprobante = await botComprobantesService.PrepararAsync(cuenta.Codigo, pedido, ct).ConfigureAwait(false);
+        if (comprobante.Pdf is null)
+            return comprobante.InstruccionIa;
+
+        try
+        {
+            using var contenido = new MemoryStream(comprobante.Pdf);
+            await UploadAttachmentAsync(new ConversacionUploadAdjuntoRequest
+            {
+                IdConversacion = idConversacion,
+                NombreArchivo = comprobante.NombreArchivo,
+                MimeType = "application/pdf",
+                TipoArchivo = "DOCUMENT",
+                Contenido = contenido,
+                TamanoBytes = comprobante.Pdf.LongLength,
+                UsuarioAccion = "AlfaCore",
+                SistemaAccion = "BOT"
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Ej.: el chat del sitio web sólo acepta imágenes y audios; ventana de WhatsApp vencida.
+            return $"No se pudo mandar el PDF de {comprobante.Descripcion} por este chat. Decíselo y ofrecele el enlace a su cuenta corriente, donde lo puede descargar.";
+        }
+
+        return $"Ya le mandaste el PDF de {comprobante.Descripcion} como archivo adjunto en este chat. Avisale en una línea qué comprobante es.";
+    }
 
     /// <summary>
     /// Respuesta de la IA + el texto de autogestión (enlace y, si corresponde, saldo). Si la IA ya incluyó el
@@ -10108,7 +10156,7 @@ public sealed partial class ConversacionesService(
                     {
                         cuentaVinculada = null;
                     }
-                    else if (!await ExisteNotaInternaHoyAsync(idConversacion, NotaIdentidadConfirmada(cuentaAConfirmar), token).ConfigureAwait(false))
+                    else if (!await IdentidadYaConfirmadaAsync(idConversacion, cuentaAConfirmar, token).ConfigureAwait(false))
                     {
                         identidadPendiente = true;
                         cuentaPorConfirmar = cuentaAConfirmar;
@@ -10259,6 +10307,8 @@ public sealed partial class ConversacionesService(
                         }
                         if (nombreHerramienta == ConversacionAsistenteHerramientasService.ToolAutogestionPortal)
                             return await EnviarAutogestionAsync(argumentosJson, ctHerramienta).ConfigureAwait(false);
+                        if (nombreHerramienta == ConversacionAsistenteHerramientasService.ToolEnviarComprobante)
+                            return await EnviarComprobanteBotAsync(idConversacion, cuentaVinculada, argumentosJson, ctHerramienta).ConfigureAwait(false);
                         if (nombreHerramienta == ConversacionAsistenteHerramientasService.ToolGuardarContactoWeb)
                         {
                             if (!pedirDatosWeb)
@@ -11657,6 +11707,42 @@ public sealed partial class ConversacionesService(
                 "El asistente no pudo generar el ticket de la consulta sin respuesta.",
                 new { idConversacion }, AppEventSeverity.Warning, ct).ConfigureAwait(false);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Quien escribe ya confirmó alguna vez, desde este mismo teléfono, que escribe por esa cuenta (en esta
+    /// conversación o en otra, por ejemplo la del otro número de la empresa), y no lo negó después. Antes se
+    /// preguntaba de nuevo cada día y en cada conversación (Las Vertientes, 2026-12-02: "con que se pregunte
+    /// una vez ya debería bastar").
+    /// </summary>
+    private async Task<bool> IdentidadYaConfirmadaAsync(long idConversacion, ConversacionCuentaVinculadaDto cuenta, CancellationToken ct)
+    {
+        const string sql = """
+            DECLARE @Telefono nvarchar(50) = (SELECT TOP (1) ISNULL(LTRIM(RTRIM(TelefonoWhatsApp)), N'') FROM dbo.CONV_CONVERSACIONES WHERE IdConversacion = @Id);
+            SELECT TOP (1) CAST(m.Texto AS nvarchar(max))
+            FROM dbo.CONV_MENSAJES m
+            INNER JOIN dbo.CONV_CONVERSACIONES c ON c.IdConversacion = m.IdConversacion
+            WHERE m.Direction = N'NOTA_INTERNA'
+              AND CAST(m.Texto AS nvarchar(max)) IN (@Confirmada, @Negada)
+              AND (m.IdConversacion = @Id OR (@Telefono <> N'' AND LTRIM(RTRIM(c.TelefonoWhatsApp)) = @Telefono))
+            ORDER BY m.FechaHora DESC, m.IdMensaje DESC;
+            """;
+        try
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = new SqlCommand(sql, cn);
+            cmd.Parameters.AddWithValue("@Id", idConversacion);
+            cmd.Parameters.AddWithValue("@Confirmada", NotaIdentidadConfirmada(cuenta));
+            cmd.Parameters.AddWithValue("@Negada", NotaIdentidadNegada(cuenta));
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is string ultima
+                   && ultima == NotaIdentidadConfirmada(cuenta);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Ante la duda se vuelve a preguntar: es la opción segura.
+            return false;
         }
     }
 

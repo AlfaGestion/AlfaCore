@@ -573,13 +573,9 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
             sb.AppendLine("- SALDO Y CUENTA CORRIENTE: si el cliente pregunta por su saldo, lo que debe, sus facturas o su cuenta corriente, usá generar_link_portal y pasale el link: ahí lo ve todo actualizado. No inventes montos ni lo derives por esto.");
         if (hayAutogestionPortal)
             // Las Vertientes (2026-12-02): el link reemplazaba toda respuesta. Ahora es una de dos opciones.
-            sb.AppendLine("- AUTOGESTIÓN: el cliente tiene dos formas de hacer un pedido: por este chat o él mismo en el carrito, donde ve los artículos con fotos y precios (responder_autogestion_portal con destino carrito). "
-                + (hayPrecioEntreHerramientas ? "Si pregunta por un producto, primero buscalo con consultar_precio y contale si lo tienen y el precio; después, si sirve, ofrecele el carrito. " : string.Empty)
-                + (hayPrepararPedido
-                    ? "Si quiere hacer un pedido y no eligió cómo, ofrecele las dos en un solo mensaje: que te diga qué y cuántos para tomarlo acá, o el enlace al carrito. Si ya dijo qué y cuántos, armalo con preparar_pedido (no lo mandes al carrito en lugar de tomarlo). Si prefiere el carrito, pasale el enlace. "
-                    : "Si quiere hacer un pedido, pasale el enlace al carrito. ")
-                + "Para saldo, deuda, facturas o movimientos usala con destino cuenta-corriente: devuelve el saldo y el enlace a su cuenta corriente; contale el saldo y pasale el enlace. "
-                + "No le mandes otra vez un enlace que ya le mandaste en esta charla, salvo que lo pida. Si el último mensaje confirma la identidad, retomá la consulta original en el mismo turno. No prometas que un operador enviará el enlace si podés generarlo.");
+            sb.AppendLine("- AUTOGESTIÓN: además de lo que resolvés por este chat, con responder_autogestion_portal le das al cliente un enlace personal a su portal: al carrito, donde ve los artículos con fotos y precios y arma el pedido él mismo, o a su cuenta corriente (la herramienta trae también el saldo). "
+                + (hayPrepararPedido ? "Pedir por acá o por el carrito son dos caminos igual de válidos: elegí según lo que necesita y, si no está claro, ofrecéselos. " : string.Empty)
+                + "El enlace complementa tu respuesta, no la reemplaza, y si ya se lo mandaste no hace falta repetirlo.");
         else if (hayCatalogoEntreHerramientas)
             sb.AppendLine("- Si el cliente pide explícitamente catálogo o ver productos y está disponible la herramienta generar_link_catalogo_publico, tenés que usar esa herramienta antes de derivar. No reemplaces catálogo por Portal Cliente: son funciones distintas.");
         if (hayPrecioEntreHerramientas)

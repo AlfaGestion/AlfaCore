@@ -46,6 +46,8 @@ public sealed class ConversacionAsistenteHerramientasService(
         => PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(LeerArgumentoString(argumentosJson, "destino"));
     private const string ToolGenerarLinkCatalogoPublico = "generar_link_catalogo_publico";
     internal const string ToolPrepararPedido = "preparar_pedido";
+    // La ejecuta ConversacionesService (manda el PDF como adjunto): acá sólo se ofrece.
+    internal const string ToolEnviarComprobante = "enviar_comprobante";
     // La ejecuta ConversacionesService (vincula la conversación y deja notas): acá sólo se ofrece.
     internal const string ToolRegistrarCliente = "registrar_cliente";
     /// <summary>Chat web: guarda el WhatsApp y el nombre que dio el visitante. La ejecuta ConversacionesService.</summary>
@@ -56,7 +58,7 @@ public sealed class ConversacionAsistenteHerramientasService(
     // nombre de tool no ofrecido, no depende únicamente del filtro de la lista.
     private static readonly HashSet<string> ToolsPrivadasDeCuenta = new(StringComparer.Ordinal)
     {
-        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolAutogestionPortal, ToolPrepararPedido
+        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolAutogestionPortal, ToolPrepararPedido, ToolEnviarComprobante
     };
 
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
@@ -353,6 +355,19 @@ public sealed class ConversacionAsistenteHerramientasService(
                 Descripcion = "Arma un pedido (Nota de Pedido) con los artículos y cantidades que pide el cliente identificado y le muestra el resumen con precios y la dirección de entrega (por defecto la de su cuenta). NO lo registra: se graba solo si después el cliente responde que confirma. Si pide cambiar algo (artículos o dirección), volvé a llamarla con el pedido completo.",
                 ParametrosJsonSchema = """
                     {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"articulo":{"type":"string","description":"Código o términos cortos del artículo (tipo, marca, medida), en singular. Ej.: 'pila duracell AA'."},"cantidad":{"type":"number","description":"Cantidad pedida."}},"required":["articulo","cantidad"]}},"direccion_entrega":{"type":"string","description":"Solo si el cliente pidió que se lo entreguen en otra dirección distinta de la de su cuenta: calle, número y localidad. Si no lo dijo, no lo mandes."}},"required":["items"]}
+                    """
+            });
+        }
+
+        // Sus facturas en PDF: mismo nivel de dato que el saldo, se habilita con "Saldo de cliente" (2026-12-02).
+        if (esCliente && config.AsistenteHerramientaSaldoCliente)
+        {
+            herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
+            {
+                Nombre = ToolEnviarComprobante,
+                Descripcion = "Le manda por este chat el PDF de un comprobante de su cuenta (factura, nota de débito). Sin número manda el último; con número, ese.",
+                ParametrosJsonSchema = """
+                    {"type":"object","properties":{"comprobante":{"type":"string","description":"Número del comprobante si lo dijo (completo o parte). Vacío para el último."}},"required":[]}
                     """
             });
         }

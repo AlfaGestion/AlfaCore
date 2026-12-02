@@ -12360,7 +12360,7 @@
 
     private static string FormatInboxSummary(string? summary)
     {
-        var value = summary?.Trim() ?? string.Empty;
+        var value = PortalClienteEnlaceTexto.OcultarClaves(summary?.Trim());
 
         // Resúmenes de mensajes viejos guardados con el tipo crudo de Meta ("[edit]", "[errors]"...).
         if (string.Equals(value, "[edit]", StringComparison.OrdinalIgnoreCase))
@@ -13677,7 +13677,7 @@
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private MarkupString RenderMessageText(ConversacionMensajeDto message)
-        => new(LinkifyMessageText(GetMessageDisplayText(message), _messageSearchText, message.IdMensaje == ActiveMessageSearchId));
+        => new(LinkifyMessageText(PortalClienteEnlaceTexto.OcultarClaves(GetMessageDisplayText(message)), _messageSearchText, message.IdMensaje == ActiveMessageSearchId));
 
     private static string LinkifyMessageText(string? text, string searchTerm, bool isActiveMatch)
     {
