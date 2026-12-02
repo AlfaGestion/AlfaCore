@@ -406,6 +406,9 @@ public sealed class ActualizacionesService(
     internal static readonly IReadOnlyDictionary<string, string> ScriptsRenombrados = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         // Colisiones de versiones publicadas en paralelo: se conservan aliases y SQL idéntico.
+        // 2026-12-02: el 001 lo usó también soporte_partes_horas_origen; los del POS pasaron a 091/092 sin haberse aplicado en ninguna base.
+        ["2026-12-02-001__ventas_pos_claves_autorizacion.sql"] = "2026-12-02-091__ventas_pos_claves_autorizacion.sql",
+        ["2026-12-02-002__ventas_pos_comprobantes_nota_credito_tareas.sql"] = "2026-12-02-092__ventas_pos_comprobantes_nota_credito_tareas.sql",
         ["2026-11-03-010__compras_recepcion_registrada.sql"] = "2026-11-03-019__compras_recepcion_registrada.sql",
         ["2026-11-03-004__compras_recepcion_registrada.sql"] = "2026-11-03-019__compras_recepcion_registrada.sql",
         ["2026-11-03-007__compras_borradores_anulacion.sql"] = "2026-11-03-015__compras_borradores_anulacion.sql",
