@@ -307,6 +307,8 @@ public static class ModuleTopNavPresets
             ("pagos", "Pagos", "/admin/pagos"),
             ("consumo-ia", "Consumo IA", "/admin/consumo-ia"),
             ("solicitudes", "Solicitudes", "/admin/solicitudes"),
+            ("bajas", "Bajas", "/admin/bajas"),
+            ("demos", "Demos", "/admin/demos"),
             ("servidor", "Servidor", "/admin/servidor")
         ]);
 

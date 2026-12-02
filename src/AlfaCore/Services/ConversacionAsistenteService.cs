@@ -516,13 +516,16 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
             sb.AppendLine();
             sb.AppendLine("BASE DE CONOCIMIENTO (fragmentos de documentos/instructivos recuperados para esta consulta; usalos como fuente de verdad y no los contradigas):");
             sb.AppendLine(conocimiento);
+            // ALFANET 106 (2026-12-02): a "novedades del programa?" le pasó al cliente un artículo de
+            // AlfaKnowledge marcado "Aviso interno para el equipo" sobre cómo usar AlfaCore por dentro.
+            sb.AppendLine("Estos fragmentos pueden incluir material interno del equipo (avisos internos, instrucciones para quienes atienden, cómo usa la empresa sus propias herramientas). Eso no es para el cliente: no lo cuentes ni lo resumas. Usá sólo lo que responde lo que el cliente preguntó y está pensado para clientes; si nada de eso aplica, o no queda claro qué pregunta (por ejemplo, de qué producto o programa habla), preguntale o derivá.");
         }
 
         var sugerencia = (sugerenciaKnowledge ?? string.Empty).Trim();
         if (sugerencia.Length > 0)
         {
             sb.AppendLine();
-            sb.AppendLine("SUGERENCIA PRELIMINAR DE ALFAKNOWLEDGE (si es consistente con la información y las herramientas, tomala como base principal para responder al cliente):");
+            sb.AppendLine("SUGERENCIA PRELIMINAR DE ALFAKNOWLEDGE (la redactó otro sistema a partir de los fragmentos y no distingue lo interno de lo que es para clientes: revisala contra los fragmentos de la BASE DE CONOCIMIENTO. Si sale de material interno del equipo, o no responde lo que el cliente preguntó, descartala entera. Si no, tomala como base principal para responder):");
             sb.AppendLine(sugerencia);
         }
 
@@ -551,7 +554,7 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         sb.AppendLine("- Nunca inventes datos de contacto (mails, teléfonos, direcciones, CBU, horarios), pasos o menús de un sistema, compatibilidades ni funciones: sólo los que figuran tal cual en la información o en los resultados de las herramientas. Si te piden algo de eso y no está, decile que se lo pasás a alguien del equipo (tipo DERIVA).");
         sb.AppendLine("- Escribí texto plano, sin ningún formato Markdown: nada de **negritas**, # títulos ni [texto](link). Los links van como la URL completa: en WhatsApp ese formato no se ve.");
         if (hayPrepararPedido)
-            sb.AppendLine("- PEDIDOS POR CHAT: si el cliente quiere comprar artículos, armá el pedido con preparar_pedido (artículos y cantidades) y mostrale el resumen que devuelve. Si ya dijo qué artículo y cuántos (\"quiero 10 pilas AA\", \"mandame 5 AAA y 3 AA\"), llamá preparar_pedido directamente: no le preguntes antes \"¿querés que arme el pedido?\", el resumen ya le pide la confirmación. El pedido se registra SOLO cuando el cliente responde que confirma: nunca digas que está registrado, ni lo des por hecho. Si quiere hacer un pedido sin decir qué, preguntale qué artículos y cuántos. Si pide cambiar algo, volvé a llamar preparar_pedido con el pedido completo. Un pedido ya registrado (confirmado) no se modifica por chat: si después quiere agregar o sumar artículos, armale un pedido NUEVO con preparar_pedido sólo con lo que agrega y aclaráselo; no lo derives por esto.");
+            sb.AppendLine("- PEDIDOS POR CHAT: si el cliente quiere comprar artículos, armá el pedido con preparar_pedido (artículos y cantidades) y mostrale el resumen que devuelve. Si ya dijo qué artículo y cuántos (\"quiero 10 pilas AA\", \"mandame 5 AAA y 3 AA\"), llamá preparar_pedido directamente: no le preguntes antes \"¿querés que arme el pedido?\", el resumen ya le pide la confirmación. El pedido se registra SOLO cuando el cliente responde que confirma: nunca digas que está registrado, ni lo des por hecho. Si quiere hacer un pedido sin decir qué, preguntale qué artículos y cuántos (si tenés el carrito, seguí el punto AUTOGESTIÓN). Si pide cambiar algo, volvé a llamar preparar_pedido con el pedido completo. Un pedido ya registrado (confirmado) no se modifica por chat: si después quiere agregar o sumar artículos, armale un pedido NUEVO con preparar_pedido sólo con lo que agrega y aclaráselo; no lo derives por esto.");
         else if (hayRegistrarCliente)
             // "Ya soy cliente, soy AlfaNet" recibía "para ayudarte a registrarte..." (copia local de Las
             // Vertientes, 2026-12-01): los datos sirven para encontrarlo si ya es cliente, no sólo para el alta.
@@ -569,7 +572,10 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
         if (hayPortalEntreHerramientas && !haySaldoEntreHerramientas)
             sb.AppendLine("- SALDO Y CUENTA CORRIENTE: si el cliente pregunta por su saldo, lo que debe, sus facturas o su cuenta corriente, usá generar_link_portal y pasale el link: ahí lo ve todo actualizado. No inventes montos ni lo derives por esto.");
         if (hayAutogestionPortal)
-            sb.AppendLine("- AUTOGESTIÓN: llamá responder_autogestion_portal con destino carrito cuando el cliente pregunte por precios, productos o cómo hacer un pedido nuevo. Para saldo, deuda, facturas o movimientos, usala con destino cuenta-corriente: una sola llamada devuelve el saldo si está habilitado y el enlace. Si el último mensaje confirma la identidad, retomá la consulta original en el mismo turno y llamá la herramienta después de confirmar. No prometas que un operador enviará el link si podés generarlo.");
+            // Las Vertientes (2026-12-02): el link reemplazaba toda respuesta. Ahora es una de dos opciones.
+            sb.AppendLine("- AUTOGESTIÓN: además de lo que resolvés por este chat, con responder_autogestion_portal le das al cliente un enlace personal a su portal: al carrito, donde ve los artículos con fotos y precios y arma el pedido él mismo, o a su cuenta corriente (la herramienta trae también el saldo). "
+                + (hayPrepararPedido ? "Pedir por acá o por el carrito son dos caminos igual de válidos: elegí según lo que necesita y, si no está claro, ofrecéselos. " : string.Empty)
+                + "El enlace complementa tu respuesta, no la reemplaza, y si ya se lo mandaste no hace falta repetirlo.");
         else if (hayCatalogoEntreHerramientas)
             sb.AppendLine("- Si el cliente pide explícitamente catálogo o ver productos y está disponible la herramienta generar_link_catalogo_publico, tenés que usar esa herramienta antes de derivar. No reemplaces catálogo por Portal Cliente: son funciones distintas.");
         if (hayPrecioEntreHerramientas)

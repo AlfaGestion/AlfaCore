@@ -64,7 +64,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-VERSION = "1.1.00"
+VERSION = "1.1.01"
 URL_ARCA = "https://www.arca.gob.ar/landing/default.asp"
 TIMEOUT_MS = 30_000
 NAVIGATION_TIMEOUT_MS = 60_000
@@ -250,10 +250,36 @@ def iniciar_sesion(page: Page, context: BrowserContext, cuit_login: str, clave: 
 def abrir_mis_comprobantes(page: Page, context: BrowserContext, log: Logger) -> Page:
     log.write("Buscando el servicio Mis Comprobantes.")
 
+    # El portal (portalcf) es una app que a veces tarda bastante en dibujar el
+    # buscador despues del login (paso en produccion: 4 selectores x 8 s no
+    # alcanzaron). Se espera hasta 45 s por el buscador y, si no aparece, se
+    # recarga una vez antes de abandonar; asi se distingue lentitud de ARCA de
+    # un login que no termino (queda el URL en el log).
+    selectores_buscador = (
+        "input[placeholder*='Buscá' i], input[placeholder*='Busca' i], "
+        "input[placeholder*='necesit' i], input[type='search']"
+    )
+    for intento in range(2):
+        try:
+            page.locator(selectores_buscador).first.wait_for(state="visible", timeout=45_000)
+            break
+        except PlaywrightTimeoutError:
+            log.write(f"Buscador de servicios no visible tras 45 s (intento {intento + 1}, URL: {page.url}).")
+            if intento == 0:
+                try:
+                    page.reload(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                    esperar_estable(page)
+                except Exception as exc:
+                    log.write(f"No se pudo recargar el portal: {exc}")
+    if "auth.afip" in page.url.lower() or page.locator("input[type='password']").count() > 0:
+        raise BotError(f"El inicio de sesion en ARCA no se completo (URL actual: {page.url}).", 2)
+
     fill_first(
         page,
         [
-            "input[placeholder*='Buscar' i]",
+            "input[placeholder*='Buscá' i]",
+            "input[placeholder*='Busca' i]",
+            "input[placeholder*='necesit' i]",
             "input[type='search']",
             "input.form-control",
             "input[type='text']",

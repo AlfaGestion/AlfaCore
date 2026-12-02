@@ -89,6 +89,11 @@ public sealed class ParteHoraSaveRequest
     public string Estado { get; set; } = ParteHoraEstadoKeys.Borrador;
     public string Descripcion { get; set; } = string.Empty;
     public string UsuarioAccion { get; set; } = string.Empty;
+    /// <summary>
+    /// Deja la linea "HORAS" en la actividad del ticket. La API de soporte la apaga cuando reenvia
+    /// un parte que ya existe (la sesion de IA lo actualiza varias veces) para no repetirla.
+    /// </summary>
+    public bool RegistrarActividadTicket { get; set; } = true;
 }
 
 public sealed class ParteHoraClienteConfigDto

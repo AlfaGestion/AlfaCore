@@ -273,6 +273,8 @@ public class Program
         builder.Services.AddScoped<ICentralUsersService, CentralUsersService>();
         builder.Services.AddScoped<ICentralAdminService, CentralAdminService>();
         builder.Services.AddScoped<IVentaDemoService, VentaDemoService>();
+        builder.Services.AddScoped<ISolicitudBajaService, SolicitudBajaService>();
+        builder.Services.AddScoped<IVentaDemoAdminService, VentaDemoAdminService>();
         builder.Services.AddScoped<IPlanesService, PlanesService>();
         builder.Services.AddScoped<IPaymentProvider, ManualPaymentProvider>();
         builder.Services.AddScoped<IBillingService, BillingService>();
@@ -592,6 +594,7 @@ public class Program
         builder.Services.AddScoped<IConversacionAsistenteHerramientasService, ConversacionAsistenteHerramientasService>();
         builder.Services.AddScoped<IConversacionBotPedidosService, ConversacionBotPedidosService>();
         builder.Services.AddScoped<IConversacionBotClientesService, ConversacionBotClientesService>();
+        builder.Services.AddScoped<IConversacionBotComprobantesService, ConversacionBotComprobantesService>();
         builder.Services.AddScoped<IConversacionAsistenteConocimientoService, ConversacionAsistenteConocimientoService>();
         builder.Services.AddScoped<IConversacionAsistenteCorreccionesService, ConversacionAsistenteCorreccionesService>();
         builder.Services.AddHostedService<ServerStartupHostedService>();
@@ -622,6 +625,7 @@ public class Program
             builder.Services.AddHostedService<MercadoLibreCentralHostedService>();
             builder.Services.AddHostedService<MonitorClientesAvisosHostedService>();
             builder.Services.AddHostedService<ArcaDescargaHostedService>();
+            builder.Services.AddHostedService<VentaDemoResetHostedService>();
         }
 
         var app = builder.Build();

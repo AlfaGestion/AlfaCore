@@ -46,6 +46,8 @@ public sealed class ConversacionAsistenteHerramientasService(
         => PortalClienteGenerarAutoLoginRequestDto.NormalizarDestino(LeerArgumentoString(argumentosJson, "destino"));
     private const string ToolGenerarLinkCatalogoPublico = "generar_link_catalogo_publico";
     internal const string ToolPrepararPedido = "preparar_pedido";
+    // La ejecuta ConversacionesService (manda el PDF como adjunto): acá sólo se ofrece.
+    internal const string ToolEnviarComprobante = "enviar_comprobante";
     // La ejecuta ConversacionesService (vincula la conversación y deja notas): acá sólo se ofrece.
     internal const string ToolRegistrarCliente = "registrar_cliente";
     /// <summary>Chat web: guarda el WhatsApp y el nombre que dio el visitante. La ejecuta ConversacionesService.</summary>
@@ -56,7 +58,7 @@ public sealed class ConversacionAsistenteHerramientasService(
     // nombre de tool no ofrecido, no depende únicamente del filtro de la lista.
     private static readonly HashSet<string> ToolsPrivadasDeCuenta = new(StringComparer.Ordinal)
     {
-        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolAutogestionPortal, ToolPrepararPedido
+        ToolConsultarPrecio, ToolConsultarSaldoTotal, ToolConsultarSaldoDetalle, ToolConsultarPedidos, ToolGenerarLinkPortal, ToolAutogestionPortal, ToolPrepararPedido, ToolEnviarComprobante
     };
 
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
@@ -298,7 +300,9 @@ public sealed class ConversacionAsistenteHerramientasService(
         var usaAutogestion = esCliente && config.AsistenteHerramientaPortalLink && config.AsistenteAutogestionPortal;
         var puedeInformarPrecio = !esAmbigua && (esCliente || config.CatalogoMuestraPrecioConsumidor);
 
-        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio && !usaAutogestion)
+        // Con autogestión también se busca y se informa el artículo: el link del carrito es una opción más,
+        // no la única respuesta ("¿tienen dispenser?" recibía sólo el link; Las Vertientes 2026-12-02).
+        if (config.AsistenteHerramientaPrecios && puedeInformarPrecio)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -342,7 +346,8 @@ public sealed class ConversacionAsistenteHerramientasService(
             });
         }
 
-        if (esCliente && config.AsistenteHerramientaTomarPedidos && !usaAutogestion)
+        // Dos caminos para pedir: por el chat (preparar_pedido) o él mismo en el carrito (autogestión).
+        if (esCliente && config.AsistenteHerramientaTomarPedidos)
         {
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
@@ -350,6 +355,19 @@ public sealed class ConversacionAsistenteHerramientasService(
                 Descripcion = "Arma un pedido (Nota de Pedido) con los artículos y cantidades que pide el cliente identificado y le muestra el resumen con precios y la dirección de entrega (por defecto la de su cuenta). NO lo registra: se graba solo si después el cliente responde que confirma. Si pide cambiar algo (artículos o dirección), volvé a llamarla con el pedido completo.",
                 ParametrosJsonSchema = """
                     {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"articulo":{"type":"string","description":"Código o términos cortos del artículo (tipo, marca, medida), en singular. Ej.: 'pila duracell AA'."},"cantidad":{"type":"number","description":"Cantidad pedida."}},"required":["articulo","cantidad"]}},"direccion_entrega":{"type":"string","description":"Solo si el cliente pidió que se lo entreguen en otra dirección distinta de la de su cuenta: calle, número y localidad. Si no lo dijo, no lo mandes."}},"required":["items"]}
+                    """
+            });
+        }
+
+        // Sus facturas en PDF: mismo nivel de dato que el saldo, se habilita con "Saldo de cliente" (2026-12-02).
+        if (esCliente && config.AsistenteHerramientaSaldoCliente)
+        {
+            herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
+            {
+                Nombre = ToolEnviarComprobante,
+                Descripcion = "Le manda por este chat el PDF de un comprobante de su cuenta (factura, nota de débito). Sin número manda el último; con número, ese.",
+                ParametrosJsonSchema = """
+                    {"type":"object","properties":{"comprobante":{"type":"string","description":"Número del comprobante si lo dijo (completo o parte). Vacío para el último."}},"required":[]}
                     """
             });
         }
@@ -372,7 +390,7 @@ public sealed class ConversacionAsistenteHerramientasService(
             herramientas.Add(new ConversacionAsistenteHerramientaDefinicionDto
             {
                 Nombre = ToolAutogestionPortal,
-                Descripcion = "Usala para toda consulta de precios o productos, para hacer un pedido nuevo y para consultar saldo, deuda, facturas o cuenta corriente. Devuelve el enlace al carrito o a Cuenta corriente y, si está habilitado, el saldo real.",
+                Descripcion = "Enlace personal al Portal Cliente. destino carrito: para que el cliente vea los artículos con fotos y precios y arme el pedido él mismo. destino cuenta-corriente: para saldo, deuda, facturas o movimientos; devuelve también el saldo real si está habilitado.",
                 ParametrosJsonSchema = """
                     {"type":"object","properties":{"destino":{"type":"string","enum":["carrito","cuenta-corriente"],"description":"carrito para precios, productos y pedidos nuevos. cuenta-corriente para saldo, deuda, facturas o movimientos."}},"required":["destino"]}
                     """
@@ -527,9 +545,12 @@ public sealed class ConversacionAsistenteHerramientasService(
         return $"{candidatos.Count} coincidencias. Si el cliente no especificó cuál de estas quiere, respondé tipo ACLARA mostrando estas opciones con su precio y preguntando cuál necesita (una sola pregunta):\n{detalle}";
     }
 
-    private static HashSet<string> PalabrasCompletas(string? texto)
+    // En singular de los dos lados: buscando "bidon 20" (la IA pasa el término en singular), "BIDONES DE 20 L"
+    // quedaba afuera por no tener la palabra "bidon" y sólo pasaba "BIDÓN VACÍO DE 20" sin precio (Las Vertientes, 2026-12-02).
+    internal static HashSet<string> PalabrasCompletas(string? texto)
         => Regex.Split(NormalizarTexto(texto), "[^a-z0-9]+")
             .Where(p => p.Length > 0)
+            .Select(Singularizar)
             .ToHashSet(StringComparer.Ordinal);
 
     private async Task<string> EjecutarConsultarSaldoTotalAsync(ConversacionCuentaVinculadaDto? cuenta, CancellationToken ct)

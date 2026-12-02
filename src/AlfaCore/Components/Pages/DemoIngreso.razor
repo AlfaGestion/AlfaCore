@@ -96,7 +96,7 @@
         }
 
         _demo = await VentaDemoSvc.GetDemoActivaAsync(_familia.Clave);
-        var clave = _demo is null ? null : VentaDemoSvc.GetClaveDemo(_familia.Clave);
+        var clave = _demo is null ? null : VentaDemoSvc.GetClaveDemo(_demo);
         if (_demo is null || clave is null)
         {
             Logger.LogWarning("DemoIngreso: demo no disponible. Rubro={Rubro}, Familia={Familia}, HayFila={HayFila}", Rubro, _familia.Clave, _demo is not null);
@@ -127,7 +127,7 @@
         if (_familia is null || _demo is null)
             return;
 
-        var clave = VentaDemoSvc.GetClaveDemo(_familia.Clave);
+        var clave = VentaDemoSvc.GetClaveDemo(_demo);
         if (clave is null)
         {
             _estado = EstadoIngreso.NoDisponible;

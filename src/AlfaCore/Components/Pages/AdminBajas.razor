@@ -1,0 +1,280 @@
+@page "/admin/bajas"
+@page "/{idweb}/{idbase:int}/admin/bajas"
+@layout AlfaCore.Components.Layout.MainLayout
+@using AlfaCore.Models
+@implements IDisposable
+@inject AlfaCore.Services.IAppUserSessionService AppUserSession
+@inject AlfaCore.Services.ISolicitudBajaService BajasSvc
+@inject AlfaCore.Services.IPageHeaderService PageHeader
+@inject AlfaCore.Services.IRouteContextService RouteContext
+@inject NavigationManager Nav
+
+<PageTitle>Pedidos de baja | AlfaNet</PageTitle>
+
+@* Administrar → Bajas: pedidos del botón de baja y del botón de arrepentimiento de la web pública
+   (ALFA_CENTRAL.dbo.SOLICITUD_BAJA_WEB, ver SolicitudBajaService). Acá solo se marca el estado:
+   cortar el abono o devolver el pago se hace aparte. *@
+
+<AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+<div class="adm-page">
+    <div class="adm">
+        <header class="adm-header">
+            <div>
+                <h2>Pedidos de baja y arrepentimiento</h2>
+                <p>Llegan desde los botones de la web pública. Cortá el abono o devolvé el pago, y marcá el pedido como procesado.</p>
+            </div>
+            <div class="adm-header__actions">
+                <AlfaSelect Label="Estado" Value="@_filtro" ValueChanged="CambiarFiltroAsync" Options="FiltroOpciones" />
+            </div>
+        </header>
+
+        @if (_loading)
+        {
+            <AlfaEmptyState Title="Cargando pedidos" Message="Buscando pedidos de baja." />
+        }
+        else if (!IsSuperAdmin)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Acceso restringido" Message="Solo los superadmin pueden ver esta sección." />
+        }
+        else if (_loadError is not null)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se pudieron cargar los pedidos" Message="@_loadError" ActionLabel="Reintentar" ActionIcon="bi bi-arrow-clockwise" OnAction="_ => LoadAsync()" />
+        }
+        else if (_items.Count == 0)
+        {
+            <AlfaEmptyState Title="@(_filtro == SolicitudBajaEstado.Pendiente ? "No hay pedidos pendientes" : "No hay pedidos")" Message="Cuando alguien use el botón de baja o de arrepentimiento de la web, aparece acá." />
+        }
+        else
+        {
+            <section class="adm-card" aria-label="Pedidos de baja">
+                <div class="adm-table-wrap">
+                    <table class="adm-table">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Tipo</th>
+                                <th>Cliente</th>
+                                <th>Servicio y motivo</th>
+                                <th>Recibido</th>
+                                <th>Estado</th>
+                                <th class="adm-actions-col"><span class="visually-hidden">Acciones</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _items)
+                            {
+                                <tr @key="item.Codigo">
+                                    <td class="is-nowrap"><strong>@item.Codigo</strong></td>
+                                    <td>
+                                        <AlfaTag Tone="@(item.Tipo == SolicitudBajaTipo.Arrepentimiento ? AlfaTagTone.Warning : AlfaTagTone.Neutral)">
+                                            @(item.Tipo == SolicitudBajaTipo.Arrepentimiento ? "Arrepentimiento" : "Baja")
+                                        </AlfaTag>
+                                    </td>
+                                    <td>
+                                        <strong>@item.Nombre</strong>
+                                        <small>@item.Email@(string.IsNullOrWhiteSpace(item.Cuit) ? string.Empty : $" · CUIT {item.Cuit}")@(string.IsNullOrWhiteSpace(item.Telefono) ? string.Empty : $" · {item.Telefono}")</small>
+                                    </td>
+                                    <td>
+                                        <span>@(string.IsNullOrWhiteSpace(item.Servicio) ? "Todo lo contratado" : item.Servicio)</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.Motivo))
+                                        {
+                                            <small>@item.Motivo</small>
+                                        }
+                                    </td>
+                                    <td class="is-nowrap">
+                                        <span>@item.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                                        @if (!item.AvisoEnviado)
+                                        {
+                                            <small>Sin email al cliente</small>
+                                        }
+                                    </td>
+                                    <td>
+                                        <AlfaTag Tone="@ToneDe(item.Estado)">@TextoEstado(item.Estado)</AlfaTag>
+                                        @if (!string.IsNullOrWhiteSpace(item.Observaciones))
+                                        {
+                                            <small>@item.Observaciones</small>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(item.ProcesadaPor) && item.FechaProceso is not null)
+                                        {
+                                            <small>@item.ProcesadaPor · @item.FechaProceso.Value.ToString("dd/MM/yyyy")</small>
+                                        }
+                                    </td>
+                                    <td class="adm-actions-col">
+                                        <div class="adm-row-actions">
+                                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil-square" Disabled="@_busy" OnClick="_ => Abrir(item)">Cambiar estado</AlfaButton>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <footer class="alfa-data-view-footer">
+                    <span class="alfa-data-view-footer__summary">@(_items.Count == 1 ? "1 pedido" : $"{_items.Count} pedidos")</span>
+                </footer>
+            </section>
+        }
+    </div>
+</div>
+
+<AlfaDialog Open="@(_editando is not null)"
+            Title="Cambiar estado del pedido"
+            Eyebrow="@_editando?.Codigo"
+            Description="Marcalo como procesado cuando ya cortaste el abono o devolviste el pago."
+            ErrorMessage="@_dialogError"
+            Loading="@_busy"
+            OnClose="Cerrar">
+    <ChildContent>
+        <AlfaSelect Label="Estado" Value="@_nuevoEstado" ValueChanged="v => _nuevoEstado = v ?? SolicitudBajaEstado.Pendiente" Options="EstadoOpciones" />
+        <AlfaInput Label="Observaciones" Value="@_observaciones" ValueChanged="v => _observaciones = v" MaxLength="1000"
+                   Placeholder="Ej.: abono cortado desde Cliente → Módulos; devolución por Mercado Pago" />
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_busy" OnClick="_ => Cerrar()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" Disabled="@_busy" OnClick="_ => GuardarAsync()">Guardar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private static readonly IReadOnlyList<AlfaSelectOption> FiltroOpciones =
+    [
+        new(SolicitudBajaEstado.Pendiente, "Pendientes"),
+        new(SolicitudBajaEstado.Procesada, "Procesados"),
+        new(SolicitudBajaEstado.Rechazada, "Rechazados"),
+        new("TODOS", "Todos")
+    ];
+
+    private static readonly IReadOnlyList<AlfaSelectOption> EstadoOpciones =
+    [
+        new(SolicitudBajaEstado.Pendiente, "Pendiente"),
+        new(SolicitudBajaEstado.Procesada, "Procesado"),
+        new(SolicitudBajaEstado.Rechazada, "Rechazado")
+    ];
+
+    private PageHeaderConfig? _pageHeaderPublicado;
+    private readonly List<SolicitudBajaDto> _items = [];
+    private string _filtro = SolicitudBajaEstado.Pendiente;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _loadError;
+    private AppUiMessage? _feedback;
+    private SolicitudBajaDto? _editando;
+    private string _nuevoEstado = SolicitudBajaEstado.Procesada;
+    private string? _observaciones;
+    private string? _dialogError;
+
+    private bool IsSuperAdmin => AppUserSession.CurrentUser?.SuperAdmin == true;
+    private string UsuarioActual => AppUserSession.CurrentUser?.UserName ?? string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsSuperAdmin)
+        {
+            _loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override void OnInitialized() => UpdatePageHeader();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            UpdatePageHeader();
+    }
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
+            PageHeader.Clear();
+    }
+
+    private void UpdatePageHeader() => PageHeader.Set(_pageHeaderPublicado = new PageHeaderConfig
+    {
+        Title = "Bajas",
+        Breadcrumb = ["Administrar", "Bajas"],
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "admin",
+        TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildAdministrar(RouteContext, Nav, "bajas")
+    });
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        try
+        {
+            _items.Clear();
+            _items.AddRange(await BajasSvc.ListarAsync(_filtro == "TODOS" ? null : _filtro));
+        }
+        catch (Exception ex)
+        {
+            _loadError = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task CambiarFiltroAsync(string? valor)
+    {
+        _filtro = string.IsNullOrWhiteSpace(valor) ? SolicitudBajaEstado.Pendiente : valor;
+        await LoadAsync();
+    }
+
+    private void Abrir(SolicitudBajaDto item)
+    {
+        _editando = item;
+        _nuevoEstado = item.Estado == SolicitudBajaEstado.Pendiente ? SolicitudBajaEstado.Procesada : item.Estado;
+        _observaciones = item.Observaciones;
+        _dialogError = null;
+    }
+
+    private void Cerrar()
+    {
+        if (!_busy)
+            _editando = null;
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_editando is null || _busy)
+            return;
+
+        _busy = true;
+        _dialogError = null;
+        try
+        {
+            await BajasSvc.CambiarEstadoAsync(_editando.Codigo, _nuevoEstado, _observaciones, UsuarioActual);
+            _feedback = AppUiMessage.Success("Pedido actualizado", $"{_editando.Codigo} quedó {TextoEstado(_nuevoEstado).ToLowerInvariant()}.");
+            _editando = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _dialogError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string TextoEstado(string estado) => estado switch
+    {
+        SolicitudBajaEstado.Procesada => "Procesado",
+        SolicitudBajaEstado.Rechazada => "Rechazado",
+        _ => "Pendiente"
+    };
+
+    private static AlfaTagTone ToneDe(string estado) => estado switch
+    {
+        SolicitudBajaEstado.Procesada => AlfaTagTone.Success,
+        SolicitudBajaEstado.Rechazada => AlfaTagTone.Neutral,
+        _ => AlfaTagTone.Warning
+    };
+}

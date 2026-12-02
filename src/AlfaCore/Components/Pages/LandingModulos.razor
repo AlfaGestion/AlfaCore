@@ -7,7 +7,7 @@
 
 <PageTitle>Módulos | AlfaNet</PageTitle>
 <HeadContent>
-    <link rel="stylesheet" href="/css/landing.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=20261130b" />
     <meta name="description" content="Conocé todos los módulos de AlfaNet: Conversaciones, Tickets, AlfaKnowledge, Logística, Punto de Venta y más. Probalos gratis 30 días." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Módulos de AlfaNet" />
@@ -92,7 +92,11 @@
 
 <footer class="landing-footer">
     <span>© @DateTime.Now.Year AlfaNet — Soluciones Informáticas</span>
-    <a href="/login">Ya tengo cuenta</a>
+    <span class="landing-footer__links">
+        <a href="/login">Ya tengo cuenta</a>
+        <a href="/baja">Botón de baja</a>
+        <a href="/arrepentimiento">Botón de arrepentimiento</a>
+    </span>
 </footer>
 
 @code {

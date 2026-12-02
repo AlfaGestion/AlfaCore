@@ -564,7 +564,8 @@ public sealed class PartesHorasService(
             Excedente = request.Excedente,
             Estado = NormalizeAllowed(request.Estado, ParteHoraEstadoKeys.Editables, ParteHoraEstadoKeys.Borrador),
             Descripcion = request.Descripcion?.Trim() ?? string.Empty,
-            UsuarioAccion = NormalizeUser(request.UsuarioAccion)
+            UsuarioAccion = NormalizeUser(request.UsuarioAccion),
+            RegistrarActividadTicket = request.RegistrarActividadTicket
         };
 
     private static string NormalizeAllowed(string? value, IReadOnlyCollection<string> allowed, string fallback)
@@ -621,7 +622,7 @@ public sealed class PartesHorasService(
 
     private static async Task LogTicketActivityAsync(SqlConnection cn, long id, ParteHoraSaveRequest request, CancellationToken ct)
     {
-        if (!request.IdTicket.HasValue)
+        if (!request.IdTicket.HasValue || !request.RegistrarActividadTicket)
             return;
 
         await cn.ExecuteAsync(new CommandDefinition("""

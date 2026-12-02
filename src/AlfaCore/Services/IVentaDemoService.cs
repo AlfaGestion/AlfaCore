@@ -14,6 +14,15 @@ public interface IVentaDemoService
     /// <summary>Demo a la que pertenece el usuario central, o null si no es un usuario demo.</summary>
     Task<VentaDemoDto?> GetDemoPorLoginAsync(string? centralLogin, CancellationToken ct = default);
 
-    /// <summary>Clave del usuario demo desde configuración (VentaDemo:Claves:{Familia}). Nunca desde la base ni el repo.</summary>
-    string? GetClaveDemo(string familia);
+    /// <summary>
+    /// Clave del usuario demo: primero la configuración del servidor (VentaDemo:Claves:{Familia}) y, si no
+    /// está, la que guardó Administrar → Demos en VentaDemos. Nunca desde el repositorio.
+    /// </summary>
+    string? GetClaveDemo(VentaDemoDto demo);
+
+    /// <summary>¿La base es una demo de venta? Para frenar envíos reales (emails) desde la demo.</summary>
+    Task<bool> EsBaseDemoAsync(int idBase, CancellationToken ct = default);
+
+    /// <summary>Olvida el cache (después de crear o cambiar una demo).</summary>
+    void LimpiarCache();
 }

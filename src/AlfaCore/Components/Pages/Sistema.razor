@@ -8,7 +8,7 @@
 
 <PageTitle>AlfaCore | Sistema de gestión para tu negocio</PageTitle>
 <HeadContent>
-    <link rel="stylesheet" href="/css/landing.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=20261130b" />
     <link rel="stylesheet" href="/css/landing-rubros.css?v=20261123a" />
     <meta name="description" content="Sistema de gestión para tu negocio: punto de venta, factura electrónica de ARCA, stock, cuentas corrientes y WhatsApp. Elegí tu rubro y probá la demo sin registrarte." />
     <meta property="og:type" content="website" />
@@ -144,7 +144,11 @@
 
 <footer class="landing-footer">
     <span>© @DateTime.Now.Year ALFA NET — Soluciones Informáticas</span>
-    <a href="/login">Ya tengo cuenta</a>
+    <span class="landing-footer__links">
+        <a href="/login">Ya tengo cuenta</a>
+        <a href="/baja">Botón de baja</a>
+        <a href="/arrepentimiento">Botón de arrepentimiento</a>
+    </span>
 </footer>
 
 @code {

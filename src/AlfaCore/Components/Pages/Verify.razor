@@ -163,6 +163,10 @@
 @code {
     [Parameter] public string Code { get; set; } = string.Empty;
 
+    /// <summary>Plan elegido en el botón de un plan de la landing (lo agrega el link del email).</summary>
+    [SupplyParameterFromQuery(Name = "plan")]
+    public int? PlanQuery { get; set; }
+
     private bool _loading = true;
     private PublicVerificationResult? _result;
 
@@ -183,7 +187,7 @@
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
-        _result = await RegistrationService.VerifyAsync(Code);
+        _result = await RegistrationService.VerifyAsync(Code, PlanQuery);
         _loading = false;
 
         if (_result?.Success == true)

@@ -22,9 +22,35 @@ public sealed class LandingContenido
     /// <summary>Capturas de pantalla del producto real para la galería debajo del hero. Vacío = no se muestra esa sección.</summary>
     public IReadOnlyList<LandingCaptura> Capturas { get; init; } = [];
     public IReadOnlyList<LandingTestimonio> Testimonios { get; init; } = [];
+
+    // --- Secciones de venta (modelo "página de venta completa", ver docs/modulos/venta-online.md).
+    // Todas opcionales: un módulo sin estos datos se ve como antes.
+
+    /// <summary>Título de la portada que promete un resultado (ej. "Cobrá en segundos…"). Vacío = se usa <see cref="Nombre"/>.</summary>
+    public string Titular { get; init; } = string.Empty;
+    /// <summary>Captura real para la portada (ruta bajo wwwroot). Vacío = portada centrada sin imagen.</summary>
+    public string CapturaPortada { get; init; } = string.Empty;
+    /// <summary>Frases cortas de la franja de confianza debajo de la portada.</summary>
+    public IReadOnlyList<LandingFeature> Confianza { get; init; } = [];
+    /// <summary>Claves de <see cref="VentaRubrosCatalogo"/> cuyos rubros se muestran con entrada directa a la demo.</summary>
+    public IReadOnlyList<string> FamiliasRubros { get; init; } = [];
+    /// <summary>Bloques grandes para lo que más vende (ej. Mercado Pago, salón y cocina).</summary>
+    public IReadOnlyList<LandingDestacado> Destacados { get; init; } = [];
+    public IReadOnlyList<LandingPaso> Pasos { get; init; } = [];
+    /// <summary>Promesas que se muestran debajo de los planes (ej. "Sin permanencia").</summary>
+    public IReadOnlyList<LandingFeature> Garantias { get; init; } = [];
+    public IReadOnlyList<LandingPregunta> Preguntas { get; init; } = [];
+    /// <summary>Texto que llega escrito al abrir el WhatsApp de ventas desde esta landing.</summary>
+    public string MensajeWhatsApp { get; init; } = string.Empty;
 }
 
 public sealed record LandingFeature(string Icono, string Titulo, string Texto);
+
+public sealed record LandingDestacado(string Icono, string Titulo, string Texto, IReadOnlyList<string> Puntos);
+
+public sealed record LandingPaso(string Titulo, string Texto);
+
+public sealed record LandingPregunta(string Pregunta, string Respuesta);
 
 public sealed record LandingTestimonio(string Texto);
 
@@ -174,17 +200,77 @@ public static class LandingContenidoCatalogo
             Slug = "punto-de-venta",
             Nombre = "Punto de Venta",
             Icono = "bi-shop",
+            Titular = "Cobrá en segundos y cerrá la caja sin diferencias",
+            // Captura real de la demo de bares (#4291, "CAFE LA ESQUINA"), con imágenes de producto.
+            CapturaPortada = "/img/landing/punto-de-venta/mostrador.webp",
             Tagline = "Mostrador, salón y delivery, en un mismo sistema.",
-            Descripcion = "Punto de venta ágil con caja y control de stock integrados, pensado para mostrador, salón y delivery.",
-            MetaDescripcion = "Punto de venta para mostrador, salón y delivery con caja y stock integrados. Probalo gratis 30 días.",
+            Descripcion = "El punto de venta para comercios, bares y restaurantes: lector de códigos, factura electrónica de ARCA, Mercado Pago Point, mesas con comandas a la cocina y el stock que baja solo. En la compu, en la tablet y en el celular.",
+            MetaDescripcion = "Punto de venta con factura electrónica de ARCA, Mercado Pago Point, caja con arqueo, mesas y comandas a cocina. Probá la demo sin registrarte.",
+            MensajeWhatsApp = "Hola, quiero información del Punto de Venta de AlfaCore.",
             Precio = 10,
+            Confianza =
+            [
+                new("bi-whatsapp", "Soporte por WhatsApp", "con gente de verdad"),
+                new("bi-person-workspace", "Puesta en marcha incluida", "te ayudamos a arrancar"),
+                new("bi-award", "Más de 30 años", "haciendo sistemas"),
+                new("bi-unlock", "Sin permanencia", "lo dejás cuando quieras"),
+            ],
+            FamiliasRubros = [VentaRubrosCatalogo.FamiliaBares, VentaRubrosCatalogo.FamiliaComercio],
             Features =
             [
-                new("bi-cash-coin", "Venta rápida en mostrador", "Cobrá en segundos, con los medios de pago que uses todos los días."),
-                new("bi-columns-gap", "Gestión de salón", "Mesas, pedidos y cuentas divididas sin planillas."),
-                new("bi-bicycle", "Pedidos delivery", "Organizá los envíos sin depender de otra herramienta."),
-                new("bi-box-seam", "Stock en tiempo real", "Cada venta descuenta stock automáticamente."),
-            ]
+                new("bi-upc-scan", "Venta rápida", "Pasás el producto por el lector o lo buscás por nombre, y cobrás. Botones por rubro para lo que más sale y artículos por peso."),
+                new("bi-wallet2", "Varios medios en un cobro", "Efectivo, tarjeta, transferencia y Mercado Pago en la misma venta, con el vuelto calculado."),
+                new("bi-receipt", "Factura electrónica de ARCA", "Facturas A, B y C con su CAE al cobrar. El ticket sale con QR y se lo mandás al cliente por mail."),
+                new("bi-cash-stack", "Caja con arqueo", "Abrís el turno, hacés cortes X y cerrás contando los billetes: ves cuánto tendría que haber y la diferencia."),
+                new("bi-grid-3x3-gap", "Salón y mesas", "Plano de mesas con su estado, pedidos por rondas, cambiar y unir mesas, precuenta y cobro."),
+                new("bi-fire", "Comandas a cocina y barra", "Cada plato llega a la pantalla o a la comandera de su sector. Demoras por color y productos agotados."),
+                new("bi-qr-code", "Carta QR en la mesa", "El cliente escanea, mira la carta, pide, llama al mozo y pide la cuenta desde su celular."),
+                new("bi-bicycle", "Delivery y para llevar", "Pedidos para entregar o retirar en el local, y el comprobante se arma al cerrar el pedido."),
+                new("bi-journal-check", "Señas y pedidos", "Tomás pedidos con seña y, cuando los entregás, la seña se descuenta sola al facturar."),
+                new("bi-box-seam", "Stock al día", "Cada venta descuenta el stock y tenés los informes de movimientos y existencias."),
+                new("bi-people", "Usuarios y permisos", "Cada cajero entra con su usuario y vos elegís qué puede hacer. Lo que hace cada uno queda registrado."),
+                new("bi-phone", "En la compu y en la tablet", "Se usa desde el navegador, sin instalar nada, y se puede abrir como una app."),
+            ],
+            Destacados =
+            [
+                new("bi-credit-card-2-front", "Mercado Pago Point, conectado",
+                    "Al cobrar, el importe viaja solo al posnet de Mercado Pago. El cliente paga con tarjeta o QR y la venta queda cobrada en el sistema, sin tipear nada dos veces.",
+                    ["Sin errores de importe", "El cobro queda registrado en la caja", "Débito, crédito y QR"]),
+                new("bi-cup-hot", "Del salón a la cocina, sin papelitos",
+                    "El mozo carga la mesa desde la tablet o el cliente pide desde el QR. La cocina ve cada plato en su pantalla y avisa cuando está listo.",
+                    ["Plano de mesas en vivo", "Pantalla o comandera por sector", "Carta QR para pedir y pedir la cuenta"]),
+            ],
+            Pasos =
+            [
+                new("Mirá la demo", "Elegís tu rubro y entrás a un negocio de ejemplo, sin registrarte. Tocá todo lo que quieras."),
+                new("Creá tu cuenta", "Con tu mail, en un minuto. Arrancás con la prueba gratis, sin cargar ninguna tarjeta."),
+                new("Arrancamos juntos", "Te ayudamos a cargar tus productos, conectar ARCA y capacitar a tu equipo. Está incluido."),
+            ],
+            Garantias =
+            [
+                new("bi-gift", "Prueba gratis", "sin tarjeta"),
+                new("bi-unlock", "Sin permanencia", "lo dejás cuando quieras"),
+                new("bi-person-workspace", "Puesta en marcha y capacitación", "incluidas en el abono"),
+            ],
+            Preguntas =
+            [
+                new("¿Puedo probarlo antes de pagar?",
+                    "Sí, de dos formas. La demo se abre al toque con un negocio de ejemplo de tu rubro, sin registrarte. Y cuando creás tu cuenta tenés días de prueba gratis con tus propios datos, sin cargar ninguna tarjeta."),
+                new("¿Sirve para mi rubro?",
+                    "Si vendés productos en un mostrador o atendés mesas, sí: almacenes, kioscos, ferreterías, tiendas de ropa, cafeterías, bares, restaurantes, pizzerías, heladerías y más. Si tenés dudas, escribinos por WhatsApp y te decimos."),
+                new("¿Hace factura electrónica?",
+                    "Sí: facturas A, B y C de ARCA con su CAE, en el momento de cobrar. En la puesta en marcha te ayudamos a dejarlo conectado con ARCA."),
+                new("¿Qué necesito para usarlo?",
+                    "Una compu, notebook o tablet con internet y un navegador. Si querés, le sumás un lector de códigos, una impresora de tickets y el posnet Mercado Pago Point."),
+                new("¿Funciona sin internet?",
+                    "No: trabaja en la nube, así que necesita conexión. A cambio, si se rompe la compu no perdés nada: entrás desde otra y está todo. Recomendamos tener a mano los datos del celular como respaldo."),
+                new("¿Cómo cargo mis productos?",
+                    "Los podés cargar vos, con su código, precio y stock. Y como la puesta en marcha está incluida, te ayudamos a pasar los que ya tenés."),
+                new("Ya uso Alfa Gestión, ¿se integra?",
+                    "Sí. El punto de venta trabaja sobre los mismos datos de Alfa Gestión: clientes, artículos, precios, stock y caja. No hay que pasar nada de un sistema a otro."),
+                new("¿Tengo que firmar un contrato?",
+                    "No. Pagás mes a mes o por año, sin permanencia, y lo dejás cuando quieras."),
+            ],
         },
     ];
 }

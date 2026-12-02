@@ -1,0 +1,319 @@
+@page "/admin/demos"
+@page "/{idweb}/{idbase:int}/admin/demos"
+@layout AlfaCore.Components.Layout.MainLayout
+@using AlfaCore.Models
+@implements IDisposable
+@inject AlfaCore.Services.IAppUserSessionService AppUserSession
+@inject AlfaCore.Services.IVentaDemoAdminService DemosSvc
+@inject AlfaCore.Services.IPageHeaderService PageHeader
+@inject AlfaCore.Services.IRouteContextService RouteContext
+@inject NavigationManager Nav
+
+<PageTitle>Demos de venta | AlfaNet</PageTitle>
+
+@* Administrar → Demos: las bases de demostración que abre /demo/{rubro} sin registro
+   (docs/modulos/venta-online.md). Crear restaura la plantilla del registro público en una base nueva;
+   el negocio de ejemplo se carga después entrando a la demo, y "Guardar estado actual" lo deja como el
+   estado al que vuelve cada noche. *@
+
+<AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+<div class="adm-page">
+    <div class="adm">
+        <header class="adm-header">
+            <div>
+                <h2>Demos de venta</h2>
+                <p>Una demo por familia de rubros. Los visitantes entran sin registrarse desde la landing y cada noche la demo vuelve al estado guardado.</p>
+            </div>
+        </header>
+
+        @if (_loading)
+        {
+            <AlfaEmptyState Title="Cargando demos" Message="Leyendo las demos de la central." />
+        }
+        else if (!IsSuperAdmin)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Acceso restringido" Message="Solo los superadmin pueden ver esta sección." />
+        }
+        else if (_loadError is not null)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se pudieron cargar las demos" Message="@_loadError" ActionLabel="Reintentar" ActionIcon="bi bi-arrow-clockwise" OnAction="_ => LoadAsync()" />
+        }
+        else
+        {
+            <section class="adm-card" aria-label="Demos">
+                <div class="adm-table-wrap">
+                    <table class="adm-table">
+                        <thead>
+                            <tr>
+                                <th>Familia</th>
+                                <th>Negocio de ejemplo</th>
+                                <th>Base</th>
+                                <th>Estado guardado</th>
+                                <th>Estado</th>
+                                <th class="adm-actions-col"><span class="visually-hidden">Acciones</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var d in _items)
+                            {
+                                <tr @key="d.Familia">
+                                    <td><strong>@d.Titulo</strong><small>@d.Familia · usuario @d.CentralLogin</small></td>
+                                    <td>@d.NegocioEjemplo</td>
+                                    <td>
+                                        @if (d.Existe)
+                                        {
+                                            <span>#@d.IdBase</span><small>@d.DbName</small>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+                                    <td class="is-nowrap">
+                                        @if (d.BackupDoradoUtc is not null)
+                                        {
+                                            <span>@d.BackupDoradoUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                                            @if (d.UltimoResetUtc is not null)
+                                            {
+                                                <small>Última vuelta a cero: @d.UltimoResetUtc.Value.ToLocalTime().ToString("dd/MM HH:mm")</small>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span>Sin guardar</span>
+                                            @if (d.Existe)
+                                            {
+                                                <small>No vuelve a cero hasta que lo guardes</small>
+                                            }
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!d.Existe)
+                                        {
+                                            <AlfaTag Tone="AlfaTagTone.Neutral">Sin crear</AlfaTag>
+                                        }
+                                        else if (d.Activo)
+                                        {
+                                            <AlfaTag Tone="AlfaTagTone.Success">Activa</AlfaTag>
+                                        }
+                                        else
+                                        {
+                                            <AlfaTag Tone="AlfaTagTone.Warning">Pausada</AlfaTag>
+                                        }
+                                    </td>
+                                    <td class="adm-actions-col adm-actions-col--wrap">
+                                        <div class="adm-row-actions adm-row-actions--wrap">
+                                            @if (d.Existe)
+                                            {
+                                                <a class="btn btn--ghost btn--sm" href="@($"/demo/{d.SlugPrueba}")" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Probar</a>
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-save" Disabled="@_busy" OnClick="_ => Pedir(d, Accion.Guardar)">Guardar estado actual</AlfaButton>
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-arrow-counterclockwise" Disabled="@(_busy || d.BackupDoradoUtc is null)" OnClick="_ => Pedir(d, Accion.Restaurar)">Volver a cero</AlfaButton>
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="@(d.Activo ? "bi bi-pause-circle" : "bi bi-play-circle")" Disabled="@_busy" OnClick="_ => CambiarActivoAsync(d)">@(d.Activo ? "Pausar" : "Activar")</AlfaButton>
+                                            }
+                                            <AlfaButton Variant="@(d.Existe ? AlfaButtonVariant.Ghost : AlfaButtonVariant.Primary)" Size="AlfaSize.Sm" Icon="bi bi-magic" Disabled="@_busy" OnClick="_ => Pedir(d, Accion.Crear)">@(d.Existe ? "Actualizar" : "Crear demo")</AlfaButton>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+<AlfaDialog Open="@(_pendiente is not null)"
+            Title="@TituloAccion()"
+            Eyebrow="@_pendiente?.Titulo"
+            Description="@DescripcionAccion()"
+            ErrorMessage="@_dialogError"
+            Loading="@_busy"
+            OnClose="Cerrar">
+    <ChildContent>
+        @if (_accion == Accion.Crear)
+        {
+            <AlfaInput Label="Negocio de ejemplo" Value="@_negocio" ValueChanged="v => _negocio = v ?? string.Empty" MaxLength="100"
+                       HelpText="Es el nombre que ven los visitantes en la barra DEMO y en los comprobantes." />
+        }
+        @if (_busy && _accion == Accion.Crear)
+        {
+            <p class="adm-hint">Restaurando la plantilla y preparando la base. Puede tardar un par de minutos…</p>
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_busy" OnClick="_ => Cerrar()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" Disabled="@_busy" OnClick="_ => ConfirmarAsync()">@TextoConfirmar()</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private enum Accion { Crear, Guardar, Restaurar }
+
+    private PageHeaderConfig? _pageHeaderPublicado;
+    private readonly List<VentaDemoAdminDto> _items = [];
+    private bool _loading = true;
+    private bool _busy;
+    private string? _loadError;
+    private AppUiMessage? _feedback;
+    private VentaDemoAdminDto? _pendiente;
+    private Accion _accion;
+    private string _negocio = string.Empty;
+    private string? _dialogError;
+
+    private bool IsSuperAdmin => AppUserSession.CurrentUser?.SuperAdmin == true;
+    private string UsuarioActual => AppUserSession.CurrentUser?.UserName ?? string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsSuperAdmin)
+        {
+            _loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override void OnInitialized() => UpdatePageHeader();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            UpdatePageHeader();
+    }
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
+            PageHeader.Clear();
+    }
+
+    private void UpdatePageHeader() => PageHeader.Set(_pageHeaderPublicado = new PageHeaderConfig
+    {
+        Title = "Demos",
+        Breadcrumb = ["Administrar", "Demos"],
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "admin",
+        TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildAdministrar(RouteContext, Nav, "demos")
+    });
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        try
+        {
+            _items.Clear();
+            _items.AddRange(await DemosSvc.ListarAsync());
+        }
+        catch (Exception ex)
+        {
+            _loadError = Mensaje(ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Pedir(VentaDemoAdminDto d, Accion accion)
+    {
+        _pendiente = d;
+        _accion = accion;
+        _negocio = d.NegocioEjemplo;
+        _dialogError = null;
+    }
+
+    private void Cerrar()
+    {
+        if (!_busy)
+            _pendiente = null;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (_pendiente is null || _busy)
+            return;
+
+        var d = _pendiente;
+        _busy = true;
+        _dialogError = null;
+        try
+        {
+            switch (_accion)
+            {
+                case Accion.Crear:
+                    await DemosSvc.CrearOActualizarAsync(d.Familia, _negocio, UsuarioActual);
+                    _feedback = AppUiMessage.Success("Demo lista", $"La demo de {d.Titulo.ToLowerInvariant()} quedó creada. Entrá con \"Probar\", cargá el negocio de ejemplo y después guardá el estado.");
+                    break;
+                case Accion.Guardar:
+                    await DemosSvc.GuardarBackupDoradoAsync(d.Familia, UsuarioActual);
+                    _feedback = AppUiMessage.Success("Estado guardado", "Cada noche la demo vuelve a como está ahora.");
+                    break;
+                case Accion.Restaurar:
+                    await DemosSvc.RestaurarAsync(d.Familia, $"manual: {UsuarioActual}");
+                    _feedback = AppUiMessage.Success("Demo restaurada", "La demo volvió al estado guardado.");
+                    break;
+            }
+
+            _pendiente = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _dialogError = Mensaje(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CambiarActivoAsync(VentaDemoAdminDto d)
+    {
+        _busy = true;
+        try
+        {
+            await DemosSvc.CambiarActivoAsync(d.Familia, !d.Activo, UsuarioActual);
+            _feedback = AppUiMessage.Success(d.Activo ? "Demo pausada" : "Demo activada",
+                d.Activo ? "Mientras esté pausada, la landing muestra \"la demo todavía no está lista\"." : "Los visitantes ya pueden entrar.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _feedback = AppUiMessage.Error("No se pudo cambiar la demo", Mensaje(ex));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string TituloAccion() => _accion switch
+    {
+        Accion.Crear => _pendiente?.Existe == true ? "Actualizar demo" : "Crear demo",
+        Accion.Guardar => "Guardar estado actual",
+        _ => "Volver a cero ahora"
+    };
+
+    private string DescripcionAccion() => _accion switch
+    {
+        Accion.Crear => _pendiente?.Existe == true
+            ? "Vuelve a aplicar módulos, permisos y protecciones. No borra lo que ya cargaste en la demo."
+            : "Crea una base nueva desde la plantilla del registro, con un usuario de demo sin acceso a usuarios, configuración ni actualizaciones.",
+        Accion.Guardar => "Hace un backup de la demo tal como está. Es el estado al que vuelve cada noche y con \"Volver a cero\".",
+        _ => "Restaura la demo al estado guardado. Los visitantes que estén adentro pierden lo que hicieron."
+    };
+
+    private string TextoConfirmar() => _accion switch
+    {
+        Accion.Crear => _pendiente?.Existe == true ? "Actualizar" : "Crear",
+        Accion.Guardar => "Guardar",
+        _ => "Volver a cero"
+    };
+
+    private static string Mensaje(Exception ex)
+        => ex is AlfaCore.Services.AppUserFacingException u ? u.UserMessage : ex.Message;
+}

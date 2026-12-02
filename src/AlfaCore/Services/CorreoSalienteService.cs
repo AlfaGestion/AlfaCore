@@ -29,6 +29,9 @@ public sealed class CorreoSalienteService(IConfiguration configuration)
 
     public async Task<CuentaCorreo> ResolverAsync(SqlConnection cn, string usuario, CancellationToken ct)
     {
+        if (await EsBaseDemoAsync(cn, ct))
+            throw new AppUserFacingException(MensajeDemo, string.Empty);
+
         var u = await cn.QuerySingleOrDefaultAsync<UsuarioMail>(new CommandDefinition("""
             SELECT TOP (1) LTRIM(RTRIM(ISNULL(email_server,''))) Server, LTRIM(RTRIM(ISNULL(email_serverotro,''))) ServerOtro,
                    LTRIM(RTRIM(ISNULL(email_usuario,''))) Usuario, ISNULL(email_password,'') Password,
@@ -74,6 +77,23 @@ public sealed class CorreoSalienteService(IConfiguration configuration)
                                                 "Cargá una cuenta de correo propia en tu usuario o en Configuración General → Email.");
         return new CuentaCorreo(vServer, vPort, vCuenta, vClave, EsSi(configuration["RegistroPublico:EmailSsl"]), vCuenta,
             nombre ?? "Envio Automatico", responderA, true);
+    }
+
+    /// <summary>
+    /// Cuenta de envío propia de ALFA NET (appsettings RegistroPublico:Email*), para mails que no salen
+    /// de la base de un cliente (ej. pedidos de baja de la web pública). No cuenta contra el tope mensual
+    /// de respaldo, que es por base. Null si el servidor no la tiene configurada.
+    /// </summary>
+    public CuentaCorreo? CuentaAlfaNet(string nombreRemitente)
+    {
+        var server = (configuration["RegistroPublico:EmailServer"] ?? string.Empty).Trim();
+        var cuenta = (configuration["RegistroPublico:EmailAccount"] ?? string.Empty).Trim();
+        var clave = (configuration["RegistroPublico:EmailPassword"] ?? string.Empty).Trim();
+        if (server.Length == 0 || cuenta.Length == 0 || clave.Length == 0
+            || !int.TryParse(configuration["RegistroPublico:EmailPort"], out var port) || port <= 0)
+            return null;
+        return new CuentaCorreo(server, port, cuenta, clave, EsSi(configuration["RegistroPublico:EmailSsl"]), cuenta,
+            nombreRemitente, null, false);
     }
 
     public async Task EnviarAsync(SqlConnection cn, CuentaCorreo cuenta, IReadOnlyList<string> para, string asunto, string cuerpoHtml,
@@ -159,6 +179,16 @@ public sealed class CorreoSalienteService(IConfiguration configuration)
                 NombreDe = Corte(cuenta?.NombreRemitente, 500), CuentaMail = Corte(cuenta?.Login, 500)
             }, cancellationToken: CancellationToken.None));
     }
+
+    /// <summary>Mensaje para el usuario cuando intenta mandar un email desde una demo de venta.</summary>
+    public const string MensajeDemo = "En la demo no se mandan emails de verdad. Cuando uses tu propia cuenta, el comprobante le llega al cliente.";
+
+    /// <summary>
+    /// ¿La base es una demo de venta? (TA_CONFIGURACION VENTA_DEMO = SI, la marca Administrar → Demos).
+    /// Desde una demo no se manda ningún email real.
+    /// </summary>
+    public static async Task<bool> EsBaseDemoAsync(SqlConnection cn, CancellationToken ct)
+        => EsSi(await LeerConfigAsync(cn, "VENTA_DEMO", ct));
 
     internal static async Task<string> LeerConfigAsync(SqlConnection cn, string clave, CancellationToken ct)
         => await cn.ExecuteScalarAsync<string?>(new CommandDefinition("""

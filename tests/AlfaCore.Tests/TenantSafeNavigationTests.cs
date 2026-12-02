@@ -25,7 +25,7 @@ public sealed class TenantSafeNavigationTests
 
     private static readonly string[] GlobalTargets =
     [
-        "/login", "/registrarme", "/modulos", "/landing/", "/seleccionar-base", "/reuniones",
+        "/login", "/registrarme", "/modulos", "/landing/", "/demo/", "/seleccionar-base", "/reuniones",
         "/css/", "/js/", "/lib/", "/img/", "/_content/", "/api/"
     ];
 

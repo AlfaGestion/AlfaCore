@@ -3,6 +3,20 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace AlfaCore.Services;
 
+/// <summary>
+/// Los enlaces personales al Portal Cliente (acceso sin usuario ni clave) llevan la clave en ?token=. En la pantalla
+/// de Conversaciones se muestran con la clave tapada: quien atiende no la necesita y no debe poder entrar a la
+/// cuenta del cliente con ella (Las Vertientes, 2026-12-02).
+/// </summary>
+public static partial class PortalClienteEnlaceTexto
+{
+    public static string OcultarClaves(string? texto)
+        => string.IsNullOrEmpty(texto) ? texto ?? string.Empty : ClaveDeAcceso().Replace(texto, "${1}••••••");
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(/portal-cliente/acceso\?(?:[^\s]*&)?token=)[A-Za-z0-9_\-]+")]
+    private static partial System.Text.RegularExpressions.Regex ClaveDeAcceso();
+}
+
 /// <summary>Datos para armar enlaces al Portal Cliente. <see cref="Problema"/> no vacío = no se puede generar.</summary>
 public sealed record PortalClienteEnlaceContexto(string UrlPortal, string IdWeb, int IdBase, string Problema);
 

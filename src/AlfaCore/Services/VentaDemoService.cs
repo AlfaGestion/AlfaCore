@@ -37,14 +37,33 @@ public sealed class VentaDemoService(
         return demos.FirstOrDefault(d => string.Equals(d.CentralLogin, login, StringComparison.OrdinalIgnoreCase));
     }
 
-    public string? GetClaveDemo(string familia)
+    public string? GetClaveDemo(VentaDemoDto demo)
     {
-        var clave = (familia ?? string.Empty).Trim().ToUpperInvariant();
+        ArgumentNullException.ThrowIfNull(demo);
+        var clave = (demo.Familia ?? string.Empty).Trim().ToUpperInvariant();
         if (clave.Length == 0)
             return null;
 
         var valor = configuration[$"VentaDemo:Claves:{clave}"];
-        return string.IsNullOrWhiteSpace(valor) ? null : valor;
+        if (!string.IsNullOrWhiteSpace(valor))
+            return valor;
+
+        return string.IsNullOrWhiteSpace(demo.ClaveGuardada) ? null : demo.ClaveGuardada;
+    }
+
+    public async Task<bool> EsBaseDemoAsync(int idBase, CancellationToken ct = default)
+    {
+        if (idBase <= 0)
+            return false;
+
+        var demos = await GetDemosActivasAsync(ct).ConfigureAwait(false);
+        return demos.Any(d => d.IdBase == idBase);
+    }
+
+    public void LimpiarCache()
+    {
+        _cache = null;
+        _cacheVenceUtc = DateTime.MinValue;
     }
 
     private async Task<IReadOnlyList<VentaDemoDto>> GetDemosActivasAsync(CancellationToken ct)
@@ -63,30 +82,37 @@ public sealed class VentaDemoService(
                 return _cache;
 
             const string sql = """
-                IF OBJECT_ID(N'dbo.VentaDemos', N'U') IS NOT NULL
-                    SELECT
-                        LTRIM(RTRIM(Familia)) AS Familia,
-                        IdBase,
-                        LTRIM(RTRIM(CentralLogin)) AS CentralLogin,
-                        LTRIM(RTRIM(ISNULL(RutaInicial, N''))) AS RutaInicial,
-                        LTRIM(RTRIM(ISNULL(NegocioEjemplo, N''))) AS NegocioEjemplo,
-                        Activo
-                    FROM dbo.VentaDemos
-                    WHERE Activo = 1;
-                ELSE
-                    -- Script venta_demos.sql todavía no aplicado: mismo formato, sin filas.
-                    SELECT
-                        CAST(N'' AS nvarchar(30)) AS Familia,
-                        CAST(0 AS int) AS IdBase,
-                        CAST(N'' AS nvarchar(100)) AS CentralLogin,
-                        CAST(N'' AS nvarchar(200)) AS RutaInicial,
-                        CAST(N'' AS nvarchar(100)) AS NegocioEjemplo,
-                        CAST(0 AS bit) AS Activo
-                    WHERE 1 = 0;
+                SELECT
+                    LTRIM(RTRIM(Familia)) AS Familia,
+                    IdBase,
+                    LTRIM(RTRIM(CentralLogin)) AS CentralLogin,
+                    LTRIM(RTRIM(ISNULL(RutaInicial, N''))) AS RutaInicial,
+                    LTRIM(RTRIM(ISNULL(NegocioEjemplo, N''))) AS NegocioEjemplo,
+                    Activo,
+                    Clave AS ClaveGuardada,
+                    BackupDorado,
+                    BackupDoradoUtc,
+                    UltimoResetUtc
+                FROM dbo.VentaDemos
+                WHERE Activo = 1;
                 """;
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(ct).ConfigureAwait(false);
+
+            // Sin tabla todavía (nadie creó una demo): no hay demos, no es un error.
+            if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT CASE WHEN OBJECT_ID(N'dbo.VentaDemos', N'U') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)).ConfigureAwait(false) == 0)
+            {
+                _cache = [];
+                _cacheVenceUtc = DateTime.UtcNow.Add(CacheDuracion);
+                return _cache;
+            }
+
+            // Tabla de antes del script actual: se completan las columnas nuevas (idempotente).
+            if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(CentralVentaDemosSchema.VerificacionSql, cancellationToken: ct)).ConfigureAwait(false) == 0)
+                await cn.ExecuteAsync(new CommandDefinition(CentralVentaDemosSchema.Script, commandTimeout: 120, cancellationToken: ct)).ConfigureAwait(false);
+
             var filas = (await cn.QueryAsync<VentaDemoDto>(new CommandDefinition(sql, cancellationToken: ct)).ConfigureAwait(false))
                 .ToArray();
 

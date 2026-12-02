@@ -17,9 +17,34 @@ public sealed class VentaFamilia
     /// <summary>Modificador CSS para el color del grupo (landing-rubros.css).</summary>
     public string Tono { get; init; } = string.Empty;
     public IReadOnlyList<VentaRubro> Rubros { get; init; } = [];
+    /// <summary>Negocio de ejemplo que propone Administrar → Demos al crear la demo (se puede cambiar).</summary>
+    public string NegocioEjemplo { get; init; } = string.Empty;
+    /// <summary>Pantalla donde arranca la demo, sin la barra inicial (ej. "ventas/punto-venta").</summary>
+    public string RutaInicial { get; init; } = string.Empty;
+    /// <summary>Códigos de dbo.Modulos que se activan para la demo (en la nube el menú solo muestra lo activo).</summary>
+    public IReadOnlyList<string> Modulos { get; init; } = [];
 }
 
 public sealed record VentaRubro(string Slug, string Nombre);
+
+/// <summary>Estado de una familia en Administrar → Demos (exista o no su demo).</summary>
+public sealed class VentaDemoAdminDto
+{
+    public string Familia { get; init; } = string.Empty;
+    public string Titulo { get; init; } = string.Empty;
+    public bool Existe { get; init; }
+    public int IdBase { get; init; }
+    public string DbName { get; init; } = string.Empty;
+    public string CentralLogin { get; init; } = string.Empty;
+    public string NegocioEjemplo { get; init; } = string.Empty;
+    public string RutaInicial { get; init; } = string.Empty;
+    public bool Activo { get; init; }
+    public string? BackupDorado { get; init; }
+    public DateTime? BackupDoradoUtc { get; init; }
+    public DateTime? UltimoResetUtc { get; init; }
+    /// <summary>Primer rubro de la familia, para el link "Probar" (/demo/{slug}).</summary>
+    public string SlugPrueba { get; init; } = string.Empty;
+}
 
 public sealed record VentaFuncion(string Icono, string Titulo, string Texto);
 
@@ -32,6 +57,12 @@ public sealed class VentaDemoDto
     public string RutaInicial { get; init; } = string.Empty;
     public string NegocioEjemplo { get; init; } = string.Empty;
     public bool Activo { get; init; }
+    /// <summary>Clave del usuario central de la demo guardada en VentaDemos (la genera Administrar → Demos).</summary>
+    public string? ClaveGuardada { get; init; }
+    /// <summary>.bak con el estado limpio de la demo en el servidor SQL (se restaura cada noche).</summary>
+    public string? BackupDorado { get; init; }
+    public DateTime? BackupDoradoUtc { get; init; }
+    public DateTime? UltimoResetUtc { get; init; }
 }
 
 public static class VentaRubrosCatalogo
@@ -50,6 +81,9 @@ public static class VentaRubrosCatalogo
             Bajada = "Mesas, comandas a cocina y barra, carta con QR",
             Icono = "bi-cup-hot",
             Tono = "bares",
+            NegocioEjemplo = "Café La Esquina",
+            RutaInicial = "ventas/punto-venta",
+            Modulos = ["POS - PUNTO DE VENTA", "CLIENTES", "CATALOGO"],
             Rubros =
             [
                 new("cafeterias", "Cafeterías"),
@@ -67,6 +101,9 @@ public static class VentaRubrosCatalogo
             Bajada = "Venta rápida con lector, stock y caja",
             Icono = "bi-shop",
             Tono = "comercio",
+            NegocioEjemplo = "Almacén Don Pedro",
+            RutaInicial = "ventas/punto-venta",
+            Modulos = ["POS - PUNTO DE VENTA", "CLIENTES", "CATALOGO"],
             Rubros =
             [
                 new("tiendas-de-ropa", "Tiendas de ropa"),
@@ -86,6 +123,8 @@ public static class VentaRubrosCatalogo
             Bajada = "Listas de precios, cuentas corrientes y cobranzas",
             Icono = "bi-truck",
             Tono = "distribuidoras",
+            NegocioEjemplo = "Distribuidora del Sur",
+            Modulos = ["CLIENTES", "CATALOGO", "CRM"],
             Rubros =
             [
                 new("distribuidoras-de-bebidas", "Distribuidoras de bebidas"),
@@ -101,6 +140,8 @@ public static class VentaRubrosCatalogo
             Bajada = "Tickets, horas, abonos y WhatsApp",
             Icono = "bi-tools",
             Tono = "servicios",
+            NegocioEjemplo = "Servicio Técnico Ejemplo",
+            Modulos = ["CLIENTES", "TECNICOS", "TICKETS", "PARTES_HORAS"],
             Rubros =
             [
                 new("servicio-tecnico-pc", "Servicio técnico de PC"),

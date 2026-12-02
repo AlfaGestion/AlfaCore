@@ -364,9 +364,10 @@
 
 /* --- Barra DEMO (dentro de la app) --- */
 
+/* Abajo a la derecha: abajo a la izquierda tapaba el botón Cobrar del punto de venta. */
 .venta-demo-banner {
     position: fixed;
-    left: 16px;
+    right: 16px;
     bottom: 16px;
     z-index: 1080;
     max-width: calc(100vw - 32px);

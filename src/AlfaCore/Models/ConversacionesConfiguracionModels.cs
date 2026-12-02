@@ -552,7 +552,7 @@ public sealed class ConversacionAutomatizacionesConfigDto
     public bool AsistenteHerramientaAltaClientes { get; set; }
     /// <summary>Sin cuenta vinculada, reconoce al Cliente cuyo teléfono cargado coincide con el del chat (uno solo).</summary>
     public bool AsistenteIdentificaPorTelefono { get; set; }
-    /// <summary>Antes de dar datos privados (saldo, pedidos, portal, pedido nuevo) pregunta una vez por día si escribe por la cuenta vinculada.</summary>
+    /// <summary>Antes de dar datos privados (saldo, pedidos, portal, pedido nuevo) pregunta una sola vez por teléfono si escribe por la cuenta vinculada.</summary>
     public bool AsistenteConfirmaIdentidad { get; set; } = true;
     /// <summary>
     /// Permite que el bot informe precios a consumidores finales/leads usando la fuente real de

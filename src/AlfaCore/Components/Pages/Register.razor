@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Components
 @inject IConfiguration Configuration
 @inject ICentralRegistrationService RegistrationService
+@inject IPlanesService PlanesSvc
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject ILogger<Register> Logger
@@ -22,7 +23,7 @@
 
             @if (_moduloElegido is not null)
             {
-                <span class="public-register__pill public-register__pill--modulo"><i class="bi @_moduloElegido.Icono"></i> Vas a probar @_moduloElegido.Nombre</span>
+                <span class="public-register__pill public-register__pill--modulo"><i class="bi @_moduloElegido.Icono"></i> Vas a probar @_moduloElegido.Nombre@(_planElegido is not null ? $" · plan {_planElegido.Nombre.ToLowerInvariant()}" : string.Empty)</span>
             }
 
             <h1>Creá tu acceso inicial y activá tu prueba.</h1>
@@ -147,6 +148,12 @@
     [SupplyParameterFromQuery(Name = "modulo")]
     public string? ModuloQuery { get; set; }
 
+    /// <summary>Plan elegido en el botón de un plan de la landing (dbo.Planes.Id).</summary>
+    [SupplyParameterFromQuery(Name = "plan")]
+    public int? PlanQuery { get; set; }
+
+    private PlanDto? _planElegido;
+
     private readonly PublicRegistrationRequest _request = new();
     private bool _busy;
     private bool _success;
@@ -163,6 +170,26 @@
         _siteKey = Configuration["RegistroPublico:RecaptchaSiteKey"]?.Trim() ?? string.Empty;
         _moduloElegido = LandingContenidoCatalogo.Todos.FirstOrDefault(m => string.Equals(m.Slug, ModuloQuery, StringComparison.OrdinalIgnoreCase));
         _request.ModuloSlug = _moduloElegido?.Slug;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (_moduloElegido is null || PlanQuery is not > 0)
+            return;
+
+        // Solo se acepta un plan visible del módulo de la landing; si no, se elige después como siempre.
+        try
+        {
+            var planesPorModulo = await PlanesSvc.GetPlanesVisiblesPorCodigoModuloAsync();
+            if (planesPorModulo.TryGetValue(_moduloElegido.Codigo, out var planes))
+                _planElegido = planes.FirstOrDefault(p => p.Id == PlanQuery.Value);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Registro: no se pudo validar el plan {IdPlan} de la landing.", PlanQuery);
+        }
+
+        _request.IdPlan = _planElegido?.Id;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
