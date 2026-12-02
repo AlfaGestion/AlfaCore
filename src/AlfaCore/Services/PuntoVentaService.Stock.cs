@@ -10,12 +10,12 @@ public sealed partial class PuntoVentaService
     /// La venta no se puede detener: si falla, queda en AUX_ERR para revisar y la operación sigue. Es idempotente,
     /// así que un reintento del comprobante no duplica el stock.
     /// </summary>
-    private async Task RegistrarStockVentaAsync(SqlConnection cn, ComprobanteCreadoRow comprobante, CancellationToken ct)
+    private async Task RegistrarStockVentaAsync(SqlConnection cn, ComprobanteCreadoRow comprobante, string? tcOrigen, string? comprobanteOrigen, CancellationToken ct)
     {
         if (stockComprobante is null) return;
         try
         {
-            var resultado = await stockComprobante.RegistrarAsync(cn, comprobante.Tc, comprobante.IdComprobanteTexto, PosUNegocio, ct);
+            var resultado = await stockComprobante.RegistrarAsync(cn, comprobante.Tc, comprobante.IdComprobanteTexto, PosUNegocio, ct, null, tcOrigen, comprobanteOrigen);
             if (resultado.Registrado)
                 await appEvents.LogAuditAsync(
                     ModuleName, "RegistrarStock", "V_MV_STOCK", comprobante.IdComprobanteTexto,

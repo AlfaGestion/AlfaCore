@@ -24,8 +24,10 @@ public static class PuntoVentaComprobanteKeys
     public const string Proforma = "FP";
     public const string NotaPedido = "NP";
     public const string Remito = "RM";
+    public const string NotaCredito = "NC";
+    public const string NotaCreditoProforma = "NCFP";
 
-    public static readonly IReadOnlyList<string> Todos = [Factura, Proforma, NotaPedido, Remito];
+    public static readonly IReadOnlyList<string> Todos = [Factura, Proforma, NotaPedido, Remito, NotaCredito, NotaCreditoProforma];
 }
 
 public static class PuntoVentaComprobantePermissionKeys
@@ -34,6 +36,8 @@ public static class PuntoVentaComprobantePermissionKeys
     public const string Proforma = "D6054-COMPROBANTE-FP";
     public const string NotaPedido = "D6054-COMPROBANTE-NP";
     public const string Remito = "D6054-COMPROBANTE-RM";
+    public const string NotaCredito = "D6054-COMPROBANTE-NC";
+    public const string NotaCreditoProforma = "D6054-COMPROBANTE-NCFP";
 
     public static string Para(string comprobante) => comprobante.Trim().ToUpperInvariant() switch
     {
@@ -41,6 +45,8 @@ public static class PuntoVentaComprobantePermissionKeys
         PuntoVentaComprobanteKeys.Proforma => Proforma,
         PuntoVentaComprobanteKeys.NotaPedido => NotaPedido,
         PuntoVentaComprobanteKeys.Remito => Remito,
+        PuntoVentaComprobanteKeys.NotaCredito => NotaCredito,
+        PuntoVentaComprobanteKeys.NotaCreditoProforma => NotaCreditoProforma,
         _ => string.Empty
     };
 }
@@ -144,7 +150,12 @@ public sealed class PuntoVentaSettingsDto
     public string CuentaConsumidorFinal { get; set; } = string.Empty;
     public string CuentaCaja { get; set; } = string.Empty;
     public string CuentaVentasOtrosConceptos { get; set; } = string.Empty;
+    /// <summary>Clave para cancelar la venta, vaciar el carrito y cerrar la pantalla de facturación (TPV_ClaveCancelar). Vacía = no pide.</summary>
     public string ClaveCancelar { get; set; } = string.Empty;
+    /// <summary>Clave para cargar una cantidad negativa (TPV_ClaveCantidadNegativa). Vacía = no pide.</summary>
+    public string ClaveCantidadNegativa { get; set; } = string.Empty;
+    /// <summary>Clave para emitir una nota de crédito NC/NCFP (TPV_ClaveNotaCredito). Vacía = no pide.</summary>
+    public string ClaveNotaCredito { get; set; } = string.Empty;
     public bool CobranzaPFSoloEfectivo { get; set; }
     public string RutaImagenesLegacy { get; set; } = string.Empty;
     public string EmailServer { get; set; } = string.Empty;
@@ -282,6 +293,9 @@ public sealed class PuntoVentaSaleRequestDto
     public int IdCobranzaAnticipo { get; set; }
     public string ComprobanteCobranzaAnticipo { get; set; } = string.Empty;
     public decimal ImporteAnticipo { get; set; }
+    /// <summary>Solo NC / NCFP: tipo y comprobante que corrige (obligatorios).</summary>
+    public string TcOrigen { get; set; } = string.Empty;
+    public string ComprobanteOrigen { get; set; } = string.Empty;
     public string CuentaCliente { get; set; } = string.Empty;
     public PuntoVentaClienteEventualDto? ClienteEventual { get; set; }
     public string Vendedor { get; set; } = string.Empty;
@@ -301,6 +315,20 @@ public sealed class PuntoVentaSaleRequestDto
     public IReadOnlyList<PuntoVentaPaymentLineDto> Pagos { get; init; } = [];
     /// <summary>Callback de presentación del POS. No forma parte de la operación SQL.</summary>
     public Func<string, Task>? Progreso { get; init; }
+}
+
+/// <summary>Un comprobante que una nota de crédito puede corregir.</summary>
+public sealed class PuntoVentaComprobanteOrigenDto
+{
+    public string Tc { get; init; } = string.Empty;
+    public string IdComprobante { get; init; } = string.Empty;
+    public DateTime Fecha { get; init; }
+    public string Cuenta { get; init; } = string.Empty;
+    public string Cliente { get; init; } = string.Empty;
+    public decimal Importe { get; init; }
+    public string Numero => IdComprobante.Length >= 13
+        ? $"{IdComprobante[..4]}-{IdComprobante.Substring(4, 8)}-{IdComprobante[12]}"
+        : IdComprobante;
 }
 
 public sealed class PuntoVentaClienteEventualDto

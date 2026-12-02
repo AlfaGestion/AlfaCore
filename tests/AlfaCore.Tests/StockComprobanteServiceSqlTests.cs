@@ -32,7 +32,7 @@ public sealed class StockComprobanteServiceSqlTests(ITestOutputHelper salida)
                 new { fp.Tc, fp.Id }, tx));
             Assert.Equal(1, lineas);
 
-            var resultado = await new StockComprobanteService().RegistrarAsync(cn, fp.Tc, fp.Id, null, default, tx);
+            var resultado = await new StockComprobanteService().RegistrarAsync(cn, fp.Tc, fp.Id, null, default, tx, "FC", "000100000001B");
             salida.WriteLine($"{resultado}");
             Assert.True(resultado.Registrado, resultado.Motivo);
             Assert.True(resultado.Filas > 0);
@@ -44,6 +44,8 @@ public sealed class StockComprobanteServiceSqlTests(ITestOutputHelper salida)
                 new { fp.Tc, fp.Id, Pe = resultado.PeComprobante }, tx))).ToList();
             foreach (var f in filas) salida.WriteLine($"{f.Tc} {f.Id} #{f.Sec} art={f.Art} cant={f.Cant} dep='{f.Dep}' origen={f.Origen}");
             Assert.All(filas.Where(f => f.Tc.Trim() == "FP"), f => Assert.True(f.Cant < 0));
+            // El origen informado (NC / NCFP) queda en las filas del comprobante.
+            Assert.All(filas.Where(f => f.Tc.Trim() == "FP"), f => Assert.Equal("000100000001B", f.Origen?.Trim()));
             Assert.All(filas.Where(f => f.Tc.Trim() == "PE"), f => { Assert.True(f.Cant < 0); Assert.Equal(fp.Id, f.Origen?.Trim()); });
 
             // Segunda vez: idempotente.

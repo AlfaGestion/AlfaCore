@@ -6881,7 +6881,7 @@
     <button id="pos-orders-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="OpenNpAnticiposModalAsync" tabindex="-1" aria-hidden="true"></button>
     <button id="pos-remitos-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick="OpenRemitosModalAsync" tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-fc-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("FC")' tabindex="-1" aria-hidden="true"></button>
-    <button id="pos-comprobante-nc-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("NC")' tabindex="-1" aria-hidden="true"></button>
+    <button id="pos-comprobante-nc-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SolicitarNotaCreditoAsync("NC")' tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-fp-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("FP")' tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-np-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("NP")' tabindex="-1" aria-hidden="true"></button>
     <button id="pos-comprobante-rm-shortcut-trigger" type="button" class="pos-shortcut-trigger" @onclick='() => SeleccionarTipoComprobante("RM")' tabindex="-1" aria-hidden="true"></button>
@@ -6936,6 +6936,13 @@
                                 title="@acceso.Descripcion"
                                 disabled="@(_editandoNotaPedidoId is > 0 && !string.Equals(acceso.Codigo, "NP", StringComparison.OrdinalIgnoreCase))"
                                 @onclick="() => SeleccionarTipoComprobante(acceso.Codigo)">@acceso.Etiqueta</button>
+                    }
+                    @if (EsNotaCredito)
+                    {
+                        <button type="button" class="pos-topbar__quick-document is-active" @onclick="AbrirModalNcOrigenAsync"
+                                title="Cambiar el comprobante origen de la nota de crédito">
+                            @_tipoComprobanteSeleccionado · origen: @(_ncOrigen is null ? "falta elegirlo" : $"{_ncOrigen.Tc} {_ncOrigen.Numero}")
+                        </button>
                     }
                 </div>
             </div>
@@ -7010,6 +7017,20 @@
                                 <i class="bi bi-printer"></i>
                                 Reimprimir comprobantes <kbd>Ctrl+P</kbd>
                             </button>
+                            @if (UsuarioTieneComprobante(PuntoVentaComprobanteKeys.NotaCredito))
+                            {
+                                <button type="button" class="pos-topbar__menu-item" @onclick='() => SolicitarNotaCreditoAsync("NC")' title="Nota de crédito electrónica: pide el comprobante origen (Ctrl+N)">
+                                    <i class="bi bi-receipt-cutoff"></i>
+                                    Nota de crédito (NC) <kbd>Ctrl+N</kbd>
+                                </button>
+                            }
+                            @if (PuedeUsarProforma && UsuarioTieneComprobante(PuntoVentaComprobanteKeys.NotaCreditoProforma))
+                            {
+                                <button type="button" class="pos-topbar__menu-item" @onclick='() => SolicitarNotaCreditoAsync("NCFP")' title="Nota de crédito proforma: pide el comprobante origen">
+                                    <i class="bi bi-receipt-cutoff"></i>
+                                    Nota de crédito proforma (NCFP)
+                                </button>
+                            }
                             @if (EsMostradorProduccion)
                             {
                                 <button type="button" class="pos-topbar__menu-item" @onclick="OpenNuevoEncargoAsync">
@@ -9280,6 +9301,64 @@
     </section>
 }
 
+@if (_showNcOrigenModal)
+{
+    <button type="button" class="pos-item-modal-backdrop" aria-label="Cerrar" @onclick="CerrarModalNcOrigen"></button>
+    <section class="pos-panel-modal pos-encargos-modal" aria-label="Comprobante origen de la nota de crédito">
+        <div class="pos-settings-modal__header">
+            <div>
+                <h3>Comprobante origen · @_tipoComprobanteSeleccionado</h3>
+                <p>La nota de crédito corrige un comprobante: elegilo para continuar. Se muestran los más recientes del cliente actual.</p>
+            </div>
+            <button type="button" class="pos-settings-modal__close" @onclick="CerrarModalNcOrigen">X</button>
+        </div>
+        <div class="pos-settings-modal__field">
+            <label for="pos-nc-origen-texto">Número del comprobante</label>
+            <input id="pos-nc-origen-texto" class="pos-settings-modal__input" @bind="_ncOrigenTexto" @bind:event="oninput"
+                   @onkeydown="HandleNcOrigenKeyDownAsync" placeholder="Ej.: 0006-00031084 (vacío = últimos del cliente)" autocomplete="off" />
+            <label class="pos-settings-modal__check-field">
+                <input type="checkbox" @bind="_ncOrigenTodosLosClientes" />
+                <span>Buscar en todos los clientes</span>
+            </label>
+            <button type="button" class="btn btn--primary" @onclick="BuscarNcOrigenAsync" disabled="@_ncOrigenBuscando">Buscar</button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_ncOrigenError))
+        {
+            <div class="pos-charge-modal__feedback pos-charge-modal__feedback--error">@_ncOrigenError</div>
+        }
+        <div class="pos-reprint-list">
+            @if (_ncOrigenBuscando)
+            {
+                <div class="pos-grid-status">Buscando comprobantes...</div>
+            }
+            else if (_ncOrigenResultados.Count == 0)
+            {
+                <div class="pos-grid-status">No se encontraron comprobantes para corregir.</div>
+            }
+            else
+            {
+                <table class="pos-encargos-table">
+                    <thead>
+                        <tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="pos-encargos-table__number">Total</th><th aria-label="Acciones"></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var origen in _ncOrigenResultados)
+                        {
+                            <tr class="pos-encargos-table__row" @ondblclick="() => ElegirNcOrigen(origen)" title="Doble clic para elegir">
+                                <td>@origen.Fecha.ToString("dd/MM/yyyy")</td>
+                                <td>@origen.Tc @origen.Numero</td>
+                                <td>@origen.Cliente</td>
+                                <td class="pos-encargos-table__number">@FmtMoney(origen.Importe)</td>
+                                <td><button type="button" class="btn btn--primary" @onclick="() => ElegirNcOrigen(origen)">Elegir</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </section>
+}
+
 <QuickClienteModal Open="_showClienteModal"
                    OnClienteSelected="OnClienteSeleccionado"
                    OnClose="CerrarClienteModal"
@@ -9681,6 +9760,16 @@
     private bool _showReprintModal;
     private bool _showClearCartConfirm;
     private bool _showCloseModuleConfirm;
+    // Nota de crédito (NC / NCFP): el comprobante origen es obligatorio.
+    private bool _showNcOrigenModal;
+    private bool _ncOrigenBuscando;
+    private bool _ncOrigenTodosLosClientes;
+    private string _ncOrigenTexto = string.Empty;
+    private string? _ncOrigenError;
+    private IReadOnlyList<PuntoVentaComprobanteOrigenDto> _ncOrigenResultados = [];
+    private PuntoVentaComprobanteOrigenDto? _ncOrigen;
+    private bool EsNotaCredito => PuntoVentaNotaCredito.EsNotaCredito(_tipoComprobanteSeleccionado);
+
     private bool _showClaveCancelarModal;
     private string _claveCancelarInput = string.Empty;
     private string _claveCancelarTitulo = string.Empty;
@@ -10078,11 +10167,10 @@
             _loading = true;
             _context = await PuntoVentaSvc.GetContextAsync();
             await CargarComprobantesAutorizadosAsync();
+            // Las notas de crédito (NC / NCFP) son excepciones: nunca arrancan seleccionadas, se piden desde el menú.
             _tipoComprobanteSeleccionado = _context.TipoComprobanteDefault.ToUpperInvariant() switch
             {
-                "NC" => "NC",
                 "FP" when _context.UsaProforma && _context.VerProformaUsuario => "FP",
-                "NCFP" when _context.UsaProforma && _context.VerProformaUsuario => "NCFP",
                 _ => "FC"
             };
             if (!UsuarioTieneComprobante(_tipoComprobanteSeleccionado))
@@ -11375,7 +11463,7 @@
         var cantidad = _manualArticlePendingQuantity;
         CloseManualArticleModal();
 
-        if (cantidad < 0m && RequiereClaveCancelar())
+        if (cantidad < 0m && RequiereClave(PuntoVentaMotivoClave.CantidadNegativa))
         {
             AbrirModalClaveCancelar(
                 "Cantidad negativa",
@@ -11384,7 +11472,8 @@
                 {
                     AddToCartCore(manualArticle, cantidad);
                     return Task.CompletedTask;
-                });
+                },
+                PuntoVentaMotivoClave.CantidadNegativa);
         }
         else
         {
@@ -11532,6 +11621,7 @@
 
     private async Task VaciarCarritoAsync()
     {
+        _ncOrigen = null;
         _cartItems.Clear();
         _paymentLines.Clear();
         _chargeSuccess = null;
@@ -11583,12 +11673,13 @@
             if (art is not null)
             {
                 _scanCode = string.Empty;
-                if (cantidad.GetValueOrDefault() < 0m && RequiereClaveCancelar())
+                if (cantidad.GetValueOrDefault() < 0m && RequiereClave(PuntoVentaMotivoClave.CantidadNegativa))
                 {
                     AbrirModalClaveCancelar(
                         "Cantidad negativa",
                         "Ingresá la clave para cargar una cantidad negativa.",
-                        () => AddToCart(art, cantidadIngresada ? cantidad : null));
+                        () => AddToCart(art, cantidadIngresada ? cantidad : null),
+                        PuntoVentaMotivoClave.CantidadNegativa);
                 }
                 else
                 {
@@ -11758,7 +11849,97 @@
     private void OpenClearCartConfirm()
     {
         _showPosMenu = false;
+        if (_cartItems.Any() && RequiereClaveCancelar())
+        {
+            AbrirModalClaveCancelar(
+                "Vaciar el carrito",
+                "Ingresá la clave para vaciar el carrito.",
+                () =>
+                {
+                    _showClearCartConfirm = true;
+                    return Task.CompletedTask;
+                });
+            return;
+        }
+
         _showClearCartConfirm = true;
+    }
+
+    /// <summary>
+    /// Las notas de crédito son excepciones: se piden desde el menú del POS, con clave si está configurada, y no se
+    /// pueden cobrar sin elegir el comprobante origen.
+    /// </summary>
+    private async Task SolicitarNotaCreditoAsync(string tipo)
+    {
+        var tc = (tipo ?? string.Empty).Trim().ToUpperInvariant();
+        _showPosMenu = false;
+        if (_editandoNotaPedidoId is > 0 || !UsuarioTieneComprobante(tc))
+            return;
+        if (tc == PuntoVentaNotaCredito.NcFp && !PuedeUsarProforma)
+            return;
+
+        if (RequiereClave(PuntoVentaMotivoClave.NotaCredito))
+        {
+            AbrirModalClaveCancelar(
+                "Nota de crédito",
+                "Ingresá la clave para emitir una nota de crédito.",
+                () => ActivarNotaCreditoAsync(tc),
+                PuntoVentaMotivoClave.NotaCredito);
+            return;
+        }
+
+        await ActivarNotaCreditoAsync(tc);
+    }
+
+    private async Task ActivarNotaCreditoAsync(string tc)
+    {
+        SeleccionarTipoComprobante(tc);
+        if (!string.Equals(_tipoComprobanteSeleccionado, tc, StringComparison.OrdinalIgnoreCase))
+            return;
+        _ncOrigen = null;
+        await AbrirModalNcOrigenAsync();
+    }
+
+    private async Task AbrirModalNcOrigenAsync()
+    {
+        _showPosMenu = false;
+        _showNcOrigenModal = true;
+        _ncOrigenError = null;
+        _ncOrigenTexto = string.Empty;
+        _ncOrigenTodosLosClientes = false;
+        await BuscarNcOrigenAsync();
+    }
+
+    private void CerrarModalNcOrigen() => _showNcOrigenModal = false;
+
+    private Task HandleNcOrigenKeyDownAsync(KeyboardEventArgs e)
+        => e.Key == "Enter" ? BuscarNcOrigenAsync() : Task.CompletedTask;
+
+    private async Task BuscarNcOrigenAsync()
+    {
+        _ncOrigenBuscando = true;
+        _ncOrigenError = null;
+        StateHasChanged();
+        try
+        {
+            var cuenta = _ncOrigenTodosLosClientes ? string.Empty : _cuentaCliente;
+            _ncOrigenResultados = await PuntoVentaSvc.BuscarComprobantesOrigenAsync(_tipoComprobanteSeleccionado, cuenta, _ncOrigenTexto);
+        }
+        catch (Exception ex)
+        {
+            _ncOrigenResultados = [];
+            _ncOrigenError = ex.Message;
+        }
+        finally
+        {
+            _ncOrigenBuscando = false;
+        }
+    }
+
+    private void ElegirNcOrigen(PuntoVentaComprobanteOrigenDto origen)
+    {
+        _ncOrigen = origen;
+        _showNcOrigenModal = false;
     }
 
     private void CloseClearCartConfirm()
@@ -11783,11 +11964,18 @@
         _showCloseModuleConfirm = true;
     }
 
-    private bool RequiereClaveCancelar()
-        => !string.IsNullOrWhiteSpace(_settings.ClaveCancelar);
+    private bool RequiereClaveCancelar() => RequiereClave(PuntoVentaMotivoClave.Cancelar);
 
-    private void AbrirModalClaveCancelar(string titulo, string mensaje, Func<Task> accion)
+    private string ClaveDelMotivo(PuntoVentaMotivoClave motivo)
+        => PuntoVentaAutorizacion.ClaveParaMotivo(motivo, _settings.ClaveCancelar, _settings.ClaveCantidadNegativa, _settings.ClaveNotaCredito);
+
+    private bool RequiereClave(PuntoVentaMotivoClave motivo) => ClaveDelMotivo(motivo).Length > 0;
+
+    private PuntoVentaMotivoClave _claveMotivoActual = PuntoVentaMotivoClave.Cancelar;
+
+    private void AbrirModalClaveCancelar(string titulo, string mensaje, Func<Task> accion, PuntoVentaMotivoClave motivo = PuntoVentaMotivoClave.Cancelar)
     {
+        _claveMotivoActual = motivo;
         _showClaveCancelarModal = true;
         _claveCancelarTitulo = titulo;
         _claveCancelarMensaje = mensaje;
@@ -11807,7 +11995,7 @@
 
     private async Task ConfirmarClaveCancelarAsync()
     {
-        if (!string.Equals(_claveCancelarInput, _settings.ClaveCancelar, StringComparison.Ordinal))
+        if (!PuntoVentaAutorizacion.EsValida(ClaveDelMotivo(_claveMotivoActual), _claveCancelarInput))
         {
             _claveCancelarError = "La clave ingresada no es correcta.";
             return;
@@ -12829,6 +13017,14 @@
         if (!_cartItems.Any())
             return;
 
+        if (EsNotaCredito && _ncOrigen is null)
+        {
+            // Sin comprobante origen no se puede continuar con una NC / NCFP.
+            await AbrirModalNcOrigenAsync();
+            _ncOrigenError ??= "Elegí el comprobante origen para continuar con la nota de crédito.";
+            return;
+        }
+
         _chargeError = await RevisarCobroSalonAsync();
         if (_chargeError is not null)
         {
@@ -13029,6 +13225,8 @@
         _tipoComprobanteSeleccionado = comprobante is "FC" or "NC" or "FP" or "NCFP" or "RM" or "NP"
             ? comprobante
             : "FC";
+        if (!PuntoVentaNotaCredito.EsNotaCredito(_tipoComprobanteSeleccionado))
+            _ncOrigen = null;
     }
 
     private void OnTipoComprobanteChanged(ChangeEventArgs args)
@@ -13838,6 +14036,8 @@
             {
                 IdPedidoSalon = EsPedidoSalon && EsCierrePedido ? _pedidoContexto?.Id : null,
                 IdNotaPedidoEdicion = _editandoNotaPedidoId,
+                TcOrigen = EsNotaCredito ? _ncOrigen?.Tc ?? string.Empty : string.Empty,
+                ComprobanteOrigen = EsNotaCredito ? _ncOrigen?.IdComprobante ?? string.Empty : string.Empty,
                 CuentaCliente = !string.IsNullOrEmpty(_cuentaCliente) ? _cuentaCliente : _settings.CuentaConsumidorFinal,
                 ClienteEventual = _clienteEventual is null
                     ? null
@@ -13940,6 +14140,12 @@
                 ? $"Nota de pedido registrada: {result.TipoComprobante} {result.Sucursal}-{result.Numero}{result.Letra} · anticipo CBCT registrado · total {FmtMoney(result.Total)}."
                 : $"Venta registrada: {result.TipoComprobante} {result.Sucursal}-{result.Numero}{result.Letra} · total {FmtMoney(result.Total)}.";
             ShowChargeSuccess(mensajeRegistro);
+            if (EsNotaCredito)
+            {
+                // Una nota de crédito es una excepción: la siguiente venta vuelve al comprobante habitual.
+                _ncOrigen = null;
+                _tipoComprobanteSeleccionado = PrimerComprobanteHabilitado();
+            }
             _cartItems.Clear();
             _paymentLines.Clear();
             _facturandoNotaPedidoId = null;

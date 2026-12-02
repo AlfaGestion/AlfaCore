@@ -164,6 +164,8 @@ public sealed partial class PuntoVentaService(
                 CuentaCaja = await TryReadConfigValueAsync(cn, "CUENTA_CAJA", token),
                 CuentaVentasOtrosConceptos = await TryReadConfigValueAsync(cn, "CUENTAVENTASDEFAULTINS", token),
                 ClaveCancelar = await TryReadConfigValueAsync(cn, "TPV_ClaveCancelar", token),
+                ClaveCantidadNegativa = await TryReadConfigValueAsync(cn, PuntoVentaAutorizacion.ClaveCantidadNegativa, token),
+                ClaveNotaCredito = await TryReadConfigValueAsync(cn, PuntoVentaAutorizacion.ClaveNotaCredito, token),
                 CobranzaPFSoloEfectivo = ParseBooleanConfig(
                     await TryReadConfigValueAsync(cn, "CobranzaPFSoloEfectivo", token), false),
                 RutaImagenesLegacy = await TryReadConfigValueAsync(cn, "RUTAIMAGENES", token),
@@ -217,6 +219,8 @@ public sealed partial class PuntoVentaService(
             await ValidateCuentaContableAsync(cn, (SqlTransaction)tx, cuentaVentas, token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "CUENTAVENTASDEFAULTINS", cuentaVentas, token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "TPV_ClaveCancelar", settings.ClaveCancelar.Trim(), token);
+            await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, PuntoVentaAutorizacion.ClaveCantidadNegativa, settings.ClaveCantidadNegativa.Trim(), token);
+            await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, PuntoVentaAutorizacion.ClaveNotaCredito, settings.ClaveNotaCredito.Trim(), token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "CobranzaPFSoloEfectivo", settings.CobranzaPFSoloEfectivo ? "SI" : "NO", token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "EMAIL_SERVER", settings.EmailServer.Trim(), token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "EMAIL_PORT", settings.EmailPort.Trim(), token);
@@ -482,6 +486,11 @@ public sealed partial class PuntoVentaService(
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
 
+            // NC / NCFP: no se emiten sin el comprobante que corrigen (se valida antes de tocar nada).
+            (string Tc, string Id)? origenNotaCredito = PuntoVentaNotaCredito.EsNotaCredito(tc)
+                ? await ResolverComprobanteOrigenAsync(cn, tc, request, token)
+                : null;
+
             // La clave es opcional: si no existe se conserva el comportamiento
             // histórico, interpretando el recargo cobrado como importe final con IVA.
             var recargoTarjetaSinIva = ParseBooleanConfig(
@@ -642,6 +651,11 @@ public sealed partial class PuntoVentaService(
                 await EjecutarEtapaVentaAsync(
                     "actualizar los datos del cliente en la factura",
                     () => RefreshReceiptCustomerDataAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, cliente, token));
+
+            if (origenNotaCredito is { } origenNc)
+                await EjecutarEtapaVentaAsync(
+                    "registrar el comprobante origen de la nota de crédito",
+                    () => GrabarComprobanteOrigenAsync(cn, comprobante.IdComprobante, origenNc.Tc, origenNc.Id, token));
 
             if (tc.Equals("NP", StringComparison.OrdinalIgnoreCase))
             {
@@ -805,7 +819,7 @@ public sealed partial class PuntoVentaService(
 
             // Stock como ClsCmnCptes.ActualizaStock: según la marca E/S del comprobante. Una NP o un anticipo no lo mueven.
             if (!generaAnticipoNotaPedido && !tc.Equals("NP", StringComparison.OrdinalIgnoreCase))
-                await RegistrarStockVentaAsync(cn, comprobante, token);
+                await RegistrarStockVentaAsync(cn, comprobante, origenNotaCredito?.Tc, origenNotaCredito?.Id, token);
 
             if (!esRemitoONotaPedido && request.Pagos.Any(x => x.EsAnticipo && x.IdCobranzaAnticipo > 0 && x.Importe > 0m))
             {

@@ -28,14 +28,16 @@ public interface IStockComprobanteService
     /// dentro de esa y sin confirmarla (pruebas con rollback, o un llamador que ya está en transacción).
     /// Los errores se propagan: el que llama decide si frenan o no la operación.
     /// </summary>
-    Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null);
+    Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null,
+        string? tcOrigen = null, string? comprobanteOrigen = null);
 }
 
 public sealed class StockComprobanteService : IStockComprobanteService
 {
     private const int TimeoutSegundos = 60;
 
-    public async Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null)
+    public async Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null,
+        string? tcOrigen = null, string? comprobanteOrigen = null)
     {
         tc = (tc ?? "").Trim();
         var id = (idComprobante ?? "").Trim();
@@ -79,7 +81,9 @@ public sealed class StockComprobanteService : IStockComprobanteService
             Unidad = CodigoPk.Format(unidad, 4),
             Vendedor = cpte.Vendedor.Length == 0 ? null : CodigoPk.Format(cpte.Vendedor, 4),
             Cuenta = cpte.Cuenta.Length == 0 ? null : cpte.Cuenta,
-            Moneda = CodigoPk.Format(moneda, 4), cpte.Cotizacion
+            Moneda = CodigoPk.Format(moneda, 4), cpte.Cotizacion,
+            TcOrigen = string.IsNullOrWhiteSpace(tcOrigen) ? null : tcOrigen.Trim(),
+            CpteOrigen = string.IsNullOrWhiteSpace(comprobanteOrigen) ? null : comprobanteOrigen.Trim()
         };
 
         var tx = transaccion ?? (SqlTransaction)await cn.BeginTransactionAsync(ct);
@@ -89,7 +93,7 @@ public sealed class StockComprobanteService : IStockComprobanteService
                 INSERT INTO dbo.V_MV_STOCK
                     (TC, IDCOMPROBANTE, IDCOMPLEMENTO, SECUENCIA, FECHA, IDArticulo, Descripcion, IDUnidad, IdUnidadBase, Cantidad, CantidadUD, EQUIV_UDBASE,
                      Costo, PrecioVenta, IMPORTE_S_IVA, IVARI, IVARNI, IMPUESTOS, IdLista, ClasePrecio, CuentaProveedor, IdDeposito, IdMotivoStock,
-                     UNEGOCIO, IDVENDEDOR, ArtMoneda, ArtCotizacion, IDCAJA, DtoItem, CANT_BL, CANT_KG, CANT_M3)
+                     UNEGOCIO, IDVENDEDOR, ArtMoneda, ArtCotizacion, IDCAJA, DtoItem, CANT_BL, CANT_KG, CANT_M3, TC_Origen, IdComprobante_Origen)
                 SELECT @Tc, @Id, 0, i.SECUENCIA, @Fecha, i.IDARTICULO, i.DESCRIPCION, i.IDUNIDAD, COALESCE(i.IDUNIDADBASE, i.IDUNIDAD),
                        @Signo * i.CANTIDAD, @Signo * COALESCE(i.CANTIDADUD, i.CANTIDAD), COALESCE(i.EQUIV_UDBASE, 1),
                        CASE WHEN ISNULL(i.COSTO, 0) = 0 THEN ISNULL(a.COSTO, 0) ELSE i.COSTO END,
@@ -97,7 +101,7 @@ public sealed class StockComprobanteService : IStockComprobanteService
                        COALESCE(@Cuenta, NULLIF(LTRIM(RTRIM(a.CUENTAPROVEEDOR)), ''), ''),
                        CASE WHEN LTRIM(RTRIM(ISNULL(i.IdDeposito, ''))) = '' THEN @Deposito ELSE RIGHT('    ' + LTRIM(RTRIM(i.IdDeposito)), 4) END,
                        @Motivo, @Unidad, @Vendedor, @Moneda, @Cotizacion, i.IDCAJA, ISNULL(i.PorcDto, 0),
-                       @Signo * ISNULL(i.CANT_BL, 0), @Signo * ISNULL(i.CANT_KG, 0), @Signo * ISNULL(i.CANT_M3, 0)
+                       @Signo * ISNULL(i.CANT_BL, 0), @Signo * ISNULL(i.CANT_KG, 0), @Signo * ISNULL(i.CANT_M3, 0), @TcOrigen, @CpteOrigen
                 FROM dbo.V_MV_CPTEINSUMOS i
                 JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = i.IDARTICULO
                 WHERE i.TC = @Tc AND i.IDCOMPROBANTE = @Id AND ISNULL(i.CANTIDAD, 0) <> 0 AND ISNULL(a.NO_CONTROLA_STOCK, 0) = 0;

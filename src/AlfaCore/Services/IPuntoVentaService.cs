@@ -8,6 +8,8 @@ public interface IPuntoVentaService
     Task<PuntoVentaSettingsDto> GetSettingsAsync(CancellationToken ct = default);
     Task SaveSettingsAsync(PuntoVentaSettingsDto settings, CancellationToken ct = default);
     Task ValidarPrerequisitosCobroAsync(string tipoComprobante, CancellationToken ct = default);
+    /// <summary>Comprobantes que una NC / NCFP puede corregir (facturas, débitos, remitos), los más recientes primero; filtra por cuenta y por número.</summary>
+    Task<IReadOnlyList<PuntoVentaComprobanteOrigenDto>> BuscarComprobantesOrigenAsync(string tipoNotaCredito, string cuentaCliente, string texto, CancellationToken ct = default);
     Task<IReadOnlyList<PuntoVentaPaymentMethodDto>> GetPaymentMethodsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PuntoVentaCuentaImputacionDto>> GetCuentasVentasAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PuntoVentaFamilyDto>> GetFamiliasAsync(CancellationToken ct = default);

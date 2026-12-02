@@ -158,10 +158,22 @@
 
         <div class="cfgarca-row cfgarca-row--general">
             <label class="cfgarca-field">
-                Clave para cantidad negativa y cancelación
+                Clave para cancelar, vaciar o cerrar la facturación
                 <input class="cfgarca-input" type="password" @bind="_posSettings.ClaveCancelar"
                        placeholder="Dejar vacío para no pedir clave" autocomplete="new-password" />
                 <small class="cfgarca-hint"><code>TPV_ClaveCancelar</code></small>
+            </label>
+            <label class="cfgarca-field">
+                Clave para cantidades negativas
+                <input class="cfgarca-input" type="password" @bind="_posSettings.ClaveCantidadNegativa"
+                       placeholder="Dejar vacío para no pedir clave" autocomplete="new-password" />
+                <small class="cfgarca-hint"><code>TPV_ClaveCantidadNegativa</code></small>
+            </label>
+            <label class="cfgarca-field">
+                Clave para notas de crédito (NC y NCFP)
+                <input class="cfgarca-input" type="password" @bind="_posSettings.ClaveNotaCredito"
+                       placeholder="Dejar vacío para no pedir clave" autocomplete="new-password" />
+                <small class="cfgarca-hint"><code>TPV_ClaveNotaCredito</code></small>
             </label>
         </div>
 

@@ -657,6 +657,22 @@ Criterio aplicado:
 - Datos que usa: `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `V_MV_STOCK`, `V_TA_CPTE`, `V_MV_CTROL_CPTE`, `TA_CONFIGURACION` (`POS_MUEVE_STOCK` SI por defecto, `DEPOSITODEFAULT`, `MOTIVOSTOCKDEFAULT`, `DESCARGASTOCKREMITOS`, `DESCARGAINSUMOSPRODUCCION`).
 - Observaciones: el POS lo llama desde `PuntoVentaService.RegistrarStockVentaAsync` después de cobrar; si falla no frena la venta y queda en AUX_ERR. `StockNumeracion` es la numeración compartida con Movimientos de stock. Pendiente: anulación de la venta que revierta el stock, insumos por porcentaje y conversión de unidades del insumo. Tests en `StockComprobanteReglasTests` y `StockComprobanteServiceSqlTests` (esta última corre solo con `ALFACORE_TEST_SQL` y siempre revierte).
 
+### PuntoVentaNotaCredito
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaNotaCredito.cs`, `src/AlfaCore/Services/PuntoVentaService.NotaCredito.cs` y el modal «Comprobante origen» de `src/AlfaCore/Components/Pages/VentasPuntoVenta.razor`
+- Propósito: reglas de las notas de crédito del POS (NC y NCFP). No se emiten sin el comprobante origen (FC, ND, TK, TKFC o RM para la NC; FP o RM para la NCFP): se valida en pantalla y otra vez en `CreateSaleAsync` (debe existir y no estar anulado), se graba en `V_MV_CPTE.TCORIGEN`/`COMPROBANTEORIGEN` y se pasa como `TC_Origen`/`IdComprobante_Origen` a las filas de stock. `BuscarComprobantesOrigenAsync` lista los más recientes del cliente. Se piden desde el menú del POS (no hay botón rápido), con permisos `D6054-COMPROBANTE-NC` y `-NCFP` que no se otorgan solos.
+- Datos que usa: `V_MV_CPTE`, `MA_CUENTAS`, `ALFACORE_MENU_WEB`/`ALFACORE_TAREAS_WEB` (script `2026-12-02-002`).
+- Observaciones: pendiente la aplicación contable de la NC contra el comprobante origen (`MV_APLICACION`). Tests en `PuntoVentaNotaCreditoTests`.
+
+### PuntoVentaAutorizacion
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PuntoVentaAutorizacion.cs`
+- Propósito: claves de autorización del POS separadas por motivo: `TPV_ClaveCancelar` (cancelar, vaciar el carrito, cerrar la facturación o quitar un pago), `TPV_ClaveCantidadNegativa` y `TPV_ClaveNotaCredito`. Vacía = no pide. Se cargan en Configuración general de ventas.
+- Datos que usa: `TA_CONFIGURACION` (script `2026-12-02-001`: la clave de cantidad negativa nace con el valor de `TPV_ClaveCancelar` para no cambiar lo que ya pedía).
+- Observaciones: la comparación distingue mayúsculas, como el legacy. Tests en `PuntoVentaAutorizacionTests`.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service
