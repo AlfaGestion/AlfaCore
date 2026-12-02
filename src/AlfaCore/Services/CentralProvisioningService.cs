@@ -101,6 +101,7 @@ public sealed class CentralProvisioningService(
 
             await ApplyPendingUpdatesAsync(target, ct);
             await UpdateCoreConfigurationAsync(target, request, ct);
+            await AplicarAjustesInicialesAsync(target, ct);
             await EnsureLegacyUserAsync(target, request, ct);
 
             await RegisterBaseAsync(request, targetServer, dbName, credentials, ct);
@@ -676,6 +677,32 @@ public sealed class CentralProvisioningService(
         var value = rd.IsDBNull(0) ? string.Empty : Convert.ToString(rd.GetValue(0)) ?? string.Empty;
         var aux = rd.IsDBNull(1) ? string.Empty : Convert.ToString(rd.GetValue(1)) ?? string.Empty;
         return !string.IsNullOrWhiteSpace(value) ? value.Trim() : aux.Trim();
+    }
+
+    /// <summary>
+    /// Ajustes que la plantilla trae pensados para Alfa Gestión de escritorio y que en un alta nueva de la
+    /// web frenan la operación. Hoy: <c>NOFACTURAVENCIDOS = NO</c> (con SI, Ventas → Carga directa no graba:
+    /// el control de deuda vencida no está en la web). Se cambia con <c>RegistroPublico:AjustesIniciales</c>.
+    /// Solo cambia el valor de claves que ya existen; no toca el grupo.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> AjustesIniciales(IConfiguration configuration)
+    {
+        var seccion = configuration.GetSection("RegistroPublico:AjustesIniciales");
+        if (!seccion.Exists())
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["NOFACTURAVENCIDOS"] = "NO" };
+        return seccion.GetChildren()
+            .Where(x => !string.IsNullOrWhiteSpace(x.Key) && x.Value is not null)
+            .ToDictionary(x => x.Key.Trim().ToUpperInvariant(), x => x.Value!.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task AplicarAjustesInicialesAsync(SqlConnection target, CancellationToken ct)
+    {
+        foreach (var (clave, valor) in AjustesIniciales(configuration))
+        {
+            await target.ExecuteAsync(new CommandDefinition(
+                "UPDATE dbo.TA_CONFIGURACION SET VALOR = @Valor WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave",
+                new { Clave = clave, Valor = valor }, cancellationToken: ct));
+        }
     }
 
     private static async Task SaveConfigValueAsync(SqlConnection cn, string detailColumn, string key, string value, CancellationToken ct)

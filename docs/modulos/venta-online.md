@@ -71,7 +71,83 @@ Actualizaciones, y "Volver a cero" restaura.
 - **Pantallas de administración:** varias no revisan permisos por su cuenta (se abren escribiendo la
   dirección). Para la demo, `VentaDemoBanner` devuelve al inicio si el usuario demo entra a usuarios,
   seguridad, actualizaciones, configuración, administrar o auditoría (`VentaDemo:RutasBloqueadas`).
-- La barra DEMO va abajo a la derecha: a la izquierda tapaba el botón Cobrar.
+- La barra DEMO va abajo al centro (a la izquierda tapaba Cobrar del mostrador; a la derecha, el panel de
+  la mesa del salón) y a los 12 segundos se achica sola a una pastilla "DEMO"; tocándola vuelve a abrirse.
+  "Quiero contratarlo" lleva al registro con el plan del punto de venta si la familia lo incluye.
+
+**Repaso completo como visitante (02/12/2026).** Se recorrieron las cuatro demos de punta a punta:
+
+- *Café*: venta de mostrador en proforma; salón con mesa abierta → comanda a Barra y Cocina → "Todo listo"
+  → cobro → mesa libre; carta QR del comensal (ver, pedir, llamar al mozo, pedir la cuenta) y el mozo
+  acepta el pedido QR. Las cajas de los dos puntos de venta quedan abiertas en el estado guardado.
+- *Almacén*: venta con artículo por kilo (0,350) desde la ventana del artículo.
+- *Distribuidora*: pedido por Carga directa grabado como proforma, con PDF.
+- *Servicio técnico*: tablero de tickets, asignación a técnico (3 técnicos cargados) y parte de horas.
+
+Ajustes que salieron del repaso:
+
+- **Actualizaciones después de restaurar:** "Volver a cero" y el reset nocturno aplican las
+  actualizaciones pendientes y salteadas después del `RESTORE`; si no, un estado guardado viejo quedaba
+  sin las tablas nuevas ("No se pudieron cargar los puntos de venta"). Crear demo también las aplica.
+- **Distribuidoras con el sistema completo:** su familia usa el módulo `FULL` (raíz de menú `D`); con
+  los módulos sueltos el menú quedaba solo en Catálogos.
+- **Carga directa en proforma:** `TPV_COMPROBANTE_DEFAULT` también fija el comprobante inicial de
+  Ventas → Carga directa (`CargaComprobantesContexto.TcDefault`), y la demo lleva `USAPROFORMA` y
+  `USAFACTURAPROFORMA` en `SI`.
+- **`NOFACTURAVENCIDOS = NO` en las demos:** la plantilla trae `SI` y la carga directa frena con "La
+  grabación de este circuito requiere incorporar sus controles de reparto, deuda vencida o seguridad
+  contable". *Ojo: afecta también a los clientes nuevos que salen de esa plantilla.*
+- **Tope de IA por demo:** cada cliente central demo queda con `VentaDemo:TopeIaCreditos` (3000 por
+  defecto, aviso al 80 %) para que un visitante no consuma el cupo.
+
+- **Fechas al día:** después de restaurar, `CorrerFechasAsync` corre las columnas de fecha de las tablas
+  de `VentaDemo:CorrerFechasTablas` (por defecto `TICK[_]%` y `ALFACORE[_]PARTES[_]HORAS%`) tantos días
+  como pasaron desde `BackupDoradoUtc`. Así los tickets de servicio técnico no se ven cada día más vencidos.
+  Las ventas no se corren: sus vencimientos impagos son justamente el ejemplo de deuda.
+- **Distribuidora con ventas y deudas:** 8 proformas del 03/11 al 02/12; Almacén La Esquina, Bar Los
+  Amigos, Supermercado Norte y Parrilla Don Julio son de cuenta corriente (condición `10`) y quedan con 6
+  facturas impagas; Kiosco El Paso y Club Atlético Unión pagan de contado.
+- **Una demo por rubro (02/12/2026):** cada rubro de `/sistema` puede tener su demo propia
+  (`VentaRubro.Demo`, clave de hasta 5 letras → cliente central `DEMO{clave}`, usuario `demo.{clave}`,
+  base `AW_DEMO{clave}`) con su negocio y sus productos: librería con útiles, ferretería con herramientas,
+  pizzería con pizzas, etc. Módulos y pantalla inicial salen de la familia. `/demo/{rubro}` prueba primero la
+  demo del rubro y, si todavía no está creada o está pausada, la de su familia
+  (`VentaRubrosCatalogo.DemosParaRubro`). En ese caso la pantalla de ingreso aclara "Es un negocio de
+  ejemplo: el sistema funciona igual para {rubro}". Las demos de familia siguen siendo las de cafetería,
+  almacén, distribuidora de bebidas y servicio técnico de PC. Administrar → Demos lista una fila por demo.
+- **Altas nuevas del registro:** `CentralProvisioningService` aplica `RegistroPublico:AjustesIniciales`
+  (por defecto `NOFACTURAVENCIDOS = NO`) a toda base nueva, demo o cliente.
+
+Quedan para más adelante: factura electrónica real en la demo (certificado de homologación de ARCA, que se
+genera con clave fiscal) y los videos.
+
+**Demos propias por rubro (02/12/2026)**, armadas desde la pantalla como un usuario (artículos con imagen,
+colores de rubro, caja abierta; salón con mesas y carta QR en bar, restaurante y pizzería; clientes, ventas en
+proforma y deudas en distribuidoras; clientes, técnicos y tickets asignados en servicios):
+
+| Rubro | Clave | Base | Negocio |
+|---|---|---|---|
+| Bares | BAR | #4296 `AW_DEMOBAR` | Bar El Farol (salón + barra) |
+| Restaurantes | RESTO | #4304 `AW_DEMORESTO` | Restaurante La Huerta (salón + patio) |
+| Pizzerías | PIZZA | #4309 `AW_DEMOPIZZA` | Pizzería Don Nicola (salón) |
+| Heladerías | HELAD | #4312 `AW_DEMOHELAD` | Heladería Polo Sur |
+| Panaderías | PANAD | #4297 `AW_DEMOPANAD` | Panadería La Espiga (pan por kilo) |
+| Tiendas de ropa | ROPA | #4302 `AW_DEMOROPA` | Tienda Urbana |
+| Ferreterías | FERRE | #4307 `AW_DEMOFERRE` | Ferretería San José |
+| Kioscos | KIOSC | #4311 `AW_DEMOKIOSC` | Maxikiosco La Parada |
+| Librerías | LIBRE | #4295 `AW_DEMOLIBRE` | Librería Papelito |
+| Casas de electricidad | ELECT | #4298 `AW_DEMOELECT` | Electricidad Volta |
+| Pet shops | PETSH | #4303 `AW_DEMOPETSH` | Pet Shop Huellitas |
+| Dietéticas | DIETE | #4308 `AW_DEMODIETE` | Dietética Vida Natural (a granel por kilo) |
+| Mayoristas de alimentos | MAYOR | #4299 `AW_DEMOMAYOR` | Mayorista Central |
+| Distribuidoras de limpieza | LIMPI | #4301 `AW_DEMOLIMPI` | Distribuidora Brillo |
+| Corralones | CORRA | #4306 `AW_DEMOCORRA` | Corralón Los Pinos |
+| Soporte informático | SOPOR | #4300 `AW_DEMOSOPOR` | Soporte IT Ejemplo |
+| Talleres | TALLE | #4305 `AW_DEMOTALLE` | Taller Mecánico Ruta 3 |
+| Servicios con abono | ABONO | #4310 `AW_DEMOABONO` | Alarmas Vigía |
+
+Para volver a armar una: Administrar → Demos → Actualizar reaplica módulos y ajustes de demo (comprobante FP,
+sin emails); después de cargar datos a mano, "Guardar estado actual".
 
 **Las cuatro demos (30/11/2026):**
 

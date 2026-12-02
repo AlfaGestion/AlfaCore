@@ -46,6 +46,7 @@ public sealed partial class VentaDemoAdminService(
     ICentralAdminService centralAdmin,
     IVentaDemoService ventaDemos,
     IServiceScopeFactory scopeFactory,
+    IIaConsumoService iaConsumo,
     IAppEventService appEvents) : IVentaDemoAdminService
 {
     private const string ModuleName = "VentaOnline";
@@ -53,6 +54,8 @@ public sealed partial class VentaDemoAdminService(
     private const string AlfabetoClave = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 
     /// <summary>Claves de menú que el usuario demo nunca ve (si no se configura VentaDemo:MenuExcluido).</summary>
+    private static readonly string[] CorrerFechasPorDefecto = ["TICK[_]%", "ALFACORE[_]PARTES[_]HORAS%"];
+
     private static readonly string[] MenuExcluidoPorDefecto =
     [
         "D015001", "D015002", "D989003", "DCONFIGGENERAL", "DCONFIGWEBPORTAL", "D010185-WEB-CONV-CONFIG"
@@ -75,7 +78,7 @@ public sealed partial class VentaDemoAdminService(
             LEFT JOIN dbo.bases b ON b.id = v.IdBase;
             """, cancellationToken: ct))).ToList();
 
-        return VentaRubrosCatalogo.Familias.Select(f =>
+        return VentaRubrosCatalogo.Demos.Select(f =>
         {
             var fila = filas.FirstOrDefault(x => string.Equals(x.Familia, f.Clave, StringComparison.OrdinalIgnoreCase));
             return new VentaDemoAdminDto
@@ -87,19 +90,19 @@ public sealed partial class VentaDemoAdminService(
                 DbName = fila?.DbName ?? string.Empty,
                 CentralLogin = fila?.CentralLogin ?? LoginDe(f.Clave),
                 NegocioEjemplo = fila?.NegocioEjemplo is { Length: > 0 } n ? n : f.NegocioEjemplo,
-                RutaInicial = fila?.RutaInicial ?? f.RutaInicial,
+                RutaInicial = fila?.RutaInicial ?? f.Familia.RutaInicial,
                 Activo = fila?.Activo ?? false,
                 BackupDorado = fila?.BackupDorado,
                 BackupDoradoUtc = fila?.BackupDoradoUtc,
                 UltimoResetUtc = fila?.UltimoResetUtc,
-                SlugPrueba = f.Rubros.FirstOrDefault()?.Slug ?? f.Clave.ToLowerInvariant()
+                SlugPrueba = f.SlugPrueba
             };
         }).ToList();
     }
 
     public async Task<VentaDemoAdminDto> CrearOActualizarAsync(string familia, string negocioEjemplo, string usuario, CancellationToken ct = default)
     {
-        var fam = BuscarFamilia(familia);
+        var fam = BuscarDemo(familia);
         var negocio = string.IsNullOrWhiteSpace(negocioEjemplo) ? fam.NegocioEjemplo : negocioEjemplo.Trim();
         if (negocio.Length > 100)
             negocio = negocio[..100];
@@ -134,8 +137,9 @@ public sealed partial class VentaDemoAdminService(
                 FROM dbo.bases WHERE LTRIM(RTRIM(idcliente)) = @IdCliente AND dbname = @DbName ORDER BY id;
                 """, new { IdCliente = idCliente, DbName = prov.DatabaseName }, cancellationToken: ct));
 
-            await ActivarModulosAsync(idCliente, fam, usuario, ct);
-            await AplicarActualizacionesSalteadasAsync(baseDemo, usuario, ct);
+            await ActivarModulosAsync(idCliente, fam.Familia, usuario, ct);
+            await FijarTopeIaAsync(idCliente, ct);
+            await AplicarActualizacionesAsync(baseDemo, usuario, ct);
             await PrepararBaseDemoAsync(baseDemo, login, negocio, ct);
 
             await central.ExecuteAsync(new CommandDefinition("""
@@ -147,7 +151,7 @@ public sealed partial class VentaDemoAdminService(
                 ELSE
                     INSERT INTO dbo.VentaDemos (Familia, IdBase, CentralLogin, RutaInicial, NegocioEjemplo, Activo, Clave)
                     VALUES (@Familia, @IdBase, @Login, @Ruta, @Negocio, 1, @Clave);
-                """, new { Familia = fam.Clave, baseDemo.IdBase, Login = login, Ruta = fam.RutaInicial, Negocio = negocio, Clave = clave },
+                """, new { Familia = fam.Clave, baseDemo.IdBase, Login = login, Ruta = fam.Familia.RutaInicial, Negocio = negocio, Clave = clave },
                 cancellationToken: ct));
 
             ventaDemos.LimpiarCache();
@@ -165,7 +169,7 @@ public sealed partial class VentaDemoAdminService(
 
     public async Task GuardarBackupDoradoAsync(string familia, string usuario, CancellationToken ct = default)
     {
-        var fam = BuscarFamilia(familia);
+        var fam = BuscarDemo(familia);
         await using var central = await AbrirCentralAsync(ct);
         var demo = await CargarDemoConBaseAsync(central, fam.Clave, ct);
         var carpeta = CarpetaBackups();
@@ -188,7 +192,7 @@ public sealed partial class VentaDemoAdminService(
 
     public async Task RestaurarAsync(string familia, string motivo, CancellationToken ct = default)
     {
-        var fam = BuscarFamilia(familia);
+        var fam = BuscarDemo(familia);
         await using var central = await AbrirCentralAsync(ct);
         var demo = await CargarDemoConBaseAsync(central, fam.Clave, ct);
         if (string.IsNullOrWhiteSpace(demo.BackupDorado))
@@ -203,7 +207,7 @@ public sealed partial class VentaDemoAdminService(
 
     public async Task CambiarActivoAsync(string familia, bool activo, string usuario, CancellationToken ct = default)
     {
-        var fam = BuscarFamilia(familia);
+        var fam = BuscarDemo(familia);
         await using var central = await AbrirCentralAsync(ct);
         await central.ExecuteAsync(new CommandDefinition(
             "UPDATE dbo.VentaDemos SET Activo = @Activo, ModificadoUtc = GETUTCDATE() WHERE Familia = @Familia;",
@@ -290,12 +294,34 @@ public sealed partial class VentaDemoAdminService(
     }
 
     /// <summary>
-    /// La plantilla puede traer marcada una versión de actualizaciones más nueva que scripts que nunca
-    /// corrió ("salteados": el aprovisionamiento solo aplica lo posterior a esa versión). Se aplican acá
-    /// con la misma rutina de Actualizaciones, en un contexto aparte apuntado a la base demo (no toca la
-    /// sesión de quien está creando la demo).
+    /// Tope mensual de créditos de IA de la demo (VentaDemo:TopeIaCreditos, 3.000 por defecto ≈ USD 3):
+    /// la demo es pública y "Sugerir con IA" y las consultas consumen OpenAI. No es fatal si falla.
     /// </summary>
-    private async Task AplicarActualizacionesSalteadasAsync(FilaBase b, string usuario, CancellationToken ct)
+    private async Task FijarTopeIaAsync(string idCliente, CancellationToken ct)
+    {
+        var tope = configuration.GetValue("VentaDemo:TopeIaCreditos", 3000);
+        if (tope <= 0)
+            return;
+        try
+        {
+            await iaConsumo.SaveTopeAsync(idCliente, tope, 80, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await appEvents.LogErrorAsync(ModuleName, "DemoTopeIa", ex, "No se pudo fijar el tope de IA de la demo.",
+                new { idCliente, tope }, AppEventSeverity.Warning, ct);
+        }
+    }
+
+    /// <summary>
+    /// Deja la base demo con todas las actualizaciones de AlfaCore: las pendientes (más nuevas que su
+    /// versión) y las "salteadas" (la plantilla puede traer marcada una versión más nueva que scripts que
+    /// nunca corrió). Se usa al crear la demo y después de cada restauración: el backup dorado puede ser
+    /// anterior a la última actualización del sistema y sin esto la demo quedaría con la estructura vieja
+    /// (ej. "No se pudieron cargar los puntos de venta") hasta reiniciar el servidor. Corre en un contexto
+    /// aparte apuntado a la base demo (no toca la sesión de quien la usa).
+    /// </summary>
+    private async Task AplicarActualizacionesAsync(FilaBase b, string usuario, CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
         var session = scope.ServiceProvider.GetRequiredService<ISessionService>();
@@ -313,9 +339,16 @@ public sealed partial class VentaDemoAdminService(
         try
         {
             var actualizaciones = scope.ServiceProvider.GetRequiredService<IActualizacionesService>();
-            var resultado = await actualizaciones.AplicarSalteadosAsync($"demo:{usuario}", Environment.MachineName, ct);
-            await appEvents.LogAuditAsync(ModuleName, "DemoSalteados", "VentaDemo", b.DbName,
-                "Actualizaciones salteadas aplicadas en la base demo.", resultado, ct);
+            var pendientes = await actualizaciones.ExecutePendingAsync(new ActualizacionesRunRequest
+            {
+                UsuarioAccion = $"demo:{usuario}",
+                PcAccion = Environment.MachineName,
+                ForzarRutaLocal = true,
+                EsEjecucionAutomatica = true
+            }, ct);
+            var salteados = await actualizaciones.AplicarSalteadosAsync($"demo:{usuario}", Environment.MachineName, ct);
+            await appEvents.LogAuditAsync(ModuleName, "DemoActualizaciones", "VentaDemo", b.DbName,
+                "Actualizaciones aplicadas en la base demo.", new { pendientes.CantidadAplicada, pendientes.VersionFinal, Salteados = salteados.CantidadAplicada }, ct);
         }
         finally
         {
@@ -359,6 +392,11 @@ public sealed partial class VentaDemoAdminService(
         // proforma, que se cobra de punta a punta sin pasar por ARCA.
         await GuardarConfigAsync(cn, "TPV_COMPROBANTE_DEFAULT", "FP", ct);
         await GuardarConfigAsync(cn, "USAPROFORMA", "SI", ct);
+        // Carga de comprobantes (distribuidoras): la proforma tiene que estar entre los tipos ofrecidos.
+        await GuardarConfigAsync(cn, "USAFACTURAPROFORMA", "SI", ct);
+        // La plantilla trae NoFacturaVencidos = SI y la carga de comprobantes todavía no tiene ese control:
+        // con la clave activa frena cualquier grabación ("requiere incorporar sus controles de... deuda vencida").
+        await GuardarConfigAsync(cn, "NOFACTURAVENCIDOS", "NO", ct);
         // El comprobante "de esta PC" se guarda por nombre de equipo y le gana al de la base: la plantilla
         // trae los de las PCs donde se armó. En la demo se borran para que mande TPV_COMPROBANTE_DEFAULT.
         await cn.ExecuteAsync(new CommandDefinition(
@@ -384,7 +422,65 @@ public sealed partial class VentaDemoAdminService(
             RESTORE DATABASE [{db}] FROM DISK = @Archivo WITH REPLACE;
             ALTER DATABASE [{db}] SET MULTI_USER;
             """, new { Archivo = demo.BackupDorado }, commandTimeout: 900, cancellationToken: ct));
+
+        // El estado guardado puede ser de antes de la última actualización de AlfaCore.
+        await AplicarActualizacionesAsync(new FilaBase
+        {
+            IdBase = demo.IdBase,
+            DbServer = demo.DbServer,
+            DbName = demo.DbName,
+            DbUser = demo.DbUser,
+            DbPassword = demo.DbPassword
+        }, "vuelta-a-cero", ct);
+
+        await CorrerFechasAsync(demo, ct);
     }
+
+    /// <summary>
+    /// Corre las fechas de las tablas de <c>VentaDemo:CorrerFechasTablas</c> (patrones LIKE) tantos días como
+    /// pasaron desde que se guardó el estado. Sin esto, en servicio técnico los tickets se ven cada día más
+    /// vencidos y las horas cargadas quedan en semanas viejas.
+    /// </summary>
+    private async Task CorrerFechasAsync(FilaDemoBase demo, CancellationToken ct)
+    {
+        var dias = DiasACorrer(demo.BackupDoradoUtc, DateTime.UtcNow);
+        if (dias <= 0)
+            return;
+
+        var patrones = configuration.GetSection("VentaDemo:CorrerFechasTablas").Get<string[]>() is { Length: > 0 } conf
+            ? conf
+            : CorrerFechasPorDefecto;
+        await using var cn = new SqlConnection(ConexionBase(new FilaBase
+        {
+            IdBase = demo.IdBase,
+            DbServer = demo.DbServer,
+            DbName = demo.DbName,
+            DbUser = demo.DbUser,
+            DbPassword = demo.DbPassword
+        }));
+        await cn.OpenAsync(ct);
+        foreach (var patron in patrones)
+        {
+            var columnas = await cn.QueryAsync<(string Tabla, string Columna)>(new CommandDefinition("""
+                SELECT t.name, c.name
+                FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
+                WHERE t.name LIKE @Patron
+                  AND TYPE_NAME(c.system_type_id) IN ('datetime', 'datetime2', 'date', 'smalldatetime');
+                """, new { Patron = patron }, cancellationToken: ct));
+            foreach (var tabla in columnas.GroupBy(x => x.Tabla))
+            {
+                var sets = string.Join(", ", tabla.Select(x => $"{Corchetes(x.Columna)} = DATEADD(day, @Dias, {Corchetes(x.Columna)})"));
+                await cn.ExecuteAsync(new CommandDefinition($"UPDATE dbo.{Corchetes(tabla.Key)} SET {sets};",
+                    new { Dias = dias }, commandTimeout: 300, cancellationToken: ct));
+            }
+        }
+    }
+
+    /// <summary>Días enteros entre el guardado del estado y hoy (0 si no hay fecha o es de hoy).</summary>
+    public static int DiasACorrer(DateTime? guardadoUtc, DateTime ahoraUtc)
+        => guardadoUtc is { } g && ahoraUtc.Date > g.Date ? (ahoraUtc.Date - g.Date).Days : 0;
+
+    private static string Corchetes(string nombre) => "[" + nombre.Replace("]", "]]") + "]";
 
     // --- Ayudas ---
 
@@ -399,7 +495,8 @@ public sealed partial class VentaDemoAdminService(
 
     private static async Task<FilaDemoBase> CargarDemoConBaseAsync(SqlConnection central, string familia, CancellationToken ct)
         => await central.QuerySingleOrDefaultAsync<FilaDemoBase>(new CommandDefinition("""
-               SELECT v.IdBase, v.BackupDorado, b.dbserver AS DbServer, b.dbname AS DbName
+               SELECT v.IdBase, v.BackupDorado, v.BackupDoradoUtc, b.dbserver AS DbServer, b.dbname AS DbName,
+                      b.dbuser AS DbUser, b.dbpassword AS DbPassword
                FROM dbo.VentaDemos v JOIN dbo.bases b ON b.id = v.IdBase
                WHERE v.Familia = @Familia;
                """, new { Familia = familia }, cancellationToken: ct))
@@ -437,9 +534,9 @@ public sealed partial class VentaDemoAdminService(
             : Path.Combine(padre, "Demos");
     }
 
-    private static VentaFamilia BuscarFamilia(string familia)
-        => VentaRubrosCatalogo.Familias.FirstOrDefault(f => string.Equals(f.Clave, (familia ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
-           ?? throw new AppUserFacingException("Esa familia de rubros no existe.", string.Empty);
+    private static VentaDemoDefinicion BuscarDemo(string clave)
+        => VentaRubrosCatalogo.BuscarDemo(clave)
+           ?? throw new AppUserFacingException("No existe esa demo.", string.Empty);
 
     /// <summary>Código de cliente central de la demo: "DEMO" + las primeras letras de la familia (máx. 9).</summary>
     internal static string IdClienteDe(string familia)
@@ -496,7 +593,10 @@ public sealed partial class VentaDemoAdminService(
     {
         public int IdBase { get; init; }
         public string? BackupDorado { get; init; }
+        public DateTime? BackupDoradoUtc { get; init; }
         public string DbServer { get; init; } = string.Empty;
         public string DbName { get; init; } = string.Empty;
+        public string DbUser { get; init; } = string.Empty;
+        public string DbPassword { get; init; } = string.Empty;
     }
 }

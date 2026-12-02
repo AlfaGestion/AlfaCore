@@ -251,6 +251,7 @@ public static class LandingContenidoCatalogo
                 new("bi-gift", "Prueba gratis", "sin tarjeta"),
                 new("bi-unlock", "Sin permanencia", "lo dejás cuando quieras"),
                 new("bi-person-workspace", "Puesta en marcha y capacitación", "incluidas en el abono"),
+                new("bi-arrow-counterclockwise", "10 días para arrepentirte", "te devolvemos lo que pagaste"),
             ],
             Preguntas =
             [
@@ -270,6 +271,10 @@ public static class LandingContenidoCatalogo
                     "Sí. El punto de venta trabaja sobre los mismos datos de Alfa Gestión: clientes, artículos, precios, stock y caja. No hay que pasar nada de un sistema a otro."),
                 new("¿Tengo que firmar un contrato?",
                     "No. Pagás mes a mes o por año, sin permanencia, y lo dejás cuando quieras."),
+                new("¿Cómo lo doy de baja?",
+                    "Con el botón de baja, abajo de todo en esta página, sin llamar a nadie: completás tus datos y te damos un código de trámite en el momento. No se te cobra el período siguiente."),
+                new("¿Y si me arrepiento?",
+                    "Tenés 10 días corridos desde que contratás para arrepentirte, sin dar explicaciones: con el botón de arrepentimiento te devolvemos lo que pagaste."),
             ],
         },
     ];

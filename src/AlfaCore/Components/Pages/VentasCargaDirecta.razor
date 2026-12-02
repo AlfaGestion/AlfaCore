@@ -627,6 +627,7 @@
             _clienteTexto = $"{_cliente.Codigo} · {_cliente.Descripcion}";
         }
         _draft.UnidadNegocio = contexto.UnidadNegocio;
+        if (!PortalMode) AplicarTcDefault();
         // Las Notas de Pedido del Portal no cobran en el momento de la carga; evitar esta
         // consulta adicional acelera la apertura y la edición sin cambiar el circuito interno.
         if (!PortalMode)
@@ -1127,11 +1128,18 @@
     {
         if (!Terminal) return;
         ReiniciarCarga();
-        _draft.UnidadNegocio = _contexto?.UnidadNegocio ?? ""; AplicarDefaultsUnidad();
+        _draft.UnidadNegocio = _contexto?.UnidadNegocio ?? ""; if (!PortalMode) AplicarTcDefault(); AplicarDefaultsUnidad();
         await BorrarBorradorAsync();
         UpdateHeader(); StateHasChanged();
     }
-    private void ReiniciarCarga()
+    /// <summary>Tipo inicial de la base (TPV_COMPROBANTE_DEFAULT), solo si es uno de los que se ofrecen.</summary>
+    private void AplicarTcDefault()
+    {
+        var tc = _contexto?.TcDefault;
+        if (!string.IsNullOrWhiteSpace(tc) && TiposComprobante.Any(o => o.Value == tc))
+            _draft.Tc = tc;
+    }
+        private void ReiniciarCarga()
     {
         _draft = new(); _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
         _plan = null; _resultado = null; _feedback = null; _operacion = Guid.NewGuid(); _intento = false; _talonario = null;

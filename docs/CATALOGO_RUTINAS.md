@@ -1306,7 +1306,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/VentaDemoAdminService.cs` (+ `CentralVentaDemosSchema.cs`, `VentaDemoResetHostedService.cs`, página `Components/Pages/AdminDemos.razor`)
 - Propósito: crear y mantener las bases de demostración de la página de venta (Administrar → Demos): alta central, base desde la plantilla, módulos, permisos limitados, backup dorado y vuelta a cero nocturna.
-- Datos que usa: `ALFA_CENTRAL.VentaDemos`, `Clientes`, `users`, `bases`, `ClienteModulos`; en la base demo `ALFACORE_TAREAS_WEB`, `ALFACORE_MENU_WEB`, `TA_CONFIGURACION` (`VENTA_DEMO`, `EMAIL_*`); configuración `RegistroPublico:BackupTemplatePath`, `VentaDemo:*`.
+- Datos que usa: `ALFA_CENTRAL.VentaDemos`, `Clientes`, `users`, `bases`, `ClienteModulos`; en la base demo `ALFACORE_TAREAS_WEB`, `ALFACORE_MENU_WEB`, `TA_CONFIGURACION` (`VENTA_DEMO`, `EMAIL_*`, `TPV_COMPROBANTE_DEFAULT`, `USAPROFORMA`, `USAFACTURAPROFORMA`, `NOFACTURAVENCIDOS`); `IIaConsumoService.SaveTopeAsync` (tope de IA del cliente demo); `IActualizacionesService` (pendientes y salteadas después de crear o restaurar); corre fechas de tickets y partes de horas al día después de restaurar (`CorrerFechasAsync`, `VentaDemo:CorrerFechasTablas`); configuración `RegistroPublico:BackupTemplatePath`, `VentaDemo:*`.
 - Observaciones: reusa `ICentralProvisioningService` (mismo aprovisionamiento que el registro público) sin alta oficial en ALFANET2007. El reset nocturno reserva cada demo con un UPDATE atómico para que dos servidores no restauren a la vez.
 
 ### CorreoSalienteService.EsBaseDemoAsync

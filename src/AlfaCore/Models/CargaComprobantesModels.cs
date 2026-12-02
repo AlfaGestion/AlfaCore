@@ -226,6 +226,11 @@ public sealed class CargaComprobantesContexto
     /// <summary>HOMOLOGACION (base de prueba), PRODUCCION (emisión real) o DESHABILITADA (base real sin habilitar).</summary>
     public string ModoEmision { get; set; } = "HOMOLOGACION";
     public string ModoEmisionMotivo { get; set; } = string.Empty;
+    /// <summary>
+    /// Tipo inicial de un comprobante nuevo (TA_CONFIGURACION TPV_COMPROBANTE_DEFAULT). Vacío = factura
+    /// electrónica, como siempre. Lo usan las demos de venta, que no tienen certificado de ARCA.
+    /// </summary>
+    public string TcDefault { get; set; } = string.Empty;
     public bool EmisionReal => ModoEmision == "PRODUCCION";
     public bool PuedeEmitir => ModoEmision != "DESHABILITADA";
     public Guid SesionId { get; set; }

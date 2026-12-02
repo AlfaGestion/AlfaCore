@@ -11,32 +11,71 @@
    También frena las pantallas de administración: varias no revisan permisos por su cuenta y se
    abrirían escribiendo la dirección (VentaDemo:RutasBloqueadas). *@
 
-@if (_demo is not null && !_oculta)
+@if (_demo is not null)
 {
     <HeadContent>
-        <link rel="stylesheet" href="/css/landing-rubros.css?v=20261130b" />
+        <link rel="stylesheet" href="/css/landing-rubros.css?v=20261202a" />
     </HeadContent>
-    <aside class="venta-demo-banner" aria-label="Estás en una demo">
-        <span class="venta-demo-banner__tag">DEMO</span>
-        <span>
-            @(string.IsNullOrWhiteSpace(_demo.NegocioEjemplo) ? "Negocio de ejemplo" : _demo.NegocioEjemplo).
-            Tocá todo: a la noche se vuelve a cero.
-        </span>
-        <a href="/registrarme" target="_top">Contratar para mi negocio</a>
-        @if (!string.IsNullOrWhiteSpace(WhatsAppUrl))
-        {
-            <a href="@WhatsAppUrl" target="_blank" rel="noopener">WhatsApp</a>
-        }
-        <a href="/sistema#rubros" target="_top">Otro rubro</a>
-        <button type="button" class="venta-demo-banner__cerrar" aria-label="Ocultar aviso de demo" @onclick="() => _oculta = true">
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
+    @if (_minimizada)
+    {
+        @* Pastilla chica: abajo al centro no tapa los botones de cobrar (mostrador a la izquierda,
+           panel de mesa a la derecha). Tocándola se vuelve a abrir la barra. *@
+        <button type="button" class="venta-demo-pill" aria-label="Estás en una demo. Ver opciones" @onclick="Expandir">
+            <span class="venta-demo-banner__tag">DEMO</span>
+            <span>@NombreNegocio</span>
+            <i class="bi bi-chevron-up" aria-hidden="true"></i>
         </button>
-    </aside>
+    }
+    else
+    {
+        <aside class="venta-demo-banner" aria-label="Estás en una demo">
+            <span class="venta-demo-banner__tag">DEMO</span>
+            <span>@NombreNegocio. Tocá todo: a la noche se vuelve a cero.</span>
+            <a href="@RegistroUrl" target="_top">Contratar para mi negocio</a>
+            @if (!string.IsNullOrWhiteSpace(WhatsAppUrl))
+            {
+                <a href="@WhatsAppUrl" target="_blank" rel="noopener">WhatsApp</a>
+            }
+            <a href="/sistema#rubros" target="_top">Otro rubro</a>
+            <button type="button" class="venta-demo-banner__cerrar" aria-label="Achicar aviso de demo" @onclick="() => _minimizada = true">
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+        </aside>
+    }
 }
 
 @code {
     private VentaDemoDto? _demo;
-    private bool _oculta;
+    private bool _minimizada;
+    private CancellationTokenSource? _autoMinimizar;
+
+    /// <summary>Segundos que la barra se ve abierta antes de achicarse sola.</summary>
+    private const int SegundosAbierta = 12;
+
+    private string NombreNegocio => string.IsNullOrWhiteSpace(_demo?.NegocioEjemplo) ? "Negocio de ejemplo" : _demo!.NegocioEjemplo;
+
+    /// <summary>Las demos con punto de venta mandan al registro con ese módulo ya elegido.</summary>
+    private string RegistroUrl => VentaRubrosCatalogo.BuscarFamilia(_demo?.Familia)?.Modulos.Contains("POS - PUNTO DE VENTA") == true
+        ? "/registrarme?modulo=punto-de-venta"
+        : "/registrarme";
+
+    private void Expandir()
+    {
+        _minimizada = false;
+        ProgramarMinimizado();
+    }
+
+    private void ProgramarMinimizado()
+    {
+        _autoMinimizar?.Cancel();
+        _autoMinimizar = new CancellationTokenSource();
+        var token = _autoMinimizar.Token;
+        _ = Task.Delay(TimeSpan.FromSeconds(SegundosAbierta), token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            _ = InvokeAsync(() => { _minimizada = true; StateHasChanged(); });
+        }, TaskScheduler.Default);
+    }
     private string? _loginEvaluado;
     private bool _suscripto;
 
@@ -103,10 +142,16 @@
 
         _loginEvaluado = login;
         _demo = string.IsNullOrWhiteSpace(login) ? null : await VentaDemoSvc.GetDemoPorLoginAsync(login);
+        if (_demo is not null)
+        {
+            _minimizada = false;
+            ProgramarMinimizado();
+        }
     }
 
     public void Dispose()
     {
+        _autoMinimizar?.Cancel();
         if (_suscripto)
         {
             AppUserSession.StateChanged -= OnSessionChanged;

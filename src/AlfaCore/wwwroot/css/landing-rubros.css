@@ -424,3 +424,42 @@
 @media print {
     .venta-demo-banner { display: none; }
 }
+
+/* Barra DEMO: abajo al centro (a la izquierda tapaba Cobrar del mostrador; a la derecha, el panel de
+   la mesa del salón). Se achica sola a una pastilla. */
+.venta-demo-banner {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 32px);
+}
+
+.venta-demo-pill {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 1080;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.35);
+    cursor: pointer;
+}
+
+.venta-demo-pill:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+
+@media print {
+    .venta-demo-pill { display: none; }
+}

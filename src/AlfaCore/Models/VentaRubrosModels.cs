@@ -25,7 +25,17 @@ public sealed class VentaFamilia
     public IReadOnlyList<string> Modulos { get; init; } = [];
 }
 
-public sealed record VentaRubro(string Slug, string Nombre);
+/// <summary>
+/// Rubro de la página de venta. <paramref name="Demo"/> es la clave de su demo propia en dbo.VentaDemos
+/// (letras, hasta 5: arma el cliente central DEMO{Demo}); vacía = usa la demo de la familia.
+/// </summary>
+public sealed record VentaRubro(string Slug, string Nombre, string Demo = "", string NegocioEjemplo = "");
+
+/// <summary>
+/// Una demo posible: la de una familia (su rubro principal) o la propia de un rubro. <see cref="Clave"/> es
+/// dbo.VentaDemos.Familia; módulos y pantalla inicial salen siempre de la familia.
+/// </summary>
+public sealed record VentaDemoDefinicion(string Clave, string Titulo, VentaFamilia Familia, string NegocioEjemplo, string SlugPrueba);
 
 /// <summary>Estado de una familia en Administrar → Demos (exista o no su demo).</summary>
 public sealed class VentaDemoAdminDto
@@ -87,11 +97,11 @@ public static class VentaRubrosCatalogo
             Rubros =
             [
                 new("cafeterias", "Cafeterías"),
-                new("bares", "Bares"),
-                new("restaurantes", "Restaurantes"),
-                new("pizzerias", "Pizzerías"),
-                new("heladerias", "Heladerías"),
-                new("panaderias", "Panaderías y confiterías"),
+                new("bares", "Bares", "BAR", "Bar El Farol"),
+                new("restaurantes", "Restaurantes", "RESTO", "Restaurante La Huerta"),
+                new("pizzerias", "Pizzerías", "PIZZA", "Pizzería Don Nicola"),
+                new("heladerias", "Heladerías", "HELAD", "Heladería Polo Sur"),
+                new("panaderias", "Panaderías y confiterías", "PANAD", "Panadería La Espiga"),
             ],
         },
         new VentaFamilia
@@ -106,14 +116,14 @@ public static class VentaRubrosCatalogo
             Modulos = ["POS - PUNTO DE VENTA", "CLIENTES", "CATALOGO"],
             Rubros =
             [
-                new("tiendas-de-ropa", "Tiendas de ropa"),
-                new("ferreterias", "Ferreterías"),
+                new("tiendas-de-ropa", "Tiendas de ropa", "ROPA", "Tienda Urbana"),
+                new("ferreterias", "Ferreterías", "FERRE", "Ferretería San José"),
                 new("almacenes", "Almacenes y despensas"),
-                new("kioscos", "Kioscos y maxikioscos"),
-                new("librerias", "Librerías"),
-                new("casas-de-electricidad", "Casas de electricidad"),
-                new("pet-shops", "Pet shops"),
-                new("dieteticas", "Dietéticas"),
+                new("kioscos", "Kioscos y maxikioscos", "KIOSC", "Maxikiosco La Parada"),
+                new("librerias", "Librerías", "LIBRE", "Librería Papelito"),
+                new("casas-de-electricidad", "Casas de electricidad", "ELECT", "Electricidad Volta"),
+                new("pet-shops", "Pet shops", "PETSH", "Pet Shop Huellitas"),
+                new("dieteticas", "Dietéticas", "DIETE", "Dietética Vida Natural"),
             ],
         },
         new VentaFamilia
@@ -124,13 +134,14 @@ public static class VentaRubrosCatalogo
             Icono = "bi-truck",
             Tono = "distribuidoras",
             NegocioEjemplo = "Distribuidora del Sur",
-            Modulos = ["CLIENTES", "CATALOGO", "CRM"],
+            // FULL: ventas, cobranzas, cuentas corrientes, listas de precios y stock (no hay un módulo suelto de ventas).
+            Modulos = ["FULL", "CLIENTES", "CATALOGO", "CRM"],
             Rubros =
             [
                 new("distribuidoras-de-bebidas", "Distribuidoras de bebidas"),
-                new("mayoristas-de-alimentos", "Mayoristas de alimentos"),
-                new("distribuidoras-de-limpieza", "Distribuidoras de limpieza"),
-                new("corralones", "Corralones"),
+                new("mayoristas-de-alimentos", "Mayoristas de alimentos", "MAYOR", "Mayorista Central"),
+                new("distribuidoras-de-limpieza", "Distribuidoras de limpieza", "LIMPI", "Distribuidora Brillo"),
+                new("corralones", "Corralones", "CORRA", "Corralón Los Pinos"),
             ],
         },
         new VentaFamilia
@@ -145,9 +156,9 @@ public static class VentaRubrosCatalogo
             Rubros =
             [
                 new("servicio-tecnico-pc", "Servicio técnico de PC"),
-                new("soporte-informatico", "Soporte informático"),
-                new("talleres", "Talleres"),
-                new("servicios-con-abono", "Empresas de servicios con abono"),
+                new("soporte-informatico", "Soporte informático", "SOPOR", "Soporte IT Ejemplo"),
+                new("talleres", "Talleres", "TALLE", "Taller Mecánico Ruta 3"),
+                new("servicios-con-abono", "Empresas de servicios con abono", "ABONO", "Alarmas Vigía"),
             ],
         },
     ];
@@ -162,7 +173,38 @@ public static class VentaRubrosCatalogo
         new("bi-whatsapp", "WhatsApp y CRM", "Todas las conversaciones de tus clientes en un lugar, con oportunidades y seguimiento."),
     ];
 
-    /// <summary>Familia del rubro (por slug de rubro o por clave/tono de familia). Null si no existe.</summary>
+    /// <summary>
+    /// Todas las demos: primero la de cada familia (la usan los rubros sin demo propia) y después las propias
+    /// de cada rubro.
+    /// </summary>
+    public static IReadOnlyList<VentaDemoDefinicion> Demos { get; } = Familias
+        .Select(f => new VentaDemoDefinicion(f.Clave,
+            f.Titulo + " — " + string.Join(", ", f.Rubros.Where(r => r.Demo.Length == 0).Select(r => r.Nombre)),
+            f, f.NegocioEjemplo, f.Rubros.FirstOrDefault(r => r.Demo.Length == 0)?.Slug ?? f.Clave.ToLowerInvariant()))
+        .Concat(Familias.SelectMany(f => f.Rubros.Where(r => r.Demo.Length > 0)
+            .Select(r => new VentaDemoDefinicion(r.Demo, r.Nombre, f, r.NegocioEjemplo, r.Slug))))
+        .ToList();
+
+    /// <summary>Demo por su clave de dbo.VentaDemos.Familia. Null si no existe.</summary>
+    public static VentaDemoDefinicion? BuscarDemo(string? clave)
+    {
+        var valor = (clave ?? string.Empty).Trim();
+        return valor.Length == 0 ? null : Demos.FirstOrDefault(d => string.Equals(d.Clave, valor, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Claves de demo a probar para un rubro, en orden: la propia del rubro (si tiene) y la de su familia.
+    /// </summary>
+    public static IReadOnlyList<string> DemosParaRubro(string? rubro)
+    {
+        var familia = BuscarFamilia(rubro);
+        if (familia is null)
+            return [];
+        var propio = familia.Rubros.FirstOrDefault(r => string.Equals(r.Slug, (rubro ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+        return propio is { Demo.Length: > 0 } ? [propio.Demo, familia.Clave] : [familia.Clave];
+    }
+
+    /// <summary>Familia del rubro (por slug de rubro, clave de demo o clave/tono de familia). Null si no existe.</summary>
     public static VentaFamilia? BuscarFamilia(string? rubroOFamilia)
     {
         var valor = (rubroOFamilia ?? string.Empty).Trim();
@@ -172,6 +214,7 @@ public static class VentaRubrosCatalogo
         return Familias.FirstOrDefault(f =>
                    string.Equals(f.Clave, valor, StringComparison.OrdinalIgnoreCase)
                    || string.Equals(f.Tono, valor, StringComparison.OrdinalIgnoreCase)
-                   || f.Rubros.Any(r => string.Equals(r.Slug, valor, StringComparison.OrdinalIgnoreCase)));
+                   || f.Rubros.Any(r => string.Equals(r.Slug, valor, StringComparison.OrdinalIgnoreCase)
+                                        || (r.Demo.Length > 0 && string.Equals(r.Demo, valor, StringComparison.OrdinalIgnoreCase))));
     }
 }

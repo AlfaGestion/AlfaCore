@@ -29,6 +29,13 @@
             case EstadoIngreso.Entrando:
                 <h1>Abriendo la demo…</h1>
                 <p>Estamos preparando @(_demo?.NegocioEjemplo is { Length: > 0 } negocio ? negocio : "el negocio de ejemplo") para que lo pruebes.</p>
+                @* Si el rubro abre la demo de otro (todavía no tiene la suya), se aclara que el sistema es el mismo. *@
+                @if (_demo is not null
+                     && _familia?.Rubros.FirstOrDefault(r => string.Equals(r.Slug, Rubro, StringComparison.OrdinalIgnoreCase)) is { } rubro
+                     && !string.Equals(VentaRubrosCatalogo.BuscarDemo(_demo.Familia)?.SlugPrueba, rubro.Slug, StringComparison.OrdinalIgnoreCase))
+                {
+                    <p>Es un negocio de ejemplo: el sistema funciona igual para @rubro.Nombre.ToLowerInvariant().</p>
+                }
                 break;
 
             case EstadoIngreso.SesionPropia:
@@ -95,7 +102,13 @@
             return;
         }
 
-        _demo = await VentaDemoSvc.GetDemoActivaAsync(_familia.Clave);
+        // Primero la demo propia del rubro; si todavía no está, la de su familia.
+        foreach (var claveDemo in VentaRubrosCatalogo.DemosParaRubro(Rubro))
+        {
+            _demo = await VentaDemoSvc.GetDemoActivaAsync(claveDemo);
+            if (_demo is not null)
+                break;
+        }
         var clave = _demo is null ? null : VentaDemoSvc.GetClaveDemo(_demo);
         if (_demo is null || clave is null)
         {

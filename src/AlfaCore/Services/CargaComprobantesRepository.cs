@@ -38,13 +38,15 @@ public sealed class CargaComprobantesRepository
             FROM dbo.TA_CONFIGURACION
             WHERE LTRIM(RTRIM(CLAVE)) IN ('EntregaParcialRemito','DescargaStockRemitos','CantidadDecimales','CantidadDecimalesVentas',
                 'PreciosFinales','PreciosFinalesNeto','RevalorizaRemitos','PIVA','AjustaRedondeoTotal','PV_EFACTURA',
-                'UsaFacturaProforma','RobaIvaProforma','UsaFacturaProformaSinRegistracion','ArtExentoaNoGrav');
+                'UsaFacturaProforma','RobaIvaProforma','UsaFacturaProformaSinRegistracion','ArtExentoaNoGrav','TPV_COMPROBANTE_DEFAULT');
             """, transaction: transaction, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
         contexto.EntregaParcial = valores.GetValueOrDefault("ENTREGAPARCIALREMITO") == "SI";
         contexto.ArtExentoANoGrav = valores.GetValueOrDefault("ARTEXENTOANOGRAV") == "SI";
         contexto.DescargaStockRemitos = valores.GetValueOrDefault("DESCARGASTOCKREMITOS") == "SI";
         contexto.PreciosFinales = valores.GetValueOrDefault("PRECIOSFINALES") == "SI";
         contexto.UsaFacturaProforma = valores.GetValueOrDefault("USAFACTURAPROFORMA") == "SI";
+        // Tipo con el que arranca un comprobante nuevo (el mismo de la base que usa el punto de venta).
+        contexto.TcDefault = valores.GetValueOrDefault("TPV_COMPROBANTE_DEFAULT", "").Trim().ToUpperInvariant();
         contexto.RobaIvaProforma = valores.GetValueOrDefault("ROBAIVAPROFORMA") == "SI";
         contexto.ProformaSinRegistracion = valores.GetValueOrDefault("USAFACTURAPROFORMASINREGISTRACION") == "SI";
         if (int.TryParse(valores.GetValueOrDefault("PV_EFACTURA"), out var puntoVenta)) contexto.PuntoVentaElectronico = puntoVenta;

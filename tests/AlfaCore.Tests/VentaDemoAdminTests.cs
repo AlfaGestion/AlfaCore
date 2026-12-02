@@ -29,9 +29,30 @@ public sealed class VentaDemoAdminTests
     }
 
     [Fact]
-    public void TodasLasFamiliasTienenIdClienteDistinto()
-        => Assert.Equal(VentaRubrosCatalogo.Familias.Count,
-            VentaRubrosCatalogo.Familias.Select(f => VentaDemoAdminService.IdClienteDe(f.Clave)).Distinct().Count());
+    public void TodasLasDemosTienenIdClienteDistinto()
+        => Assert.Equal(VentaRubrosCatalogo.Demos.Count,
+            VentaRubrosCatalogo.Demos.Select(d => VentaDemoAdminService.IdClienteDe(d.Clave)).Distinct().Count());
+
+    [Fact]
+    public void ClavesDeDemoPorRubro_SonLetrasYHastaCinco()
+    {
+        foreach (var r in VentaRubrosCatalogo.Familias.SelectMany(f => f.Rubros).Where(r => r.Demo.Length > 0))
+        {
+            Assert.True(r.Demo.Length <= 5 && r.Demo.All(char.IsLetter), r.Slug);
+            Assert.False(string.IsNullOrWhiteSpace(r.NegocioEjemplo), r.Slug);
+        }
+    }
+
+    [Fact]
+    public void RubroConDemoPropia_ProbaPrimeroLaSuyaYDespuesLaDeLaFamilia()
+    {
+        Assert.Equal(["LIBRE", "COMERCIO"], VentaRubrosCatalogo.DemosParaRubro("librerias"));
+        Assert.Equal(["COMERCIO"], VentaRubrosCatalogo.DemosParaRubro("almacenes"));
+        Assert.Empty(VentaRubrosCatalogo.DemosParaRubro("no-existe"));
+        Assert.Equal("COMERCIO", VentaRubrosCatalogo.BuscarFamilia("LIBRE")?.Clave);
+        Assert.Equal("librerias", VentaRubrosCatalogo.BuscarDemo("LIBRE")?.SlugPrueba);
+        Assert.Equal("almacenes", VentaRubrosCatalogo.BuscarDemo("COMERCIO")?.SlugPrueba);
+    }
 
     [Fact]
     public void LoginSinArrobaParaQueElUsuarioInternoSeBusquePorNombre()
@@ -77,5 +98,18 @@ public sealed class VentaDemoAdminTests
     {
         foreach (var f in VentaRubrosCatalogo.Familias.Where(f => f.Modulos.Contains("POS - PUNTO DE VENTA")))
             Assert.Equal("ventas/punto-venta", f.RutaInicial);
+    }
+
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("2026-12-02T23:00:00", 0)]
+    [InlineData("2026-11-30T15:00:00", 2)]
+    [InlineData("2026-12-05T10:00:00", 0)]
+    public void DiasACorrer_CuentaDiasEnterosDesdeElGuardado(string? guardado, int esperado)
+    {
+        var ahora = new DateTime(2026, 12, 2, 3, 0, 0, DateTimeKind.Utc);
+        DateTime? g = guardado is null ? null : DateTime.Parse(guardado, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(esperado, VentaDemoAdminService.DiasACorrer(g, ahora));
     }
 }

@@ -45,7 +45,20 @@ Las carga sola `VentaDemoAdminService` en cada base demo (grupo SISTEMA). No se 
 - `TPV_COMPROBANTE_DEFAULT` = `FP`: comprobante con el que arranca el punto de venta cuando el equipo no
   tiene uno propio (`{equipo}_GOUR_CPTE_PC`). Sirve para cualquier base; en la demo evita la factura
   electrónica, porque no tiene certificado de ARCA. En la demo se borran los `{equipo}_GOUR_CPTE_PC`
-  que trae la plantilla.
+  que trae la plantilla. También fija el comprobante inicial de Ventas → Carga directa (si está entre los
+  tipos habilitados).
+- `USAPROFORMA` / `USAFACTURAPROFORMA` = `SI` y `NOFACTURAVENCIDOS` = `NO`: para que la carga directa
+  grabe en proforma sin pedir los controles de deuda vencida.
+
+Configuración del servidor (`appsettings` / `.env`): `VentaDemo:TopeIaCreditos` (3000) es el tope de
+créditos de IA que se le pone a cada cliente central demo. `VentaDemo:CorrerFechasTablas` (lista de patrones
+LIKE; por defecto `TICK[_]%` y `ALFACORE[_]PARTES[_]HORAS%`): tablas cuyas fechas se corren al día al volver
+a cero.
+
+Alta de bases nuevas (registro público y demos): `RegistroPublico:AjustesIniciales` (clave → valor) cambia
+el valor de claves de `TA_CONFIGURACION` que trae la plantilla. Sin la sección se aplica
+`NOFACTURAVENCIDOS = NO`: con `SI`, Ventas → Carga directa no graba porque ese control de deuda vencida no
+está en la web. Solo cambia claves que existen; no toca el grupo.
 
 ## FTP de ALFA NET (imágenes de artículos)
 
