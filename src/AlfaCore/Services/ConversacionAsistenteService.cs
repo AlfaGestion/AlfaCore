@@ -516,13 +516,16 @@ public sealed class ConversacionAsistenteService(IHttpClientFactory httpClientFa
             sb.AppendLine();
             sb.AppendLine("BASE DE CONOCIMIENTO (fragmentos de documentos/instructivos recuperados para esta consulta; usalos como fuente de verdad y no los contradigas):");
             sb.AppendLine(conocimiento);
+            // ALFANET 106 (2026-12-02): a "novedades del programa?" le pasó al cliente un artículo de
+            // AlfaKnowledge marcado "Aviso interno para el equipo" sobre cómo usar AlfaCore por dentro.
+            sb.AppendLine("Estos fragmentos pueden incluir material interno del equipo (avisos internos, instrucciones para quienes atienden, cómo usa la empresa sus propias herramientas). Eso no es para el cliente: no lo cuentes ni lo resumas. Usá sólo lo que responde lo que el cliente preguntó y está pensado para clientes; si nada de eso aplica, o no queda claro qué pregunta (por ejemplo, de qué producto o programa habla), preguntale o derivá.");
         }
 
         var sugerencia = (sugerenciaKnowledge ?? string.Empty).Trim();
         if (sugerencia.Length > 0)
         {
             sb.AppendLine();
-            sb.AppendLine("SUGERENCIA PRELIMINAR DE ALFAKNOWLEDGE (si es consistente con la información y las herramientas, tomala como base principal para responder al cliente):");
+            sb.AppendLine("SUGERENCIA PRELIMINAR DE ALFAKNOWLEDGE (la redactó otro sistema a partir de los fragmentos y no distingue lo interno de lo que es para clientes: revisala contra los fragmentos de la BASE DE CONOCIMIENTO. Si sale de material interno del equipo, o no responde lo que el cliente preguntó, descartala entera. Si no, tomala como base principal para responder):");
             sb.AppendLine(sugerencia);
         }
 
