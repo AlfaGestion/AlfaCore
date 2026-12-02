@@ -117,6 +117,10 @@ public sealed partial class PuntoVentaService(
                 cn,
                 $"{Environment.MachineName.Trim()}_GOUR_CPTE_PC",
                 token);
+            // Sin comprobante propio de este equipo: el de la base (TPV_COMPROBANTE_DEFAULT), si lo hay.
+            // Lo usan, por ejemplo, las demos de venta, que no tienen certificado de ARCA y arrancan en FP.
+            if (string.IsNullOrWhiteSpace(comprobanteHabitual))
+                comprobanteHabitual = await TryReadConfigValueAsync(cn, "TPV_COMPROBANTE_DEFAULT", token);
             var usaProforma = ParseBooleanConfig(await TryReadConfigValueAsync(cn, "USAPROFORMA", token), true);
             var verProformaUsuario = userRow.VerProforma;
             var sucursalConfigurada = await TryReadConfigValueAsync(cn, "TPV_SUCURSAL", token);
@@ -3587,6 +3591,9 @@ public sealed partial class PuntoVentaService(
 
     private async Task<MailConfig> ResolveMailConfigAsync(SqlConnection cn, CancellationToken ct)
     {
+        if (await CorreoSalienteService.EsBaseDemoAsync(cn, ct))
+            throw new AppUserFacingException(CorreoSalienteService.MensajeDemo, string.Empty);
+
         var server = await TryReadConfigValueAsync(cn, "EMAIL_SERVER", ct);
         var port = await TryReadConfigValueAsync(cn, "EMAIL_PORT", ct);
         var account = await TryReadConfigValueAsync(cn, "EMAIL_CTA", ct);

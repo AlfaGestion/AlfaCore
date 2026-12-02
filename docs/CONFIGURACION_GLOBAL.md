@@ -34,6 +34,19 @@ Los archivos nuevos de Conversaciones se guardan una sola vez por contenido (SHA
 
 `DEMO-BASE-REINICIABLE` (CAJA) identifica únicamente `ALFANET_DEMO` en `SERVER-ALFAVB6`. Su valor debe ser `ALFANET_DEMO`. La herramienta de restablecimiento exige esta marca además de validar servidor, nombre interno del respaldo y archivos físicos antes de cerrar conexiones o restaurar. No habilita un reinicio en otras bases ni se distribuye por el actualizador general. Ver [operación y respaldo de la demo](../tools/conciliacion_demo/README.md).
 
+## Demos de venta (Administrar → Demos)
+
+Las carga sola `VentaDemoAdminService` en cada base demo (grupo SISTEMA). No se cargan a mano:
+
+- `VENTA_DEMO` = `SI`: marca la base como demo de venta. Desde ahí no se manda ningún email real
+  (`CorreoSalienteService.EsBaseDemoAsync`).
+- `EMAIL_SERVER` / `EMAIL_PORT` / `EMAIL_CTA` / `EMAIL_PASS` / `EMAIL_SSL`: cuenta inexistente
+  (`smtp.demo.invalid`) para que ningún envío caiga en la cuenta de respaldo de ALFA NET.
+- `TPV_COMPROBANTE_DEFAULT` = `FP`: comprobante con el que arranca el punto de venta cuando el equipo no
+  tiene uno propio (`{equipo}_GOUR_CPTE_PC`). Sirve para cualquier base; en la demo evita la factura
+  electrónica, porque no tiene certificado de ARCA. En la demo se borran los `{equipo}_GOUR_CPTE_PC`
+  que trae la plantilla.
+
 ## FTP de ALFA NET (imágenes de artículos)
 
 Las imágenes de artículos (maestro, catálogos, carrito, punto de venta) se leen y suben al FTP de ALFA NET. Sus credenciales **no** están en el código ni en `TA_CONFIGURACION`: se toman de las variables de entorno `ALFANET_FTP_HOST`, `ALFANET_FTP_USUARIO` y `ALFANET_FTP_CLAVE`, cargadas por el mismo `.env` del servidor (y del equipo de desarrollo). Las lee `AlfaNetFtpCredenciales`. Sin ellas, las imágenes ya cacheadas se siguen viendo, no se descargan ni suben nuevas, y queda un aviso en el log. Interfaces usa ese mismo FTP como destino por defecto cuando su configuración no tiene host, usuario o clave propios. El script `scripts/subir_imagenes_articulos.bat` usa las mismas variables (o las pregunta).

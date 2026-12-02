@@ -37,16 +37,97 @@ Vender AlfaCore como abono mensual con un circuito 100 % online:
     `VentaDemo:Claves:{FAMILIA}` (user-secrets / `appsettings.Server.json` / variable de entorno
     `VentaDemo__Claves__BARES`).
   - Barra "DEMO" arriba de todo mientras el usuario central sea uno de `VentaDemos`.
-- Script central (manual): `docs/base-datos/sql-referencia/venta_demos.sql`.
+- Tabla central `VentaDemos` (`docs/base-datos/sql-referencia/venta_demos.sql`): la crea sola
+  `CentralVentaDemosSchema` la primera vez que se usa Administrar → Demos.
 
-**Para dejarla andando:**
-1. Crear en `ALFA_CENTRAL` un cliente "DEMO" y una base por familia (empezar solo por `BARES`),
-   con un negocio de ejemplo cargado (artículos, mesas, clientes, ventas de días anteriores).
-2. Crear el usuario central demo de esa base (permisos web restringidos: sin Usuarios,
-   Configuración, Actualizaciones ni Administrar).
-3. Ejecutar `venta_demos.sql` y cargar la fila de la familia.
-4. Poner la clave en configuración (`VentaDemo:Claves:BARES`).
-5. ARCA de esa base en homologación (`ARCA_AMBIENTE`), WhatsApp y email sin configurar.
+**Administrar → Demos (`/admin/demos`, `VentaDemoAdminService`), desde 2026-11-30:**
+1. **Crear demo** de una familia: cliente central `DEMO` + familia (ej. `DEMOBARES`), usuario central
+   `demo.bares` con clave generada (se guarda en `VentaDemos.Clave`; `VentaDemo:Claves:{Familia}` en la
+   configuración del servidor tiene prioridad), base nueva restaurada desde la plantilla del registro
+   (`RegistroPublico:BackupTemplatePath`, hoy `C:\AlfaCore\Backups\Plantillas\ALFAWEB_PLANTILLA_curada.bak`
+   en el servidor SQL), módulos de la familia activos (`VentaFamilia.Modulos`), permisos web del usuario
+   demo = todo el menú menos usuarios, autorizaciones, actualizaciones y configuración
+   (`VentaDemo:MenuExcluido` para cambiarlo).
+2. Entrar con **Probar** y cargar el negocio de ejemplo (artículos, mesas, clientes, ventas).
+3. **Guardar estado actual**: `BACKUP ... COPY_ONLY` a `VentaDemo:CarpetaBackups` (por defecto
+   `...\Backups\Demos` al lado de la plantilla), queda en `VentaDemos.BackupDorado`.
+4. Cada noche (`VentaDemo:HoraReset`, 4 a 6 h) `VentaDemoResetHostedService` restaura cada demo activa
+   con estado guardado. La reserva es un `UPDATE` atómico sobre `UltimoResetUtc`: con los dos servidores
+   web prendidos, cada demo se restaura una sola vez. También hay **Volver a cero** manual y **Pausar**.
+
+**Estado al 30/11/2026:** demo **BARES** creada: cliente central `DEMOBARES`, base **#4291 `AW_DEMOBARES`**,
+usuario `demo.bares`, negocio "Café La Esquina" (23 artículos en 4 rubros con color, mostrador
+"CAFE LA ESQUINA" y salón "SALON CAFE" con sectores Salón y Vereda, caja abierta). Estado guardado en
+`C:\AlfaCore\Backups\Demos\AW_DEMOBARES_dorado.bak` (servidor SQL 10.8.0.31). Probado como visitante:
+entra sin registro, vende y cobra en factura proforma, no manda emails, no abre Usuarios/Configuración/
+Actualizaciones, y "Volver a cero" restaura.
+
+- **Plantilla:** la del registro (`ALFAWEB_PLANTILLA_curada.bak`) ya no existe en el servidor SQL. La demo
+  se creó con `C:\AlfaCore\Backups\Plantillas\ALFAEXPRESS.BAK` (12/11). Esa plantilla trae scripts
+  "salteados": Crear demo los aplica (`AplicarActualizacionesSalteadasAsync`).
+- **Sin ARCA:** las demos no tienen certificado (nunca se copia uno real). El punto de venta arranca en
+  factura proforma (`TPV_COMPROBANTE_DEFAULT = FP`). Para mostrar factura electrónica de verdad hace falta
+  un certificado de **homologación** generado con clave fiscal en WSASS.
+- **Pantallas de administración:** varias no revisan permisos por su cuenta (se abren escribiendo la
+  dirección). Para la demo, `VentaDemoBanner` devuelve al inicio si el usuario demo entra a usuarios,
+  seguridad, actualizaciones, configuración, administrar o auditoría (`VentaDemo:RutasBloqueadas`).
+- La barra DEMO va abajo a la derecha: a la izquierda tapaba el botón Cobrar.
+
+**Las cuatro demos (30/11/2026):**
+
+| Familia | Base | Negocio | Datos |
+|---|---|---|---|
+| BARES | #4291 `AW_DEMOBARES` | Café La Esquina | 23 artículos, mostrador, salón (Salón 8 mesas + Vereda 4) |
+| COMERCIO | #4292 `AW_DEMOCOMER` | Almacén Don Pedro | 24 artículos en 6 rubros (fiambres por kilo), mostrador |
+| DISTRIBUIDORAS | #4293 `AW_DEMODISTR` | Distribuidora del Sur | 20 artículos por bulto, 6 clientes |
+| SERVICIOS | #4294 `AW_DEMOSERVI` | Servicio Técnico Ejemplo | 12 servicios/abonos/repuestos, 6 clientes, 7 tickets |
+
+Datos inventados: emails en el dominio reservado `.example` y CUIT de prueba `20-000000NN-D`
+(documento muy bajo, dígito verificador válido) para no apuntar a personas o empresas reales.
+
+**Imágenes de productos:** ícono 3D de **Fluent Emoji** (Microsoft, licencia MIT,
+github.com/microsoft/fluentui-emoji — "Copyright (c) Microsoft Corporation", se conserva este aviso)
+sobre un fondo degradado del color del rubro, 600×600 JPG. Se suben desde Artículos → Seleccionar imagen
+y quedan en el FTP de imágenes (`{cliente}/{base}/imagenes`), no en la base: la vuelta a cero nocturna
+no las borra.
+
+**Protecciones de una base demo:** `TA_CONFIGURACION.VENTA_DEMO = SI` hace que `CorreoSalienteService`
+y el envío de comprobantes del punto de venta contesten "En la demo no se mandan emails de verdad".
+Además se le carga una cuenta de correo inexistente (`EMAIL_*` → `smtp.demo.invalid`) para que ningún
+otro envío caiga en la cuenta de respaldo de ALFA NET.
+
+### Landing de Punto de Venta con estructura de venta completa (2026-11-30)
+
+`/landing/punto-de-venta` sigue el orden de venta de nogosoft.ar, con estilo propio: barra fija,
+portada con un resultado prometido y precio a la vista, franja de confianza, rubros con entrada a
+`/demo/{rubro}`, 12 funciones, destacados (Mercado Pago Point, salón y cocina), 3 pasos, planes con
+botón y garantías, respaldo AlfaNet, preguntas frecuentes, cierre, pie con columnas y WhatsApp flotante.
+
+- Las secciones nuevas son **opcionales** en `LandingContenido` (`Titular`, `CapturaPortada`, `Confianza`,
+  `FamiliasRubros`, `Destacados`, `Pasos`, `Garantias`, `Preguntas`, `MensajeWhatsApp`): cualquier
+  módulo las puede usar; uno sin ellas se ve como antes (con precios formateados y botón por plan).
+- "Sin permanencia" solo aparece si la landing lo declara en `Garantias`.
+- WhatsApp: misma clave `VentaOnline:WhatsAppUrl` que `/sistema`, con el mensaje de la landing ya escrito.
+  **Sin esa clave configurada en el servidor no se muestra ningún botón de WhatsApp.**
+- Solo se prometen funciones verificadas en código (30/11). **No** se prometen: venta sin internet,
+  importador de artículos desde Excel, plan gratis, link de pago de Mercado Pago, botón de baja/arrepentimiento.
+
+- **Captura de portada** (`/img/landing/punto-de-venta/mostrador.webp`): sale de la demo **BARES**
+  (#4291, mostrador "CAFE LA ESQUINA", con las imágenes de producto). Para rehacerla: entrar a
+  `/demo/cafeterias`, cargar una venta sin cobrar y capturar a 1440×900 (escala 2), cerrando la barra DEMO.
+- **Plan elegido**: el botón de cada plan va a `/registrarme?modulo=…&plan={IdPlan}`. El registro lo
+  muestra y lo agrega al link del email (`/verify/{codigo}?plan=N`); al confirmar se contrata ese plan
+  (solo si es un plan visible del módulo). No se guarda en `RegistroPublicoPendiente`.
+- **Botón de baja y de arrepentimiento**: `/baja` y `/arrepentimiento` (`BotonBaja.razor`,
+  `SolicitudBajaService`). Sin login. Guarda el pedido en `ALFA_CENTRAL.dbo.SOLICITUD_BAJA_WEB`
+  (se crea sola la primera vez; script `2026-11-30-001__alfa_central_solicitudes_baja.sql`), le da al
+  cliente un código de trámite en pantalla y por email, y avisa a `VentaOnline:EmailAvisosBaja`
+  (envios@alfagestion.com.ar). **No da de baja nada solo**: ALFA NET corta el abono o devuelve el pago a
+  mano y marca `Estado` (PENDIENTE → PROCESADA / RECHAZADA). Máximo 5 pedidos por IP por hora.
+  Enlazados en el pie de las landings, `/modulos` y `/sistema`.
+
+Pendiente de esta landing: videos; pantalla para ver y procesar los pedidos de baja (hoy se miran en la
+tabla o en el email de aviso).
 
 ### Fase 2 — Reset nocturno y protecciones
 

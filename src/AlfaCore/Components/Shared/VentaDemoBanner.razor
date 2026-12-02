@@ -3,15 +3,18 @@
 @inject AlfaCore.Services.IAppUserSessionService AppUserSession
 @inject AlfaCore.Services.IAppModeService AppMode
 @inject IConfiguration Configuration
+@inject NavigationManager Nav
 @implements IDisposable
 
 @* Barra "DEMO" que se ve mientras el usuario central es uno de ALFA_CENTRAL.dbo.VentaDemos
-   (docs/modulos/venta-online.md). Flotante para no mover el layout de ningún módulo. *@
+   (docs/modulos/venta-online.md). Flotante para no mover el layout de ningún módulo.
+   También frena las pantallas de administración: varias no revisan permisos por su cuenta y se
+   abrirían escribiendo la dirección (VentaDemo:RutasBloqueadas). *@
 
 @if (_demo is not null && !_oculta)
 {
     <HeadContent>
-        <link rel="stylesheet" href="/css/landing-rubros.css?v=20261123a" />
+        <link rel="stylesheet" href="/css/landing-rubros.css?v=20261130b" />
     </HeadContent>
     <aside class="venta-demo-banner" aria-label="Estás en una demo">
         <span class="venta-demo-banner__tag">DEMO</span>
@@ -39,6 +42,16 @@
 
     private string? WhatsAppUrl => Configuration["VentaOnline:WhatsAppUrl"];
 
+    /// <summary>Pantallas (primer tramo de la ruta, sin /{idweb}/{idbase}) que un usuario de demo no abre.</summary>
+    private static readonly string[] RutasBloqueadasPorDefecto =
+    [
+        "usuarios", "seguridad", "actualizaciones", "configuracion-general", "configuracion-web-portal",
+        "admin", "auditoria"
+    ];
+
+    private string[] RutasBloqueadas =>
+        Configuration.GetSection("VentaDemo:RutasBloqueadas").Get<string[]>() is { Length: > 0 } conf ? conf : RutasBloqueadasPorDefecto;
+
     protected override async Task OnInitializedAsync()
     {
         // Las demos son solo de la nube: en instalaciones propias de clientes no hay ALFA_CENTRAL.
@@ -47,12 +60,38 @@
 
         _suscripto = true;
         AppUserSession.StateChanged += OnSessionChanged;
+        Nav.LocationChanged += OnLocationChanged;
         await EvaluarAsync();
+        FrenarSiCorresponde();
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => _ = InvokeAsync(FrenarSiCorresponde);
+
+    /// <summary>Si el usuario de demo entra a una pantalla de administración, lo vuelve al inicio de la demo.</summary>
+    private void FrenarSiCorresponde()
+    {
+        if (_demo is null)
+            return;
+
+        var rel = Nav.ToBaseRelativePath(Nav.Uri);
+        var corte = rel.IndexOfAny(['?', '#']);
+        var partes = (corte < 0 ? rel : rel[..corte]).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // Rutas con base: {idweb}/{idbase}/pantalla/...; sin base: pantalla/...
+        var conBase = partes.Length >= 2 && int.TryParse(partes[1], out _);
+        var pantalla = conBase ? partes.ElementAtOrDefault(2) : partes.ElementAtOrDefault(0);
+        if (string.IsNullOrWhiteSpace(pantalla) || !RutasBloqueadas.Contains(pantalla, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        var inicio = (_demo.RutaInicial ?? string.Empty).Trim('/');
+        var destino = conBase ? $"/{partes[0]}/{partes[1]}" + (inicio.Length == 0 ? string.Empty : "/" + inicio) : "/";
+        Nav.NavigateTo(destino, replace: true);
     }
 
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
         await EvaluarAsync();
+        FrenarSiCorresponde();
         StateHasChanged();
     });
 
@@ -69,6 +108,9 @@
     public void Dispose()
     {
         if (_suscripto)
+        {
             AppUserSession.StateChanged -= OnSessionChanged;
+            Nav.LocationChanged -= OnLocationChanged;
+        }
     }
 }

@@ -1251,6 +1251,40 @@ Criterio aplicado:
 - Datos que usa: `ALFA_CENTRAL.MCP_BASE`, `MCP_ACCESO`, `MCP_REFRESH_TOKEN`, `bases`, `users` (script `2026-11-27-042__alfa_central_mcp_multibase.sql`); en la base del cliente, el esquema `dir` (`2026-11-27-040`).
 - Observaciones: habilitar crea con el usuario SQL registrado para la base un login propio `mcp_ro_<idbase>` (clave aleatoria, permisos del script `005`: solo `SELECT` sobre `dir` e `INSERT` en `IA_LOG_CONSULTAS`), verifica que no lea tablas y guarda la clave cifrada con DPAPI de la máquina (`ClaveBaseMcp`; el MCP corre en el mismo servidor). Habilitar desde el `/admin` de producción. La invitación usa `RegistroPublico:Email*` y la URL `Mcp:UrlPublica`.
 
+## Venta online
+
+### SolicitudBajaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/SolicitudBajaService.cs` (+ `CentralSolicitudesBajaSchema.cs`, página `Components/Pages/BotonBaja.razor`)
+- Propósito: botón de baja y botón de arrepentimiento de la web pública (`/baja`, `/arrepentimiento`): registra el pedido con un código de trámite, se lo manda al cliente por email y avisa a ALFA NET.
+- Datos que usa: `ALFA_CENTRAL.dbo.SOLICITUD_BAJA_WEB` (la crea sola la primera vez; script `2026-11-30-001__alfa_central_solicitudes_baja.sql`), `VentaOnline:EmailAvisosBaja`, cuenta `RegistroPublico:Email*`.
+- Observaciones: no da de baja nada automáticamente; el pedido se procesa a mano y se marca `Estado`. Máximo 5 pedidos por IP por hora y campo trampa contra robots. Ver `docs/modulos/venta-online.md`.
+
+### VentaDemoAdminService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/VentaDemoAdminService.cs` (+ `CentralVentaDemosSchema.cs`, `VentaDemoResetHostedService.cs`, página `Components/Pages/AdminDemos.razor`)
+- Propósito: crear y mantener las bases de demostración de la página de venta (Administrar → Demos): alta central, base desde la plantilla, módulos, permisos limitados, backup dorado y vuelta a cero nocturna.
+- Datos que usa: `ALFA_CENTRAL.VentaDemos`, `Clientes`, `users`, `bases`, `ClienteModulos`; en la base demo `ALFACORE_TAREAS_WEB`, `ALFACORE_MENU_WEB`, `TA_CONFIGURACION` (`VENTA_DEMO`, `EMAIL_*`); configuración `RegistroPublico:BackupTemplatePath`, `VentaDemo:*`.
+- Observaciones: reusa `ICentralProvisioningService` (mismo aprovisionamiento que el registro público) sin alta oficial en ALFANET2007. El reset nocturno reserva cada demo con un UPDATE atómico para que dos servidores no restauren a la vez.
+
+### CorreoSalienteService.EsBaseDemoAsync
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CorreoSalienteService.cs`
+- Propósito: saber si la base activa es una demo de venta (`TA_CONFIGURACION.VENTA_DEMO = SI`) para no mandar emails reales desde ahí.
+- Datos que usa: `TA_CONFIGURACION` de la base.
+- Observaciones: lo usan `ResolverAsync` y el envío de comprobantes del punto de venta; el mensaje para el usuario es `MensajeDemo`.
+
+### CorreoSalienteService.CuentaAlfaNet
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CorreoSalienteService.cs`
+- Propósito: cuenta de envío propia de ALFA NET para mails que no salen de la base de un cliente (web pública); se usa con `EnviarAsync`.
+- Datos que usa: appsettings `RegistroPublico:EmailServer/EmailPort/EmailAccount/EmailPassword/EmailSsl`.
+- Observaciones: devuelve null si el servidor no la tiene configurada. No suma al tope mensual de respaldo, que es por base.
+
 ## Actualizaciones de base de datos
 
 ### ActualizacionesService

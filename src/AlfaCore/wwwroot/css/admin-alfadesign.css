@@ -180,6 +180,18 @@
     gap: var(--alfa-space-4, 4px);
 }
 
+/* Filas con muchas acciones (Administrar → Demos): bajan a otro renglón en vez de salirse de la tabla. */
+.adm-actions-col.adm-actions-col--wrap {
+    white-space: normal;
+    min-width: 340px;
+}
+
+.adm-row-actions--wrap {
+    flex-wrap: wrap;
+    max-width: 340px;
+    margin-left: auto;
+}
+
 .adm-toolbar {
     display: flex;
     flex-wrap: wrap;

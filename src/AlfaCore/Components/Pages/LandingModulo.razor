@@ -1,12 +1,19 @@
 @page "/landing/{Slug}"
 @layout AlfaCore.Components.Layout.PublicLayout
+@using System.Globalization
 @using AlfaCore.Services
 @inject ICentralAdminService AdminService
 @inject IPlanesService PlanesSvc
+@inject IConfiguration Configuration
+
+@* Landing pública de un módulo. Las secciones de venta (rubros con demo, destacados, pasos,
+   garantías, preguntas) son opcionales y salen de LandingContenidoCatalogo: un módulo sin esos
+   datos se ve como antes. Ver docs/modulos/venta-online.md. *@
 
 <PageTitle>@(_contenido?.Nombre ?? "Módulo") | AlfaNet</PageTitle>
 <HeadContent>
-    <link rel="stylesheet" href="/css/landing.css" />
+    <link rel="stylesheet" href="/css/landing.css?v=20261130b" />
+    <link rel="stylesheet" href="/css/landing-rubros.css?v=20261130a" />
     <meta name="description" content="@(_contenido?.MetaDescripcion ?? "Módulos de AlfaNet para hacer crecer tu negocio.")" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="@(_contenido?.Nombre ?? "AlfaNet") — AlfaNet" />
@@ -27,65 +34,104 @@
 }
 else
 {
-    <section class="landing-hero">
-        <div class="landing-hero__bg"></div>
-        <div class="landing-hero__inner">
-            <a href="/modulos" class="landing-brand">
-                <img src="/logos/Logo.png" alt="AlfaNet" />
+    var c = _contenido;
+    var registro = $"/registrarme?modulo={c.Slug}";
+    var familias = c.FamiliasRubros
+        .Select(VentaRubrosCatalogo.BuscarFamilia)
+        .Where(f => f is not null)
+        .Cast<VentaFamilia>()
+        .ToList();
+    var whatsApp = ArmarWhatsApp(c.MensajeWhatsApp);
+    var conCaptura = !string.IsNullOrWhiteSpace(c.CapturaPortada);
+    var textoBotonPrincipal = _planes.Count > 0 ? "Probalo gratis" : "Probar 30 días gratis";
+
+    <header class="venta-topnav landing-topnav">
+        <div class="venta-topnav__inner">
+            <a href="/modulos" class="venta-topnav__brand">
+                <img src="/logos/Logo.png" alt="" />
                 <span>AlfaNet</span>
             </a>
+            <nav class="venta-topnav__links" aria-label="Secciones">
+                <a href="@($"/landing/{c.Slug}#funciones")">Qué hace</a>
+                @if (familias.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#rubros")">Demo</a>
+                }
+                @if (_planes.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#precios")">Precios</a>
+                }
+                @if (c.Preguntas.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#preguntas")">Preguntas</a>
+                }
+            </nav>
+            <div class="venta-topnav__actions">
+                <a href="/login" class="venta-topnav__login">Ingresar</a>
+                <a href="@registro" class="btn btn--primary">@textoBotonPrincipal</a>
+            </div>
+        </div>
+    </header>
 
-            <span class="landing-hero__badge"><i class="bi @_contenido.Icono"></i> Módulo AlfaNet</span>
-            <h1>@_contenido.Nombre</h1>
-            <p class="landing-hero__tagline">@_contenido.Tagline</p>
-            <p class="landing-hero__desc">@_contenido.Descripcion</p>
+    <section class="landing-hero @(conCaptura ? "landing-hero--split" : string.Empty)">
+        <div class="landing-hero__bg"></div>
+        <div class="landing-hero__inner">
+            <div class="landing-hero__text">
+                <span class="landing-hero__badge"><i class="bi @c.Icono"></i> @c.Nombre</span>
+                <h1>@(string.IsNullOrWhiteSpace(c.Titular) ? c.Nombre : c.Titular)</h1>
+                <p class="landing-hero__tagline">@c.Tagline</p>
+                <p class="landing-hero__desc">@c.Descripcion</p>
 
-            <div class="landing-hero__actions">
-                <a href="@($"/registrarme?modulo={_contenido.Slug}")" class="btn btn--primary btn--lg">@(_planes.Count > 0 ? "Empezar ahora" : "Probar 30 días gratis")</a>
-                <a href="/modulos" class="btn btn--ghost btn--lg">Ver todos los módulos</a>
+                <div class="landing-hero__actions">
+                    <a href="@registro" class="btn btn--primary btn--lg">@textoBotonPrincipal</a>
+                    @if (familias.Count > 0)
+                    {
+                        <a href="@($"/landing/{c.Slug}#rubros")" class="btn btn--ghost btn--lg"><i class="bi bi-play-circle"></i> Ver la demo</a>
+                    }
+                    else
+                    {
+                        <a href="/modulos" class="btn btn--ghost btn--lg">Ver todos los módulos</a>
+                    }
+                </div>
+
+                @if (LineaPrecio() is { Length: > 0 } lineaPrecio)
+                {
+                    <p class="landing-hero__price">@lineaPrecio</p>
+                }
+                else if (_planes.Count == 0 && c.Precio > 0)
+                {
+                    <p class="landing-hero__price">Desde <strong>USD @c.Precio.ToString("0.##")/mes</strong> después de la prueba gratuita — sin tarjeta, sin compromiso.</p>
+                }
             </div>
 
-            @if (_planes.Count == 0 && _contenido.Precio > 0)
+            @if (conCaptura)
             {
-                <p class="landing-hero__price">Desde <strong>USD @_contenido.Precio.ToString("0.##")/mes</strong> después de la prueba gratuita — sin tarjeta, sin compromiso.</p>
+                <figure class="landing-hero__captura">
+                    <div class="landing-showcase__bar"><span></span><span></span><span></span></div>
+                    <img src="@c.CapturaPortada" alt="Captura real de @c.Nombre" />
+                    <figcaption>Captura real del sistema, con un negocio de ejemplo.</figcaption>
+                </figure>
             }
         </div>
     </section>
 
-    @if (_planes.Count > 0)
+    @if (c.Confianza.Count > 0)
     {
-        <section class="landing-planes">
-            <div class="landing-planes__inner">
-                <h2>Elegí tu plan</h2>
-                <div class="landing-planes__grid">
-                    @foreach (var plan in _planes)
-                    {
-                        <article class="landing-plan-card" @key="plan.Id">
-                            <strong class="landing-plan-card__name">@plan.Nombre</strong>
-                            <span class="landing-plan-card__price">
-                                @plan.Moneda @plan.Precio.ToString("0.##")<small>@PlanDisplayHelper.FormatPeriodoCorto(plan.TipoFacturacion)</small>
-                            </span>
-                            @if (plan.DiasPrueba > 0)
-                            {
-                                <span class="landing-plan-card__trial"><i class="bi bi-gift-fill"></i> @plan.DiasPrueba días de prueba gratis</span>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(plan.Descripcion))
-                            {
-                                <span class="landing-plan-card__desc">@plan.Descripcion</span>
-                            }
-                        </article>
-                    }
-                </div>
-                <p class="landing-planes__note">Elegís el plan al registrarte. Si el plan tiene prueba gratuita, arranca sola, sin pedirte ningún dato de pago.</p>
+        <section class="venta-confianza landing-confianza" aria-label="Por qué elegirnos">
+            <div class="venta-confianza__inner">
+                @foreach (var item in c.Confianza)
+                {
+                    <span><i class="bi @item.Icono" aria-hidden="true"></i> @item.Titulo <small>@item.Texto</small></span>
+                }
             </div>
         </section>
     }
 
-    @if (_contenido.Capturas.Count > 0)
+    @if (c.Capturas.Count > 0)
     {
         <section class="landing-showcase">
             <div class="landing-showcase__grid">
-                @foreach (var captura in _contenido.Capturas)
+                @foreach (var captura in c.Capturas)
                 {
                     <figure class="landing-showcase__frame">
                         <div class="landing-showcase__bar"><span></span><span></span><span></span></div>
@@ -97,11 +143,55 @@ else
         </section>
     }
 
-    <section class="landing-features">
-        <div class="landing-features__inner">
-            <h2>Qué podés hacer con @_contenido.Nombre</h2>
+    @if (familias.Count > 0)
+    {
+        <section id="rubros" class="venta-rubros">
+            <div class="venta-rubros__inner">
+                <div class="venta-section-head">
+                    <h2>Elegí tu rubro y miralo funcionando</h2>
+                    <p>
+                        Tocá tu tipo de negocio y entrás directo a una demo con un negocio de ejemplo ya cargado,
+                        sin registrarte. Podés vender, cobrar y tocar todo.
+                    </p>
+                </div>
+
+                @foreach (var familia in familias)
+                {
+                    <div class="venta-familia venta-familia--@familia.Tono">
+                        <div class="venta-familia__head">
+                            <span class="venta-familia__icon"><i class="bi @familia.Icono" aria-hidden="true"></i></span>
+                            <h3>@familia.Titulo</h3>
+                            <span class="venta-familia__bajada">@familia.Bajada</span>
+                        </div>
+                        <div class="venta-familia__grid">
+                            @foreach (var rubro in familia.Rubros)
+                            {
+                                <a href="@($"/demo/{rubro.Slug}")" class="venta-rubro">
+                                    <span>@rubro.Nombre</span>
+                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <p class="venta-rubros__otro">
+                    <strong>¿No ves el tuyo?</strong> Si vendés productos o atendés mesas, te sirve igual.
+                    @if (whatsApp is not null)
+                    {
+                        <a href="@whatsApp" target="_blank" rel="noopener">Escribinos por WhatsApp</a>
+                        <text> y te contamos.</text>
+                    }
+                </p>
+            </div>
+        </section>
+    }
+
+    <section id="funciones" class="landing-features">
+        <div class="landing-features__inner @(c.Features.Count > 6 ? "landing-features__inner--ancho" : string.Empty)">
+            <h2>@(c.Destacados.Count > 0 ? "Todo lo que necesitás, en un solo sistema" : $"Qué podés hacer con {c.Nombre}")</h2>
             <div class="landing-features__grid">
-                @foreach (var feature in _contenido.Features)
+                @foreach (var feature in c.Features)
                 {
                     <article class="landing-feature">
                         <span class="landing-feature__icon"><i class="bi @feature.Icono"></i></span>
@@ -112,8 +202,92 @@ else
                     </article>
                 }
             </div>
+
+            @if (c.Destacados.Count > 0)
+            {
+                <div class="landing-destacados">
+                    @foreach (var destacado in c.Destacados)
+                    {
+                        <article class="landing-destacado">
+                            <span class="landing-destacado__icon"><i class="bi @destacado.Icono" aria-hidden="true"></i></span>
+                            <div class="landing-destacado__body">
+                                <h3>@destacado.Titulo</h3>
+                                <p>@destacado.Texto</p>
+                                <ul>
+                                    @foreach (var punto in destacado.Puntos)
+                                    {
+                                        <li><i class="bi bi-check2" aria-hidden="true"></i> @punto</li>
+                                    }
+                                </ul>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
         </div>
     </section>
+
+    @if (c.Pasos.Count > 0)
+    {
+        <section class="venta-pasos">
+            <div class="venta-pasos__inner">
+                <h2>Cómo empezar, en @(c.Pasos.Count == 3 ? "tres" : c.Pasos.Count.ToString(CultureInfo.InvariantCulture)) pasos</h2>
+                <ol class="venta-pasos__grid">
+                    @foreach (var paso in c.Pasos)
+                    {
+                        <li><strong>@paso.Titulo</strong><span>@paso.Texto</span></li>
+                    }
+                </ol>
+                <div class="venta-pasos__cta">
+                    <a href="@registro" class="btn btn--primary btn--lg">Crear mi cuenta</a>
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (_planes.Count > 0)
+    {
+        <section id="precios" class="landing-planes">
+            <div class="landing-planes__inner">
+                <h2>Precios claros, sin sorpresas</h2>
+                <p class="landing-planes__lead">Empezás con la prueba gratis y elegís el plan al crear tu cuenta. Soporte, capacitación y puesta en marcha incluidos.</p>
+                <div class="landing-planes__grid">
+                    @foreach (var plan in _planes)
+                    {
+                        <article class="landing-plan-card" @key="plan.Id">
+                            <strong class="landing-plan-card__name">@plan.Nombre</strong>
+                            <span class="landing-plan-card__price">
+                                @FormatearPrecio(plan)<small>@PlanDisplayHelper.FormatPeriodoCorto(plan.TipoFacturacion)</small>
+                            </span>
+                            @if (plan.DiasPrueba > 0)
+                            {
+                                <span class="landing-plan-card__trial"><i class="bi bi-gift-fill"></i> @plan.DiasPrueba días de prueba gratis</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(plan.Descripcion) && plan.Descripcion.Trim().Length > 1)
+                            {
+                                <span class="landing-plan-card__desc">@plan.Descripcion</span>
+                            }
+                            <a href="@($"{registro}&plan={plan.Id}")" class="btn btn--primary landing-plan-card__cta">@(plan.DiasPrueba > 0 ? "Empezar la prueba" : "Contratar")</a>
+                        </article>
+                    }
+                </div>
+
+                @if (c.Garantias.Count > 0)
+                {
+                    <ul class="landing-garantias">
+                        @foreach (var garantia in c.Garantias)
+                        {
+                            <li><i class="bi @garantia.Icono" aria-hidden="true"></i> <strong>@garantia.Titulo</strong> @garantia.Texto</li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="landing-planes__note">Elegís el plan al registrarte. Si el plan tiene prueba gratuita, arranca sola, sin pedirte ningún dato de pago.</p>
+                }
+            </div>
+        </section>
+    }
 
     <section class="landing-respaldo">
         <div class="landing-respaldo__inner">
@@ -144,25 +318,25 @@ else
         </div>
     </section>
 
-    @if (_contenido.Dependencias.Count > 0)
+    @if (c.Dependencias.Count > 0)
     {
         <section class="landing-deps">
             <div class="landing-deps__inner">
                 <p>
                     <i class="bi bi-link-45deg"></i>
-                    @_contenido.Nombre funciona junto a @string.Join(" y ", _contenido.Dependencias) — se activan automáticamente, sin pasos extra.
+                    @c.Nombre funciona junto a @string.Join(" y ", c.Dependencias) — se activan automáticamente, sin pasos extra.
                 </p>
             </div>
         </section>
     }
 
-    @if (_contenido.Testimonios.Count > 0)
+    @if (c.Testimonios.Count > 0)
     {
         <section class="landing-testimonios">
             <div class="landing-testimonios__inner">
                 <h2>Esto es lo que opinan nuestros clientes</h2>
                 <div class="landing-testimonios__grid">
-                    @foreach (var testimonio in _contenido.Testimonios)
+                    @foreach (var testimonio in c.Testimonios)
                     {
                         <blockquote class="landing-testimonio">
                             <i class="bi bi-quote landing-testimonio__icon"></i>
@@ -174,25 +348,94 @@ else
         </section>
     }
 
+    @if (c.Preguntas.Count > 0)
+    {
+        <section id="preguntas" class="landing-faq">
+            <div class="landing-faq__inner">
+                <h2>Preguntas que nos hacen</h2>
+                @foreach (var pregunta in c.Preguntas)
+                {
+                    <details class="landing-faq__item">
+                        <summary>@pregunta.Pregunta<i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                        <p>@pregunta.Respuesta</p>
+                    </details>
+                }
+                @if (whatsApp is not null)
+                {
+                    <p class="landing-faq__otra">¿Otra duda? <a href="@whatsApp" target="_blank" rel="noopener">Escribinos por WhatsApp</a>.</p>
+                }
+            </div>
+        </section>
+    }
+
     <section class="landing-cta">
         <div class="landing-cta__inner">
-            <h2>Empezá a usar @_contenido.Nombre hoy</h2>
+            <h2>Empezá a usar @c.Nombre hoy</h2>
             <p>
                 @(_planes.Count > 0
-                    ? "Creá tu cuenta, confirmá el email y elegí tu plan."
+                    ? $"Creá tu cuenta en un minuto y probalo gratis con tus datos, sin tarjeta{(SinPermanencia ? " y sin permanencia" : string.Empty)}."
                     : "Creá tu cuenta, confirmá el email y elegí este módulo en la prueba gratuita de 30 días.")
             </p>
-            <a href="@($"/registrarme?modulo={_contenido.Slug}")" class="btn btn--primary btn--lg">Registrarme gratis</a>
+            <a href="@registro" class="btn btn--primary btn--lg">Registrarme gratis</a>
         </div>
     </section>
 
-    <footer class="landing-footer">
-        <span>© @DateTime.Now.Year AlfaNet — Soluciones Informáticas</span>
-        <a href="/modulos">Ver todos los módulos</a>
+    <footer class="landing-footer landing-footer--cols">
+        <div class="landing-footer__cols">
+            <div class="landing-footer__brand">
+                <strong><img src="/logos/Logo.png" alt="" /> AlfaNet</strong>
+                <span>ALFA NET — Soluciones Informáticas. Sistemas de gestión desde 1993.</span>
+            </div>
+            <nav aria-label="El sistema">
+                <strong>@c.Nombre</strong>
+                <a href="@($"/landing/{c.Slug}#funciones")">Qué hace</a>
+                @if (familias.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#rubros")">Ver la demo</a>
+                }
+                @if (_planes.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#precios")">Precios</a>
+                }
+                @if (c.Preguntas.Count > 0)
+                {
+                    <a href="@($"/landing/{c.Slug}#preguntas")">Preguntas frecuentes</a>
+                }
+                <a href="/modulos">Todos los módulos</a>
+            </nav>
+            <nav aria-label="Tu cuenta">
+                <strong>Tu cuenta</strong>
+                <a href="@registro">Registrarme</a>
+                <a href="/login">Ingresar</a>
+            </nav>
+            @if (whatsApp is not null)
+            {
+                <div>
+                    <strong>Hablemos</strong>
+                    <a href="@whatsApp" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Escribinos por WhatsApp</a>
+                </div>
+            }
+        </div>
+        <div class="landing-footer__legal">
+            <span>© @DateTime.Now.Year AlfaNet — Soluciones Informáticas</span>
+            <nav aria-label="Defensa del consumidor">
+                <a href="/baja">Botón de baja</a>
+                <a href="/arrepentimiento">Botón de arrepentimiento</a>
+            </nav>
+        </div>
     </footer>
+
+    @if (whatsApp is not null)
+    {
+        <a href="@whatsApp" class="landing-wa-flotante" target="_blank" rel="noopener" aria-label="Escribinos por WhatsApp">
+            <i class="bi bi-whatsapp" aria-hidden="true"></i>
+        </a>
+    }
 }
 
 @code {
+    private static readonly CultureInfo CulturaAr = CultureInfo.GetCultureInfo("es-AR");
+
     [Parameter] public string Slug { get; set; } = string.Empty;
 
     private LandingContenido? _contenido;
@@ -235,5 +478,50 @@ else
                 }
             }
         }
+    }
+
+    /// <summary>"Sin permanencia" es una promesa comercial: solo se muestra si la landing la declara en sus garantías.</summary>
+    private bool SinPermanencia => _contenido?.Garantias.Any(g => g.Titulo.Contains("permanencia", StringComparison.OrdinalIgnoreCase)) == true;
+
+    /// <summary>"$ 50.000" para pesos; otras monedas con su código (ej. "USD 10").</summary>
+    private static string FormatearPrecio(PlanDto plan)
+    {
+        var simbolo = string.Equals(plan.Moneda, MonedaValores.Ars, StringComparison.OrdinalIgnoreCase) ? "$" : plan.Moneda;
+        var formato = plan.Precio == decimal.Truncate(plan.Precio) ? "N0" : "N2";
+        // Espacio duro: que "$" y el importe no queden en renglones distintos.
+        return $"{simbolo} {plan.Precio.ToString(formato, CulturaAr)}";
+    }
+
+    /// <summary>Línea de precio bajo los botones de la portada, armada con los planes reales.</summary>
+    private string LineaPrecio()
+    {
+        if (_planes.Count == 0)
+            return string.Empty;
+
+        var masBarato = _planes
+            .Where(p => p.TipoFacturacion == PlanTipoFacturacion.Mensual)
+            .OrderBy(p => p.Precio)
+            .FirstOrDefault() ?? _planes.OrderBy(p => p.Precio).First();
+        var diasPrueba = _planes.Max(p => p.DiasPrueba);
+
+        var desde = $"desde {FormatearPrecio(masBarato)}{PlanDisplayHelper.FormatPeriodoCorto(masBarato.TipoFacturacion)}";
+        var cierre = SinPermanencia ? " Sin permanencia." : string.Empty;
+        return diasPrueba > 0
+            ? $"{diasPrueba} días gratis, sin tarjeta. Después, {desde}.{cierre}"
+            : $"Precio {desde}.{cierre}";
+    }
+
+    /// <summary>
+    /// Link de WhatsApp de ventas (configuración VentaOnline:WhatsAppUrl, la misma de /sistema) con el
+    /// mensaje de la landing ya escrito. Null si no está configurado: los botones de WhatsApp no se muestran.
+    /// </summary>
+    private string? ArmarWhatsApp(string mensaje)
+    {
+        var url = Configuration["VentaOnline:WhatsAppUrl"]?.Trim();
+        if (string.IsNullOrWhiteSpace(url))
+            return null;
+        if (string.IsNullOrWhiteSpace(mensaje) || url.Contains("text=", StringComparison.OrdinalIgnoreCase))
+            return url;
+        return $"{url}{(url.Contains('?') ? '&' : '?')}text={Uri.EscapeDataString(mensaje)}";
     }
 }

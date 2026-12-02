@@ -1,0 +1,161 @@
+@page "/baja"
+@page "/arrepentimiento"
+@layout AlfaCore.Components.Layout.PublicLayout
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject ISolicitudBajaService SolicitudBajaSvc
+@inject NavigationManager Nav
+@inject IConfiguration Configuration
+
+@* Botón de baja y botón de arrepentimiento (Defensa del Consumidor). Sin login: alcanza con los datos
+   de contacto. El pedido queda registrado con un código de trámite (SolicitudBajaService). *@
+
+<PageTitle>@(EsArrepentimiento ? "Botón de arrepentimiento" : "Botón de baja") | AlfaNet</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/css/landing.css?v=20261130b" />
+    <link rel="stylesheet" href="/css/landing-rubros.css?v=20261130a" />
+</HeadContent>
+
+<header class="venta-topnav landing-topnav">
+    <div class="venta-topnav__inner">
+        <a href="/modulos" class="venta-topnav__brand">
+            <img src="/logos/Logo.png" alt="" />
+            <span>AlfaNet</span>
+        </a>
+        <div class="venta-topnav__actions">
+            <a href="@(EsArrepentimiento ? "/baja" : "/arrepentimiento")" class="venta-topnav__login">
+                @(EsArrepentimiento ? "Botón de baja" : "Botón de arrepentimiento")
+            </a>
+        </div>
+    </div>
+</header>
+
+<section class="landing-baja">
+    <div class="landing-baja__card">
+        @if (_resultado?.Success == true)
+        {
+            <span class="landing-baja__icono landing-baja__icono--ok"><i class="bi bi-check2-circle" aria-hidden="true"></i></span>
+            <h1>Recibimos tu pedido</h1>
+            <p>Tu código de trámite es</p>
+            <p class="landing-baja__codigo">@_resultado.Codigo</p>
+            <p>
+                @(_resultado.EmailEnviado
+                    ? $"Te lo mandamos también a {_form.Email}. Guardalo: si nos consultás, mencionalo."
+                    : "Anotalo o sacale una foto: si nos consultás, mencionalo.")
+            </p>
+            <p>
+                @(EsArrepentimiento
+                    ? "Si contrataste hace 10 días corridos o menos, te devolvemos lo que pagaste por el mismo medio de pago. Te escribimos para confirmarlo."
+                    : "No se te va a cobrar el período siguiente. Si queda algo pendiente para cerrar la baja, te escribimos.")
+            </p>
+        }
+        else
+        {
+            <span class="landing-baja__icono"><i class="bi @(EsArrepentimiento ? "bi-arrow-counterclockwise" : "bi-box-arrow-right")" aria-hidden="true"></i></span>
+            <h1>@(EsArrepentimiento ? "Botón de arrepentimiento" : "Botón de baja")</h1>
+            <p class="landing-baja__lead">
+                @if (EsArrepentimiento)
+                {
+                    <text>Tenés <strong>10 días corridos</strong> desde que contrataste para arrepentirte, sin dar explicaciones y sin costo. Te devolvemos lo que pagaste.</text>
+                }
+                else
+                {
+                    <text>Das de baja el servicio desde acá, sin llamar a nadie. Completá tus datos y te damos un código de trámite en el momento.</text>
+                }
+            </p>
+
+            <EditForm Model="_form" OnSubmit="EnviarAsync" class="landing-baja__form">
+                <label>
+                    <span>Nombre y apellido, o nombre del negocio *</span>
+                    <InputText @bind-Value="_form.Nombre" autocomplete="name" maxlength="150" />
+                </label>
+                <label>
+                    <span>Email *</span>
+                    <InputText @bind-Value="_form.Email" type="email" autocomplete="email" maxlength="150" />
+                    <small>Ahí te mandamos el código de trámite.</small>
+                </label>
+                <div class="landing-baja__fila">
+                    <label>
+                        <span>CUIT</span>
+                        <InputText @bind-Value="_form.Cuit" inputmode="numeric" maxlength="13" placeholder="Opcional" />
+                    </label>
+                    <label>
+                        <span>Teléfono</span>
+                        <InputText @bind-Value="_form.Telefono" type="tel" autocomplete="tel" maxlength="40" placeholder="Opcional" />
+                    </label>
+                </div>
+                <label>
+                    <span>¿Qué servicio?</span>
+                    <InputSelect @bind-Value="_form.Servicio">
+                        <option value="">Todo lo que tengo contratado</option>
+                        @foreach (var modulo in LandingContenidoCatalogo.Todos)
+                        {
+                            <option value="@modulo.Nombre">@modulo.Nombre</option>
+                        }
+                    </InputSelect>
+                </label>
+                <label>
+                    <span>@(EsArrepentimiento ? "Comentario" : "Motivo")</span>
+                    <InputTextArea @bind-Value="_form.Motivo" rows="3" maxlength="1000" placeholder="Opcional" />
+                </label>
+                @* Campo trampa para robots: invisible para las personas. *@
+                <label class="landing-baja__trampa" aria-hidden="true">
+                    Sitio web <InputText @bind-Value="_form.Trampa" tabindex="-1" autocomplete="off" />
+                </label>
+
+                @if (!string.IsNullOrWhiteSpace(_resultado?.Message))
+                {
+                    <p class="landing-baja__error" role="alert">
+                        @_resultado.Message
+                        @if (!string.IsNullOrWhiteSpace(_resultado.IncidentId))
+                        {
+                            <small>Código de incidente: @_resultado.IncidentId</small>
+                        }
+                    </p>
+                }
+
+                <button type="submit" class="btn btn--primary btn--lg" disabled="@_enviando">
+                    @(_enviando ? "Enviando…" : EsArrepentimiento ? "Quiero arrepentirme" : "Pedir la baja")
+                </button>
+            </EditForm>
+
+            @if (WhatsAppUrl is { Length: > 0 } wa)
+            {
+                <p class="landing-baja__alt">¿Preferís hablarlo? <a href="@wa" target="_blank" rel="noopener">Escribinos por WhatsApp</a>.</p>
+            }
+        }
+    </div>
+</section>
+
+<footer class="landing-footer">
+    <span>© @DateTime.Now.Year AlfaNet — Soluciones Informáticas</span>
+    <a href="/modulos">Ver todos los módulos</a>
+</footer>
+
+@code {
+    private readonly SolicitudBajaRequest _form = new();
+    private SolicitudBajaResultado? _resultado;
+    private bool _enviando;
+
+    private bool EsArrepentimiento => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("arrepentimiento", StringComparison.OrdinalIgnoreCase);
+
+    private string? WhatsAppUrl => Configuration["VentaOnline:WhatsAppUrl"];
+
+    private async Task EnviarAsync()
+    {
+        if (_enviando)
+            return;
+
+        _enviando = true;
+        try
+        {
+            _form.Tipo = EsArrepentimiento ? SolicitudBajaTipo.Arrepentimiento : SolicitudBajaTipo.Baja;
+            _resultado = await SolicitudBajaSvc.RegistrarAsync(_form);
+        }
+        finally
+        {
+            _enviando = false;
+        }
+    }
+}

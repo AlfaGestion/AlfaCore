@@ -13,6 +13,12 @@ public sealed class PublicRegistrationRequest
     public string PublicBaseUrl { get; set; } = string.Empty;
     /// <summary>Slug del módulo elegido en /landing/{slug} (ver LandingContenidoCatalogo) — si viene cargado, la prueba de ese módulo se activa sola al confirmar, sin preguntar de nuevo.</summary>
     public string? ModuloSlug { get; set; }
+    /// <summary>
+    /// Plan elegido en el botón de un plan de la landing (dbo.Planes.Id). Viaja en el link del email
+    /// de confirmación (/verify/{codigo}?plan=N) y al confirmar se contrata ese plan; no se guarda en
+    /// RegistroPublicoPendiente. Solo se respeta si es un plan visible del módulo de la landing.
+    /// </summary>
+    public int? IdPlan { get; set; }
 }
 
 public sealed class PublicRegistrationResult

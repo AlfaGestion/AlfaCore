@@ -12,7 +12,7 @@ namespace AlfaCore.Services;
 public interface ICentralRegistrationService
 {
     Task<PublicRegistrationResult> RegisterAsync(PublicRegistrationRequest request, CancellationToken ct = default);
-    Task<PublicVerificationResult> VerifyAsync(string code, CancellationToken ct = default);
+    Task<PublicVerificationResult> VerifyAsync(string code, int? idPlan = null, CancellationToken ct = default);
 
     /// <summary>
     /// Autoservicio: arranca la prueba gratuita de 30 días para los módulos elegidos justo
@@ -108,7 +108,7 @@ public sealed class CentralRegistrationService(
 
             await UpsertPendingAsync(central, normalized, verificationCode, ct);
 
-            var verificationUrl = BuildVerificationUrl(normalized.PublicBaseUrl, verificationCode);
+            var verificationUrl = BuildVerificationUrl(normalized.PublicBaseUrl, verificationCode, normalized.IdPlan);
             var (companyName, logoUrl) = await ResolveRegistrationBrandingAsync(normalized.PublicBaseUrl, ct);
             await SendVerificationEmailAsync(normalized, companyName, logoUrl, verificationUrl, ct);
 
@@ -165,7 +165,7 @@ public sealed class CentralRegistrationService(
         }
     }
 
-    public async Task<PublicVerificationResult> VerifyAsync(string code, CancellationToken ct = default)
+    public async Task<PublicVerificationResult> VerifyAsync(string code, int? idPlan = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -200,7 +200,7 @@ public sealed class CentralRegistrationService(
                     // devolver el nombre y que Verify.razor salte el selector también en esta visita.
                     string? moduloPreactivadoConfirmado = null;
                     if (!string.IsNullOrWhiteSpace(yaConfirmado.ModuloSlugLanding))
-                        moduloPreactivadoConfirmado = await TryActivarModuloDeLandingAsync(yaConfirmado.IdCliente, yaConfirmado.ModuloSlugLanding, ct);
+                        moduloPreactivadoConfirmado = await TryActivarModuloDeLandingAsync(yaConfirmado.IdCliente, yaConfirmado.ModuloSlugLanding, idPlan, ct);
 
                     return new PublicVerificationResult
                     {
@@ -271,7 +271,7 @@ public sealed class CentralRegistrationService(
 
             string? moduloPreactivado = null;
             if (provisioning.Success && !string.IsNullOrWhiteSpace(pending.ModuloSlug))
-                moduloPreactivado = await TryActivarModuloDeLandingAsync(idCliente, pending.ModuloSlug, ct);
+                moduloPreactivado = await TryActivarModuloDeLandingAsync(idCliente, pending.ModuloSlug, idPlan, ct);
 
             return new PublicVerificationResult
             {
@@ -496,7 +496,9 @@ public sealed class CentralRegistrationService(
             Iva = request.Iva?.Trim() ?? string.Empty,
             RecaptchaToken = request.RecaptchaToken?.Trim() ?? string.Empty,
             PublicBaseUrl = request.PublicBaseUrl?.Trim() ?? string.Empty,
-            ModuloSlug = string.IsNullOrWhiteSpace(request.ModuloSlug) ? null : request.ModuloSlug.Trim()
+            ModuloSlug = string.IsNullOrWhiteSpace(request.ModuloSlug) ? null : request.ModuloSlug.Trim(),
+            // El plan solo tiene sentido junto al módulo de la landing.
+            IdPlan = request.IdPlan is > 0 && !string.IsNullOrWhiteSpace(request.ModuloSlug) ? request.IdPlan : null
         };
 
     private static void ValidateRequest(PublicRegistrationRequest request)
@@ -865,13 +867,14 @@ public sealed class CentralRegistrationService(
         return sb.ToString();
     }
 
-    private static string BuildVerificationUrl(string publicBaseUrl, string code)
+    private static string BuildVerificationUrl(string publicBaseUrl, string code, int? idPlan)
     {
         var baseUrl = string.IsNullOrWhiteSpace(publicBaseUrl)
             ? throw new InvalidOperationException("No se pudo construir la URL pública de verificación.")
             : publicBaseUrl.Trim().TrimEnd('/');
 
-        return $"{baseUrl}/verify/{Uri.EscapeDataString(code)}";
+        var url = $"{baseUrl}/verify/{Uri.EscapeDataString(code)}";
+        return idPlan is > 0 ? $"{url}?plan={idPlan.Value}" : url;
     }
 
     private async Task<RegistrationRow?> LoadRegistrationByCodeAsync(SqlConnection central, string code, CancellationToken ct)
@@ -948,7 +951,7 @@ public sealed class CentralRegistrationService(
     /// la cuenta ya quedó creada igual; devuelve null y Verify.razor cae al selector manual como
     /// si no hubiera venido de una landing.
     /// </summary>
-    private async Task<string?> TryActivarModuloDeLandingAsync(string idCliente, string moduloSlug, CancellationToken ct)
+    private async Task<string?> TryActivarModuloDeLandingAsync(string idCliente, string moduloSlug, int? idPlan, CancellationToken ct)
     {
         try
         {
@@ -973,6 +976,20 @@ public sealed class CentralRegistrationService(
                     IdsModulos = [modulo.Id]
                 }, ct);
 
+                return contenido.Nombre;
+            }
+
+            // Plan elegido en el botón de la landing (viene en el link del email). Solo si es un
+            // plan visible de este módulo: cualquier otro valor se ignora y sigue el camino normal.
+            var planElegido = idPlan is > 0 ? planesVisibles.FirstOrDefault(p => p.Id == idPlan.Value) : null;
+            if (planElegido is not null)
+            {
+                var yaUsoPruebaElegido = await centralAdminService.ClienteYaUsoPruebaModuloAsync(idCliente, modulo.Id, ct);
+                if (!yaUsoPruebaElegido)
+                    await centralAdminService.ContratarPlanAsync(idCliente, planElegido.Id, "auto-registro-landing-plan", ct);
+
+                // Si ya la usó es porque la primera visita al link (a veces un filtro de correo que lo
+                // pre-visita) ya contrató este plan: no se repite y se informa igual.
                 return contenido.Nombre;
             }
 

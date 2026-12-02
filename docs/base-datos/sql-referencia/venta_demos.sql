@@ -1,26 +1,38 @@
--- Venta online (docs/modulos/venta-online.md), fase 1: demos por familia de rubros.
--- Cada fila dice a qué base y con qué usuario central entra /demo/{rubro}.
--- La clave del usuario demo NO va acá: se lee de configuración VentaDemo:Claves:{Familia}.
--- Ejecutar manualmente contra ALFA_CENTRAL — no se aplica solo. Idempotente.
+-- Ejecutar contra ALFA_CENTRAL. No ejecutar en las bases de clientes.
+-- AlfaCore lo aplica solo la primera vez que se usa Administrar → Demos (CentralVentaDemosSchema, mismo
+-- texto); también se puede correr a mano. Idempotente.
+-- Venta online (docs/modulos/venta-online.md): una demo por familia de rubros. /demo/{rubro} entra a esa
+-- base con el usuario central de la demo, sin registro.
+--
+-- VentaDemos: una fila por familia (BARES, COMERCIO, DISTRIBUIDORAS, SERVICIOS).
+--   Clave: clave del usuario central de la demo. La genera Administrar → Demos. No es secreta en la
+--     práctica (la demo entra sola para cualquiera), pero no vive en el repositorio. Si el servidor tiene
+--     VentaDemo:Claves:{Familia} en su configuración, esa tiene prioridad.
+--   BackupDorado: .bak en el servidor SQL con el estado "limpio" de la demo; cada noche se restaura.
+--   UltimoResetUtc: lo marca el proceso nocturno para que dos servidores no restauren a la vez.
+SET NOCOUNT ON;
 
 IF OBJECT_ID(N'dbo.VentaDemos', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.VentaDemos
     (
-        Familia         nvarchar(30)  NOT NULL,   -- BARES | COMERCIO | DISTRIBUIDORAS | SERVICIOS
-        IdBase          int           NOT NULL,   -- dbo.bases de la base demo
-        CentralLogin    nvarchar(100) NOT NULL,   -- usuario central con el que se entra a la demo
-        RutaInicial     nvarchar(200) NOT NULL CONSTRAINT DF_VentaDemos_RutaInicial DEFAULT (N''),  -- ej. ventas/punto-venta (sin / inicial)
-        NegocioEjemplo  nvarchar(100) NOT NULL CONSTRAINT DF_VentaDemos_Negocio DEFAULT (N''),      -- texto de la barra DEMO
-        BackupDorado    nvarchar(400) NULL,       -- fase 2: .bak para el reset nocturno
+        Familia         nvarchar(30)  NOT NULL,
+        IdBase          int           NOT NULL,
+        CentralLogin    nvarchar(100) NOT NULL,
+        RutaInicial     nvarchar(200) NOT NULL CONSTRAINT DF_VentaDemos_RutaInicial DEFAULT (N''),
+        NegocioEjemplo  nvarchar(100) NOT NULL CONSTRAINT DF_VentaDemos_Negocio DEFAULT (N''),
+        BackupDorado    nvarchar(400) NULL,
         Activo          bit           NOT NULL CONSTRAINT DF_VentaDemos_Activo DEFAULT (1),
         ModificadoUtc   datetime      NOT NULL CONSTRAINT DF_VentaDemos_ModificadoUtc DEFAULT (GETUTCDATE()),
         CONSTRAINT PK_VentaDemos PRIMARY KEY CLUSTERED (Familia ASC)
     );
 END;
-GO
 
--- Ejemplo (completar IdBase y login reales antes de ejecutar):
--- IF NOT EXISTS (SELECT 1 FROM dbo.VentaDemos WHERE Familia = N'BARES')
---     INSERT INTO dbo.VentaDemos (Familia, IdBase, CentralLogin, RutaInicial, NegocioEjemplo)
---     VALUES (N'BARES', <IDBASE>, N'demo.bares', N'ventas/punto-venta', N'Café La Esquina');
+IF COL_LENGTH(N'dbo.VentaDemos', N'Clave') IS NULL
+    ALTER TABLE dbo.VentaDemos ADD Clave nvarchar(100) NULL;
+
+IF COL_LENGTH(N'dbo.VentaDemos', N'UltimoResetUtc') IS NULL
+    ALTER TABLE dbo.VentaDemos ADD UltimoResetUtc datetime NULL;
+
+IF COL_LENGTH(N'dbo.VentaDemos', N'BackupDoradoUtc') IS NULL
+    ALTER TABLE dbo.VentaDemos ADD BackupDoradoUtc datetime NULL;
