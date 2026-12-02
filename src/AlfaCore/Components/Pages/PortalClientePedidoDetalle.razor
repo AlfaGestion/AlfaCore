@@ -105,12 +105,13 @@ else
                 }
             </div>
             @* La tarjeta es la misma que se usa para comprobantes de Cuenta Corriente/Cobranza. *@
-            @if (_pedido.Anulada || _pedido.EsPedidoWeb)
+            @if (_pedido.Anulada || _pedido.Facturada || _pedido.EsPedidoWeb)
             {
                 <div class="no-print portal-cliente__detalle-meta-tags">
                     @if (_pedido.EsPedidoWeb) { <AlfaTag Tone="AlfaTagTone.Accent">Pedido Web</AlfaTag> }
                     @if (_pedido.EsPedidoWeb && _pedido.IdCatalogoWeb is { } idCat) { <AlfaTag Tone="AlfaTagTone.Neutral">Catálogo #@idCat</AlfaTag> }
                     @if (_pedido.Anulada) { <AlfaTag Tone="AlfaTagTone.Danger">Anulado</AlfaTag> }
+                    else if (_pedido.Facturada) { <AlfaTag Tone="AlfaTagTone.Accent">Facturado</AlfaTag> }
                 </div>
             }
         }

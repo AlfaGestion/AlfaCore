@@ -71,8 +71,14 @@ public sealed class ArticuloPrecioResolverService : IArticuloPrecioResolverServi
         };
     }
 
-    public async Task<IReadOnlyList<CrmCotizacionArticuloDto>> SearchArticulosAsync(SqlConnection cn, CrmCotizacionPricingContextDto pricing, string texto, int take, CancellationToken ct)
+    public Task<IReadOnlyList<CrmCotizacionArticuloDto>> SearchArticulosAsync(SqlConnection cn, CrmCotizacionPricingContextDto pricing, string texto, int take, CancellationToken ct)
+        => SearchArticulosAsync(cn, pricing, texto, take, ct, soloCarritoWeb: false);
+
+    internal async Task<IReadOnlyList<CrmCotizacionArticuloDto>> SearchArticulosAsync(SqlConnection cn, CrmCotizacionPricingContextDto pricing,
+        string texto, int take, CancellationToken ct, bool soloCarritoWeb)
     {
+        var filtroCarrito = soloCarritoWeb && await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, ct)
+            ? $"AND {ArticulosCarritoWeb.DisponibleSql}" : string.Empty;
         var clase = Math.Clamp(pricing.ClasePrecio, 1, 8);
         var limit = Math.Clamp(take, 1, 100);
 
@@ -115,6 +121,7 @@ public sealed class ArticuloPrecioResolverService : IArticuloPrecioResolverServi
                AND p.TipoLista = 'V'
             WHERE ISNULL(a.Suspendido, 0) <> 1
               AND ISNULL(a.SuspendidoV, 0) <> 1
+              {filtroCarrito}
               {wordFilters}
             ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(a.IDARTICULO))) = @Exacto OR UPPER(LTRIM(RTRIM(ISNULL(a.CODIGOBARRA, '')))) = @Exacto THEN 0
                           WHEN UPPER(LTRIM(RTRIM(a.IDARTICULO))) LIKE @Inicio THEN 1 ELSE 2 END,

@@ -138,16 +138,13 @@ else
                                     <td data-label="Descripción">@(pedido.EsPedidoWeb ? "Pedido web" : "Pedido registrado")</td>
                                     <td data-label="Vencimiento">—</td>
                                     <td data-label="Importe" class="text-end">@Money(pedido.Total)</td>
-                                    <td data-label="Estado"><AlfaTag Tone="@(pedido.Anulada ? AlfaTagTone.Danger : AlfaTagTone.Success)">@(pedido.Anulada ? "Anulado" : "Registrado")</AlfaTag></td>
+                                    <td data-label="Estado"><AlfaTag Tone="@(pedido.Anulada ? AlfaTagTone.Danger : pedido.Facturada ? AlfaTagTone.Accent : AlfaTagTone.Success)">@(pedido.Estado)</AlfaTag></td>
                                     <td data-label="Acciones">
                                         <div class="portal-cliente__pedido-actions">
                                             <a class="btn btn--ghost btn--sm" href="@BuildPortalRoute($"pedidos/{pedido.IdComprobante}")"><i class="bi bi-eye"></i> Ver comprobante</a>
-                                            @if (!pedido.Anulada)
+                                            @if (pedido.PuedeModificar)
                                             {
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="() => EditarPedidoAsync(pedido)">Editar</AlfaButton>
-                                            }
-                                            @if (!pedido.Anulada)
-                                            {
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-trash3" OnClick="() => BorrarPedidoAsync(pedido)">Borrar</AlfaButton>
                                             }
                                         </div>
@@ -352,7 +349,7 @@ else
 
     private Task EditarPedidoAsync(PortalClientePedidoResumenDto pedido)
     {
-        if (pedido.Anulada)
+        if (!pedido.PuedeModificar)
             return Task.CompletedTask;
 
         _pedidoEditorTitulo = $"Editar pedido {pedido.Tc} {pedido.IdComprobanteTexto}";
@@ -370,7 +367,7 @@ else
 
     private async Task BorrarPedidoAsync(PortalClientePedidoResumenDto pedido)
     {
-        if (pedido.Anulada)
+        if (!pedido.PuedeModificar)
             return;
 
         var confirmado = await DialogSvc.ConfirmAsync(

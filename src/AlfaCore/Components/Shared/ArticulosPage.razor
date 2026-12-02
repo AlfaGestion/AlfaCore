@@ -421,6 +421,15 @@
                             <i class="bi bi-speedometer2"></i> Producto para balanza (pesable)
                         </AlfaCheckbox>
                     </div>
+                    @if (_lookups.UsaVisibilidadCarritoWeb)
+                    {
+                        <div class="articulos-form-grid__span2">
+                            <AlfaCheckbox Value="@(_form.IncluirEnCarritoWeb ?? true)" ValueChanged="v => _form.IncluirEnCarritoWeb = v == true">
+                                Incluir en el carrito web
+                            </AlfaCheckbox>
+                            <small class="articulos-field__help">Desmarcá esta opción para ocultar el artículo en los carritos, catálogos públicos y lista de precios del Portal Cliente.</small>
+                        </div>
+                    }
                     @if (_lookups.UsaDestinoPreparacion && _form is not ArticuloDetailDto { UsaTalle: true })
                     {
                         @* Salón: a qué pantalla/comandera va al enviar la comanda. Se guarda en TalleDefault, como Alfa Gestión. *@
@@ -558,6 +567,25 @@
                         </section>
                     </div>
                 </div>
+                    }
+                    else if (_activeTab == ArticuloTab.Equivalencias)
+                    {
+                        @if (_cargandoEquivalencias)
+                        {
+                            <p class="articulos-hint">Cargando equivalencias…</p>
+                        }
+                        else if (_form.Equivalencias is { } equivalencias)
+                        {
+                            <ArticuloEquivalenciasEditor Filas="@equivalencias.Filas"
+                                                        Unidades="@ToLoteOptions(_lookups.Unidades)"
+                                                        Ocupado="@_saving" />
+                        }
+                        else
+                        {
+                            <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="_ => CargarEquivalenciasAsync()">
+                                Volver a cargar equivalencias
+                            </AlfaButton>
+                        }
                     }
                     else if (_activeTab == ArticuloTab.Formula)
                     {
@@ -760,22 +788,23 @@
     private bool _hasPrev;
     private bool _hasNext;
 
-    // La solapa Fórmula aparece solo si la base tiene la tabla de insumos (V_MA_INSUMOS).
-    private IReadOnlyList<AlfaTabItem> _tabItems =>
-        _lookups.UsaFormula
-            ?
-            [
-                new(ArticuloTab.Datos.ToString(), "Datos generales"),
-                new(ArticuloTab.Precios.ToString(), "Precios"),
-                new(ArticuloTab.Listas.ToString(), "Listas de precios"),
-                new(ArticuloTab.Formula.ToString(), "Fórmula")
-            ]
-            :
+    private IReadOnlyList<AlfaTabItem> _tabItems
+    {
+        get
+        {
+            List<AlfaTabItem> tabs =
             [
                 new(ArticuloTab.Datos.ToString(), "Datos generales"),
                 new(ArticuloTab.Precios.ToString(), "Precios"),
                 new(ArticuloTab.Listas.ToString(), "Listas de precios")
             ];
+            if (_lookups.UsaEquivalencias)
+                tabs.Add(new(ArticuloTab.Equivalencias.ToString(), "Equivalencias"));
+            if (_lookups.UsaFormula)
+                tabs.Add(new(ArticuloTab.Formula.ToString(), "Fórmula"));
+            return tabs;
+        }
+    }
 
     private static readonly IReadOnlyList<AlfaSelectOption> PageSizeOptions =
     [
@@ -784,9 +813,10 @@
         new("100", "100 por página")
     ];
 
-    private enum ArticuloTab { Datos, Precios, Listas, Formula }
+    private enum ArticuloTab { Datos, Precios, Listas, Equivalencias, Formula }
     private bool _cargandoListas;
     private bool _cargandoFormula;
+    private bool _cargandoEquivalencias;
 
     protected override async Task OnInitializedAsync()
     {
@@ -2043,6 +2073,35 @@
             await CargarListasAsync();
         if (_activeTab == ArticuloTab.Formula && _form.Formula is null && !_cargandoFormula)
             await CargarFormulaAsync();
+        if (_activeTab == ArticuloTab.Equivalencias && _form.Equivalencias is null && !_cargandoEquivalencias)
+            await CargarEquivalenciasAsync();
+    }
+
+    private async Task CargarEquivalenciasAsync()
+    {
+        var form = _form;
+        if (_isNewMode)
+        {
+            form.Equivalencias = new();
+            return;
+        }
+
+        _cargandoEquivalencias = true;
+        try
+        {
+            var result = await UiOps.RunAsync(() => ArticulosSvc.GetEquivalenciasAsync(form.Codigo),
+                "No se pudieron cargar las equivalencias del artículo.");
+            if (!ReferenceEquals(form, _form))
+                return;
+            if (result.Success)
+                form.Equivalencias = result.Value;
+            else
+                SetFeedback(result.Feedback);
+        }
+        finally
+        {
+            _cargandoEquivalencias = false;
+        }
     }
 
     private async Task CargarFormulaAsync()

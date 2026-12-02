@@ -606,6 +606,7 @@ else
     [Parameter] public string? VolverUrl { get; set; }
     [Parameter] public string? VolverTexto { get; set; }
     [Parameter] public int? ReemplazarPedidoId { get; set; }
+    private bool _pedidoReemplazoValidado;
     private CatalogoClienteLoginPanel? _loginPanel;
     private CatalogosPublicIdentityDto _branding = new();
 
@@ -1465,8 +1466,15 @@ else
     {
         var detalle = await PortalClienteSvc.GetPedidoClienteDetalleAsync(
             CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty, idPedido);
-        if (detalle is null || detalle.Anulada || !detalle.EsPedidoWeb || detalle.IdCatalogoWeb != IdInsert || _catalogo is null)
+        _pedidoReemplazoValidado = detalle is { PuedeModificar: true, EsPedidoWeb: true }
+            && detalle.IdCatalogoWeb == IdInsert && _catalogo is not null;
+        if (!_pedidoReemplazoValidado || detalle is null || _catalogo is null)
+        {
+            _validacionError = detalle?.Facturada == true
+                ? "El pedido ya está facturado y no puede editarse."
+                : "El pedido no está disponible para editarlo desde este carrito.";
             return;
+        }
 
         _carrito.Clear();
         foreach (var linea in detalle.Lineas)
@@ -1611,6 +1619,12 @@ else
         if (_confirmandoPedido || _catalogo is null)
             return;
 
+        if (ReemplazarPedidoId is > 0 && !_pedidoReemplazoValidado)
+        {
+            _confirmFeedback = AppUiMessage.Warning("Pedido sin cambios", "El pedido no está disponible para editarlo.");
+            return;
+        }
+
         _confirmandoPedido = true;
         _confirmFeedback = null;
         await InvokeAsync(StateHasChanged);
@@ -1628,6 +1642,7 @@ else
                 CodigoCliente = codigoCliente,
                 IdWeb = idweb,
                 IdBase = _effectiveIdBase,
+                PedidoAReemplazarId = ReemplazarPedidoId,
                 Lineas = lineas
             }), "No se pudo registrar el pedido");
 
@@ -1641,25 +1656,6 @@ else
             _pedidoResultado = result.Value;
             _carrito.Clear();
             await PersistCarritoAsync();
-
-            if (ReemplazarPedidoId is > 0)
-            {
-                try
-                {
-                    await PortalClienteSvc.AnularPedidoClienteAsync(
-                        CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty,
-                        ReemplazarPedidoId.Value);
-                }
-                catch (Exception ex)
-                {
-                    _confirmFeedback = new AppUiMessage
-                    {
-                        Severity = AppUiFeedbackSeverity.Warning,
-                        Message = "El nuevo pedido se registró, pero no se pudo anular el pedido anterior. Contactá a administración."
-                    };
-                    Logger.LogWarning(ex, "No se pudo reemplazar el pedido anterior {IdPedido}", ReemplazarPedidoId.Value);
-                }
-            }
 
             await PostProcesarConfirmacionAsync();
         }

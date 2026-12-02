@@ -65,8 +65,8 @@ else
                     @if (_resumenCuentaCorriente is not null)
                     {
                         <small class="portal-cliente__card__hint">
-                            Saldo pendiente @MoneyResumen(_resumenCuentaCorriente.SaldoTotal)
-                            @if (_resumenCuentaCorriente.CantidadPendientes > 0)
+                            @(_resumenCuentaCorriente.SaldoTotal < 0 ? "Saldo a favor" : "Saldo actual") @MoneyResumen(Math.Abs(_resumenCuentaCorriente.SaldoTotal))
+                            @if (_resumenCuentaCorriente.TieneDetalleConciliado && _resumenCuentaCorriente.CantidadPendientes > 0)
                             {
                                 <text> · @_resumenCuentaCorriente.CantidadPendientes comprobante(s) pendiente(s)</text>
                             }
@@ -166,7 +166,7 @@ else
                                         </td>
                                         <td data-label="Importe" class="text-end"><strong>@MoneyResumen(pedido.Total)</strong></td>
                                         <td data-label="Estado">
-                                            <AlfaTag Tone="@(pedido.Anulada ? AlfaTagTone.Danger : AlfaTagTone.Success)">@(pedido.Anulada ? "Anulado" : "Registrado")</AlfaTag>
+                                            <AlfaTag Tone="@(pedido.Anulada ? AlfaTagTone.Danger : pedido.Facturada ? AlfaTagTone.Accent : AlfaTagTone.Success)">@(pedido.Estado)</AlfaTag>
                                         </td>
                                         <td data-label="Acciones">
                                             <a class="btn btn--ghost btn--sm" href="@BuildPortalRoute($"pedidos/{pedido.IdComprobante}")">

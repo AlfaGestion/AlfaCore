@@ -22,6 +22,10 @@ El **Catálogo predeterminado** es el que se muestra siempre (catálogo permanen
 
 En **Ventas → Carrito de compras** se configura el carrito con el que los clientes arman pedidos desde los catálogos. [[bi:plus-lg]] **Crear carrito general** habilita un carrito para todos los catálogos; en **Carritos de catálogos** se ven los carritos propios de cada catálogo.
 
+El **Carrito de compra** del Portal Cliente usa la lista de precios de la ficha del cliente. Si la ficha no tiene lista, usa la primera lista de ventas disponible, con prioridad para las vigentes. Si no hay listas de venta, usa los precios del maestro de artículos.
+
+Para ocultar un artículo, abrilo en **Artículos → Datos**, desmarcá **Incluir en el carrito web** y guardá. Esto lo quita de los carritos, catálogos públicos, lista de precios y carga de pedidos del Portal Cliente. Podés volver a marcarlo para publicarlo, siempre que cumpla las condiciones del carrito o del catálogo.
+
 ## Recepción documental
 
 En **Archivos → Interfaces → Recepción documental** se reciben las facturas de proveedores (PDF o imagen) para cargarlas en Compras.

@@ -1,0 +1,51 @@
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Components.Shared.AlfaDesign
+
+<section aria-label="Equivalencias de unidades">
+    <p class="equivalencias-ayuda">El multiplicador indica a cuántas unidades de destino equivale una unidad de origen.</p>
+    @if (Filas.Count == 0)
+    {
+        <p class="equivalencias-ayuda">Este artículo todavía no tiene conversiones cargadas.</p>
+    }
+    @for (var i = 0; i < Filas.Count; i++)
+    {
+        var fila = Filas[i];
+        <div class="equivalencia-fila" @key="(fila.Id, fila.Id == 0 ? i : 0)">
+            <AlfaSelect Label="Unidad de origen" Value="@fila.Unidad" Placeholder="Elegí una unidad"
+                        ValueChanged="v => fila.Unidad = v ?? string.Empty" Options="@Unidades"
+                        Disabled="@(Ocupado || fila.Id != 0)" />
+            <AlfaSelect Label="Unidad de destino" Value="@fila.UnidadEquivalente" Placeholder="Elegí una unidad"
+                        ValueChanged="v => fila.UnidadEquivalente = v ?? string.Empty" Options="@Unidades"
+                        Disabled="@(Ocupado || fila.Id != 0)" />
+            <label class="equivalencia-coeficiente">
+                Multiplicador
+                <input class="form-control" type="number" step="any" disabled="@Ocupado"
+                       value="@(fila.Coeficiente.ToString("R", CultureInfo.InvariantCulture))"
+                       @onchange="e => fila.Coeficiente = ParseCoeficiente(e.Value?.ToString())" />
+            </label>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi bi-trash" Disabled="@Ocupado" OnClick="_ => QuitarFila(fila)">
+                Quitar
+            </AlfaButton>
+        </div>
+    }
+    <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-plus-lg" Disabled="@Ocupado" OnClick="_ => Filas.Add(new())">
+        Agregar equivalencia
+    </AlfaButton>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public List<ArticuloEquivalenciaDto> Filas { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<AlfaSelectOption> Unidades { get; set; } = [];
+    [Parameter] public bool Ocupado { get; set; }
+
+    private static double ParseCoeficiente(string? texto)
+        => double.TryParse(texto, NumberStyles.Float, CultureInfo.InvariantCulture, out var valor) ? valor : 0;
+
+    private void QuitarFila(ArticuloEquivalenciaDto fila)
+    {
+        var indice = Filas.FindIndex(item => ReferenceEquals(item, fila));
+        if (indice >= 0)
+            Filas.RemoveAt(indice);
+    }
+}

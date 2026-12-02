@@ -21,7 +21,7 @@ public sealed class PortalClientePedidosExcelExporter
             ws.Cell(row, 3).Value = pedido.EsPedidoWeb ? "Pedido web" : "Pedido registrado";
             ws.Cell(row, 4).Value = "—";
             ws.Cell(row, 5).Value = pedido.Total; ws.Cell(row, 5).Style.NumberFormat.Format = "$ #,##0.00";
-            ws.Cell(row, 6).Value = pedido.Anulada ? "Anulado" : "Registrado";
+            ws.Cell(row, 6).Value = pedido.Estado;
             row++;
         }
         ws.Row(4).Style.Font.Bold = true;

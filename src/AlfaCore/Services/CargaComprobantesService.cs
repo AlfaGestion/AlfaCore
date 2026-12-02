@@ -76,7 +76,8 @@ public sealed partial class CargaComprobantesService(
         => BuscarArticulosDirectaAsync(new CargaComprobantesDirecta { Cliente = cliente }, texto, ct);
 
     public Task<IReadOnlyList<CrmCotizacionArticuloDto>> BuscarArticulosDirectaAsync(CargaComprobantesDirecta directa, string texto, CancellationToken ct = default)
-        => ExecuteAsync("ArticulosDirecta", (cn, ctx, token) => BuscarArticulosDirectaCoreAsync(cn, ctx, directa, texto, token), ct);
+        => ExecuteAsync("ArticulosDirecta", (cn, ctx, token) => BuscarArticulosDirectaCoreAsync(cn, ctx, directa, texto,
+            catalogosClienteSession?.CurrentClient is not null, token), ct);
 
     /// <summary>Como el POS: código de artículo o cualquiera de sus códigos de barra (CODIGOBARRA..CODIGOBARRA4), exacto.
     /// Null si no existe; regla si existe pero no se puede vender (suspendido o, en Retail, sin precio en la lista).</summary>
@@ -99,18 +100,21 @@ public sealed partial class CargaComprobantesService(
                 """, new { Codigo = buscar }, cancellationToken: token));
             if (encontrado.Id is null) return null;
             if (encontrado.Suspendido) throw new CargaComprobantesReglaException($"El artículo {encontrado.Id} está suspendido para la venta.");
-            var resultados = await BuscarArticulosDirectaCoreAsync(cn, ctx, directa, encontrado.Id, token);
+            var esPortal = catalogosClienteSession?.CurrentClient is not null;
+            if (esPortal)
+                await ArticulosCarritoWeb.ValidarDisponiblesAsync(cn, null, [encontrado.Id], token);
+            var resultados = await BuscarArticulosDirectaCoreAsync(cn, ctx, directa, encontrado.Id, esPortal, token);
             return resultados.FirstOrDefault(x => string.Equals(x.IdArticulo, encontrado.Id, StringComparison.OrdinalIgnoreCase))
                 ?? throw new CargaComprobantesReglaException($"El artículo {encontrado.Id} no tiene precio de venta en la lista del cliente.");
         }, ct);
 
     private static async Task<IReadOnlyList<CrmCotizacionArticuloDto>> BuscarArticulosDirectaCoreAsync(SqlConnection cn, CargaComprobantesContexto ctx,
-        CargaComprobantesDirecta directa, string texto, CancellationToken token)
+        CargaComprobantesDirecta directa, string texto, bool soloCarritoWeb, CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(directa.Cliente)) throw new CargaComprobantesReglaException("Primero elegí el cliente para resolver sus precios.");
             var precios = new ArticuloPrecioResolverService();
             var (pricing, config) = await new CargaComprobantesSeleccionPrecios().ResolverConConfigAsync(cn, ctx.Usuario, directa, token);
-            var resultados = await precios.SearchArticulosAsync(cn, pricing, texto, config.Retail ? 60 : 30, token);
+            var resultados = await precios.SearchArticulosAsync(cn, pricing, texto, config.Retail ? 60 : 30, token, soloCarritoWeb);
             if (!pricing.UsaListas || resultados.Count == 0) return resultados;
             // Precio de lista como la grabación: oferta vigente a la fecha del comprobante e internos separados del final.
             // En Retail se ocultan los artículos sin precio de venta en la lista (el maestro solo tiene costos).
@@ -676,8 +680,13 @@ public sealed partial class CargaComprobantesService(
     private void ValidarSolicitudPortal(CargaComprobantesDirecta directa)
     {
         var clientePortal = catalogosClienteSession?.CurrentClient;
+        directa.EsPedidoPortal = clientePortal is not null;
         if (clientePortal is null)
+        {
+            if (directa.PedidoPortalAReemplazarId.HasValue)
+                throw new CargaComprobantesReglaException("Volvé a ingresar desde el Portal Cliente para editar este pedido.");
             return;
+        }
 
         if (!string.Equals(directa.Tc.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
             throw new CargaComprobantesReglaException("El Portal Cliente solo permite registrar Notas de Pedido.");

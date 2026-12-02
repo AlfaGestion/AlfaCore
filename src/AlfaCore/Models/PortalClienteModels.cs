@@ -65,6 +65,9 @@ public sealed class PortalClientePedidoResumenDto
     public DateTime Fecha { get; set; }
     public decimal Total { get; set; }
     public bool Anulada { get; set; }
+    public bool Facturada { get; set; }
+    public bool PuedeModificar => !Anulada && !Facturada;
+    public string Estado => Anulada ? "Anulado" : Facturada ? "Facturado" : "Registrado";
     public bool EsPedidoWeb { get; set; }
     public int? IdCatalogoWeb { get; set; }
 }
@@ -79,6 +82,8 @@ public sealed class PortalClientePedidoDetalleDto
     public string RazonSocial { get; set; } = string.Empty;
     public decimal Total { get; set; }
     public bool Anulada { get; set; }
+    public bool Facturada { get; set; }
+    public bool PuedeModificar => !Anulada && !Facturada;
     public bool EsPedidoWeb { get; set; }
     public int? IdCatalogoWeb { get; set; }
     public IReadOnlyList<PortalClientePedidoLineaDto> Lineas { get; set; } = [];

@@ -150,6 +150,9 @@ public sealed partial class ArticulosService(
             var precioColumn = await ResolvePrecioVentaColumnAsync(cn, token);
             var precioOfertaSql = await ResolvePrecioOfertaSqlAsync(cn, token);
             var destino = await LeerColumnasDestinoAsync(cn, token);
+            var visibilidadCarritoSql = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, token)
+                ? $"CONVERT(bit, CASE WHEN {ArticulosCarritoWeb.DisponibleSql} THEN 1 ELSE 0 END)"
+                : "CONVERT(bit, NULL)";
             var usaTalleExpr = destino.UsaTalle ? "ISNULL(a.UsaTalle, 0)" : "0";
             // Mismo criterio que el salón (PuntoVentaSalonService.AsignarDestinosAsync): gana C, después B, después R.
             // Con talles (UsaTalle = 1) TalleDefault es el talle real: el destino queda null y no se toca al grabar.
@@ -174,6 +177,7 @@ public sealed partial class ArticulosService(
                     {destinoSql}
                     {usaTalleSql}
                     {costoPorFormulaSql}
+                    {visibilidadCarritoSql} AS IncluirEnCarritoWeb,
                     LTRIM(RTRIM(a.IDARTICULO)) AS Codigo,
                     LTRIM(RTRIM(a.IDARTICULO)) AS CodigoOriginal,
                     ISNULL(LTRIM(RTRIM(a.CODIGOBARRA)), '') AS CodigoBarra,
@@ -270,6 +274,7 @@ public sealed partial class ArticulosService(
 
             return new ArticuloLookupDataDto
             {
+                UsaEquivalencias = await ExisteTablaEquivalenciasAsync(cn, null, token),
                 Rubros = rubros.ToList(),
                 Marcas = marcas.ToList(),
                 Unidades = unidades.ToList(),
@@ -286,6 +291,7 @@ public sealed partial class ArticulosService(
                 OfertaPorDescuento = ParseBool(Get(cfg, "OFERTAPORDESCUENTO")),
                 UsaPerecederos = ParseBool(Get(cfg, "UsaPerecederos")),
                 UsaDestinoPreparacion = (await LeerColumnasDestinoAsync(cn, token)).TalleDefault,
+                UsaVisibilidadCarritoWeb = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, token),
                 UsaFormula = esquemaFormula.TablaInsumos,
                 UsaTareas = usaTareas,
                 Tareas = usaTareas ? await LeerTareasAsync(cn, null, token) : []
@@ -560,6 +566,9 @@ public sealed partial class ArticulosService(
                         throw new InvalidOperationException("El artículo ya no existe en la base activa.");
                 }
 
+                if (request.Equivalencias is { } equivalencias)
+                    await GuardarEquivalenciasAsync(cn, tx, codigo, equivalencias, token);
+
                 if (request.Formula is not null)
                     await GuardarFormulaAsync(cn, tx, codigoCrudo, request.Formula, token);
 
@@ -666,6 +675,9 @@ public sealed partial class ArticulosService(
             var cascada = new ArticuloCascadaResultado();
             if (valorAntes is not null && !string.Equals(valorAntes, await LeerValorArticuloAsync(cn, tx, codigoCrudo, token), StringComparison.Ordinal))
                 cascada = await PropagarCostosAsync(cn, tx, [codigoCrudo], UsuarioQueGraba(), token);
+
+            if (request.IncluirEnCarritoWeb is { } incluirEnCarrito)
+                await ArticulosCarritoWeb.GuardarAsync(cn, tx, codigo, incluirEnCarrito, token);
 
             if (simular)
             {

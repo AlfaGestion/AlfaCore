@@ -135,6 +135,8 @@ public sealed class ListaPreciosClienteService(
         var clase = resolucion.Clase;
         var textoLike = LikeContains(texto);
         var orderBy = BuildOrderBy(agruparPor);
+        var filtroCarrito = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, ct)
+            ? $"AND {ArticulosCarritoWeb.DisponibleSql}" : string.Empty;
 
         var usarLista = !resolucion.UsaMaestro && !string.IsNullOrWhiteSpace(resolucion.IdLista)
             && await SqlObjectExistsAsync(cn, "V_MA_Precios", ct);
@@ -190,6 +192,7 @@ public sealed class ListaPreciosClienteService(
               AND UPPER(LTRIM(RTRIM(ISNULL(p.TipoLista, 'V')))) = 'V'
               AND ISNULL(a.Suspendido, 0) <> 1
               AND ISNULL(a.SuspendidoV, 0) <> 1
+              {filtroCarrito}
               AND (
                     @TextoLike = ''
                     OR UPPER(LTRIM(RTRIM(a.IDARTICULO))) LIKE @TextoLike
@@ -222,6 +225,7 @@ public sealed class ListaPreciosClienteService(
             {categoriaJoin}
             WHERE ISNULL(a.Suspendido, 0) <> 1
               AND ISNULL(a.SuspendidoV, 0) <> 1
+              {filtroCarrito}
               AND (
                     @TextoLike = ''
                     OR UPPER(LTRIM(RTRIM(a.IDARTICULO))) LIKE @TextoLike

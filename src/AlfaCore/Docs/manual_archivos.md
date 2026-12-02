@@ -108,6 +108,12 @@ Maestro de artículos y servicios: código, descripción, costos, precios, IVA, 
 
 Si el borrador de precios está activo, al editar un artículo existente el costo se graba enseguida pero los precios nuevos quedan pendientes en el **Borrador de precios** (ver más abajo). Un artículo nuevo se da de alta con sus precios directamente.
 
+### Equivalencias de unidades
+
+Abrí la ficha del artículo y entrá en **Equivalencias**. Tocá **Agregar equivalencia**, elegí las unidades de origen y destino e ingresá el multiplicador. Por ejemplo, para un bulto de 6 botellas, elegí **Bulto** como origen, **Unidad** como destino y escribí **6**.
+
+Podés corregir el multiplicador o quitar un renglón. Para cambiar las unidades de una equivalencia, quitá el renglón y agregá otro con las unidades correctas. Tocá **Guardar** en la ficha para aplicar los cambios. Las conversiones de ese artículo se comparten con Alfa Gestión.
+
 ### Imagen del artículo
 
 En **Imagen del artículo**:

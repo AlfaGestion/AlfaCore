@@ -1375,7 +1375,7 @@ public sealed class InterfacesCatalogosService(
 
             for (var intento = 1; intento <= maxIntentos; intento++)
             {
-                await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
+                await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
                 try
                 {
                     await using (var lockCmd = new SqlCommand(
@@ -1386,6 +1386,9 @@ public sealed class InterfacesCatalogosService(
                         await lockCmd.ExecuteNonQueryAsync(ct);
                     }
 
+                    await ArticulosCarritoWeb.ValidarDisponiblesAsync(cn, tx, lineasResueltas.Select(x => x.Articulo.IdArticulo), ct);
+                    if (request.PedidoAReemplazarId is > 0)
+                        await PedidoPortalSql.AnularEditableAsync(cn, tx, cliente.Codigo, request.PedidoAReemplazarId.Value, ct);
                     cabecera = await CrearCabeceraPedidoWebAsync(cn, tx, cliente.Codigo, letra, observaciones, ct);
 
                     foreach (var (articulo, cantidad) in lineasResueltas)
@@ -2223,6 +2226,12 @@ public sealed class InterfacesCatalogosService(
                 header.HabilitarCarrito = flags.HabilitarCarrito;
                 header.ModificaPrecio = flags.ModificaPrecio;
                 header.Predeterminado = candidateId == predeterminadoId;
+
+                if (soloPublico)
+                {
+                    var excluidos = await ArticulosCarritoWeb.LeerExcluidosAsync(cn, token);
+                    header.Articulos = header.Articulos.Where(a => !excluidos.Contains(a.IdArticulo.Trim())).ToList();
+                }
 
                 if (soloPublico && header.ModificaPrecio)
                     await ApplyModificaPrecioAsync(cn, header.Articulos, token);

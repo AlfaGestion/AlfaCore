@@ -106,6 +106,7 @@ public sealed partial class CompraCargaService
                 var a=articulos.Single(a=>a.Codigo==l.Articulo);
                 await GrabarArticuloAsync(c,tx,d,vista,l,i,!a.NoStock,"","",ct);
             }
+            await new StockComprobanteService().RegistrarInsumosCargaAsync(c,tx,StockComprobanteReglas.CircuitoCompras,d.Tipo,vista.IdComprobante,ct);
             return;
         }
         var (cab,filas,huella)=await LeerOrigenMercaderiaAsync(c,origen,ct,tx);
@@ -116,6 +117,7 @@ public sealed partial class CompraCargaService
         {
             await GrabarArticuloAsync(c,tx,d,vista,l,i,cab.Tipo=="OC",cab.Tipo,cab.Comprobante,ct);
         }
+        await new StockComprobanteService().RegistrarInsumosCargaAsync(c,tx,StockComprobanteReglas.CircuitoCompras,d.Tipo,vista.IdComprobante,ct);
         // El legacy ofrece cerrar el saldo solo para OC; en un remito no hay nada que dar por finalizado voluntariamente.
         if(d.CerrarSaldoOrigen&&cab.Tipo!="OC")throw new InvalidOperationException("Solo se puede cerrar el saldo pendiente de una orden de compra.");
         var completo=d.CerrarSaldoOrigen||filas.All(f=>f.Pendiente==d.Lineas.Where(l=>l.Articulo==f.Articulo).Sum(l=>l.Cantidad));
@@ -153,8 +155,11 @@ public sealed partial class CompraCargaService
                 """,p,ct,tx));
             if(mueveStock)await c.ExecuteAsync(Cmd("""
                 INSERT dbo.V_MV_STOCK(TC,IDCOMPROBANTE,IDCOMPLEMENTO,SECUENCIA,FECHA,IDArticulo,Descripcion,IDUnidad,IdUnidadBase,CantidadUD,Cantidad,EQUIV_UDBASE,
-                  Costo,IMPORTE_S_IVA,IVARI,CuentaProveedor,IdDeposito,TC_Origen,IdComprobante_Origen,UNEGOCIO)
-                VALUES(@tc,@id,0,@secuencia,@fecha,@articulo,@descripcion,@unidad,@unidad,@cantidadStock,@cantidadStock,1,@costo,@neto,@tasa,@cuenta,@deposito,NULLIF(@origenTipo,''),NULLIF(@origenId,''),@unegocio);
+                  Costo,IMPORTE_S_IVA,IVARI,CuentaProveedor,IdDeposito,IdMotivoStock,TC_Origen,IdComprobante_Origen,UNEGOCIO)
+                VALUES(@tc,@id,0,@secuencia,@fecha,@articulo,@descripcion,@unidad,@unidad,@cantidadStock,@cantidadStock,1,@costo,@neto,@tasa,@cuenta,@deposito,
+                  -- Como ActualizaStock: el motivo por defecto de la configuración (MOTIVOSTOCKDEFAULT).
+                  (SELECT TOP (1) RIGHT('    ' + LTRIM(RTRIM(VALOR)), 4) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = 'MOTIVOSTOCKDEFAULT' AND LTRIM(RTRIM(ISNULL(VALOR, ''))) <> ''),
+                  NULLIF(@origenTipo,''),NULLIF(@origenId,''),@unegocio);
                 """,p,ct,tx));
     }
     private sealed class OrigenMercaderia

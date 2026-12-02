@@ -1,0 +1,23 @@
+.equivalencias-ayuda {
+    font-size: .875rem;
+}
+
+.equivalencia-fila {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(9rem, 1fr)) minmax(7rem, .55fr) auto;
+    gap: .75rem;
+    align-items: end;
+    margin-bottom: .75rem;
+}
+
+.equivalencia-coeficiente {
+    display: grid;
+    gap: .3rem;
+    font-size: .875rem;
+}
+
+@media (max-width: 680px) {
+    .equivalencia-fila {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

@@ -198,6 +198,9 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
                     FROM {fuenteDetalle};
                     """, p, tx, cancellationToken: ct));
         }
+        // Como ActualizaStock del legacy: los insumos de las fórmulas bajan en un PE (solo con STOCK_INSUMOS_CARGA_VENTAS = SI).
+        if (plan.DescargaStock)
+            await new StockComprobanteService().RegistrarInsumosCargaAsync(cn, tx, StockComprobanteReglas.CircuitoVentas, plan.Tc, comprobante, ct);
         await cn.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.V_MV_CPTE SET BL=(SELECT SUM(CANT_BL) FROM dbo.V_MV_CPTEINSUMOS WHERE TC=@Tc AND IDCOMPROBANTE=@Comprobante),
                 KG=(SELECT SUM(CANT_KG) FROM dbo.V_MV_CPTEINSUMOS WHERE TC=@Tc AND IDCOMPROBANTE=@Comprobante),

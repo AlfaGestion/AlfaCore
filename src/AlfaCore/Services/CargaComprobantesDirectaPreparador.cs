@@ -28,6 +28,12 @@ public sealed class CargaComprobantesDirectaPreparador
             throw new CargaComprobantesReglaException("Cada otro concepto necesita un texto de hasta 250 caracteres y un importe sin IVA de cero o más (cantidad 1, sin descuento).");
         if (draft.Observaciones.Length > 1000 || (!ctx.AdminCentral && draft.UnidadNegocio.Trim() != ctx.UnidadNegocio.Trim()))
             throw new CargaComprobantesReglaException("Revisá la unidad de negocio y las observaciones (hasta 1000 caracteres).");
+        if (draft.EsPedidoPortal)
+        {
+            if (draft.PedidoPortalAReemplazarId is > 0)
+                await PedidoPortalSql.VerificarEditableAsync(cn, tx, draft.Cliente, draft.PedidoPortalAReemplazarId.Value, ct);
+            await ArticulosCarritoWeb.ValidarDisponiblesAsync(cn, tx, articulos.Select(x => x.Articulo), ct);
+        }
         if (!string.IsNullOrWhiteSpace(draft.Vendedor) && await cn.ExecuteScalarAsync<int>(new CommandDefinition(
                 "SELECT COUNT(*) FROM dbo.V_TA_VENDEDORES WHERE LTRIM(RTRIM(IdVendedor))=@Vendedor;",
                 new { Vendedor = draft.Vendedor.Trim() }, tx, cancellationToken: ct)) == 0)

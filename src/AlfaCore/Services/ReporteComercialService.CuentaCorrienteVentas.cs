@@ -35,11 +35,11 @@ public sealed partial class ReporteComercialService
                     LTRIM(RTRIM(a.TC)) Tc,a.SUCURSAL,a.NUMERO,a.LETRA,a.PERIODO,a.MES_OPERATIVO,
                     a.[NUMERO ASIENTO] Asiento,a.SECUENCIA,a.TIPO_REG,
                     a.[DEBE-HABER] DebeHaber,CONVERT(decimal(19,4),a.IMPORTE) Importe,
-                    CONVERT(decimal(19,4),CASE WHEN a.[DEBE-HABER]='{(ventas ? "D" : "H")}' THEN a.IMPORTE ELSE -a.IMPORTE END) Signado
+                    {CuentaCorrienteContableSql.ImporteSignado(ventas)} Signado
                 INTO #MovimientosVentas FROM dbo.MV_ASIENTOS a
                 {FiltroCarteraComercial(ventas,"a.CUENTA", "a.UNEGOCIO")}
                 {FiltroProformas(ventas,"a.TC")}
-                AND a.EsResumen=0 AND a.FECHA IS NOT NULL
+                AND {CuentaCorrienteContableSql.MovimientosValidos}
                 AND (@FechaHasta IS NULL OR a.FECHA<DATEADD(day,1,@FechaHasta));
 
                 SELECT m.Cuenta,COALESCE(MAX(p.RazonSocial),m.Cuenta) RazonSocial,

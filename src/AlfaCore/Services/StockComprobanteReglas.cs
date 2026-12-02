@@ -12,6 +12,11 @@ public static class StockComprobanteReglas
     public const string ClaveDescargaRemitos = "DESCARGASTOCKREMITOS";
     /// <summary>TA_CONFIGURACION: SI = los insumos se descargan en la orden de producción, no en la venta.</summary>
     public const string ClaveDescargaInsumosProduccion = "DESCARGAINSUMOSPRODUCCION";
+    /// <summary>TA_CONFIGURACION: SI = la Carga de ventas / de compras también descarga los insumos de la fórmula (PE). Por defecto NO.</summary>
+    public const string ClaveInsumosCargaVentas = "STOCK_INSUMOS_CARGA_VENTAS";
+    public const string ClaveInsumosCargaCompras = "STOCK_INSUMOS_CARGA_COMPRAS";
+    public const string CircuitoVentas = "VENTAS";
+    public const string CircuitoCompras = "COMPRAS";
     public const string ClaveDepositoDefault = "DEPOSITODEFAULT";
     public const string ClaveMotivoDefault = "MOTIVOSTOCKDEFAULT";
     /// <summary>Tipo del parte de consumo con el que el legacy descarga los insumos de una fórmula.</summary>

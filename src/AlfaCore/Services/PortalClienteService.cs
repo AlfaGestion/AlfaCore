@@ -75,12 +75,14 @@ public sealed class PortalClienteService(
                     ISNULL(CONVERT(decimal(15,2), IMPORTE), 0) AS Total,
                     CAST(ISNULL(ANULADA, 0) AS bit) AS Anulada,
                     CAST(ISNULL(COMENTARIOS, '') AS nvarchar(max)) AS Comentarios,
+                    CUENTA, SUCURSAL, NUMERO, LETRA,
                     ROW_NUMBER() OVER (ORDER BY FECHA DESC, ID DESC) AS Fila
                 FROM dbo.V_MV_Cpte
                 WHERE {whereSql}
                 )
-                SELECT IdComprobante,Tc,IdComprobanteTexto,Fecha,Total,Anulada,Comentarios
-                FROM Pedidos WHERE Fila>@Offset AND Fila<=CONVERT(bigint,@Offset)+@PageSize
+                SELECT IdComprobante,Tc,IdComprobanteTexto,Fecha,Total,Anulada,Comentarios,
+                    CONVERT(bit,CASE WHEN {PedidoPortalSql.TieneFactura} THEN 1 ELSE 0 END) Facturada
+                FROM Pedidos p WHERE Fila>@Offset AND Fila<=CONVERT(bigint,@Offset)+@PageSize
                 ORDER BY Fila;
                 """,
                 parametros, cancellationToken: token));
@@ -107,7 +109,7 @@ public sealed class PortalClienteService(
             await cn.OpenAsync(token);
 
             var cabecera = await cn.QuerySingleOrDefaultAsync<CabeceraRow>(new CommandDefinition(
-                """
+                $"""
                 SELECT TOP (1)
                     ID AS IdComprobante,
                     ISNULL(LTRIM(RTRIM(TC)), '') AS Tc,
@@ -117,12 +119,14 @@ public sealed class PortalClienteService(
                     ISNULL(LTRIM(RTRIM(NOMBRE)), '') AS RazonSocial,
                     ISNULL(CONVERT(decimal(15,2), IMPORTE), 0) AS Total,
                     CAST(ISNULL(ANULADA, 0) AS bit) AS Anulada,
-                    CAST(ISNULL(COMENTARIOS, '') AS nvarchar(max)) AS Comentarios
-                FROM dbo.V_MV_Cpte
+                    CAST(ISNULL(COMENTARIOS, '') AS nvarchar(max)) AS Comentarios,
+                    CONVERT(bit,CASE WHEN {PedidoPortalSql.TieneFactura} THEN 1 ELSE 0 END) Facturada
+                FROM dbo.V_MV_Cpte p
                 WHERE ID = @IdComprobante
+                  AND UPPER(LTRIM(RTRIM(CUENTA)))=UPPER(@CodigoCliente)
                   AND UPPER(LTRIM(RTRIM(TC))) = @Tc;
                 """,
-                new { IdComprobante = idComprobante, Tc = TcPedidoWeb },
+                new { IdComprobante = idComprobante, Tc = TcPedidoWeb, CodigoCliente = codigo },
                 cancellationToken: token));
 
             // Nunca se distingue "no existe" de "es de otro cliente": en ambos casos se devuelve null,
@@ -159,6 +163,7 @@ public sealed class PortalClienteService(
                 RazonSocial = cabecera.RazonSocial,
                 Total = cabecera.Total,
                 Anulada = cabecera.Anulada,
+                Facturada = cabecera.Facturada,
                 EsPedidoWeb = esWeb,
                 IdCatalogoWeb = idCatalogo,
                 Lineas = lineas.ToList()
@@ -175,21 +180,9 @@ public sealed class PortalClienteService(
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
 
-            var affected = await cn.ExecuteAsync(new CommandDefinition(
-                """
-                UPDATE dbo.V_MV_Cpte
-                SET ANULADA = 1
-                WHERE ID = @IdComprobante
-                  AND UPPER(LTRIM(RTRIM(TC))) = @Tc
-                  AND LTRIM(RTRIM(SUCURSAL)) = @Sucursal
-                  AND UPPER(LTRIM(RTRIM(CUENTA))) = UPPER(LTRIM(RTRIM(@CodigoCliente)))
-                  AND ISNULL(ANULADA, 0) = 0;
-                """,
-                new { IdComprobante = idComprobante, Tc = TcPedidoWeb, Sucursal = SucursalPedidoWeb, CodigoCliente = codigo },
-                cancellationToken: token));
-
-            if (affected <= 0)
-                throw new InvalidOperationException("El pedido no está disponible para borrarlo. Puede haber sido anulado o procesado.");
+            await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
+            await PedidoPortalSql.AnularEditableAsync(cn, tx, codigo, idComprobante, token);
+            await tx.CommitAsync(token);
 
             await appEvents.LogAuditAsync(
                 ModuleName,
@@ -203,10 +196,6 @@ public sealed class PortalClienteService(
             return true;
         }, "No se pudo borrar el pedido.", ct);
 
-    // Cuenta corriente: se apoya en dbo.VE_CPTES_SALDOS_VENTAS (saldos pendientes de venta, ya con
-    // el signo resuelto por DEBE/HABER contable — no se reinterpretan TC como FC/NC/ND) y
-    // dbo.VE_COBRANZAS_REALIZADAS (cobranzas ya filtradas por TC IN ('CB','CBFP','CBCT')). Ambas
-    // son vistas oficiales existentes; no se agrega ninguna tabla ni lógica de cálculo de saldo nueva.
     public Task<PortalClienteCuentaCorrienteResumenDto> GetResumenCuentaCorrienteAsync(string codigoCliente, CancellationToken ct = default)
         => ExecuteLoggedAsync(ModuleName, "GetResumenCuentaCorriente", async token =>
         {
@@ -241,7 +230,8 @@ public sealed class PortalClienteService(
                 _ => null
             };
 
-            var pendientes = await cn.QueryAsync<PendienteRow>(new CommandDefinition(
+            var pendientes = resumen.TieneDetalleConciliado
+                ? await cn.QueryAsync<PendienteRow>(new CommandDefinition(
                 """
                 SELECT TOP (200)
                     ISNULL(LTRIM(RTRIM(s.TC)), '') AS Tc,
@@ -261,6 +251,7 @@ public sealed class PortalClienteService(
                    AND LTRIM(RTRIM(cpte.SUCURSAL)) = LTRIM(RTRIM(s.SUCURSAL))
                    AND LTRIM(RTRIM(cpte.NUMERO)) = LTRIM(RTRIM(s.NUMERO))
                    AND LTRIM(RTRIM(cpte.LETRA)) = LTRIM(RTRIM(s.LETRA))
+                   AND LTRIM(RTRIM(cpte.CUENTA)) = LTRIM(RTRIM(s.CUENTA))
                 WHERE UPPER(LTRIM(RTRIM(s.CUENTA))) = UPPER(LTRIM(RTRIM(@CodigoCliente)))
                   AND (@SoloVencidos IS NULL
                        OR (@SoloVencidos = 1 AND CAST(s.VENCIMIENTO AS date) < CAST(@Hoy AS date))
@@ -279,7 +270,8 @@ public sealed class PortalClienteService(
                     filtro.FechaDesde,
                     FechaHastaExclusiva = filtro.FechaHasta?.Date.AddDays(1)
                 },
-                cancellationToken: token));
+                cancellationToken: token))
+                : Enumerable.Empty<PendienteRow>();
 
             var hoy = DateTime.Today;
             var pendientesDto = pendientes.Select(p => new PortalClienteComprobantePendienteDto
@@ -320,11 +312,6 @@ public sealed class PortalClienteService(
             };
         }, "No pudimos consultar tu cuenta corriente en este momento.", ct);
 
-    // Estado de cuenta (pestaña "Cuenta Corriente" del portal): reutiliza dbo.VE_CPTES_SALDOS_TODOS,
-    // la misma vista que ya usa el sp legacy sp_web_getCuentaCorriente para este listado — incluye
-    // TODOS los movimientos (facturas/notas y cobros, pagados o no), a diferencia de
-    // VE_CPTES_SALDOS_VENTAS que solo trae pendientes. La columna Saldo es el saldo propio de cada
-    // comprobante (0 si ya está cancelado), igual que el sp original — no un saldo corrido de cuenta.
     public Task<PortalClienteEstadoCuentaDto> GetEstadoCuentaAsync(PortalClienteEstadoCuentaFiltroDto filtro, CancellationToken ct = default)
         => ExecuteLoggedAsync(ModuleName, "GetEstadoCuenta", async token =>
         {
@@ -339,80 +326,67 @@ public sealed class PortalClienteService(
 
             var resumen = await ConsultarResumenAsync(cn, codigo, token);
 
-            // VE_CPTES_SALDOS_TODOS es una vista legacy (fuente del sp_web_getCuentaCorriente original);
-            // no todas las bases la tienen actualizada/creada. Si falta, se degrada a "sin movimientos"
-            // en vez de tirar un error de SQL, igual que ListaPreciosClienteService con V_MA_ARTICULOS.
-            if (!await SqlObjectExistsAsync(cn, "VE_CPTES_SALDOS_TODOS", token))
-            {
-                return new PortalClienteEstadoCuentaDto
-                {
-                    SaldoActual = resumen.SaldoTotal,
-                    SaldoPeriodo = 0,
-                    Movimientos = []
-                };
-            }
-
             var fechaHastaExclusiva = filtro.FechaHasta?.Date.AddDays(1);
+            var tieneDetalle = resumen.TieneDetalleConciliado
+                && await SqlObjectExistsAsync(cn, "VE_CPTES_SALDOS_TODOS", token);
+            var saldoComprobante = tieneDetalle ? "p.Saldo" : "CONVERT(decimal(19,4), NULL)";
+            var aplicarDetalle = tieneDetalle ? """
+                OUTER APPLY (
+                    SELECT CASE WHEN COUNT(*)=1 THEN MAX(CONVERT(decimal(19,4), s.SALDO)) END Saldo
+                    FROM dbo.VE_CPTES_SALDOS_TODOS s
+                    WHERE LTRIM(RTRIM(s.CUENTA))=@CodigoCliente AND s.TipoVista IN ('CL','CB','CM')
+                      AND LTRIM(RTRIM(s.TC))=m.Tc AND s.SUCURSAL=m.Sucursal
+                      AND s.NUMERO=m.Numero AND s.LETRA=m.Letra
+                ) p
+                """ : string.Empty;
 
-            var movimientos = await cn.QueryAsync<MovimientoRow>(new CommandDefinition(
-                """
-                SELECT TOP (500)
-                    a.FECHA AS Fecha,
-                    ISNULL(LTRIM(RTRIM(a.TC)), '') AS Tc,
-                    LTRIM(RTRIM(a.TC)) + ' ' + LTRIM(RTRIM(a.SUCURSAL)) + '-' + LTRIM(RTRIM(a.NUMERO))
-                        + CASE WHEN LTRIM(RTRIM(a.LETRA)) <> '' THEN ' ' + LTRIM(RTRIM(a.LETRA)) ELSE '' END AS Comprobante,
-                    ISNULL(LTRIM(RTRIM(a.DETALLE)), '') AS Detalle,
-                    CONVERT(decimal(15,2), a.IMPORTE) AS Importe,
-                    CONVERT(decimal(15,2), a.SALDO) AS Saldo,
-                    a.VENCIMIENTO AS Vencimiento,
-                    b.ID AS IdComprobante
-                FROM dbo.VE_CPTES_SALDOS_TODOS a
-                LEFT JOIN dbo.V_MV_Cpte b
-                    ON UPPER(LTRIM(RTRIM(b.TC))) = UPPER(LTRIM(RTRIM(a.TC)))
-                   AND LTRIM(RTRIM(b.SUCURSAL)) = LTRIM(RTRIM(a.SUCURSAL))
-                   AND LTRIM(RTRIM(b.NUMERO)) = LTRIM(RTRIM(a.NUMERO))
-                   AND LTRIM(RTRIM(b.LETRA)) = LTRIM(RTRIM(a.LETRA))
-                WHERE UPPER(LTRIM(RTRIM(a.CUENTA))) = UPPER(LTRIM(RTRIM(@CodigoCliente)))
-                  AND a.TipoVista IN ('CL', 'CB', 'CM')
-                  AND ISNULL(b.ANULADA, 0) = 0
-                  AND (@FechaDesde IS NULL OR a.FECHA >= @FechaDesde)
-                  AND (@FechaHastaExclusiva IS NULL OR a.FECHA < @FechaHastaExclusiva)
-                  AND (@OcultarSaldoCero = 0 OR a.SALDO <> 0)
-                ORDER BY a.FECHA DESC, a.TC DESC, a.SUCURSAL DESC, a.NUMERO DESC;
-                """,
-                new
-                {
-                    CodigoCliente = codigo,
-                    filtro.FechaDesde,
-                    FechaHastaExclusiva = fechaHastaExclusiva,
-                    OcultarSaldoCero = filtro.OcultarSaldoCero
-                },
-                cancellationToken: token));
+            var sql = $"""
+                SELECT a.FECHA Fecha, LTRIM(RTRIM(a.TC)) Tc, a.SUCURSAL Sucursal, a.NUMERO Numero, a.LETRA Letra,
+                    MAX(CONVERT(nvarchar(250), a.DETALLE)) Detalle, MAX(a.VENCIMIENTO) Vencimiento,
+                    SUM({CuentaCorrienteContableSql.ImporteSignado(ventas: true)}) Importe
+                INTO #PortalMovimientos
+                FROM dbo.MV_ASIENTOS a
+                WHERE LTRIM(RTRIM(a.CUENTA))=@CodigoCliente AND {CuentaCorrienteContableSql.MovimientosValidos}
+                  AND (@FechaDesde IS NULL OR a.FECHA>=@FechaDesde)
+                  AND (@FechaHastaExclusiva IS NULL OR a.FECHA<@FechaHastaExclusiva)
+                GROUP BY a.FECHA,LTRIM(RTRIM(a.TC)),a.SUCURSAL,a.NUMERO,a.LETRA;
 
-            var saldoPeriodo = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition(
-                """
-                SELECT SUM(CONVERT(decimal(15,2), a.IMPORTE))
-                FROM dbo.VE_CPTES_SALDOS_TODOS a
-                LEFT JOIN dbo.V_MV_Cpte b
-                    ON UPPER(LTRIM(RTRIM(b.TC))) = UPPER(LTRIM(RTRIM(a.TC)))
-                   AND LTRIM(RTRIM(b.SUCURSAL)) = LTRIM(RTRIM(a.SUCURSAL))
-                   AND LTRIM(RTRIM(b.NUMERO)) = LTRIM(RTRIM(a.NUMERO))
-                   AND LTRIM(RTRIM(b.LETRA)) = LTRIM(RTRIM(a.LETRA))
-                WHERE UPPER(LTRIM(RTRIM(a.CUENTA))) = UPPER(LTRIM(RTRIM(@CodigoCliente)))
-                  AND a.TipoVista IN ('CL', 'CB', 'CM')
-                  AND ISNULL(b.ANULADA, 0) = 0
-                  AND (@FechaDesde IS NULL OR a.FECHA >= @FechaDesde)
-                  AND (@FechaHastaExclusiva IS NULL OR a.FECHA < @FechaHastaExclusiva);
-                """,
-                new { CodigoCliente = codigo, filtro.FechaDesde, FechaHastaExclusiva = fechaHastaExclusiva },
-                cancellationToken: token));
+                SELECT ISNULL(SUM(Importe),0) FROM #PortalMovimientos;
+                SELECT TOP (500) m.Fecha, ISNULL(m.Tc,'') Tc,
+                    LTRIM(RTRIM(ISNULL(m.Tc,'')+' '+ISNULL(LTRIM(RTRIM(m.Sucursal))+'-','')
+                        +ISNULL(LTRIM(RTRIM(m.Numero)),'')+' '+ISNULL(LTRIM(RTRIM(m.Letra)),''))) Comprobante,
+                    ISNULL(m.Detalle,'') Detalle, m.Importe, {saldoComprobante} Saldo, m.Vencimiento, cpte.IdComprobante
+                FROM #PortalMovimientos m
+                OUTER APPLY (
+                    SELECT CASE WHEN COUNT(*)=1 THEN MAX(b.ID) END IdComprobante
+                    FROM dbo.V_MV_Cpte b
+                    WHERE LTRIM(RTRIM(b.CUENTA))=@CodigoCliente AND LTRIM(RTRIM(b.TC))=m.Tc
+                      AND b.SUCURSAL=m.Sucursal AND b.NUMERO=m.Numero AND b.LETRA=m.Letra
+                      AND ISNULL(b.ANULADA,0)=0
+                ) cpte
+                {aplicarDetalle}
+                WHERE @OcultarSaldoCero=0 OR {saldoComprobante} IS NULL OR {saldoComprobante}<>0
+                ORDER BY m.Fecha DESC,m.Tc DESC,m.Sucursal DESC,m.Numero DESC,m.Letra DESC;
+                DROP TABLE #PortalMovimientos;
+                """;
+
+            using var lectura = await cn.QueryMultipleAsync(new CommandDefinition(sql, new
+            {
+                CodigoCliente = codigo,
+                filtro.FechaDesde,
+                FechaHastaExclusiva = fechaHastaExclusiva,
+                OcultarSaldoCero = tieneDetalle && filtro.OcultarSaldoCero
+            }, cancellationToken: token));
+            var saldoPeriodo = await lectura.ReadSingleAsync<decimal>();
+            var movimientos = await lectura.ReadAsync<MovimientoRow>();
 
             var hoy = DateTime.Today;
 
             return new PortalClienteEstadoCuentaDto
             {
+                Resumen = resumen,
                 SaldoActual = resumen.SaldoTotal,
-                SaldoPeriodo = saldoPeriodo ?? 0,
+                SaldoPeriodo = saldoPeriodo,
                 Movimientos = movimientos.Select(m => new PortalClienteEstadoCuentaMovimientoDto
                 {
                     Fecha = m.Fecha,
@@ -423,14 +397,21 @@ public sealed class PortalClienteService(
                     Saldo = m.Saldo,
                     Vencimiento = m.Vencimiento,
                     IdComprobante = m.IdComprobante,
-                    Estado = m.Saldo == 0
-                        ? "Pagado"
-                        : m.Vencimiento is { } vencimiento && vencimiento.Date < hoy
-                            ? "Vencido"
-                            : "A vencer"
+                    Estado = ClasificarAplicacion(m.Saldo, m.Vencimiento, hoy)
                 }).ToList()
             };
         }, "No pudimos consultar tu cuenta corriente en este momento.", ct);
+
+    internal static string ClasificarAplicacion(decimal? saldo, DateTime? vencimiento, DateTime hoy)
+        => saldo switch
+        {
+            null => string.Empty,
+            < 0 => "Crédito sin aplicar",
+            0 => "Aplicado",
+            _ when vencimiento is null => "Pendiente",
+            _ when vencimiento.Value.Date < hoy.Date => "Vencido",
+            _ => "A vencer"
+        };
 
     public Task<PortalClienteComprobantePendienteDetalleDto?> GetComprobanteClienteDetalleAsync(string codigoCliente, int idComprobante, CancellationToken ct = default)
         => ExecuteLoggedAsync(ModuleName, "GetComprobanteClienteDetalle", async token =>
@@ -488,6 +469,7 @@ public sealed class PortalClienteService(
                    AND LTRIM(RTRIM(s.SUCURSAL)) = LTRIM(RTRIM(v.SUCURSAL))
                    AND LTRIM(RTRIM(s.NUMERO)) = LTRIM(RTRIM(v.NUMERO))
                    AND LTRIM(RTRIM(s.LETRA)) = LTRIM(RTRIM(v.LETRA))
+                   AND LTRIM(RTRIM(s.CUENTA)) = LTRIM(RTRIM(v.CUENTA))
                 WHERE v.ID = @IdComprobante;
                 """,
                 new { IdComprobante = idComprobante },
@@ -542,7 +524,9 @@ public sealed class PortalClienteService(
                 OtrosImpuestos = cabecera.OtrosImpuestos,
                 ImporteSinIva = cabecera.ImporteSinIva,
                 ImporteOriginal = cabecera.ImporteOriginal,
-                SaldoPendiente = cabecera.SaldoPendiente,
+                SaldoPendiente = cabecera.SaldoPendiente is not null
+                    && (await ConsultarResumenAsync(cn, codigo, token)).TieneDetalleConciliado
+                        ? cabecera.SaldoPendiente : null,
                 Lineas = lineas.ToList()
             };
         }, "No pudimos consultar el comprobante en este momento.", ct);
@@ -772,34 +756,34 @@ public sealed class PortalClienteService(
 
     private static async Task<PortalClienteCuentaCorrienteResumenDto> ConsultarResumenAsync(SqlConnection cn, string codigoCliente, CancellationToken ct)
     {
-        var fila = await cn.QuerySingleOrDefaultAsync<ResumenRow>(new CommandDefinition(
-            """
-            SELECT
-                ISNULL(SUM(SALDO), 0) AS SaldoTotal,
-                ISNULL(SUM(CASE WHEN CAST(VENCIMIENTO AS date) < CAST(@Hoy AS date) THEN SALDO ELSE 0 END), 0) AS Vencido,
-                ISNULL(SUM(CASE WHEN CAST(VENCIMIENTO AS date) >= CAST(@Hoy AS date) THEN SALDO ELSE 0 END), 0) AS AVencer,
-                COUNT(*) AS CantidadPendientes
-            FROM dbo.VE_CPTES_SALDOS_VENTAS
-            WHERE UPPER(LTRIM(RTRIM(CUENTA))) = UPPER(LTRIM(RTRIM(@CodigoCliente)));
+        var hoy = DateTime.Today;
+        return await cn.QuerySingleAsync<PortalClienteCuentaCorrienteResumenDto>(new CommandDefinition(
+            $"""
+            WITH Contable AS (
+                SELECT ISNULL(SUM({CuentaCorrienteContableSql.ImporteSignado(ventas: true)}),0) SaldoTotal
+                FROM dbo.MV_ASIENTOS a
+                WHERE LTRIM(RTRIM(a.CUENTA))=@CodigoCliente AND {CuentaCorrienteContableSql.MovimientosValidos}
+                  AND a.FECHA<@HastaExclusiva
+            ), Aplicaciones AS (
+                SELECT ISNULL(SUM(CONVERT(decimal(19,4),s.SALDO)),0) SaldoAplicaciones,
+                    ISNULL(MIN(s.SALDO),0) MenorSaldo,
+                    ISNULL(SUM(CASE WHEN s.VENCIMIENTO<@Hoy THEN CONVERT(decimal(19,4),s.SALDO) ELSE 0 END),0) Vencido,
+                    ISNULL(SUM(CASE WHEN s.VENCIMIENTO>=@Hoy THEN CONVERT(decimal(19,4),s.SALDO) ELSE 0 END),0) AVencer,
+                    COUNT(*) CantidadPendientes
+                FROM dbo.VE_CPTES_SALDOS_VENTAS s
+                WHERE LTRIM(RTRIM(s.CUENTA))=@CodigoCliente AND s.FECHA<@HastaExclusiva
+            )
+            SELECT c.SaldoTotal, CONVERT(bit, cr.Conciliado) TieneDetalleConciliado,
+                CASE WHEN cr.Conciliado=1 THEN p.Vencido ELSE 0 END Vencido,
+                CASE WHEN cr.Conciliado=1 THEN p.AVencer ELSE 0 END AVencer,
+                CASE WHEN cr.Conciliado=1 THEN p.CantidadPendientes ELSE 0 END CantidadPendientes
+            FROM Contable c CROSS JOIN Aplicaciones p
+            CROSS APPLY (SELECT CASE WHEN ROUND(c.SaldoTotal,2)=ROUND(p.SaldoAplicaciones,2)
+                AND p.MenorSaldo>=0 AND ROUND(p.SaldoAplicaciones,2)=ROUND(p.Vencido+p.AVencer,2)
+                THEN 1 ELSE 0 END Conciliado) cr;
             """,
-            new { CodigoCliente = codigoCliente, Hoy = DateTime.Today },
+            new { CodigoCliente = codigoCliente, Hoy = hoy, HastaExclusiva = hoy.AddDays(1) },
             cancellationToken: ct));
-
-        return new PortalClienteCuentaCorrienteResumenDto
-        {
-            SaldoTotal = fila?.SaldoTotal ?? 0,
-            Vencido = fila?.Vencido ?? 0,
-            AVencer = fila?.AVencer ?? 0,
-            CantidadPendientes = fila?.CantidadPendientes ?? 0
-        };
-    }
-
-    private sealed class ResumenRow
-    {
-        public decimal SaldoTotal { get; set; }
-        public decimal Vencido { get; set; }
-        public decimal AVencer { get; set; }
-        public int CantidadPendientes { get; set; }
     }
 
     private sealed class PendienteRow
@@ -823,7 +807,7 @@ public sealed class PortalClienteService(
         public string Comprobante { get; set; } = string.Empty;
         public string Detalle { get; set; } = string.Empty;
         public decimal Importe { get; set; }
-        public decimal Saldo { get; set; }
+        public decimal? Saldo { get; set; }
         public DateTime? Vencimiento { get; set; }
         public int? IdComprobante { get; set; }
     }
@@ -868,6 +852,7 @@ public sealed class PortalClienteService(
             Fecha = row.Fecha,
             Total = row.Total,
             Anulada = row.Anulada,
+            Facturada = row.Facturada,
             EsPedidoWeb = esWeb,
             IdCatalogoWeb = idCatalogo
         };
@@ -884,6 +869,7 @@ public sealed class PortalClienteService(
         public DateTime Fecha { get; set; }
         public decimal Total { get; set; }
         public bool Anulada { get; set; }
+        public bool Facturada { get; set; }
         public string Comentarios { get; set; } = string.Empty;
     }
 
@@ -897,6 +883,7 @@ public sealed class PortalClienteService(
         public string RazonSocial { get; set; } = string.Empty;
         public decimal Total { get; set; }
         public bool Anulada { get; set; }
+        public bool Facturada { get; set; }
         public string Comentarios { get; set; } = string.Empty;
     }
 

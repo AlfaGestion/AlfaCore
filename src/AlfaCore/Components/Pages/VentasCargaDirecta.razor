@@ -439,7 +439,8 @@
     private int _busquedaActivo = -1;
     private CancellationTokenSource? _busquedaCts;
 
-    private bool Bloqueado => _busy || _intento;
+    private bool _pedidoEdicionBloqueada;
+    private bool Bloqueado => _busy || _intento || _pedidoEdicionBloqueada;
     private bool NuevaLineaBloqueada => Bloqueado || _cliente is null || _contexto is null;
     private bool Terminal => _resultado?.Estado is "GRABADA" or "RECHAZADA";
     private bool Editable => CargaComprobantesTipos.EsEditable(_draft.Tc);
@@ -616,7 +617,12 @@
         if (PortalMode)
         {
             var cliente = CatalogoClienteSession.CurrentClient!;
-            _draft = new CargaComprobantesDirecta { Tc = "NP", Cliente = cliente.CodigoCliente.Trim() };
+            _draft = new CargaComprobantesDirecta
+            {
+                Tc = "NP",
+                Cliente = cliente.CodigoCliente.Trim(),
+                PedidoPortalAReemplazarId = EditarPedidoId is > 0 ? EditarPedidoId : null
+            };
             _cliente = new CargaComprobantesOpcionFiltro { Codigo = cliente.CodigoCliente.Trim(), Descripcion = cliente.RazonSocial.Trim() };
             _clienteTexto = $"{_cliente.Codigo} · {_cliente.Descripcion}";
         }
@@ -642,8 +648,11 @@
 
         var detalle = await PortalClienteSvc.GetPedidoClienteDetalleAsync(
             CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty, EditarPedidoId.Value, _lifetime.Token);
-        if (detalle is null || detalle.Anulada)
-            throw new InvalidOperationException("El pedido no está disponible para editarlo.");
+        _pedidoEdicionBloqueada = detalle?.PuedeModificar != true;
+        if (detalle is null || _pedidoEdicionBloqueada)
+            throw new InvalidOperationException(detalle?.Facturada == true
+                ? "El pedido ya está facturado y no puede editarse."
+                : "El pedido no está disponible para editarlo.");
 
         foreach (var linea in detalle.Lineas.Where(x => x.Cantidad > 0 && !string.IsNullOrWhiteSpace(x.IdArticulo)))
         {
@@ -1078,20 +1087,7 @@
             {
                 await BorrarBorradorAsync();
                 if (PortalMode && EditarPedidoId is > 0)
-                {
-                    try
-                    {
-                        await PortalClienteSvc.AnularPedidoClienteAsync(
-                            CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty,
-                            EditarPedidoId.Value,
-                            _lifetime.Token);
-                        _feedback = AppUiMessage.Success("Pedido actualizado", "Se registró el nuevo pedido y se anuló el anterior.");
-                    }
-                    catch
-                    {
-                        _feedback = AppUiMessage.Warning("Pedido nuevo registrado", "No se pudo anular automáticamente el pedido anterior. Contactá a administración.");
-                    }
-                }
+                    _feedback = AppUiMessage.Success("Pedido actualizado", "Se registró el nuevo pedido y se anuló el anterior.");
             }
         });
     }

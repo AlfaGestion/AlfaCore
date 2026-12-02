@@ -57,4 +57,45 @@ public sealed class StockComprobanteServiceSqlTests(ITestOutputHelper salida)
             await tx.RollbackAsync();
         }
     }
+
+    [Fact]
+    public async Task Las_cargas_descargan_insumos_solo_con_la_clave_en_SI_y_una_sola_vez()
+    {
+        if (string.IsNullOrWhiteSpace(Conexion)) return;
+        await using var cn = new SqlConnection(Conexion);
+        await cn.OpenAsync();
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync();
+        try
+        {
+            var fp = await cn.QueryFirstAsync<(string Tc, string Id)>(new CommandDefinition(
+                "SELECT TOP 1 TC, IDCOMPROBANTE FROM dbo.V_MV_CPTE c WHERE TC='FP' AND ISNULL(ANULADA,0)=0 AND NOT EXISTS (SELECT 1 FROM dbo.V_MV_STOCK s WHERE s.TC=c.TC AND s.IDCOMPROBANTE=c.IDCOMPROBANTE) AND EXISTS (SELECT 1 FROM dbo.V_MV_CPTEINSUMOS i WHERE i.TC=c.TC AND i.IDCOMPROBANTE=c.IDCOMPROBANTE) ORDER BY FECHA DESC",
+                transaction: tx));
+            await cn.ExecuteAsync(new CommandDefinition(
+                "UPDATE TOP (1) dbo.V_MV_CPTEINSUMOS SET IDARTICULO = (SELECT TOP 1 IDARTICULO FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO))='225'), CANTIDAD = 2 WHERE TC=@Tc AND IDCOMPROBANTE=@Id AND SECUENCIA=(SELECT MIN(SECUENCIA) FROM dbo.V_MV_CPTEINSUMOS WHERE TC=@Tc AND IDCOMPROBANTE=@Id)",
+                new { fp.Tc, fp.Id }, tx));
+            var servicio = new StockComprobanteService();
+            var primera = await servicio.RegistrarAsync(cn, fp.Tc, fp.Id, null, default, tx);
+            Assert.True(primera.FilasInsumos > 0);
+
+            // Como si la carga hubiera grabado solo las filas del comprobante: se quitan los PE y se pide el circuito de Carga.
+            await cn.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.V_MV_STOCK WHERE TC='PE' AND TC_Origen=@Tc AND IdComprobante_Origen=@Id", new { fp.Tc, fp.Id }, tx));
+            await cn.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.TA_CONFIGURACION WHERE CLAVE='STOCK_INSUMOS_CARGA_VENTAS'", transaction: tx));
+
+            var sinClave = await servicio.RegistrarInsumosCargaAsync(cn, tx, StockComprobanteReglas.CircuitoVentas, fp.Tc, fp.Id);
+            Assert.False(sinClave.Registrado);
+
+            await cn.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR) VALUES ('STOCK','STOCK_INSUMOS_CARGA_VENTAS','SI')", transaction: tx));
+            var conClave = await servicio.RegistrarInsumosCargaAsync(cn, tx, StockComprobanteReglas.CircuitoVentas, fp.Tc, fp.Id);
+            salida.WriteLine($"{conClave}");
+            Assert.True(conClave.Registrado);
+            Assert.Equal(primera.FilasInsumos, conClave.FilasInsumos);
+
+            var otra = await servicio.RegistrarInsumosCargaAsync(cn, tx, StockComprobanteReglas.CircuitoVentas, fp.Tc, fp.Id);
+            Assert.False(otra.Registrado);
+        }
+        finally
+        {
+            await tx.RollbackAsync();
+        }
+    }
 }

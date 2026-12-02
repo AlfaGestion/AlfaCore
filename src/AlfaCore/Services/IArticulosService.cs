@@ -70,6 +70,9 @@ public interface IArticulosService
     Task<ArticuloFormulaDto> GetFormulaAsync(string codigo, CancellationToken ct = default)
         => Task.FromResult(new ArticuloFormulaDto());
 
+    Task<ArticuloEquivalenciasDto> GetEquivalenciasAsync(string codigo, CancellationToken ct = default)
+        => Task.FromResult(new ArticuloEquivalenciasDto());
+
     /// <summary>Completa un renglón de la fórmula (descripción, unidad, valor por unidad, error) sin grabar nada.</summary>
     Task<ArticuloFormulaInsumoDto> ResolverInsumoAsync(string? codigoProducto, ArticuloFormulaInsumoDto renglon, CancellationToken ct = default)
         => Task.FromResult(renglon);

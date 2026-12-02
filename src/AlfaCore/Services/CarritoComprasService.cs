@@ -364,7 +364,7 @@ public sealed class CarritoComprasService(
 
                 for (var intento = 1; intento <= maxIntentos; intento++)
                 {
-                    await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
+                    await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
                     try
                     {
                         await using (var lockCmd = new SqlCommand(
@@ -375,6 +375,9 @@ public sealed class CarritoComprasService(
                             await lockCmd.ExecuteNonQueryAsync(token);
                         }
 
+                        await ArticulosCarritoWeb.ValidarDisponiblesAsync(cn, tx, lineasSolicitadas.Select(x => x.IdArticulo), token);
+                        if (request.PedidoAReemplazarId is > 0)
+                            await PedidoPortalSql.AnularEditableAsync(cn, tx, cliente.Codigo, request.PedidoAReemplazarId.Value, token);
                         cabecera = await CrearCabeceraPedidoWebAsync(cn, tx, cliente.Codigo, letra, observaciones, token);
 
                         foreach (var (articulo, cantidad) in lineasResueltas)
@@ -832,6 +835,8 @@ public sealed class CarritoComprasService(
             return [];
 
         clasePrecio = Math.Max(1, Math.Min(clasePrecio, 8));
+        var filtroCarrito = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, ct)
+            ? $"AND {ArticulosCarritoWeb.DisponibleSql}" : string.Empty;
 
         var sql = usarLista
             ? $"""
@@ -875,6 +880,7 @@ public sealed class CarritoComprasService(
                   AND UPPER(LTRIM(RTRIM(ISNULL(p.TipoLista, N'V')))) = N'V'
                   AND ISNULL(a.Suspendido, 0) <> 1
                   AND ISNULL(a.SuspendidoV, 0) <> 1
+                  {filtroCarrito}
                 ORDER BY a.DESCRIPCION, a.IDARTICULO;
                 """
             : $"""
@@ -895,6 +901,7 @@ public sealed class CarritoComprasService(
                     ON UPPER(LTRIM(RTRIM(ISNULL(a.IDRUBRO, N'')))) = UPPER(LTRIM(RTRIM(ISNULL(r.IdRubro, N''))))
                 WHERE ISNULL(a.Suspendido, 0) <> 1
                   AND ISNULL(a.SuspendidoV, 0) <> 1
+                  {filtroCarrito}
                 ORDER BY a.DESCRIPCION, a.IDARTICULO;
                 """;
 

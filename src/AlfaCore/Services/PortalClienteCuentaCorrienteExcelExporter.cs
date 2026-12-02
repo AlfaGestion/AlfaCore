@@ -46,8 +46,11 @@ public sealed class PortalClienteCuentaCorrienteExcelExporter
 
             ws.Cell(row, 5).Value = mov.Importe;
             ws.Cell(row, 5).Style.NumberFormat.Format = "$ #,##0.00";
-            ws.Cell(row, 6).Value = mov.Saldo;
-            ws.Cell(row, 6).Style.NumberFormat.Format = "$ #,##0.00";
+            if (mov.Saldo is { } saldo)
+            {
+                ws.Cell(row, 6).Value = saldo;
+                ws.Cell(row, 6).Style.NumberFormat.Format = "$ #,##0.00";
+            }
             ws.Cell(row, 7).Value = mov.Estado;
 
             if (i % 2 == 1)

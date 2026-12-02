@@ -64,6 +64,7 @@ public sealed partial class CompraCargaService
             // La OC no mueve stock (el legacy solo lo hace en garantías); el remito ingresa lo que controla existencias.
             await GrabarArticuloAsync(cn,tx,d,vista,l,i,!esOc&&!a.NoStock,"","",ct);
         }
+        if(!esOc)await new StockComprobanteService().RegistrarInsumosCargaAsync(cn,tx,StockComprobanteReglas.CircuitoCompras,d.Tipo,vista.IdComprobante,ct);
         // Proveedor que modifica costos: la OC actualiza el costo solo con CambiaCostoOC=SI (ActualizarCostoPorOC del legacy).
         if(esOc)await AplicarCostosAsync(cn,tx,d,id,ct);
         await cn.ExecuteAsync(Q("""

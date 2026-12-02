@@ -24,6 +24,12 @@ public sealed record StockComprobanteResultado(bool Registrado, string Motivo, i
 public interface IStockComprobanteService
 {
     /// <summary>
+    /// Insumos (PE) de las filas de stock que una carga de Ventas o Compras acaba de grabar, dentro de su misma transacción.
+    /// Solo si la clave del circuito (STOCK_INSUMOS_CARGA_VENTAS / _COMPRAS) está en SI; sin ella no hace nada.
+    /// </summary>
+    Task<StockComprobanteResultado> RegistrarInsumosCargaAsync(SqlConnection cn, SqlTransaction tx, string circuito, string tc, string idComprobante, CancellationToken ct = default);
+
+    /// <summary>
     /// Graba el stock del comprobante en su propia transacción (la conexión no debe tener otra abierta) o, si se pasa <paramref name="transaccion"/>,
     /// dentro de esa y sin confirmarla (pruebas con rollback, o un llamador que ya está en transacción).
     /// Los errores se propagan: el que llama decide si frenan o no la operación.
@@ -107,52 +113,9 @@ public sealed class StockComprobanteService : IStockComprobanteService
                 WHERE i.TC = @Tc AND i.IDCOMPROBANTE = @Id AND ISNULL(i.CANTIDAD, 0) <> 0 AND ISNULL(a.NO_CONTROLA_STOCK, 0) = 0;
                 """, parametros, tx, ct));
 
-            var insumos = 0;
-            var pe = "";
-            if (filas > 0 && !StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, StockComprobanteReglas.ClaveDescargaInsumosProduccion, ct, tx), false))
-            {
-                var formulas = (await cn.QueryAsync<FilaInsumo>(Cmd("""
-                    SELECT i.SECUENCIA AS Linea, LTRIM(RTRIM(i.IDARTICULO)) AS Origen, ISNULL(i.CANTIDAD, 0) AS Vendida,
-                           ar.IDARTICULO AS Insumo, LTRIM(RTRIM(ISNULL(ins.IdUnidadInsumo, ''))) AS Unidad, ISNULL(ins.Cantidad, 0) AS Formula,
-                           ar.DESCRIPCION AS Descripcion, ISNULL(ar.COSTO, 0) AS Costo, LTRIM(RTRIM(ISNULL(ar.CUENTAPROVEEDOR, ''))) AS Cuenta,
-                           CASE WHEN LTRIM(RTRIM(ISNULL(i.IdDeposito, ''))) = '' THEN @Deposito ELSE RIGHT('    ' + LTRIM(RTRIM(i.IdDeposito)), 4) END AS Deposito,
-                           ISNULL(a.PROCEDENCIA, '') AS Procedencia
-                    FROM dbo.V_MV_CPTEINSUMOS i
-                    JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = i.IDARTICULO
-                    JOIN dbo.V_MA_INSUMOS ins ON ins.IdArticulo = i.IDARTICULO
-                    JOIN dbo.V_MA_ARTICULOS ar ON LTRIM(RTRIM(ar.IDARTICULO)) = LTRIM(RTRIM(ins.IdArticuloInsumo))
-                    WHERE i.TC = @Tc AND i.IDCOMPROBANTE = @Id AND ISNULL(i.CANTIDAD, 0) <> 0 AND ISNULL(a.NO_CONTROLA_STOCK, 0) = 0
-                    ORDER BY i.SECUENCIA, ins.ID;
-                    """, parametros, tx, ct)))
-                    .Where(f => StockComprobanteReglas.DescargaInsumos(tc, f.Procedencia, false) && f.Formula != 0)
-                    .ToList();
-
-                if (formulas.Count > 0)
-                {
-                    var hayControl = await cn.ExecuteScalarAsync<bool>(Cmd("SELECT CONVERT(bit, CASE WHEN OBJECT_ID('dbo.V_MV_CTROL_CPTE') IS NULL THEN 0 ELSE 1 END);", null, tx, ct));
-                    pe = await StockNumeracion.NumerarAsync(cn, hayControl, StockComprobanteReglas.TcInsumos, CodigoPk.Format(unidad, 4), tx, ct);
-                    var secuencia = 0;
-                    var filasPe = formulas.Select(f => new
-                    {
-                        Tc = StockComprobanteReglas.TcInsumos, Pe = pe, Secuencia = ++secuencia, parametros.Fecha, f.Insumo,
-                        Descripcion = f.Descripcion.Length > 100 ? f.Descripcion[..100] : f.Descripcion,
-                        Unidad = f.Unidad.Length == 0 ? null : CodigoPk.Format(f.Unidad, 4),
-                        Cantidad = StockComprobanteReglas.CantidadInsumo((decimal)f.Formula, (decimal)f.Vendida, false) * signo,
-                        f.Costo, f.Deposito, parametros.Motivo, Cuenta = parametros.Cuenta ?? (f.Cuenta.Length == 0 ? "" : f.Cuenta),
-                        TcOrigen = tc, ComprobanteOrigen = id, f.Origen, UnidadNegocio = parametros.Unidad, parametros.Moneda, parametros.Cotizacion
-                    }).ToList();
-                    await cn.ExecuteAsync(Cmd("""
-                        INSERT INTO dbo.V_MV_STOCK
-                            (TC, IDCOMPROBANTE, IDCOMPLEMENTO, SECUENCIA, FECHA, IDArticulo, Descripcion, IDUnidad, IdUnidadBase, Cantidad, CantidadUD, EQUIV_UDBASE,
-                             Costo, PrecioVenta, IMPORTE_S_IVA, IVARI, IVARNI, IMPUESTOS, IdDeposito, IdMotivoStock, CuentaProveedor,
-                             TC_Origen, IdComprobante_Origen, ControladoPor, UNEGOCIO, ArtMoneda, ArtCotizacion)
-                        VALUES (@Tc, @Pe, 0, @Secuencia, @Fecha, @Insumo, @Descripcion, @Unidad, @Unidad, @Cantidad, @Cantidad, 1,
-                                @Costo, 0, 0, 0, 0, 0, @Deposito, @Motivo, @Cuenta,
-                                @TcOrigen, @ComprobanteOrigen, @Origen, @UnidadNegocio, @Moneda, @Cotizacion);
-                        """, filasPe, tx, ct));
-                    insumos = filasPe.Count;
-                }
-            }
+            var (insumos, pe) = filas > 0
+                ? await InsertarInsumosAsync(cn, tx, tc, id, ct)
+                : (0, "");
 
             if (transaccion is null) await tx.CommitAsync(ct);
             return new StockComprobanteResultado(filas > 0, filas > 0 ? "" : "El comprobante no tiene artículos que muevan stock.", filas, insumos, pe);
@@ -166,6 +129,76 @@ public sealed class StockComprobanteService : IStockComprobanteService
         {
             if (transaccion is null) await tx.DisposeAsync();
         }
+    }
+
+    public async Task<StockComprobanteResultado> RegistrarInsumosCargaAsync(SqlConnection cn, SqlTransaction tx, string circuito, string tc, string idComprobante, CancellationToken ct = default)
+    {
+        var clave = circuito == StockComprobanteReglas.CircuitoCompras
+            ? StockComprobanteReglas.ClaveInsumosCargaCompras : StockComprobanteReglas.ClaveInsumosCargaVentas;
+        if (!StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, clave, ct, tx), false))
+            return StockComprobanteResultado.Omitido($"{clave} no está en SI.");
+        var (insumos, pe) = await InsertarInsumosAsync(cn, tx, (tc ?? "").Trim(), (idComprobante ?? "").Trim(), ct);
+        return insumos > 0
+            ? new StockComprobanteResultado(true, "", 0, insumos, pe)
+            : StockComprobanteResultado.Omitido("Ningún artículo del comprobante descarga insumos.");
+    }
+
+    /// <summary>
+    /// Un único PE con los insumos de las fórmulas (un nivel) de las filas de stock ya grabadas del comprobante, con el mismo signo
+    /// de cada fila (una venta descarga, un ingreso suma, una devolución invierte). Parte de las filas de V_MV_STOCK para servir igual
+    /// a ventas, compras y POS, y para no descargar insumos de lo que no movió stock. Idempotente por TC_Origen/IdComprobante_Origen.
+    /// </summary>
+    private static async Task<(int Filas, string Pe)> InsertarInsumosAsync(SqlConnection cn, SqlTransaction tx, string tc, string id, CancellationToken ct)
+    {
+        if (StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, StockComprobanteReglas.ClaveDescargaInsumosProduccion, ct, tx), false))
+            return (0, "");
+        if (await cn.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.V_MV_STOCK WHERE TC = @TcPe AND TC_Origen = @Tc AND IdComprobante_Origen = @Id) THEN 1 ELSE 0 END);
+                """, new { TcPe = StockComprobanteReglas.TcInsumos, Tc = tc, Id = id }, tx, ct)))
+            return (0, "");
+
+        var formulas = (await cn.QueryAsync<FilaInsumo>(Cmd("""
+            SELECT s.SECUENCIA AS Linea, LTRIM(RTRIM(s.IDArticulo)) AS Origen, ISNULL(s.Cantidad, 0) AS Vendida, s.FECHA AS Fecha,
+                   ar.IDARTICULO AS Insumo, LTRIM(RTRIM(ISNULL(ins.IdUnidadInsumo, ''))) AS Unidad, ISNULL(ins.Cantidad, 0) AS Formula,
+                   ar.DESCRIPCION AS Descripcion, ISNULL(ar.COSTO, 0) AS Costo,
+                   COALESCE(NULLIF(LTRIM(RTRIM(s.CuentaProveedor)), ''), LTRIM(RTRIM(ISNULL(ar.CUENTAPROVEEDOR, '')))) AS Cuenta,
+                   s.IdDeposito AS Deposito, s.IdMotivoStock AS Motivo, s.UNEGOCIO AS UnidadNegocio,
+                   ISNULL(s.ArtMoneda, '   1') AS Moneda, ISNULL(s.ArtCotizacion, 1) AS Cotizacion, ISNULL(a.PROCEDENCIA, '') AS Procedencia
+            FROM dbo.V_MV_STOCK s
+            JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = s.IDArticulo
+            JOIN dbo.V_MA_INSUMOS ins ON ins.IdArticulo = s.IDArticulo
+            JOIN dbo.V_MA_ARTICULOS ar ON LTRIM(RTRIM(ar.IDARTICULO)) = LTRIM(RTRIM(ins.IdArticuloInsumo))
+            WHERE s.TC = @Tc AND s.IDCOMPROBANTE = @Id AND ISNULL(s.Anulado, 0) = 0 AND ISNULL(s.Cantidad, 0) <> 0
+            ORDER BY s.SECUENCIA, ins.ID;
+            """, new { Tc = tc, Id = id }, tx, ct)))
+            .Where(f => StockComprobanteReglas.DescargaInsumos(tc, f.Procedencia, false) && f.Formula != 0)
+            .ToList();
+        if (formulas.Count == 0) return (0, "");
+
+        var hayControl = await cn.ExecuteScalarAsync<bool>(Cmd("SELECT CONVERT(bit, CASE WHEN OBJECT_ID('dbo.V_MV_CTROL_CPTE') IS NULL THEN 0 ELSE 1 END);", null, tx, ct));
+        var unidad = formulas[0].UnidadNegocio;
+        var pe = await StockNumeracion.NumerarAsync(cn, hayControl, StockComprobanteReglas.TcInsumos, unidad, tx, ct);
+        var secuencia = 0;
+        var filasPe = formulas.Select(f => new
+        {
+            Tc = StockComprobanteReglas.TcInsumos, Pe = pe, Secuencia = ++secuencia, f.Fecha, f.Insumo,
+            Descripcion = f.Descripcion.Length > 100 ? f.Descripcion[..100] : f.Descripcion,
+            Unidad = f.Unidad.Length == 0 ? null : CodigoPk.Format(f.Unidad, 4),
+            // La cantidad de la fila ya trae el signo del comprobante: el insumo lo hereda.
+            Cantidad = StockComprobanteReglas.CantidadInsumo((decimal)f.Formula, (decimal)f.Vendida, false),
+            f.Costo, f.Deposito, f.Motivo, Cuenta = f.Cuenta ?? "",
+            TcOrigen = tc, ComprobanteOrigen = id, f.Origen, UnidadNegocio = f.UnidadNegocio, f.Moneda, f.Cotizacion
+        }).ToList();
+        await cn.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.V_MV_STOCK
+                (TC, IDCOMPROBANTE, IDCOMPLEMENTO, SECUENCIA, FECHA, IDArticulo, Descripcion, IDUnidad, IdUnidadBase, Cantidad, CantidadUD, EQUIV_UDBASE,
+                 Costo, PrecioVenta, IMPORTE_S_IVA, IVARI, IVARNI, IMPUESTOS, IdDeposito, IdMotivoStock, CuentaProveedor,
+                 TC_Origen, IdComprobante_Origen, ControladoPor, UNEGOCIO, ArtMoneda, ArtCotizacion)
+            VALUES (@Tc, @Pe, 0, @Secuencia, @Fecha, @Insumo, @Descripcion, @Unidad, @Unidad, @Cantidad, @Cantidad, 1,
+                    @Costo, 0, 0, 0, 0, 0, @Deposito, @Motivo, @Cuenta,
+                    @TcOrigen, @ComprobanteOrigen, @Origen, @UnidadNegocio, @Moneda, @Cotizacion);
+            """, filasPe, tx, ct));
+        return (filasPe.Count, pe);
     }
 
     private static async Task<string?> LeerConfigAsync(SqlConnection cn, string clave, CancellationToken ct, SqlTransaction? tx = null)
@@ -193,13 +226,18 @@ public sealed class StockComprobanteService : IStockComprobanteService
         public int Linea { get; set; }
         public string Origen { get; set; } = "";
         public double Vendida { get; set; }
+        public DateTime Fecha { get; set; }
         public string Insumo { get; set; } = "";
         public string Unidad { get; set; } = "";
         public double Formula { get; set; }
         public string Descripcion { get; set; } = "";
         public decimal Costo { get; set; }
-        public string Cuenta { get; set; } = "";
-        public string Deposito { get; set; } = "";
+        public string? Cuenta { get; set; }
+        public string? Deposito { get; set; }
+        public string? Motivo { get; set; }
+        public string UnidadNegocio { get; set; } = "";
+        public string Moneda { get; set; } = "";
+        public decimal Cotizacion { get; set; } = 1;
         public string Procedencia { get; set; } = "";
     }
 }

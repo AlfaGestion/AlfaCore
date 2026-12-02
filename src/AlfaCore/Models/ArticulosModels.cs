@@ -49,6 +49,8 @@ public sealed class ArticuloGridItemDto
 
 public class ArticuloSaveRequest
 {
+    public bool? IncluirEnCarritoWeb { get; set; }
+    public ArticuloEquivalenciasDto? Equivalencias { get; set; }
     /// <summary>Código de artículo (IDARTICULO) -- PK real de la tabla, nvarchar(25), inmutable una
     /// vez creado. Se alinea con AlfaCore.Common.CodigoPk.Format (numérico a la derecha, alfanumérico
     /// a la izquierda) al grabar, igual que el resto de los códigos-PK de texto del sistema.</summary>
@@ -102,6 +104,20 @@ public class ArticuloSaveRequest
     public List<ArticuloListaPrecioDto>? Listas { get; set; }
     /// <summary>Alta: agregarlo a todas las listas de ventas con los precios del artículo (las que no vengan en <see cref="Listas"/>).</summary>
     public bool IncluirEnTodasLasListas { get; set; }
+}
+
+public sealed record ArticuloEquivalenciaDto
+{
+    public int Id { get; init; }
+    public string Unidad { get; set; } = "";
+    public string UnidadEquivalente { get; set; } = "";
+    public double Coeficiente { get; set; } = 1;
+}
+
+public sealed class ArticuloEquivalenciasDto
+{
+    public IReadOnlyList<ArticuloEquivalenciaDto> Originales { get; init; } = [];
+    public List<ArticuloEquivalenciaDto> Filas { get; init; } = [];
 }
 
 public sealed class ArticuloDetailDto : ArticuloSaveRequest
@@ -168,6 +184,8 @@ public sealed class ArticuloLookupOptionDto
 
 public sealed class ArticuloLookupDataDto
 {
+    public bool UsaEquivalencias { get; set; }
+    public bool UsaVisibilidadCarritoWeb { get; set; }
     public List<ArticuloLookupOptionDto> Rubros { get; set; } = [];
     public List<ArticuloLookupOptionDto> Marcas { get; set; } = [];
     public List<ArticuloLookupOptionDto> Unidades { get; set; } = [];

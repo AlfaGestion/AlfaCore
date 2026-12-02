@@ -66,24 +66,34 @@ else
 
         <h2 class="portal-cliente__page-heading">Cuenta Corriente</h2>
 
-        <section class="portal-cliente__summary-grid" aria-label="Resumen de cuenta corriente">
-            <article class="portal-cliente__summary-card">
-                <span>Saldo actual</span>
-                <strong>@Money(_resumen.SaldoTotal)</strong>
-            </article>
-            <article class="portal-cliente__summary-card portal-cliente__summary-card--danger">
-                <span>Vencido</span>
-                <strong>@Money(_resumen.Vencido)</strong>
-            </article>
-            <article class="portal-cliente__summary-card">
-                <span>A vencer</span>
-                <strong>@Money(_resumen.AVencer)</strong>
-            </article>
-            <article class="portal-cliente__summary-card">
-                <span>Pendientes</span>
-                <strong>@_resumen.CantidadPendientes</strong>
-            </article>
-        </section>
+        @if (_resumen is { } resumen)
+        {
+            <section class="portal-cliente__summary-grid" aria-label="Resumen de cuenta corriente">
+                <article class="portal-cliente__summary-card">
+                    <span>@(resumen.SaldoTotal < 0 ? "Saldo a favor" : "Saldo actual")</span>
+                    <strong>@Money(Math.Abs(resumen.SaldoTotal))</strong>
+                </article>
+                @if (resumen.TieneDetalleConciliado)
+                {
+                    <article class="portal-cliente__summary-card portal-cliente__summary-card--danger">
+                        <span>Vencido</span>
+                        <strong>@Money(resumen.Vencido)</strong>
+                    </article>
+                    <article class="portal-cliente__summary-card">
+                        <span>A vencer</span>
+                        <strong>@Money(resumen.AVencer)</strong>
+                    </article>
+                    <article class="portal-cliente__summary-card">
+                        <span>Pendientes</span>
+                        <strong>@resumen.CantidadPendientes</strong>
+                    </article>
+                }
+            </section>
+            @if (!resumen.TieneDetalleConciliado)
+            {
+                <p class="text-muted">El detalle por vencimiento no está disponible para esta cuenta.</p>
+            }
+        }
 
         <section class="portal-cliente__section">
             <div class="portal-cliente__ctacte-toolbar">
@@ -106,9 +116,12 @@ else
                            Value="@GetCurrentCodigoCliente()"
                            Disabled="true"
                            Class="portal-cliente__filter-field portal-cliente__ctacte-field portal-cliente__ctacte-field--cuenta" />
-                <AlfaCheckbox Value="@_ocultarSaldoCero" ValueChanged="SetOcultarSaldoCeroAsync" Class="portal-cliente__ctacte-checkbox">
-                    Ocultar saldo 0
-                </AlfaCheckbox>
+                @if (_resumen?.TieneDetalleConciliado == true)
+                {
+                    <AlfaCheckbox Value="@_ocultarSaldoCero" ValueChanged="SetOcultarSaldoCeroAsync" Class="portal-cliente__ctacte-checkbox">
+                        Ocultar saldo 0
+                    </AlfaCheckbox>
+                }
                 <AlfaButton Variant="AlfaButtonVariant.Primary"
                             Size="AlfaSize.Sm"
                             Disabled="@_loadingEstado"
@@ -129,7 +142,7 @@ else
                 <div class="portal-cliente__empty-panel">
                     <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData"
                                     Title="No hay movimientos para el rango seleccionado."
-                                    Message="Probá ajustar el rango de fechas o quitar el filtro de saldo 0."
+                                    Message="Probá ajustar el rango de fechas."
                                     Class="portal-cliente__empty-state" />
                 </div>
             }
@@ -169,7 +182,14 @@ else
                                     <td data-label="Vencimiento">@(mov.Vencimiento?.ToString("dd/MM/yyyy") ?? "—")</td>
                                     <td data-label="Importe" class="text-end">@Money(mov.Importe)</td>
                                     <td data-label="Estado">
-                                        <AlfaTag Tone="@GetEstadoTono(mov.Estado)">@mov.Estado</AlfaTag>
+                                        @if (mov.Estado.Length > 0)
+                                        {
+                                            <AlfaTag Tone="@GetEstadoTono(mov.Estado)">@mov.Estado</AlfaTag>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
                                     </td>
                                     <td data-label="Acciones">
                                         @if (mov.IdComprobante is { } idComprobante)
@@ -194,7 +214,7 @@ else
 
     private CatalogoClienteLoginPanel? _loginPanel;
     private string? _feedback;
-    private PortalClienteCuentaCorrienteResumenDto _resumen = new();
+    private PortalClienteCuentaCorrienteResumenDto? _resumen;
 
     private bool _loadingEstado;
     private string _rango = "ultimos-30-dias";
@@ -237,22 +257,7 @@ else
     private async Task CargarTodoAsync()
     {
         AplicarRango(_rango);
-        await Task.WhenAll(CargarResumenAsync(), ConsultarEstadoCuentaAsync());
-    }
-
-    private async Task CargarResumenAsync()
-    {
-        _feedback = null;
-
-        var result = await UiOps.RunAsync(() => PortalClienteSvc.GetResumenCuentaCorrienteAsync(GetCurrentCodigoCliente()),
-            "No pudimos consultar tu cuenta corriente en este momento.");
-
-        if (result.Success && result.Value is not null)
-            _resumen = result.Value;
-        else
-            _feedback = result.Feedback?.Message ?? "No pudimos consultar tu cuenta corriente en este momento.";
-
-        await InvokeAsync(StateHasChanged);
+        await ConsultarEstadoCuentaAsync();
     }
 
     private string EstadoFechaDesdeTexto
@@ -341,9 +346,18 @@ else
             }), "No pudimos consultar tu cuenta corriente en este momento.");
 
             if (result.Success && result.Value is not null)
+            {
                 _estadoCuenta = result.Value;
+                _resumen = result.Value.Resumen;
+                if (!_resumen.TieneDetalleConciliado)
+                    _ocultarSaldoCero = false;
+            }
             else
+            {
+                _resumen = null;
+                _estadoCuenta = new();
                 _feedback = result.Feedback?.Message ?? "No pudimos consultar tu cuenta corriente en este momento.";
+            }
         }
         finally
         {
@@ -435,7 +449,7 @@ else
         => estado switch
         {
             "Vencido" => AlfaTagTone.Danger,
-            "Pagado" => AlfaTagTone.Neutral,
+            "Aplicado" or "Crédito sin aplicar" => AlfaTagTone.Neutral,
             _ => AlfaTagTone.Warning
         };
 

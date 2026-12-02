@@ -540,11 +540,24 @@ public sealed class ConversacionAsistenteHerramientasService(
         if (cuenta.Tipo == CuentaComercialTipo.Cliente)
         {
             var resumen = await portalClienteService.GetResumenCuentaCorrienteAsync(cuenta.Codigo, ct);
-            return FormatearResumen(resumen.SaldoTotal, resumen.Vencido, resumen.AVencer, resumen.CantidadPendientes);
+            return FormatearSaldoCliente(resumen);
         }
 
         var resumenProv = await proveedorSaldoService.GetResumenSaldoAsync(cuenta.Codigo, ct);
         return FormatearResumen(resumenProv.SaldoTotal, resumenProv.Vencido, resumenProv.AVencer, resumenProv.CantidadPendientes);
+    }
+
+    internal static string FormatearSaldoCliente(PortalClienteCuentaCorrienteResumenDto resumen)
+    {
+        var saldo = decimal.Round(resumen.SaldoTotal, 2, MidpointRounding.AwayFromZero);
+        var cultura = CultureInfo.GetCultureInfo("es-AR");
+        if (saldo < 0)
+            return $"Saldo a favor: $ {Math.Abs(saldo).ToString("N2", cultura)}.";
+        if (saldo == 0)
+            return "No tenés saldo pendiente.";
+        return resumen.TieneDetalleConciliado && resumen.CantidadPendientes > 0
+            ? FormatearResumen(saldo, resumen.Vencido, resumen.AVencer, resumen.CantidadPendientes)
+            : $"Saldo de cuenta corriente: $ {saldo.ToString("N2", cultura)}.";
     }
 
     private static string FormatearResumen(decimal total, decimal vencido, decimal aVencer, int cantidad)
@@ -569,6 +582,8 @@ public sealed class ConversacionAsistenteHerramientasService(
         {
             var detalle = await portalClienteService.GetCuentaCorrienteAsync(
                 new PortalClienteCuentaCorrienteFiltroDto { CodigoCliente = cuenta.Codigo }, ct);
+            if (!detalle.Resumen.TieneDetalleConciliado)
+                return $"{FormatearSaldoCliente(detalle.Resumen)} El detalle por vencimiento no está disponible.";
             if (detalle.Pendientes.Count == 0)
                 return "No tiene comprobantes pendientes de pago.";
 

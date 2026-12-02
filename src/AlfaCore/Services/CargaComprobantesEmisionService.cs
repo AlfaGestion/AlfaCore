@@ -220,6 +220,8 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
                         AND SUCURSAL=@Sucursal AND LETRA=@Letra;
                     """, new { plan.Tc, plan.Letra, Sucursal = plan.PuntoVenta.ToString("0000") }, tx, cancellationToken: ct));
                 resultado = await writer.GrabarAsync(cn, tx, ctx, plan, operacion, Math.Max(Math.Max(siguiente, 1), maximo + 1), "", plan.Fecha, ct);
+                if (plan.Directa is { EsPedidoPortal: true, PedidoPortalAReemplazarId: > 0 } pedido)
+                    await PedidoPortalSql.AnularEditableAsync(cn, tx, pedido.Cliente, pedido.PedidoPortalAReemplazarId.Value, ct);
                 await GuardarResultadoAsync(cn, tx, resultado, ct);
                 validarSesion(); tx.Commit();
             }
@@ -227,7 +229,8 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
         }
         await events.LogAuditAsync("CargaComprobantes", CargaComprobantesTipos.EsProforma(plan.Tc) ? "ProformaGrabada" : "ComprobanteGrabado",
             "V_MV_CPTE", resultado.FacturaId!.Value.ToString(),
-            $"{CargaComprobantesTipos.Descripcion(plan.Tc)} grabado {(plan.GeneraAsiento ? "con" : "sin")} asiento, sin libro de IVA ni CAE.", new { resultado.Operacion, resultado.Comprobante, resultado.NumeroAsiento }, CancellationToken.None);
+            $"{CargaComprobantesTipos.Descripcion(plan.Tc)} grabado {(plan.GeneraAsiento ? "con" : "sin")} asiento, sin libro de IVA ni CAE.",
+            new { resultado.Operacion, resultado.Comprobante, resultado.NumeroAsiento, PedidoReemplazado = plan.Directa?.PedidoPortalAReemplazarId }, CancellationToken.None);
         return resultado;
     }
 

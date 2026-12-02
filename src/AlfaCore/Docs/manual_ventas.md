@@ -95,7 +95,7 @@ En un pedido web con estado **Registrado**, [[bi:pencil]] **Editar** abre la mis
 
 ### Borrar un pedido
 
-En un pedido no anulado, [[bi:trash3]] **Borrar** solicita confirmación y realiza una anulación lógica auditada. Los pedidos anulados no muestran acciones de edición ni borrado.
+En un pedido **Registrado**, [[bi:trash3]] **Borrar** solicita confirmación y realiza una anulación lógica auditada. Los pedidos con una factura vigente muestran **Facturado**. Los pedidos facturados o anulados quedan disponibles para consulta y exportación.
 
 ### Punto de Venta
 

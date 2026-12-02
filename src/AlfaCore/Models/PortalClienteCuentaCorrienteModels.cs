@@ -18,6 +18,7 @@ public sealed class PortalClienteCuentaCorrienteFiltroDto
 public sealed class PortalClienteCuentaCorrienteResumenDto
 {
     public decimal SaldoTotal { get; set; }
+    public bool TieneDetalleConciliado { get; set; }
     public decimal Vencido { get; set; }
     public decimal AVencer { get; set; }
     public int CantidadPendientes { get; set; }
@@ -69,18 +70,17 @@ public sealed class PortalClienteEstadoCuentaMovimientoDto
     public string Comprobante { get; set; } = string.Empty;
     public string Detalle { get; set; } = string.Empty;
     public decimal Importe { get; set; }
-    public decimal Saldo { get; set; }
+    public decimal? Saldo { get; set; }
     public DateTime? Vencimiento { get; set; }
     public int? IdComprobante { get; set; }
 
-    // Derivado en el mapeo del servicio a partir de Saldo/Vencimiento — no es una columna nueva de
-    // cálculo de negocio, solo la misma clasificación visual que ya usa "Comprobantes pendientes"
-    // (Vencido/A vencer), agregando "Cancelado" para saldo 0.
+    // Estado de la aplicación del comprobante, cuando hay información conciliada.
     public string Estado { get; set; } = string.Empty;
 }
 
 public sealed class PortalClienteEstadoCuentaDto
 {
+    public PortalClienteCuentaCorrienteResumenDto Resumen { get; set; } = new();
     public decimal SaldoActual { get; set; }
     public decimal SaldoPeriodo { get; set; }
     public IReadOnlyList<PortalClienteEstadoCuentaMovimientoDto> Movimientos { get; set; } = [];

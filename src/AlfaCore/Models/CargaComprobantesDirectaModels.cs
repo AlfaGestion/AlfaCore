@@ -6,6 +6,10 @@ public sealed class CargaComprobantesDirecta
     public Guid Borrador { get; set; } = Guid.NewGuid();
     public string Tc { get; set; } = "FC";
     public int? FacturaAsociadaId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EsPedidoPortal { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? PedidoPortalAReemplazarId { get; set; }
     public string Cliente { get; set; } = "";
     /// <summary>Null hereda del cliente; vacío selecciona el maestro sin lista.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
