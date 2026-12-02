@@ -475,6 +475,7 @@ public class Program
         builder.Services.AddScoped<IAyudaHistorialService, AyudaHistorialService>();
         builder.Services.AddScoped<CobranzasService>();
         builder.Services.AddScoped<IPuntoVentaAnticiposService, PuntoVentaAnticiposService>();
+        builder.Services.AddScoped<INotaPedidoCierreService, NotaPedidoCierreService>();
         builder.Services.AddScoped<IPuntoVentaAnticipoRegistroService, PuntoVentaAnticipoRegistroService>();
         builder.Services.AddScoped<PortalClienteEnlaceService>();
         builder.Services.AddScoped<ReclamoSaldosService>();

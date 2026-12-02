@@ -8,6 +8,7 @@
 @inject AlfaCore.Services.IPuntoVentaCartStateService CartState
 @inject AlfaCore.Services.IPuntoVentaPedidoService PedidoSvc
 @inject AlfaCore.Services.IPuntoVentaAnticiposService AnticiposSvc
+@inject AlfaCore.Services.INotaPedidoCierreService NpCierreSvc
 @inject AlfaCore.Services.ICotizacionDocumentService CotizacionDocumentSvc
 @inject AlfaCore.Services.IPuntoVentaSalonService SalonSvc
 @inject AlfaCore.Services.PuntoVentaAdicionalesService AdicionalesSvc
@@ -8431,6 +8432,10 @@
                 <button type="button" class="btn btn--secondary" @onclick="ExportarConsultaPedidosAsync" disabled="@(_npAnticiposLoading || _npAnticiposListado is null)"><i class="bi bi-file-earmark-excel"></i> Excel</button>
                 <button type="button" class="btn btn--secondary" @onclick="ImprimirConsultaPedidosAsync" disabled="@(_npAnticiposLoading || _npAnticiposListado is null)"><i class="bi bi-printer"></i> PDF</button>
                 <button type="button" class="btn btn--secondary" @onclick="ActualizarEncargosAsync" disabled="@_npAnticiposLoading"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+                @if (_npConsultaTipo == "NP")
+                {
+                    <button type="button" class="btn btn--secondary" @onclick="CerrarNpVencidasAsync" disabled="@_npAnticiposLoading" title="Cierra las notas de pedido pendientes que superaron los días configurados (NP_DIAS_CIERRE)"><i class="bi bi-archive"></i> Cerrar vencidas</button>
+                }
             </div>
             <div class="pos-encargos-toolbar__search">
                 <button type="button" class="pos-encargos-toolbar__filter-button @(_npFiltrosAbiertos ? "is-active" : string.Empty)" @onclick="ToggleNpFiltros" title="Mostrar filtros" aria-label="Mostrar filtros" aria-expanded="@_npFiltrosAbiertos"><i class="bi bi-funnel-fill"></i></button>
@@ -12121,6 +12126,49 @@
 
         _npAnticiposPagina = Math.Clamp(_npAnticiposPagina + delta, 1, Math.Max(1, _npAnticiposListado.TotalPaginas));
         await BuscarEncargosAsync();
+    }
+
+    // Cierra las NP pendientes que superaron NP_DIAS_CIERRE (45 por defecto). Las que tienen seña cobrada no se
+    // cierran solas: se avisa cuántas son para revisarlas una por una.
+    private async Task CerrarNpVencidasAsync()
+    {
+        if (_npAnticiposLoading)
+            return;
+
+        try
+        {
+            _npAnticiposError = null;
+            var dias = await NpCierreSvc.GetDiasCierreAsync();
+            var vencidas = await NpCierreSvc.PreviewAsync();
+            var cerrables = vencidas.Count(x => !x.TieneSena);
+            var conSena = vencidas.Count - cerrables;
+            if (dias <= 0)
+            {
+                _npAnticiposError = "El cierre automático está desactivado (NP_DIAS_CIERRE = 0).";
+                return;
+            }
+            if (cerrables == 0)
+            {
+                _npAnticiposError = conSena > 0
+                    ? $"Hay {conSena} nota(s) de pedido vencida(s) con seña cobrada: revisalas una por una."
+                    : $"No hay notas de pedido con más de {dias} días para cerrar.";
+                return;
+            }
+
+            var aviso = $"Se van a cerrar {cerrables} nota(s) de pedido con más de {dias} días." + (conSena > 0 ? $" Otras {conSena} tienen seña cobrada y no se tocan." : string.Empty) + " ¿Continuar?";
+            if (!await Js.InvokeAsync<bool>("confirm", aviso))
+                return;
+
+            var cerradas = await NpCierreSvc.CerrarVencidasAsync(AppUserSession.GetCurrentUserName(string.Empty));
+            _npAnticiposError = null;
+            _chargeSuccess = $"Se cerraron {cerradas} nota(s) de pedido vencidas.";
+            await BuscarEncargosAsync();
+            await ActualizarPendientesPosAsync();
+        }
+        catch (Exception ex)
+        {
+            _npAnticiposError = $"No se pudieron cerrar las notas de pedido vencidas: {ex.Message}";
+        }
     }
 
     private async Task ActualizarEncargosAsync()

@@ -641,6 +641,14 @@ Criterio aplicado:
 - Datos que usa: `POS_PEDIDO_DET` (a través de `PuntoVentaPedidoDto.Items`).
 - Observaciones: el componente es genérico y sirve también para Delivery. `PuntoVentaSalonService.AgregarItemsAsync` solo recibe el carrito. Tests en `PuntoVentaPedidoAgrupadoTests`.
 
+### NotaPedidoCierreService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/NotaPedidoCierreService.cs`
+- Propósito: cierra las notas de pedido pendientes que superaron los días configurados (`NP_DIAS_CIERRE`, 45 por defecto, 0 = desactivado), contados desde la fecha de entrega (o de emisión si no tiene). Marca `FINALIZADA = 1`, igual que la facturación. Las NP con seña cobrada no se cierran solas. Se usa desde el botón «Cerrar vencidas» de la consulta de pedidos del Mostrador, con vista previa y confirmación.
+- Datos que usa: `V_MV_CPTE`, `TA_CONFIGURACION` (`NP_DIAS_CIERRE`), auditoría (`IAppEventService`).
+- Observaciones: no anula ni borra nada y no toca los renglones. Tests en `NotaPedidoCierreServiceTests`.
+
 ### PuntoVentaSalonService
 
 - Tipo: Service
