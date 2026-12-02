@@ -649,6 +649,14 @@ Criterio aplicado:
 - Datos que usa: `V_MV_CPTE`, `TA_CONFIGURACION` (`NP_DIAS_CIERRE`), auditoría (`IAppEventService`).
 - Observaciones: no anula ni borra nada y no toca los renglones. Tests en `NotaPedidoCierreServiceTests`.
 
+### StockComprobanteService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/StockComprobanteService.cs` (reglas puras en `StockComprobanteReglas.cs`, numeración en `StockNumeracion.cs`)
+- Propósito: registra el stock de un comprobante de ventas ya grabado, como `ClsCmnCptes.ActualizaStock` del legacy: una fila en `V_MV_STOCK` por línea de `V_MV_CPTEINSUMOS` con el signo de `V_TA_CPTE.ES` (E = +1, S = -1; los remitos solo con `DESCARGASTOCKREMITOS` = SI), y un único PE con los insumos de las fórmulas (`V_MA_INSUMOS`, un solo nivel) enlazado a la venta por `TC_Origen`/`IdComprobante_Origen`. No descarga insumos si el artículo tiene `PROCEDENCIA` = PRODUCCION ni si `DESCARGAINSUMOSPRODUCCION` = SI, y omite artículos con `NO_CONTROLA_STOCK`. Es idempotente.
+- Datos que usa: `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `V_MV_STOCK`, `V_TA_CPTE`, `V_MV_CTROL_CPTE`, `TA_CONFIGURACION` (`POS_MUEVE_STOCK` SI por defecto, `DEPOSITODEFAULT`, `MOTIVOSTOCKDEFAULT`, `DESCARGASTOCKREMITOS`, `DESCARGAINSUMOSPRODUCCION`).
+- Observaciones: el POS lo llama desde `PuntoVentaService.RegistrarStockVentaAsync` después de cobrar; si falla no frena la venta y queda en AUX_ERR. `StockNumeracion` es la numeración compartida con Movimientos de stock. Pendiente: anulación de la venta que revierta el stock, insumos por porcentaje y conversión de unidades del insumo. Tests en `StockComprobanteReglasTests` y `StockComprobanteServiceSqlTests` (esta última corre solo con `ALFACORE_TEST_SQL` y siempre revierte).
+
 ### PuntoVentaSalonService
 
 - Tipo: Service

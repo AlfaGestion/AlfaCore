@@ -20,7 +20,8 @@ public sealed partial class PuntoVentaService(
     IArcaFacturacionElectronicaService arcaFacturacion,
     IArticuloPrecioResolverService articuloPrecioResolver,
     ILogger<PuntoVentaService> logger,
-    ICentralBasesService? centralBasesService = null) : IPuntoVentaService
+    ICentralBasesService? centralBasesService = null,
+    IStockComprobanteService? stockComprobante = null) : IPuntoVentaService
 {
     private const string ModuleName = "PuntoVenta";
     private const string DefaultTc = "FC";
@@ -801,6 +802,10 @@ public sealed partial class PuntoVentaService(
                 }
                 }
             }
+
+            // Stock como ClsCmnCptes.ActualizaStock: según la marca E/S del comprobante. Una NP o un anticipo no lo mueven.
+            if (!generaAnticipoNotaPedido && !tc.Equals("NP", StringComparison.OrdinalIgnoreCase))
+                await RegistrarStockVentaAsync(cn, comprobante, token);
 
             if (!esRemitoONotaPedido && request.Pagos.Any(x => x.EsAnticipo && x.IdCobranzaAnticipo > 0 && x.Importe > 0m))
             {
