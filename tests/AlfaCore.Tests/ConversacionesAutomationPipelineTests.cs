@@ -1315,6 +1315,20 @@ public sealed class ConversacionesAutomationPipelineTests
         Assert.DoesNotContain("$ 0,00", result);
     }
 
+    // Las Vertientes (2026-12-02): "quiero 2 bidones de 20" sólo encontraba el bidón vacío sin precio.
+    [Fact]
+    public void FormatearResultadoPrecio_ElPluralDelArticuloNoLoDejaAfuera()
+    {
+        var result = ConversacionAsistenteHerramientasService.FormatearResultadoPrecio("bidones de 20", "bidon 20",
+        [
+            new CrmCotizacionArticuloDto { IdArticulo = "20", Codigo = "20", Descripcion = "BIDONES DE 20 L", PrecioUnitarioConIva = 9000m },
+            new CrmCotizacionArticuloDto { IdArticulo = "50", Codigo = "50", Descripcion = "BIDÓN VACÍO DE 20", PrecioUnitarioConIva = 0m },
+        ]);
+
+        Assert.Contains("BIDONES DE 20 L", result);
+        Assert.Contains("9.000", result);
+    }
+
     [Fact]
     public void FormatearResultadoPrecio_MasDeCincoCoincidencias_PideMarcaOMedida()
     {

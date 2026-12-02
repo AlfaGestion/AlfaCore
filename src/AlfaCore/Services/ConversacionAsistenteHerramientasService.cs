@@ -545,9 +545,12 @@ public sealed class ConversacionAsistenteHerramientasService(
         return $"{candidatos.Count} coincidencias. Si el cliente no especificó cuál de estas quiere, respondé tipo ACLARA mostrando estas opciones con su precio y preguntando cuál necesita (una sola pregunta):\n{detalle}";
     }
 
-    private static HashSet<string> PalabrasCompletas(string? texto)
+    // En singular de los dos lados: buscando "bidon 20" (la IA pasa el término en singular), "BIDONES DE 20 L"
+    // quedaba afuera por no tener la palabra "bidon" y sólo pasaba "BIDÓN VACÍO DE 20" sin precio (Las Vertientes, 2026-12-02).
+    internal static HashSet<string> PalabrasCompletas(string? texto)
         => Regex.Split(NormalizarTexto(texto), "[^a-z0-9]+")
             .Where(p => p.Length > 0)
+            .Select(Singularizar)
             .ToHashSet(StringComparer.Ordinal);
 
     private async Task<string> EjecutarConsultarSaldoTotalAsync(ConversacionCuentaVinculadaDto? cuenta, CancellationToken ct)

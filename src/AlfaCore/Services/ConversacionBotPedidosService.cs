@@ -236,7 +236,7 @@ public sealed class ConversacionBotPedidosService(
         // completa, se usan sólo esas (mismo criterio que consultar_precio).
         var exactas = coinciden.Where(a =>
         {
-            var palabras = Regex.Split(Normalizar($"{a.IdArticulo} {a.DescripcionArticulo} {a.Marca} {a.Presentacion}"), "[^a-z0-9]+").ToHashSet(StringComparer.Ordinal);
+            var palabras = ConversacionAsistenteHerramientasService.PalabrasCompletas($"{a.IdArticulo} {a.DescripcionArticulo} {a.Marca} {a.Presentacion}");
             return terminos.All(palabras.Contains);
         }).ToList();
         return exactas.Count > 0 && exactas.Count < coinciden.Count ? exactas : coinciden;
