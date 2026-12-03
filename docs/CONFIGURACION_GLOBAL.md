@@ -1,5 +1,9 @@
 # Modelo de Configuración Central - TA_CONFIGURACION
 
+## Modelos de etiquetas de artículos
+
+El grupo `ARTICULOS` conserva un formato por base y por modelo en `ARTICULOS-ETIQUETAS-ARTICULO` y `ARTICULOS-ETIQUETAS-GONDOLA`. Se graban en `VALOR` al guardar desde **Artículos → Etiquetas → Configurar modelo**. Al faltar una clave, se usa el modelo estándar de 58 × 30 mm para artículo o de 75 × 40 mm para góndola. La actualización `2026-12-03-060` incorpora el menú y el permiso explícito de diseño. [Uso e impresión](../src/AlfaCore/Docs/manual_archivos.md#imprimir-etiquetas-de-artículos-y-góndolas).
+
 ## Infraestructura del servidor: lectores documentales
 
 Excepción de instalación (no funcional ni por usuario): **Administrar → Servidor** configura Python y, opcionalmente, script/carpeta de trabajo de Recepción documental para todas las bases de esta instancia. Solo SuperAdmin autenticado puede consultar la administración, guardar o ejecutar la prueba. Se persiste atómicamente en `App_Data/servidor/lectores.json`, excluido del repositorio y de la publicación; el actualizador preserva esa carpeta. No escribe appsettings.json ni .env. Cambios efectivos sin reiniciar, con auditoría central y errores AUX_ERR. Si falla la auditoría, se restituye la configuración anterior. En instalaciones con varios servidores, se configura cada instancia.

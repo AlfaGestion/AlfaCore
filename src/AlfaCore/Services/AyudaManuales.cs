@@ -123,6 +123,7 @@ public static class AyudaManuales
         ("/tareas","general","Tareas"),
         ("/articulos/borrador-precios","archivos","Revisar y aplicar el borrador"),
         ("/articulos/listas-precios","archivos","Listas de precios"),
+        ("/articulos/etiquetas","archivos","Imprimir etiquetas de artículos y góndolas"),
         ("/articulos/configuracion","archivos","Configuración de artículos"),
         ("/articulos","archivos","Dar de alta un artículo"),
         ("/clientes","archivos","Dar de alta un cliente"),

@@ -71,7 +71,7 @@
                                 }
                             </div>
                             <div class="articulos-kanban-card__footer">
-                                <span class="articulos-kanban-card__price">$ @item.Precio.ToString("N2")</span>
+                                <span class="articulos-kanban-card__price">@MostrarPrecio(item)</span>
                                 <span class="articulos-kanban-card__status @(item.Activo ? "is-active" : "is-inactive")">
                                     <i class="bi bi-circle-fill" aria-hidden="true"></i>@(item.Activo ? "Activo" : "Inactivo")
                                 </span>
@@ -94,6 +94,7 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<ArticuloGridItemDto> Items { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlySet<string> SelectedCodes { get; set; } = new HashSet<string>();
+    [Parameter, EditorRequired] public Func<ArticuloGridItemDto, string> MostrarPrecio { get; set; } = item => item.Precio.ToString("C2");
     [Parameter] public bool Loading { get; set; }
     [Parameter] public string ErrorMessage { get; set; } = string.Empty;
     [Parameter] public string? FtpCodigoCta { get; set; }

@@ -203,6 +203,7 @@ public static class ModuleTopNavPresets
             ("articulos", "Artículos", "/articulos"),
             ("listas", "Listas de precios", "/articulos/listas-precios"),
             ("historial", "Historial de precios", "/articulos/historial-precios"),
+            ("etiquetas", "Etiquetas", "/articulos/etiquetas"),
             ("borrador", "Borrador de precios", "/articulos/borrador-precios"),
             ("configuracion", "Configuración", "/articulos/configuracion")
         ]);
@@ -345,7 +346,8 @@ public static class ModuleTopNavPresets
         => items.Select(item =>
         {
             var url = routeContext.BuildRoute(item.Route);
-            if (item.Route.StartsWith("/ventas", StringComparison.OrdinalIgnoreCase)
+            if ((item.Route.StartsWith("/ventas", StringComparison.OrdinalIgnoreCase)
+                 || item.Route.StartsWith("/articulos", StringComparison.OrdinalIgnoreCase))
                 && Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(nav.Uri).Query)
                     .TryGetValue("directo", out var directo) && directo == "1")
                 url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(url, "directo", "1");

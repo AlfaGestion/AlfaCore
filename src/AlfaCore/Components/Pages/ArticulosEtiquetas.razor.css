@@ -1,0 +1,59 @@
+.etiquetas {
+    display: grid;
+    gap: var(--alfa-space-12);
+    padding: var(--alfa-space-12);
+}
+
+.etiquetas__panel {
+    padding: var(--alfa-space-16);
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+    background: var(--alfa-bg-surface);
+}
+
+.etiquetas__filtros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--alfa-space-12);
+}
+
+.etiquetas__intervalo,
+.etiquetas__campos {
+    display: grid;
+    gap: var(--alfa-space-8);
+    margin-top: var(--alfa-space-16);
+}
+
+.etiquetas__horas,
+.etiquetas__resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--alfa-space-12);
+    align-items: center;
+}
+
+.etiquetas__horas label {
+    display: grid;
+    gap: var(--alfa-space-4);
+    font-size: var(--alfa-font-small);
+}
+
+.etiquetas__tabla {
+    margin-top: var(--alfa-space-12);
+    overflow: auto;
+}
+
+.etiquetas__tabla td,
+.etiquetas__tabla th {
+    white-space: nowrap;
+}
+
+.etiquetas__resumen span,
+.etiquetas__nota {
+    color: var(--alfa-text-secondary);
+    font-size: var(--alfa-font-small);
+}
+
+.etiquetas__nota {
+    margin: var(--alfa-space-8) 0;
+}

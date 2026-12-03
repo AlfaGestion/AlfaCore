@@ -1,0 +1,385 @@
+@page "/articulos/etiquetas"
+@page "/{idweb}/{idbase:int}/articulos/etiquetas"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@implements IDisposable
+@inject ArticuloEtiquetasService Service
+@inject IArticulosService Articulos
+@inject IPermissionService Permissions
+@inject IAppUiOperationService UiOps
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+<div class="etiquetas gd">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+    @if (_sinPermiso)
+    {
+        <SinPermisoAviso Titulo="Etiquetas de artículos" Mensaje="Tu usuario no tiene permiso para imprimir etiquetas." />
+    }
+    else if (_contexto is not null)
+    {
+        <section class="etiquetas__panel" aria-label="Filtros de etiquetas">
+            <div class="etiquetas__filtros">
+                <AlfaSelect Label="Modelo" Value="@_modelo.ToString()" Options="@Modelos" ValueChanged="CambiarModelo" Disabled="@_ocupado" />
+                <AlfaSelect Label="Clase de precio" Value="@_filtro.ClasePrecio.ToString()" Options="@Clases"
+                            ValueChanged="v => _filtro.ClasePrecio = Numero(v)" Disabled="@_ocupado" />
+                <AlfaInput Label="Código exacto de artículo" Value="@_filtro.Codigo" MaxLength="25"
+                           ValueChanged="v => _filtro.Codigo = v ?? string.Empty" Disabled="@_ocupado" />
+                <AlfaInput Label="Descripción o código de barras" Value="@_filtro.Texto" MaxLength="150"
+                           ValueChanged="v => _filtro.Texto = v ?? string.Empty" Disabled="@_ocupado" />
+                <AlfaSelect Label="Rubro" Value="@_filtro.Rubro" Options="@Opciones(_lookups.Rubros)"
+                            Placeholder="Todos" ValueChanged="v => _filtro.Rubro = v ?? string.Empty" Disabled="@_ocupado" />
+                <AlfaSelect Label="Marca" Value="@_filtro.Marca" Options="@Opciones(_lookups.Marcas)"
+                            Placeholder="Todas" ValueChanged="v => _filtro.Marca = v ?? string.Empty" Disabled="@_ocupado" />
+                <div class="etiquetas__proveedor">
+                    <AlfaLookup TItem="ArticuloLookupOptionDto" Label="Proveedor" Placeholder="Todos"
+                                SearchFunc="Articulos.SearchProveedoresAsync" ItemKey="p => p.Codigo"
+                                SearchText="@_proveedorTexto" SearchTextChanged="v => _proveedorTexto = v"
+                                SelectedItem="@_proveedor" SelectedItemChanged="SeleccionarProveedor" Disabled="@_ocupado">
+                        <ItemTemplate Context="p">@p.Descripcion <small>@p.Codigo</small></ItemTemplate>
+                    </AlfaLookup>
+                </div>
+                <AlfaInput Label="Copias por artículo" Type="number" Step="1" Value="@_copias.ToString()"
+                           ValueChanged="v => _copias = Numero(v)" Disabled="@_ocupado" />
+            </div>
+            <div class="etiquetas__intervalo">
+                <AlfaCheckbox Value="@_filtro.SoloCambios" ValueChanged="v => _filtro.SoloCambios = v == true" Disabled="@_ocupado">
+                    Solo artículos que cambiaron de precio
+                </AlfaCheckbox>
+                @if (_filtro.SoloCambios)
+                {
+                    <div class="etiquetas__horas">
+                        <label>Desde
+                            <input class="form-control" type="datetime-local" @bind="_filtro.Desde" @bind:format="yyyy-MM-ddTHH:mm" disabled="@_ocupado" />
+                        </label>
+                        <label>Hasta (hora de corte)
+                            <input class="form-control" type="datetime-local" @bind="_filtro.Hasta" @bind:format="yyyy-MM-ddTHH:mm" disabled="@_ocupado" />
+                        </label>
+                    </div>
+                    <small>Se incluye el inicio y se excluye la hora de corte. La etiqueta lleva el precio vigente del maestro para la clase elegida.</small>
+                }
+            </div>
+        </section>
+
+        @if (_resultado is { } resultado)
+        {
+            <section class="etiquetas__panel" aria-label="Artículos de la tanda" aria-busy="@_ocupado">
+                <div class="etiquetas__resumen">
+                    <strong>@resultado.Total.ToString("N0") artículos encontrados</strong>
+                    <span>@resultado.Imprimibles.ToString("N0") imprimibles · @CantidadEtiquetas.ToString("N0") etiquetas con las copias indicadas</span>
+                </div>
+                @if (_aplicado != _filtro)
+                {
+                    <p class="etiquetas__nota">Volvé a buscar para aplicar los filtros nuevos.</p>
+                }
+                @if (resultado.Total > resultado.Imprimibles)
+                {
+                    <p class="etiquetas__nota">Se omiten @(resultado.Total - resultado.Imprimibles) artículos que no tienen un código de barras válido para este modelo.</p>
+                }
+                @if (resultado.Total == 0)
+                {
+                    <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay artículos para estos filtros" />
+                }
+                else
+                {
+                    <div class="etiquetas__tabla">
+                        <table class="gd-table">
+                            <thead><tr>
+                                <th>Artículo</th><th>Código de barras</th><th>Precio del maestro</th>
+                                @if (_aplicado?.SoloCambios == true) { <th>Último cambio en la tanda</th> }
+                                <th>Etiqueta</th>
+                            </tr></thead>
+                            <tbody>
+                                @foreach (var fila in resultado.Filas)
+                                {
+                                    <tr>
+                                        <td><small>@fila.Codigo</small> @fila.Descripcion</td>
+                                        <td>@(fila.CodigoBarra.Length == 0 ? "—" : fila.CodigoBarra)</td>
+                                        <td>@(fila.Precio > 0 ? fila.Precio.ToString("C2", Ar) : "Sin precio")</td>
+                                        @if (_aplicado?.SoloCambios == true) { <td>@fila.UltimoCambio?.ToString("dd/MM/yyyy HH:mm:ss")</td> }
+                                        <td>@(fila.Imprimible ? "Lista para imprimir" : "Sin barras válidas")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+        else if (!_ocupado)
+        {
+            <AlfaEmptyState Title="Armá una tanda de etiquetas" Message="Elegí el modelo y los filtros. Tocá Buscar para revisar los artículos antes de generar el PDF." />
+        }
+    }
+    else if (_ocupado)
+    {
+        <AlfaEmptyState Title="Cargando etiquetas" />
+    }
+
+    <AlfaDialog Open="@(_borrador is not null)" Title="Configurar modelo de etiquetas" Description="@NombreModelo"
+                Loading="@_ocupado" OnClose="CerrarConfiguracion">
+        <ChildContent>
+            @if (_borrador is { } formato)
+            {
+                <div class="etiquetas__filtros">
+                    <AlfaSelect Label="Papel" Value="@(formato.Rollo ? "rollo" : "a4")" Options="@Papeles"
+                                ValueChanged='v => formato.Rollo = v == "rollo"' Disabled="@_ocupado" />
+                    <AlfaInput Label="Ancho (mm)" Type="number" Step="1" Value="@formato.Ancho.ToString()" ValueChanged="v => formato.Ancho = Numero(v)" Disabled="@_ocupado" />
+                    <AlfaInput Label="Alto (mm)" Type="number" Step="1" Value="@formato.Alto.ToString()" ValueChanged="v => formato.Alto = Numero(v)" Disabled="@_ocupado" />
+                    @if (!formato.Rollo)
+                    {
+                        <AlfaInput Label="Margen de hoja (mm)" Type="number" Step="1" Value="@formato.Margen.ToString()" ValueChanged="v => formato.Margen = Numero(v)" Disabled="@_ocupado" />
+                        <AlfaInput Label="Separación (mm)" Type="number" Step="1" Value="@formato.Separacion.ToString()" ValueChanged="v => formato.Separacion = Numero(v)" Disabled="@_ocupado" />
+                    }
+                </div>
+                <div class="etiquetas__campos">
+                    <AlfaCheckbox Value="@formato.Barras" ValueChanged="v => formato.Barras = v == true" Disabled="@_ocupado">Código de barras</AlfaCheckbox>
+                    <AlfaCheckbox Value="@formato.Codigo" ValueChanged="v => formato.Codigo = v == true" Disabled="@_ocupado">Código de artículo</AlfaCheckbox>
+                    <AlfaCheckbox Value="@formato.Precio" ValueChanged="v => formato.Precio = v == true" Disabled="@_ocupado">Precio vigente</AlfaCheckbox>
+                </div>
+                @if (_errorFormato is not null) { <div role="alert" class="etiquetas__nota">@_errorFormato</div> }
+            }
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarConfiguracion()" Disabled="@_ocupado">Cancelar</AlfaButton>
+            <AlfaButton Icon="bi bi-floppy" OnClick="_ => GuardarFormatoAsync()" Loading="@_ocupado">Guardar modelo</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private static readonly AlfaSelectOption[] Modelos =
+    [
+        new(nameof(ArticuloEtiquetaModelo.Articulo), "Etiqueta de artículo"),
+        new(nameof(ArticuloEtiquetaModelo.Gondola), "Etiqueta de góndola")
+    ];
+    private static readonly AlfaSelectOption[] Papeles = [new("a4", "Hoja A4"), new("rollo", "Rollo / una etiqueta por página")];
+    private readonly CancellationTokenSource _vida = new();
+    private ArticuloEtiquetasContexto? _contexto;
+    private ArticuloLookupDataDto _lookups = new();
+    private ArticuloEtiquetaModelo _modelo;
+    private ArticuloEtiquetaFiltro _filtro = new();
+    private ArticuloEtiquetaFiltro? _aplicado;
+    private ArticuloEtiquetasPagina? _resultado;
+    private ArticuloLookupOptionDto? _proveedor;
+    private string _proveedorTexto = "";
+    private ArticuloEtiquetaFormato? _borrador;
+    private AppUiMessage? _feedback;
+    private string? _errorFormato;
+    private int _copias = 1;
+    private int _pagina = 1;
+    private bool _ocupado = true;
+    private bool _sinPermiso;
+    private bool _disposed;
+
+    private string NombreModelo => Modelos[(int)_modelo].Label;
+    private long CantidadEtiquetas => (long)Math.Max(0, _copias) * (_resultado?.Imprimibles ?? 0);
+    private int Paginas => Math.Max(1, ((_resultado?.Total ?? 0) + ArticuloEtiquetasService.TamanoPagina - 1) / ArticuloEtiquetasService.TamanoPagina);
+    private IReadOnlyList<AlfaSelectOption> Clases => ArticuloPrecioVista.Clases.Select(c =>
+    {
+        var nombre = _lookups.NombresPrecios.ElementAtOrDefault(c - 1);
+        return new AlfaSelectOption(c.ToString(), string.IsNullOrWhiteSpace(nombre) ? $"Precio {c}" : nombre);
+    }).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        ActualizarEncabezado();
+        try
+        {
+            _sinPermiso = !await Permissions.HasAccessAsync(PermisosWebCatalogo.ArticulosEtiquetas, _vida.Token);
+            if (_sinPermiso)
+                return;
+
+            var contexto = await UiOps.RunAsync(() => Service.LeerContextoAsync(_vida.Token), "Etiquetas de artículos", _vida.Token);
+            if (!contexto.Success || contexto.Value is null)
+            {
+                _feedback = contexto.Feedback;
+                return;
+            }
+            var datos = await UiOps.RunAsync(() => Articulos.GetLookupDataAsync(_vida.Token), "Filtros de artículos", _vida.Token);
+            if (datos.Value is not null)
+                _lookups = datos.Value;
+            _feedback = datos.Feedback;
+            _contexto = contexto.Value;
+            _filtro.ClasePrecio = _lookups.ClasePrecioVenta;
+            _filtro.Desde = _contexto.FechaBase.Date;
+            _filtro.Hasta = _contexto.FechaBase.Date.AddDays(1);
+        }
+        finally
+        {
+            _ocupado = false;
+            ActualizarEncabezado();
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            ActualizarEncabezado();
+    }
+
+    private static List<AlfaSelectOption> Opciones(IEnumerable<ArticuloLookupOptionDto> items)
+        => items.Select(x => new AlfaSelectOption(x.Codigo, x.Descripcion)).ToList();
+
+    private static int Numero(string? valor) => int.TryParse(valor, out var n) ? n : 0;
+
+    private void SeleccionarProveedor(ArticuloLookupOptionDto? item)
+    {
+        _proveedor = item;
+        _filtro.Proveedor = item?.Codigo ?? "";
+        if (item is not null)
+            _proveedorTexto = item.Descripcion;
+    }
+
+    private void CambiarModelo(string? opcion)
+    {
+        if (!Enum.TryParse<ArticuloEtiquetaModelo>(opcion, out var modelo) || modelo == _modelo)
+            return;
+        _modelo = modelo;
+        _resultado = null;
+        _aplicado = null;
+        ActualizarEncabezado();
+    }
+
+    private Task BuscarAsync() => CargarPaginaAsync(_filtro with { }, 1);
+
+    private async Task CargarPaginaAsync(ArticuloEtiquetaFiltro filtro, int pagina)
+    {
+        if (_ocupado)
+            return;
+
+        await EjecutarUiAsync(async () =>
+        {
+            var r = await UiOps.RunAsync(() => Service.BuscarAsync(_modelo, filtro, pagina, _vida.Token),
+                "Buscar etiquetas", _vida.Token);
+            _feedback = r.Feedback;
+            if (r.Success)
+            {
+                _aplicado = filtro;
+                _resultado = r.Value;
+                _pagina = pagina;
+            }
+        });
+    }
+
+    private async Task GenerarPdfAsync()
+    {
+        if (_ocupado || _aplicado is null || _aplicado != _filtro)
+        {
+            _feedback = AppUiMessage.Warning("Filtros de etiquetas", "Tocá Buscar antes de generar el PDF.");
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        await EjecutarUiAsync(async () =>
+        {
+            var r = await UiOps.RunAsync(async () =>
+            {
+                var pdf = await Service.GenerarPdfAsync(_modelo, _aplicado, _copias, _vida.Token);
+                await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", _vida.Token, Convert.ToBase64String(pdf),
+                    "application/pdf", _modelo == ArticuloEtiquetaModelo.Gondola ? "etiquetas-gondola.pdf" : "etiquetas-articulos.pdf");
+            }, "Generar PDF de etiquetas", _vida.Token);
+            _feedback = r.Feedback;
+        });
+    }
+
+    private async Task AbrirConfiguracionAsync()
+    {
+        if (_contexto is not { PuedeConfigurar: true })
+            return;
+        _borrador = _contexto.Formatos[_modelo] with { };
+        _errorFormato = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void CerrarConfiguracion()
+    {
+        if (!_ocupado)
+            _borrador = null;
+    }
+
+    private async Task GuardarFormatoAsync()
+    {
+        if (_borrador is not { } formato || _contexto is not { } contexto)
+            return;
+
+        await EjecutarUiAsync(async () =>
+        {
+            var r = await UiOps.RunAsync(() => Service.GuardarFormatoAsync(_modelo, formato, _vida.Token),
+                "Guardar modelo de etiquetas", _vida.Token);
+            _errorFormato = r.Feedback?.Message;
+            if (!r.Success)
+                return;
+
+            _contexto = contexto with { Formatos = new Dictionary<ArticuloEtiquetaModelo, ArticuloEtiquetaFormato>(contexto.Formatos) { [_modelo] = formato } };
+            _borrador = null;
+            _aplicado = null;
+            _resultado = null;
+            _feedback = AppUiMessage.Success("Modelo guardado", "El nuevo formato se usará en la próxima tanda.");
+        });
+    }
+
+    private async Task EjecutarUiAsync(Func<Task> operacion)
+    {
+        _ocupado = true;
+        ActualizarEncabezado();
+        await InvokeAsync(StateHasChanged);
+        try { await operacion(); }
+        finally
+        {
+            _ocupado = false;
+            if (!_disposed)
+            {
+                ActualizarEncabezado();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private void ActualizarEncabezado()
+    {
+        if (_disposed)
+            return;
+
+        var acciones = new List<PageHeaderAction>();
+        if (_contexto is not null)
+        {
+            acciones.Add(new() { Key = "buscar", Label = "Buscar", Icon = "bi-search", Style = PageHeaderActionStyle.Primary,
+                Priority = PageHeaderActionPriority.Essential, Disabled = _ocupado, OnClick = BuscarAsync });
+            acciones.Add(new() { Key = "pdf", Label = "Generar PDF", Icon = "bi-printer", Style = PageHeaderActionStyle.Ghost,
+                Priority = PageHeaderActionPriority.Essential, Disabled = _ocupado || _resultado is not { Imprimibles: > 0 }, OnClick = GenerarPdfAsync });
+            if (_contexto.PuedeConfigurar)
+                acciones.Add(new() { Key = "configurar", Label = "Configurar modelo", Icon = "bi-sliders",
+                    Style = PageHeaderActionStyle.Ghost, Disabled = _ocupado, OnClick = AbrirConfiguracionAsync });
+        }
+
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ModuleKey = "articulos",
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+            Title = "Etiquetas",
+            Breadcrumb = ["Artículos", "Etiquetas"],
+            TopNavigationItems = ModuleTopNavPresets.BuildArticulos(RouteContext, Nav, "etiquetas"),
+            State = _ocupado ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions = acciones,
+            Pagination = _resultado is { } r && _aplicado is { } filtro && Paginas > 1 ? new PageHeaderPaginationConfig
+            {
+                Label = $"{r.Total:N0} artículos", PageLabel = $"{_pagina} / {Paginas}", Disabled = _ocupado,
+                HasPrevious = _pagina > 1, HasNext = _pagina < Paginas,
+                OnPrevious = () => CargarPaginaAsync(filtro, _pagina - 1), OnNext = () => CargarPaginaAsync(filtro, _pagina + 1)
+            } : null
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _vida.Cancel();
+        _vida.Dispose();
+        PageHeader.Clear();
+    }
+}

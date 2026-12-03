@@ -37,6 +37,24 @@ public sealed class ArticuloGridItemDto
     public string UnidadDescripcion { get; set; } = string.Empty;
     public decimal Costo { get; set; }
     public decimal Precio { get; set; }
+    public int ClasePrecioVenta { get; set; } = ArticuloPrecioVista.ClasePredeterminada;
+    public decimal Precio1 { get; set; }
+    public decimal Precio2 { get; set; }
+    public decimal Precio3 { get; set; }
+    public decimal Precio4 { get; set; }
+    public decimal Precio5 { get; set; }
+    public decimal Precio6 { get; set; }
+    public decimal Precio7 { get; set; }
+    public decimal Precio8 { get; set; }
+    public string CuentaProveedor { get; set; } = string.Empty;
+    public string CuentaProveedorNombre { get; set; } = string.Empty;
+    public string CodigoArtProveedor { get; set; } = string.Empty;
+    public string PoliticaPrecios { get; set; } = string.Empty;
+    public string? DestinoPreparacion { get; set; }
+    public bool? IncluirEnCarritoWeb { get; set; }
+    public bool? Perecedero { get; set; }
+    public int? DiasVencimiento { get; set; }
+    public decimal Utilidad { get; set; }
     public decimal TasaIva { get; set; }
     public bool Exento { get; set; }
     public bool Pesable { get; set; }
@@ -45,6 +63,39 @@ public sealed class ArticuloGridItemDto
     /// <summary>V_MA_ARTICULOS.ModificoImagen='S' -- misma bandera que ya usa CatalogoPublico.razor
     /// para invalidar el caché local de ArticuloImagenFtpService cuando la imagen cambió.</summary>
     public bool ImagenModificada { get; set; }
+
+    public decimal PrecioDeClase(int clase) => clase switch
+    {
+        1 => Precio1, 2 => Precio2, 3 => Precio3, 4 => Precio4,
+        5 => Precio5, 6 => Precio6, 7 => Precio7, 8 => Precio8,
+        _ => 0m
+    };
+
+    public ArticuloPrecioVista PrecioParaMostrar => ArticuloPrecioVista.Elegir(ClasePrecioVenta, Precio, PrecioDeClase);
+}
+
+public readonly record struct ArticuloPrecioVista(int Clase, decimal Importe, bool EsAlternativo)
+{
+    public const int ClasePredeterminada = 1;
+    public static IEnumerable<int> Clases => Enumerable.Range(1, 8);
+
+    public static int LeerClaseVenta(string? valor)
+        => int.TryParse(valor, out var clase) && clase is >= 1 and <= 8 ? clase : ClasePredeterminada;
+
+    public static ArticuloPrecioVista Elegir(int claseVenta, decimal precioVenta, Func<int, decimal> precioDeClase)
+    {
+        if (precioVenta != 0)
+            return new(claseVenta, precioVenta, false);
+
+        foreach (var clase in Clases)
+        {
+            var precio = precioDeClase(clase);
+            if (clase != claseVenta && precio > 0)
+                return new(clase, precio, true);
+        }
+
+        return new(claseVenta, 0, false);
+    }
 }
 
 public class ArticuloSaveRequest
@@ -201,7 +252,7 @@ public sealed class ArticuloLookupDataDto
     public decimal TasaIvaDefault { get; set; }
     public bool PrecioIncluyeIva { get; set; }
     public bool ModoRetail { get; set; }
-    public int ClasePrecioVenta { get; set; } = 1;
+    public int ClasePrecioVenta { get; set; } = ArticuloPrecioVista.ClasePredeterminada;
     public List<string> NombresPrecios { get; set; } = [];
     /// <summary>Políticas de precios para el combo de la solapa Precios.</summary>
     public List<PoliticaPrecioDto> Politicas { get; set; } = [];
@@ -306,4 +357,46 @@ public static class ArticuloViewColumnKeys
     public const string Costo = "costo";
     public const string Precio = "precio";
     public const string TasaIva = "tasa-iva";
+    public const string Proveedor = "proveedor";
+    public const string CodigoArtProveedor = "codigo-art-proveedor";
+    public const string Pesable = "pesable";
+    public const string CarritoWeb = "carrito-web";
+    public const string DestinoPreparacion = "destino-preparacion";
+    public const string Perecedero = "perecedero";
+    public const string DiasVencimiento = "dias-vencimiento";
+    public const string Utilidad = "utilidad";
+    public const string Politica = "politica";
+    public const string Exento = "exento";
+    public const string Estado = "estado";
+    public const string Imagen = "imagen";
+
+    public static string PrecioClase(int clase) => $"precio-{clase}";
+
+    public static int LeerClase(string key)
+        => key.Length == 8 && key.StartsWith("precio-", StringComparison.Ordinal) && key[^1] is >= '1' and <= '8'
+            ? key[^1] - '0'
+            : 0;
+
+    public static ArticuloViewSettingsDto CrearConfiguracionInicial()
+    {
+        (string Key, string Label, bool Visible)[] columnas =
+        [
+            (Codigo, "Código", true), (CodigoBarra, "Cód. barras", false), (Descripcion, "Descripción", true),
+            (Rubro, "Rubro", true), (Marca, "Marca", false), (Unidad, "Unidad", false),
+            (Costo, "Costo", true), (Precio, "Precio de referencia", true), (TasaIva, "IVA %", false),
+            (Proveedor, "Proveedor", false), (CodigoArtProveedor, "Artículo del proveedor", false),
+            (Pesable, "Pesable", false), (CarritoWeb, "Incluir en el carrito web", false),
+            (DestinoPreparacion, "Destino de preparación", false), (Perecedero, "Perecedero", false),
+            (DiasVencimiento, "Días de vencimiento", false), (Utilidad, "Utilidad guardada %", false),
+            (Politica, "Política de precios", false), (Exento, "Exento de IVA", false),
+            (Estado, "Estado", false), (Imagen, "Imagen", false)
+        ];
+
+        return new ArticuloViewSettingsDto
+        {
+            Columnas = columnas.Concat(ArticuloPrecioVista.Clases.Select(c => (Key: PrecioClase(c), Label: $"Precio {c}", Visible: false)))
+                .Select((c, i) => new ArticuloViewColumnDto { Key = c.Key, Label = c.Label, Visible = c.Visible, Order = i })
+                .ToList()
+        };
+    }
 }

@@ -51,12 +51,16 @@ public sealed partial class ArticulosService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            var precioColumn = await ResolvePrecioVentaColumnAsync(cn, token);
-            var orderByClause = BuildOrderByClause(filters.SortBy, filters.SortDescending, precioColumn);
+            var claseVenta = await LeerClasePrecioVentaAsync(cn, token);
+            var orderByClause = BuildOrderByClause(filters.SortBy, filters.SortDescending, claseVenta);
             var paginacion = SqlServerCompatibilidad.Paginar(cn.ServerVersion, "Fila");
+            var destino = await LeerColumnasDestinoAsync(cn, token);
+            var visibilidadCarritoSql = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, token)
+                ? $"CONVERT(bit, CASE WHEN {ArticulosCarritoWeb.DisponibleSql} THEN 1 ELSE 0 END)"
+                : "CONVERT(bit, NULL)";
 
             var sql = $"""
-                WITH Pagina AS (
+                WITH Datos AS (
                 SELECT
                     LTRIM(RTRIM(a.IDARTICULO)) AS Codigo,
                     ISNULL(LTRIM(RTRIM(a.CODIGOBARRA)), '') AS CodigoBarra,
@@ -76,17 +80,28 @@ public sealed partial class ArticulosService(
                     ISNULL(a.PRECIO6, 0) AS Precio6,
                     ISNULL(a.PRECIO7, 0) AS Precio7,
                     ISNULL(a.PRECIO8, 0) AS Precio8,
-                    ISNULL(a.{precioColumn}, 0) AS Precio,
+                    ISNULL(a.PRECIO{claseVenta}, 0) AS Precio,
+                    {claseVenta} AS ClasePrecioVenta,
+                    ISNULL(a.UTILIDAD, 0) AS Utilidad,
+                    ISNULL(LTRIM(RTRIM(a.POLITICAPRECIOS)), '') AS PoliticaPrecios,
+                    ISNULL(LTRIM(RTRIM(a.CUENTAPROVEEDOR)), '') AS CuentaProveedor,
+                    ISNULL(LTRIM(RTRIM(p.RAZON_SOCIAL)), '') AS CuentaProveedorNombre,
+                    ISNULL(LTRIM(RTRIM(a.CodigoArtProveedor)), '') AS CodigoArtProveedor,
+                    {DestinoPreparacionSql(destino)} AS DestinoPreparacion,
+                    {visibilidadCarritoSql} AS IncluirEnCarritoWeb,
+                    CASE WHEN ISNULL(a.PideMedidas, 0) = 0 THEN CONVERT(bit, ISNULL(a.Perecedero, 0)) END AS Perecedero,
+                    CASE WHEN ISNULL(a.PideMedidas, 0) = 0 AND ISNULL(a.Perecedero, 0) = 1
+                         THEN CONVERT(int, ROUND(ISNULL(a.Largo, 0), 0)) END AS DiasVencimiento,
                     ISNULL(a.TasaIVA, 0) AS TasaIva,
                     ISNULL(a.EXENTO, 0) AS Exento,
                     ISNULL(a.Pesable, 0) AS Pesable,
                     CASE WHEN ISNULL(a.SUSPENDIDO, 0) = 0 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS Activo,
-                    CASE WHEN ISNULL(a.ModificoImagen, '') = 'S' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS ImagenModificada,
-                    ROW_NUMBER() OVER(ORDER BY {orderByClause}) Fila
+                    CASE WHEN ISNULL(a.ModificoImagen, '') = 'S' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS ImagenModificada
                 FROM dbo.V_MA_ARTICULOS a
                 LEFT JOIN dbo.v_ta_rubros r ON LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = LTRIM(RTRIM(r.IdRubro))
                 LEFT JOIN dbo.v_ta_tipoArticulo t ON LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = LTRIM(RTRIM(t.IdTipo))
                 LEFT JOIN dbo.v_ta_unidad u ON LTRIM(RTRIM(ISNULL(a.IDUNIDAD, ''))) = LTRIM(RTRIM(u.IdUnidad))
+                LEFT JOIN dbo.vt_proveedores p ON LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = LTRIM(RTRIM(p.CODIGO))
                 WHERE (
                         @TextoLike = ''
                         OR ISNULL(a.DESCRIPCION, '') COLLATE Latin1_General_CI_AI LIKE @TextoLike
@@ -97,6 +112,8 @@ public sealed partial class ArticulosService(
                   AND (@MarcaCodigo = '' OR LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = @MarcaCodigo)
                   AND (@ProveedorCodigo = '' OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = @ProveedorCodigo)
                   AND (@Activo IS NULL OR CASE WHEN ISNULL(a.SUSPENDIDO, 0) = 0 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END = @Activo)
+                ), Pagina AS (
+                    SELECT *, ROW_NUMBER() OVER(ORDER BY {orderByClause}) AS Fila FROM Datos
                 )
                 SELECT * FROM Pagina {paginacion};
 
@@ -147,7 +164,7 @@ public sealed partial class ArticulosService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            var precioColumn = await ResolvePrecioVentaColumnAsync(cn, token);
+            var claseVenta = await LeerClasePrecioVentaAsync(cn, token);
             var precioOfertaSql = await ResolvePrecioOfertaSqlAsync(cn, token);
             var destino = await LeerColumnasDestinoAsync(cn, token);
             var visibilidadCarritoSql = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, token)
@@ -156,15 +173,6 @@ public sealed partial class ArticulosService(
             var usaTalleExpr = destino.UsaTalle ? "ISNULL(a.UsaTalle, 0)" : "0";
             // Mismo criterio que el salón (PuntoVentaSalonService.AsignarDestinosAsync): gana C, después B, después R.
             // Con talles (UsaTalle = 1) TalleDefault es el talle real: el destino queda null y no se toca al grabar.
-            var destinoSql = destino.TalleDefault
-                ? $"""
-                    CASE WHEN {usaTalleExpr} <> 0 THEN NULL
-                         WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%C%' THEN 'C'
-                         WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%B%' THEN 'B'
-                         WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%R%' THEN 'R'
-                         ELSE '' END AS DestinoPreparacion,
-                    """
-                : "CAST(NULL AS varchar(1)) AS DestinoPreparacion,";
             var usaTalleSql = $"CONVERT(bit, CASE WHEN {usaTalleExpr} <> 0 THEN 1 ELSE 0 END) AS UsaTalle,";
             var esquemaFormula = await LeerEsquemaFormulaAsync(cn, null, token);
             // Costo por fórmula solo si además tiene fórmula cargada (hay artículos con ActualizaCosto = 1 sin insumos).
@@ -174,7 +182,7 @@ public sealed partial class ArticulosService(
 
             var sql = $"""
                 SELECT TOP (1)
-                    {destinoSql}
+                    {DestinoPreparacionSql(destino)} AS DestinoPreparacion,
                     {usaTalleSql}
                     {costoPorFormulaSql}
                     {visibilidadCarritoSql} AS IncluirEnCarritoWeb,
@@ -197,7 +205,7 @@ public sealed partial class ArticulosService(
                     ISNULL(a.PideMedidas, 0) AS PideMedidas,
                     ISNULL(a.USALOTE, 0) AS UsaLote,
                     ISNULL(a.COSTO, 0) AS Costo,
-                    ISNULL(a.{precioColumn}, 0) AS Precio,
+                    ISNULL(a.PRECIO{claseVenta}, 0) AS Precio,
                     -- Todas las clases: el UPDATE graba PRECIO1..8; sin leerlas, editar dejaba en 0 las no tocadas.
                     ISNULL(a.PRECIO1, 0) AS Precio1, ISNULL(a.PRECIO2, 0) AS Precio2, ISNULL(a.PRECIO3, 0) AS Precio3,
                     ISNULL(a.PRECIO4, 0) AS Precio4, ISNULL(a.PRECIO5, 0) AS Precio5, ISNULL(a.PRECIO6, 0) AS Precio6,
@@ -264,7 +272,7 @@ public sealed partial class ArticulosService(
             var esquemaFormula = await LeerEsquemaFormulaAsync(cn, null, token);
             var usaTareas = esquemaFormula.TablaInsumos && esquemaFormula.TablaTareas && esquemaFormula.TablaTareasCatalogo
                 && ParseBool(Get(cfg, "UsaTareasEnArticulos"));
-            var clasePrecioVenta = int.TryParse(Get(cfg, "ClasePrecioVenta"), out var clase) && clase is >= 1 and <= 8 ? clase : 1;
+            var clasePrecioVenta = ArticuloPrecioVista.LeerClaseVenta(Get(cfg, "ClasePrecioVenta"));
             var politicas = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
                 "SELECT CASE WHEN OBJECT_ID(N'dbo.V_TA_POLITICAPRECIOS', N'U') IS NULL THEN 0 ELSE 1 END;", cancellationToken: token)) == 1
                 ? await PoliticasPreciosService.LeerAsync(cn, null, null, token) : [];
@@ -721,6 +729,17 @@ public sealed partial class ArticulosService(
         return (fila.TalleDefault == 1, fila.UsaTalle == 1);
     }
 
+    private static string DestinoPreparacionSql((bool TalleDefault, bool UsaTalle) columnas)
+        => columnas.TalleDefault
+            ? $"""
+                CASE WHEN {(columnas.UsaTalle ? "ISNULL(a.UsaTalle, 0)" : "0")} <> 0 THEN NULL
+                     WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%C%' THEN 'C'
+                     WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%B%' THEN 'B'
+                     WHEN UPPER(ISNULL(a.TalleDefault, '')) LIKE '%R%' THEN 'R'
+                     ELSE '' END
+                """
+            : "CAST(NULL AS varchar(1))";
+
     /// <summary>
     /// Graba el destino de preparación del salón en TalleDefault (C/B/R o vacío). No toca los artículos con
     /// talles (UsaTalle = 1): ahí TalleDefault es el talle por defecto. Devuelve false si no se grabó.
@@ -813,35 +832,49 @@ public sealed partial class ArticulosService(
     /// <summary>Arma el ORDER BY del listado a partir de la columna en la que el usuario hizo clic
     /// (ver ArticuloViewColumnKeys) -- lista blanca fija, nunca concatena SortBy directo al SQL. Sin
     /// columna reconocida, mantiene el orden por defecto (activos primero, por descripción).</summary>
-    private static string BuildOrderByClause(string? sortBy, bool descending, string precioColumn)
+    private static string BuildOrderByClause(string? sortBy, bool descending, int claseVenta)
     {
         var direction = descending ? "DESC" : "ASC";
-        var expression = (sortBy ?? string.Empty).Trim().ToLowerInvariant() switch
+        var key = (sortBy ?? string.Empty).Trim().ToLowerInvariant();
+        var clase = ArticuloViewColumnKeys.LeerClase(key);
+        var expression = key switch
         {
             ArticuloViewColumnKeys.Codigo =>
-                $"CASE WHEN ({SqlServerCompatibilidad.EnteroONull("a.IDARTICULO", bigint: true)}) IS NULL THEN 1 ELSE 0 END {direction}, {SqlServerCompatibilidad.EnteroONull("a.IDARTICULO", bigint: true)} {direction}",
-            ArticuloViewColumnKeys.CodigoBarra => $"LTRIM(RTRIM(a.CODIGOBARRA)) {direction}",
-            ArticuloViewColumnKeys.Descripcion => $"ISNULL(a.DESCRIPCION, '') {direction}",
-            ArticuloViewColumnKeys.Rubro => $"ISNULL(r.Descripcion, '') {direction}",
-            ArticuloViewColumnKeys.Marca => $"ISNULL(t.Descripcion, '') {direction}",
-            ArticuloViewColumnKeys.Unidad => $"ISNULL(u.Descripcion, '') {direction}",
-            ArticuloViewColumnKeys.Costo => $"ISNULL(a.COSTO, 0) {direction}",
-            ArticuloViewColumnKeys.Precio => $"ISNULL(a.{precioColumn}, 0) {direction}",
-            ArticuloViewColumnKeys.TasaIva => $"ISNULL(a.TasaIVA, 0) {direction}",
+                $"CASE WHEN ({SqlServerCompatibilidad.EnteroONull("Codigo", bigint: true)}) IS NULL THEN 1 ELSE 0 END {direction}, {SqlServerCompatibilidad.EnteroONull("Codigo", bigint: true)}",
+            ArticuloViewColumnKeys.CodigoBarra => "CodigoBarra",
+            ArticuloViewColumnKeys.Descripcion => "Descripcion",
+            ArticuloViewColumnKeys.Rubro => "RubroDescripcion",
+            ArticuloViewColumnKeys.Marca => "MarcaDescripcion",
+            ArticuloViewColumnKeys.Unidad => "UnidadDescripcion",
+            ArticuloViewColumnKeys.Costo => "Costo",
+            ArticuloViewColumnKeys.Precio => PrecioReferenciaSql(claseVenta),
+            ArticuloViewColumnKeys.TasaIva => "TasaIva",
+            ArticuloViewColumnKeys.Proveedor => "COALESCE(NULLIF(CuentaProveedorNombre, ''), CuentaProveedor)",
+            ArticuloViewColumnKeys.CodigoArtProveedor => "CodigoArtProveedor",
+            ArticuloViewColumnKeys.Pesable => "Pesable",
+            ArticuloViewColumnKeys.CarritoWeb => "IncluirEnCarritoWeb",
+            ArticuloViewColumnKeys.DestinoPreparacion => "DestinoPreparacion",
+            ArticuloViewColumnKeys.Perecedero => "Perecedero",
+            ArticuloViewColumnKeys.DiasVencimiento => "DiasVencimiento",
+            ArticuloViewColumnKeys.Utilidad => "Utilidad",
+            ArticuloViewColumnKeys.Politica => "PoliticaPrecios",
+            ArticuloViewColumnKeys.Exento => "Exento",
+            ArticuloViewColumnKeys.Estado => "Activo",
+            _ when clase != 0 => $"Precio{clase}",
             _ => string.Empty
         };
 
         return expression.Length == 0
-            ? "CASE WHEN ISNULL(a.SUSPENDIDO, 0) = 0 THEN 0 ELSE 1 END, ISNULL(a.DESCRIPCION, ''), LTRIM(RTRIM(a.IDARTICULO))"
-            : $"{expression}, LTRIM(RTRIM(a.IDARTICULO))";
+            ? "Activo DESC, Descripcion, Codigo"
+            : $"{expression} {direction}, Codigo";
     }
 
-    private static async Task<string> ResolvePrecioVentaColumnAsync(SqlConnection cn, CancellationToken ct)
-    {
-        var raw = await ReadSingleConfigValueAsync(cn, "ClasePrecioVenta", ct);
-        var n = int.TryParse(raw, out var parsed) && parsed is >= 1 and <= 8 ? parsed : 4;
-        return $"PRECIO{n}";
-    }
+    private static string PrecioReferenciaSql(int claseVenta)
+        => $"COALESCE(NULLIF(Precio, 0), {string.Join(", ", ArticuloPrecioVista.Clases
+            .Where(c => c != claseVenta).Select(c => $"CASE WHEN Precio{c} > 0 THEN Precio{c} END"))}, 0)";
+
+    private static async Task<int> LeerClasePrecioVentaAsync(SqlConnection cn, CancellationToken ct)
+        => ArticuloPrecioVista.LeerClaseVenta(await ReadSingleConfigValueAsync(cn, "ClasePrecioVenta", ct));
 
     private static async Task<(string Select, string Join)> ResolvePrecioOfertaSqlAsync(SqlConnection cn, CancellationToken ct)
     {
@@ -1001,23 +1034,7 @@ public sealed partial class ArticulosService(
         return string.IsNullOrWhiteSpace(column) ? "DESCRIPCION" : column;
     }
 
-    private static ArticuloViewSettingsDto CreateDefaultViewSettings() => new()
-    {
-        AgruparPor = ArticuloViewGroupKeys.None,
-        Vista = ArticuloViewModeKeys.Listado,
-        Columnas =
-        [
-            new() { Key = ArticuloViewColumnKeys.Codigo, Label = "Código", Visible = true, Order = 0 },
-            new() { Key = ArticuloViewColumnKeys.CodigoBarra, Label = "Cód. barras", Visible = false, Order = 1 },
-            new() { Key = ArticuloViewColumnKeys.Descripcion, Label = "Descripción", Visible = true, Order = 2 },
-            new() { Key = ArticuloViewColumnKeys.Rubro, Label = "Rubro", Visible = true, Order = 3 },
-            new() { Key = ArticuloViewColumnKeys.Marca, Label = "Marca", Visible = false, Order = 4 },
-            new() { Key = ArticuloViewColumnKeys.Unidad, Label = "Unidad", Visible = false, Order = 5 },
-            new() { Key = ArticuloViewColumnKeys.Costo, Label = "Costo", Visible = true, Order = 6 },
-            new() { Key = ArticuloViewColumnKeys.Precio, Label = "Precio", Visible = true, Order = 7 },
-            new() { Key = ArticuloViewColumnKeys.TasaIva, Label = "IVA %", Visible = false, Order = 8 }
-        ]
-    };
+    private static ArticuloViewSettingsDto CreateDefaultViewSettings() => ArticuloViewColumnKeys.CrearConfiguracionInicial();
 
     private static ArticuloViewSettingsDto NormalizeViewSettings(ArticuloViewSettingsDto? settings)
     {
@@ -1027,7 +1044,8 @@ public sealed partial class ArticulosService(
 
         var incoming = settings.Columnas
             .Where(c => !string.IsNullOrWhiteSpace(c.Key))
-            .ToDictionary(c => c.Key.Trim(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(c => c.Key.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         return new ArticuloViewSettingsDto
         {
@@ -1037,7 +1055,9 @@ public sealed partial class ArticulosService(
                 .Select(defaultCol => incoming.TryGetValue(defaultCol.Key, out var source)
                     ? new ArticuloViewColumnDto { Key = defaultCol.Key, Label = defaultCol.Label, Visible = source.Visible, Order = source.Order }
                     : defaultCol)
-                .OrderBy(c => c.Order)
+                .OrderBy(c => !incoming.ContainsKey(c.Key))
+                .ThenBy(c => c.Order)
+                .Select((c, i) => { c.Order = i; return c; })
                 .ToList()
         };
     }

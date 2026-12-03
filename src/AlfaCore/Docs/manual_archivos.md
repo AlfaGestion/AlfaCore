@@ -96,6 +96,20 @@ En la solapa **Condiciones** de la ficha del proveedor, sección **Descuentos po
 
 Maestro de artículos y servicios: código, descripción, costos, precios, IVA, imagen y fórmula de producción. Arriba están las pestañas **Artículos**, **Listas de precios**, **Historial de precios**, **Borrador de precios** y **Configuración**.
 
+### Elegir y ordenar las columnas de Artículos
+
+Entrá en **… → Configurar vista**. Marcá los campos que querés ver, arrastrá las filas arriba o abajo y tocá **Guardar vista**. El control de agarre también permite mover una fila con las teclas de flecha.
+
+Las ocho clases de precio se pueden mostrar por separado, con los nombres que tengan configurados. **Precio de referencia** muestra la clase de venta. Si esa clase está en cero, muestra el primer precio positivo del maestro e identifica su clase. Si ninguna tiene un precio informado, muestra un guion.
+
+### Imprimir etiquetas de artículos y góndolas
+
+Entrá en **Artículos → Etiquetas** y elegí **Etiqueta de artículo** o **Etiqueta de góndola**. Buscá por el código exacto de un artículo, descripción, código de barras, rubro, marca o proveedor. Elegí la clase de precio del maestro y cuántas copias querés por artículo. Tocá **Buscar** para revisar la tanda y después **Generar PDF**. Al imprimir, elegí **Tamaño real / 100 %**.
+
+Para imprimir por tandas de cambios, activá **Solo artículos que cambiaron de precio** e ingresá fecha y hora de inicio y fin. Por ejemplo, buscá de **10:00 a 12:00** y después de **16:00 a 18:00**. Se incluye el instante inicial y se excluye el final. Un artículo aparece una sola vez por tanda, aunque haya cambiado varias veces. La etiqueta usa el precio vigente del maestro de la clase elegida.
+
+En **Configurar modelo** podés ajustar el ancho y alto en milímetros, usar hoja A4 o rollo, elegir margen y separación de la hoja, y decidir si se imprime el precio, el código de artículo y el código de barras. Cada modelo se guarda para la empresa. La acción requiere **Configurar modelos de etiquetas**, que se asigna en **Seguridad → Autorización de tareas**. Si se imprime con barras, la consulta indica los artículos omitidos por falta de un código de barras válido.
+
 ### Dar de alta un artículo
 
 1. Tocá [[bi:plus-circle]] **Nuevo artículo**, el botón azul de arriba a la izquierda.

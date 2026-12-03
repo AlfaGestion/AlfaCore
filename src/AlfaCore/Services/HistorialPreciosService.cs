@@ -170,7 +170,7 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
         return salida;
     }
 
-    private static DynamicParameters Parametros(HistorialPrecioFiltro f)
+    internal static DynamicParameters Parametros(HistorialPrecioFiltro f)
     {
         var p = new DynamicParameters();
         p.Add("Desde", f.Desde.Date);
@@ -199,7 +199,7 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
     /// Arma #u (artículos del alcance), #h (fotos del período más la última anterior) y #c (cambios reales del campo elegido).
     /// Las listas pueden tener un precio por unidad, por eso la secuencia se arma por artículo y unidad.
     /// </summary>
-    internal static string SqlBase(HistorialPrecioFiltro f, string columna, string columnaControl, string? comparado = null)
+    internal static string SqlBase(HistorialPrecioFiltro f, string columna, string columnaControl, string? comparado = null, bool lecturaSinBloqueo = true)
     {
         var esLista = !string.IsNullOrWhiteSpace(f.Origen);
         var lista = CondicionLista(f);
@@ -211,7 +211,7 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
         var valor2 = comparado is null ? "CAST(NULL AS money)" : $"h.{comparado}";
         return $"""
             SET NOCOUNT ON;
-            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+            {(lecturaSinBloqueo ? "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;" : "")}
             CREATE TABLE #u (IdArticulo nvarchar(25) COLLATE DATABASE_DEFAULT NOT NULL, Codigo nvarchar(25) COLLATE DATABASE_DEFAULT NOT NULL,
                 Descripcion nvarchar(250) COLLATE DATABASE_DEFAULT NOT NULL, Rubro nvarchar(50) COLLATE DATABASE_DEFAULT NOT NULL,
                 Proveedor nvarchar(50) COLLATE DATABASE_DEFAULT NOT NULL, ValorActual money NULL, ValorComparado money NULL, CostoActual money NULL, PrecioControl money NULL);

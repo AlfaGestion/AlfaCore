@@ -140,9 +140,20 @@
 
 .articulos-col--costo,
 .articulos-col--precio,
-.articulos-col--tasa-iva {
+.articulos-col--tasa-iva,
+.articulos-col--utilidad,
+.articulos-col--dias-vencimiento,
+.articulos-col--importe {
     text-align: right;
     font-variant-numeric: tabular-nums;
+}
+
+.articulos-col__imagen {
+    width: 32px;
+    height: 32px;
+    margin-block: 3px;
+    object-fit: cover;
+    border-radius: var(--alfa-radius-sm);
 }
 
 .articulos-list-footer {
@@ -163,12 +174,6 @@
 
 /* ---- Configurar vista ---- */
 
-.articulos-view-settings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--alfa-space-8);
-}
-
 .articulos-view-settings__item {
     display: flex;
     align-items: center;
@@ -179,9 +184,27 @@
     border-radius: var(--alfa-radius-sm);
 }
 
-.articulos-view-settings__order {
-    display: flex;
-    gap: var(--alfa-space-4);
+.articulos-view-settings__item + .articulos-view-settings__item {
+    margin-top: var(--alfa-space-8);
+}
+
+.articulos-view-settings__handle {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    min-height: 32px;
+    padding: 0;
+    cursor: grab;
+    color: var(--alfa-text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--alfa-radius-sm);
+}
+
+.articulos-view-settings__handle:hover,
+.articulos-view-settings__handle:focus-visible {
+    color: var(--alfa-text-primary);
+    border-color: var(--alfa-border-default);
 }
 
 /* ---- Editor ---- */

@@ -25,29 +25,29 @@
     <AlfaDialog Open="@_showViewSettings"
                 Title="Configurar vista"
                 Eyebrow="Listado de artículos"
-                Description="Elegí qué columnas mostrar en la grilla y su orden."
+                Description="Marcá las columnas que querés ver y arrastralas para cambiar el orden."
                 Size="AlfaDialogSize.Md"
                 Loading="@_savingViewSettings"
                 OnClose="CancelarConfiguracionVista">
         <ChildContent>
-            <div class="articulos-view-settings">
+            <AlfaSortable Class="articulos-view-settings" OnReorder="ReordenarColumnas">
                 @foreach (var column in _viewSettingsDraft.OrderBy(c => c.Order))
                 {
-                    var ordered = _viewSettingsDraft.OrderBy(c => c.Order).ToList();
-                    var index = ordered.FindIndex(c => string.Equals(c.Key, column.Key, StringComparison.OrdinalIgnoreCase));
-                    <div class="articulos-view-settings__item">
-                        <AlfaCheckbox Value="@column.Visible" ValueChanged="v => SetColumnVisibility(column.Key, v)" Disabled="@_savingViewSettings">
-                            @column.Label
+                    var label = EtiquetaColumna(column);
+                    <div @key="column.Key" class="articulos-view-settings__item" data-sort-key="@column.Key"
+                         draggable="@((!_savingViewSettings).ToString().ToLowerInvariant())">
+                        <AlfaCheckbox Value="@column.Visible" ValueChanged="v => column.Visible = v == true" Disabled="@_savingViewSettings">
+                            @label
                         </AlfaCheckbox>
-                        <div class="articulos-view-settings__order">
-                            <AlfaIconButton Icon="bi bi-arrow-up" Label="@($"Subir {column.Label}")" Size="AlfaSize.Sm"
-                                            Disabled="@(_savingViewSettings || index <= 0)" OnClick="_ => MoveColumn(column.Key, -1)" />
-                            <AlfaIconButton Icon="bi bi-arrow-down" Label="@($"Bajar {column.Label}")" Size="AlfaSize.Sm"
-                                            Disabled="@(_savingViewSettings || index == ordered.Count - 1)" OnClick="_ => MoveColumn(column.Key, 1)" />
-                        </div>
+                        <button type="button" class="articulos-view-settings__handle" disabled="@_savingViewSettings"
+                                title="Arrastrá o usá las teclas de flecha"
+                                aria-label="@($"Reordenar {label} con las teclas de flecha")"
+                                @onkeydown="e => ReordenarColumnaConTeclado(e, column.Key)">
+                            <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+                        </button>
                     </div>
                 }
-            </div>
+            </AlfaSortable>
         </ChildContent>
         <Footer>
             <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_savingViewSettings" OnClick="_ => CancelarConfiguracionVista()">Cancelar</AlfaButton>
@@ -231,6 +231,7 @@
             {
                 <ArticulosKanbanView Items="@_items"
                                      SelectedCodes="@_selectedCodes"
+                                     MostrarPrecio="@(item => FormatearPrecioVista(item.PrecioParaMostrar, conMoneda: true))"
                                      FtpCodigoCta="@_ftpCodigoCta"
                                      IdBase="@SessionSvc.GetActiveSession()?.BaseId"
                                      RowActions="BuildRowActions"
@@ -251,8 +252,13 @@
                                 </th>
                                 @foreach (var column in GetVisibleColumns())
                                 {
+                                    @if (column.Key == ArticuloViewColumnKeys.Imagen)
+                                    {
+                                        <th class="@GetColumnCssClass(column.Key)">@EtiquetaColumna(column)</th>
+                                        continue;
+                                    }
                                     <th class="@GetColumnCssClass(column.Key) articulos-list-table__th--sortable" @onclick="() => OrdenarPorAsync(column.Key)">
-                                        @column.Label
+                                        @EtiquetaColumna(column)
                                         @if (string.Equals(_filters.SortBy, column.Key, StringComparison.OrdinalIgnoreCase))
                                         {
                                             <i class="bi @(_filters.SortDescending ? "bi-caret-down-fill" : "bi-caret-up-fill")" aria-hidden="true"></i>
@@ -282,7 +288,21 @@
                                         </td>
                                         @foreach (var column in GetVisibleColumns())
                                         {
-                                            <td class="@GetColumnCssClass(column.Key)">@RenderCell(item, column.Key)</td>
+                                            <td class="@GetColumnCssClass(column.Key)">
+                                                @if (column.Key == ArticuloViewColumnKeys.Imagen)
+                                                {
+                                                    var url = ObtenerMiniatura(item);
+                                                    if (url.Length > 0)
+                                                    {
+                                                        <img class="articulos-col__imagen" src="@url" alt="@item.Descripcion"
+                                                             loading="lazy" decoding="async" onerror="this.style.display='none'" />
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    @TextoColumna(item, column.Key)
+                                                }
+                                            </td>
                                         }
                                         <td class="articulos-list-table__actions" @onclick:stopPropagation="true">
                                             <AlfaActionMenu Items="@BuildRowActions(item)"
@@ -317,7 +337,7 @@
                         {
                             <span><i class="bi bi-circle-fill @(_selectedActivo ? "articulos-status-dot--activo" : "articulos-status-dot--inactivo")"></i>@(_selectedActivo ? "Activo" : "Inactivo")</span>
                         }
-                        <span><i class="bi bi-tag"></i>Precio: @PrecioVentaResumen.ToString("C2")</span>
+                        <span><i class="bi bi-tag"></i>@TextoPrecioFicha</span>
                         @if (PrecioOfertaVigente is decimal oferta)
                         {
                             <span class="articulos-offer-meta"><i class="bi bi-lightning-charge-fill"></i>Oferta: @oferta.ToString("C2")</span>
@@ -767,8 +787,16 @@
     private ArticuloSaveRequest _form = new();
     private AppUiMessage? _feedback;
 
-    private decimal PrecioVentaResumen => _form.Precio > 0m ? _form.Precio : _form.Precio4;
-    private decimal? PrecioOfertaVigente => _form.PrecioOferta is > 0m && _form.PrecioOferta < PrecioVentaResumen
+    private string TextoPrecioFicha
+    {
+        get
+        {
+            var precio = ArticuloPrecioVista.Elegir(_lookups.ClasePrecioVenta, _form.Precio, GetPrecioClase);
+            return precio.Importe == 0 ? "Sin precio informado" : $"{GetPrecioLabel(precio.Clase)} · {precio.Importe:C2}";
+        }
+    }
+
+    private decimal? PrecioOfertaVigente => _form.PrecioOferta is > 0m && _form.PrecioOferta < _form.Precio
         ? _form.PrecioOferta
         : null;
 
@@ -2419,11 +2447,33 @@
             .ToList();
     }
 
-    private static string GetColumnCssClass(string key) => $"articulos-col articulos-col--{key}";
+    private static string GetColumnCssClass(string key)
+        => $"articulos-col articulos-col--{key} {(ArticuloViewColumnKeys.LeerClase(key) != 0 ? "articulos-col--importe" : "")}";
 
-    private RenderFragment RenderCell(ArticuloGridItemDto item, string key) => builder =>
+    private string EtiquetaColumna(ArticuloViewColumnDto columna)
+        => ArticuloViewColumnKeys.LeerClase(columna.Key) is var clase && clase != 0
+            ? GetPrecioLabel(clase)
+            : columna.Label;
+
+    private string FormatearPrecioVista(ArticuloPrecioVista precio, bool conMoneda = false)
     {
-        var text = key switch
+        if (precio.Importe == 0)
+            return "—";
+
+        var importe = precio.Importe.ToString(conMoneda ? "C2" : "N2");
+        return precio.EsAlternativo ? $"{importe} · {GetPrecioLabel(precio.Clase)}" : importe;
+    }
+
+    private string ObtenerMiniatura(ArticuloGridItemDto item)
+        => string.IsNullOrWhiteSpace(_ftpCodigoCta)
+            ? string.Empty
+            : ArticuloImagenUrlHelper.BuildPublicImageUrl(_ftpCodigoCta, item.Codigo, SessionSvc.GetActiveSession()?.BaseId,
+                thumbnail: true, forzarRecarga: item.ImagenModificada);
+
+    private string TextoColumna(ArticuloGridItemDto item, string key)
+    {
+        var clase = ArticuloViewColumnKeys.LeerClase(key);
+        return key switch
         {
             ArticuloViewColumnKeys.Codigo => item.Codigo,
             ArticuloViewColumnKeys.CodigoBarra => item.CodigoBarra,
@@ -2432,12 +2482,28 @@
             ArticuloViewColumnKeys.Marca => item.MarcaDescripcion,
             ArticuloViewColumnKeys.Unidad => item.UnidadDescripcion,
             ArticuloViewColumnKeys.Costo => item.Costo.ToString("N2"),
-            ArticuloViewColumnKeys.Precio => item.Precio.ToString("N2"),
+            ArticuloViewColumnKeys.Precio => FormatearPrecioVista(item.PrecioParaMostrar),
             ArticuloViewColumnKeys.TasaIva => item.TasaIva.ToString("N2"),
+            ArticuloViewColumnKeys.Proveedor => string.IsNullOrWhiteSpace(item.CuentaProveedorNombre)
+                ? item.CuentaProveedor : item.CuentaProveedorNombre,
+            ArticuloViewColumnKeys.CodigoArtProveedor => item.CodigoArtProveedor,
+            ArticuloViewColumnKeys.Pesable => TextoSiNo(item.Pesable),
+            ArticuloViewColumnKeys.CarritoWeb => TextoSiNo(item.IncluirEnCarritoWeb),
+            ArticuloViewColumnKeys.DestinoPreparacion => item.DestinoPreparacion is null ? "—"
+                : ArticuloDestinoPreparacion.Opciones.First(o => o.Codigo == (item.DestinoPreparacion.Length == 0
+                    ? ArticuloDestinoPreparacion.OpcionNinguno : item.DestinoPreparacion)).Descripcion,
+            ArticuloViewColumnKeys.Perecedero => TextoSiNo(item.Perecedero),
+            ArticuloViewColumnKeys.DiasVencimiento => item.DiasVencimiento?.ToString() ?? "—",
+            ArticuloViewColumnKeys.Utilidad => item.Utilidad.ToString("N2"),
+            ArticuloViewColumnKeys.Politica => item.PoliticaPrecios,
+            ArticuloViewColumnKeys.Exento => TextoSiNo(item.Exento),
+            ArticuloViewColumnKeys.Estado => item.Activo ? "Activo" : "Inactivo",
+            _ when clase != 0 => item.PrecioDeClase(clase).ToString("N2"),
             _ => string.Empty
         };
-        builder.AddContent(0, text);
-    };
+    }
+
+    private static string TextoSiNo(bool? valor) => valor switch { true => "Sí", false => "No", null => "—" };
 
     private async Task EnsureViewSettingsLoadedAsync(bool force = false)
     {
@@ -2447,14 +2513,14 @@
 
         if (string.IsNullOrWhiteSpace(currentUser))
         {
-            _viewSettings = BuildDefaultViewSettings();
+            _viewSettings = ArticuloViewColumnKeys.CrearConfiguracionInicial();
             _viewMode = _viewSettings.Vista;
             _viewSettingsLoaded = true;
             return;
         }
 
         var result = await UiOps.RunAsync(() => ArticulosSvc.GetViewSettingsAsync(currentUser), "No se pudo cargar la configuración de vista.");
-        _viewSettings = result.Success && result.Value is not null ? result.Value : BuildDefaultViewSettings();
+        _viewSettings = result.Success && result.Value is not null ? result.Value : ArticuloViewColumnKeys.CrearConfiguracionInicial();
         _viewMode = _viewSettings.Vista == ArticuloViewModeKeys.Kanban ? ArticuloViewModeKeys.Kanban : ArticuloViewModeKeys.Listado;
         if (!result.Success)
             SetFeedback(result.Feedback);
@@ -2462,18 +2528,6 @@
         _viewSettingsUserName = currentUser;
         _viewSettingsLoaded = true;
     }
-
-    private static ArticuloViewSettingsDto BuildDefaultViewSettings() => new()
-    {
-        Columnas =
-        [
-            new() { Key = ArticuloViewColumnKeys.Codigo, Label = "Código", Visible = true, Order = 0 },
-            new() { Key = ArticuloViewColumnKeys.Descripcion, Label = "Descripción", Visible = true, Order = 1 },
-            new() { Key = ArticuloViewColumnKeys.Rubro, Label = "Rubro", Visible = true, Order = 2 },
-            new() { Key = ArticuloViewColumnKeys.Costo, Label = "Costo", Visible = true, Order = 3 },
-            new() { Key = ArticuloViewColumnKeys.Precio, Label = "Precio", Visible = true, Order = 4 }
-        ]
-    };
 
     private void AbrirConfiguracionVista()
     {
@@ -2488,27 +2542,24 @@
         _viewSettingsDraft.Clear();
     }
 
-    private void SetColumnVisibility(string key, bool? visible)
+    private void ReordenarColumnas(IReadOnlyList<string> claves)
     {
-        var column = _viewSettingsDraft.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));
-        if (column is not null)
-            column.Visible = visible == true;
-    }
-
-    private void MoveColumn(string key, int delta)
-    {
-        var ordered = _viewSettingsDraft.OrderBy(c => c.Order).ToList();
-        var index = ordered.FindIndex(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));
-        var target = index + delta;
-        if (index < 0 || target < 0 || target >= ordered.Count)
+        if (_savingViewSettings || !_showViewSettings)
             return;
 
-        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
-        for (var i = 0; i < ordered.Count; i++)
-            ordered[i].Order = i;
+        var columnas = AlfaSortable.Reordenar(_viewSettingsDraft, claves, c => c.Key);
+        for (var i = 0; i < columnas.Count; i++)
+            columnas[i].Order = i;
 
         _viewSettingsDraft.Clear();
-        _viewSettingsDraft.AddRange(ordered);
+        _viewSettingsDraft.AddRange(columnas);
+    }
+
+    private void ReordenarColumnaConTeclado(KeyboardEventArgs e, string key)
+    {
+        var delta = e.Key switch { "ArrowUp" => -1, "ArrowDown" => 1, _ => 0 };
+        if (delta != 0)
+            ReordenarColumnas(AlfaSortable.Mover(_viewSettingsDraft.OrderBy(c => c.Order).Select(c => c.Key).ToList(), key, delta));
     }
 
     private async Task GuardarConfiguracionVistaAsync()
@@ -2523,7 +2574,12 @@
         _savingViewSettings = true;
         try
         {
-            var nueva = new ArticuloViewSettingsDto { Columnas = _viewSettingsDraft.OrderBy(c => c.Order).ToList() };
+            var nueva = new ArticuloViewSettingsDto
+            {
+                AgruparPor = _viewSettings.AgruparPor,
+                Vista = _viewMode,
+                Columnas = _viewSettingsDraft.OrderBy(c => c.Order).ToList()
+            };
             var result = await UiOps.RunAsync(async () => { await ArticulosSvc.SaveViewSettingsAsync(currentUser, nueva); return true; }, "No se pudo guardar la configuración de vista.");
             if (!result.Success)
             {
