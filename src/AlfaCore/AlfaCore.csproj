@@ -31,6 +31,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Docs\manual_usuario.md" />
     <EmbeddedResource Include="Services\CierreCajaSql\*.sql" />
+    <EmbeddedResource Include="../../docs/base-datos/sql-referencia/2026-12-03-001__alfa_central_modulos_opciones_menu.sql" LogicalName="AlfaCore.Central.ModulosOpcionesMenu.sql" />
     <EmbeddedResource Include="Services\DocumentPagination.js" LogicalName="AlfaCore.DocumentPagination.js" />
     <EmbeddedResource Include="Docs\manual_consultas.md" />
     <EmbeddedResource Include="Docs\manual_contabilidad.md" />

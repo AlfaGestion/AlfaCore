@@ -1,0 +1,171 @@
+@using AlfaCore.Models
+@using System.Globalization
+
+<div class="menu-selector">
+    <AlfaInput Label="Buscar en el menú" Placeholder="Ej. Clientes, Stock o Reportes" Value="@_busqueda"
+               ValueChanged="Buscar" Disabled="@Disabled" />
+    <div class="menu-selector__tools">
+        <label class="menu-selector__check">
+            <input type="checkbox" checked="@_soloSeleccionadas" @onchange="FiltrarSeleccionadas" disabled="@Disabled" />
+            Solo seleccionadas
+        </label>
+        <span class="menu-selector__count" role="status">@Seleccion.Count @(Seleccion.Count == 1 ? "seleccionada" : "seleccionadas")</span>
+        <div class="menu-selector__actions">
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@Disabled" OnClick="_ => Expandir()">Expandir</AlfaButton>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@Disabled" OnClick="_ => Plegar()">Plegar</AlfaButton>
+        </div>
+    </div>
+    <p class="menu-selector__hint">Tildá una pantalla o una sección para incluir sus opciones.</p>
+    <div class="menu-selector__tree" role="group" aria-label="Árbol de opciones del menú">
+        @if (_filas.Count == 0)
+        {
+            <p class="menu-selector__empty">@(_soloSeleccionadas && Seleccion.Count == 0 ? "Todavía no hay opciones seleccionadas." : "No se encontraron opciones.")</p>
+        }
+        @foreach (var fila in _filas)
+        {
+            var opcion = fila.Opcion;
+            var seleccionada = Seleccion.Contains(opcion.Clave);
+            <div @key="opcion.Clave" class="menu-selector__row @(seleccionada ? "is-selected" : null)" style="@($"--nivel: {fila.Nivel}")">
+                @if (fila.EsRama)
+                {
+                    <button type="button" class="menu-selector__expand" disabled="@Disabled" aria-expanded="@(fila.Expandida ? "true" : "false")"
+                            aria-label="@($"{(fila.Expandida ? "Plegar" : "Expandir")} {opcion.Nombre}")" @onclick="() => AlternarRama(fila)">
+                        <i class="bi @(fila.Expandida ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                    </button>
+                }
+                else
+                {
+                    <span class="menu-selector__spacer" aria-hidden="true"></span>
+                }
+                <label class="menu-selector__check menu-selector__option" title="@($"{opcion.Ruta} ({opcion.Clave})")">
+                    <input type="checkbox" checked="@seleccionada" disabled="@Disabled"
+                           @onchange="e => SeleccionCambiada.InvokeAsync((opcion.Clave, e.Value is true))" />
+                    <i class="bi @(fila.EsRama ? "bi-folder" : "bi-file-earmark")" aria-hidden="true"></i>
+                    <span>@opcion.Nombre</span>
+                    @if (fila.SeleccionesEnRama > 0)
+                    {
+                        <span class="menu-selector__count" title="Opciones tildadas dentro de esta sección">@fila.SeleccionesEnRama</span>
+                    }
+                </label>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, MenuRaizOptionDto> Catalogo { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlySet<string> Seleccion { get; set; } = default!;
+    [Parameter] public EventCallback<(string Clave, bool Seleccionada)> SeleccionCambiada { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private static readonly CompareInfo Comparador = CultureInfo.GetCultureInfo("es-AR").CompareInfo;
+    private readonly HashSet<string> _expandidas = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _plegadasEnFiltro = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Fila> _filas = [];
+    private string _busqueda = string.Empty;
+    private bool _soloSeleccionadas;
+    private bool HayFiltro => !string.IsNullOrWhiteSpace(_busqueda) || _soloSeleccionadas;
+
+    protected override void OnInitialized()
+    {
+        _expandidas.UnionWith(Catalogo.Values.Where(o => o.PadreClave.Length == 0).Select(o => o.Clave));
+        foreach (var clave in Seleccion)
+            _expandidas.UnionWith(Ancestros(clave));
+    }
+
+    protected override void OnParametersSet() => Reconstruir();
+
+    private IEnumerable<string> Ancestros(string clave)
+    {
+        while (Catalogo.TryGetValue(clave, out var opcion) && Catalogo.ContainsKey(opcion.PadreClave))
+        {
+            clave = opcion.PadreClave;
+            yield return clave;
+        }
+    }
+
+    private void Buscar(string? texto)
+    {
+        _busqueda = texto ?? string.Empty;
+        _plegadasEnFiltro.Clear();
+        Reconstruir();
+    }
+
+    private void FiltrarSeleccionadas(ChangeEventArgs args)
+    {
+        _soloSeleccionadas = args.Value is true;
+        _plegadasEnFiltro.Clear();
+        Reconstruir();
+    }
+
+    private void AlternarRama(Fila fila)
+    {
+        var claves = HayFiltro ? _plegadasEnFiltro : _expandidas;
+        if (!claves.Add(fila.Opcion.Clave))
+            claves.Remove(fila.Opcion.Clave);
+        Reconstruir();
+    }
+
+    private void Expandir()
+    {
+        if (HayFiltro)
+            _plegadasEnFiltro.Clear();
+        else
+            _expandidas.UnionWith(Catalogo.Keys);
+        Reconstruir();
+    }
+
+    private void Plegar()
+    {
+        if (HayFiltro)
+            _plegadasEnFiltro.UnionWith(Catalogo.Values.Where(o => o.PadreClave.Length > 0).Select(o => o.Clave));
+        else
+            _expandidas.RemoveWhere(clave => Catalogo[clave].PadreClave.Length > 0);
+        Reconstruir();
+    }
+
+    private void Reconstruir()
+    {
+        var opciones = Catalogo.Values.Concat(Seleccion.Where(clave => !Catalogo.ContainsKey(clave))
+            .Select(clave => new MenuRaizOptionDto { Clave = clave, Nombre = clave, Ruta = clave }));
+        var visibles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (HayFiltro)
+        {
+            var busqueda = _busqueda.Trim();
+            foreach (var opcion in opciones.Where(opcion => CoincideConFiltro(opcion, busqueda)))
+            {
+                visibles.Add(opcion.Clave);
+                visibles.UnionWith(Ancestros(opcion.Clave));
+            }
+        }
+
+        var seleccionesPorRama = Seleccion.SelectMany(Ancestros)
+            .GroupBy(clave => clave, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(rama => rama.Key, rama => rama.Count(), StringComparer.OrdinalIgnoreCase);
+        var hijos = opciones.Where(opcion => !HayFiltro || visibles.Contains(opcion.Clave))
+            .ToLookup(opcion => Catalogo.ContainsKey(opcion.PadreClave) ? opcion.PadreClave : string.Empty, StringComparer.OrdinalIgnoreCase);
+
+        _filas.Clear();
+        AgregarRama(string.Empty, 0);
+
+        void AgregarRama(string padre, int nivel)
+        {
+            foreach (var opcion in hijos[padre])
+            {
+                var esRama = hijos.Contains(opcion.Clave);
+                var expandida = esRama && (HayFiltro ? !_plegadasEnFiltro.Contains(opcion.Clave) : _expandidas.Contains(opcion.Clave));
+                _filas.Add(new Fila(opcion, nivel, esRama, expandida, seleccionesPorRama.GetValueOrDefault(opcion.Clave)));
+                if (expandida)
+                    AgregarRama(opcion.Clave, nivel + 1);
+            }
+        }
+    }
+
+    private bool CoincideConFiltro(MenuRaizOptionDto opcion, string busqueda)
+        => (!_soloSeleccionadas || Seleccion.Contains(opcion.Clave))
+            && (busqueda.Length == 0
+                || opcion.Clave.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                || Comparador.IndexOf(opcion.Ruta, busqueda, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+
+    private sealed record Fila(MenuRaizOptionDto Opcion, int Nivel, bool EsRama, bool Expandida, int SeleccionesEnRama);
+}

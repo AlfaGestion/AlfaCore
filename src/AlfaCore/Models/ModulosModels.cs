@@ -9,6 +9,8 @@ public sealed class MenuRaizOptionDto
 {
     public string Clave { get; init; } = string.Empty;
     public string Nombre { get; init; } = string.Empty;
+    public string PadreClave { get; init; } = string.Empty;
+    public string Ruta { get; init; } = string.Empty;
 }
 
 /// <summary>

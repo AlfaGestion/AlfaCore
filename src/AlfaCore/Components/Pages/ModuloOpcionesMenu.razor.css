@@ -1,0 +1,111 @@
+.menu-selector {
+    display: grid;
+    gap: var(--alfa-space-2, 8px);
+}
+
+.menu-selector__tools,
+.menu-selector__actions,
+.menu-selector__check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.menu-selector__tools {
+    flex-wrap: wrap;
+}
+
+.menu-selector__actions {
+    margin-inline-start: auto;
+}
+
+.menu-selector__count,
+.menu-selector__hint,
+.menu-selector__empty,
+.menu-selector__option i {
+    color: var(--alfa-text-secondary);
+}
+
+.menu-selector__count,
+.menu-selector__hint {
+    font-size: .8rem;
+}
+
+.menu-selector__hint {
+    margin: 0;
+}
+
+.menu-selector__tree {
+    max-height: min(340px, 44vh);
+    overflow: auto;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+    padding: 4px;
+}
+
+.menu-selector__row {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    margin-inline-start: calc(var(--nivel) * clamp(10px, 2vw, 20px));
+    padding-inline: 4px;
+    border-radius: var(--alfa-radius-sm);
+}
+
+.menu-selector__row:hover,
+.menu-selector__row:focus-within {
+    background: var(--alfa-bg-row-hover);
+}
+
+.menu-selector__row.is-selected {
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent);
+}
+
+.menu-selector__expand,
+.menu-selector__spacer {
+    flex: 0 0 28px;
+}
+
+.menu-selector__expand {
+    display: grid;
+    place-items: center;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--alfa-radius-sm);
+    background: transparent;
+    color: var(--alfa-text-primary);
+    cursor: pointer;
+}
+
+.menu-selector__check input[type="checkbox"] {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--alfa-accent);
+}
+
+.menu-selector__option {
+    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px;
+    color: var(--alfa-text-primary);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.menu-selector__option .menu-selector__count {
+    margin-inline-start: auto;
+    padding-inline: 6px;
+    border-radius: var(--alfa-radius-sm);
+    background: var(--alfa-bg-surface-raised);
+    white-space: nowrap;
+}
+
+.menu-selector__empty {
+    margin: 0;
+    padding: 12px;
+}

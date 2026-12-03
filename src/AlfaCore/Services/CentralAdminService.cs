@@ -731,7 +731,9 @@ public sealed class CentralAdminService(
                 FROM nodos n
                 JOIN ramasVisibles r ON n.Clave = r.PadreClave
             )
-            SELECT LTRIM(RTRIM(n.Clave)) AS Clave, n.Ruta AS Nombre
+            SELECT LTRIM(RTRIM(n.Clave)) AS Clave,
+                   ISNULL(LTRIM(RTRIM(n.PadreClave)), '') AS PadreClave,
+                   n.Nombre, n.Ruta
             FROM nodos n
             WHERE EXISTS (SELECT 1 FROM ramasVisibles r WHERE r.Clave = n.Clave)
             ORDER BY n.Ruta;
@@ -758,6 +760,7 @@ public sealed class CentralAdminService(
 
     public async Task CreateModuloAsync(CrearModuloRequest request, CancellationToken ct = default)
     {
+        VerificarAdministradorModulos();
         var codigo = NormalizeKey(request.Codigo).ToUpperInvariant();
         var nombre = NormalizeText(request.Nombre);
         var clavesMenu = NormalizarOpcionesMenu(request.ClavesMenu);
@@ -771,6 +774,9 @@ public sealed class CentralAdminService(
 
         if (await ExistsModuloCodigoAsync(cn, codigo, null, ct).ConfigureAwait(false))
             throw new AppUserFacingException("Ya existe un módulo con ese código.", "ADMIN_MODULO_DUPLICADO");
+
+        if (clavesMenu.Length > 0)
+            await PrepararOpcionesMenuAsync(cn, ct).ConfigureAwait(false);
 
         await using var tx = cn.BeginTransaction();
         try
@@ -803,6 +809,7 @@ public sealed class CentralAdminService(
 
     public async Task UpdateModuloAsync(CrearModuloRequest request, CancellationToken ct = default)
     {
+        VerificarAdministradorModulos();
         if (request.Id is not int id || id <= 0)
             throw new AppUserFacingException("El módulo seleccionado es inválido.", "ADMIN_MODULO_ID");
 
@@ -819,6 +826,9 @@ public sealed class CentralAdminService(
 
         if (await ExistsModuloCodigoAsync(cn, codigo, id, ct).ConfigureAwait(false))
             throw new AppUserFacingException("Ya existe otro módulo con ese código.", "ADMIN_MODULO_DUPLICADO");
+
+        if (clavesMenu.Length > 0)
+            await PrepararOpcionesMenuAsync(cn, ct).ConfigureAwait(false);
 
         await using var tx = cn.BeginTransaction();
         try
@@ -1867,6 +1877,35 @@ public sealed class CentralAdminService(
 
     private const string ExisteOpcionesMenuSql =
         "SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ModulosOpcionesMenu', N'U') IS NULL THEN 0 ELSE 1 END AS bit);";
+
+    private void VerificarAdministradorModulos()
+    {
+        if (appUserSession.CurrentUser?.SuperAdmin != true)
+            throw new AppUserFacingException("Solo un superadministrador puede guardar módulos.", "ADMIN_MODULO_PERMISO");
+    }
+
+    private async Task PrepararOpcionesMenuAsync(SqlConnection cn, CancellationToken ct)
+    {
+        if (await cn.ExecuteScalarAsync<bool>(new CommandDefinition(ExisteOpcionesMenuSql, cancellationToken: ct)).ConfigureAwait(false))
+            return;
+
+        const string recurso = "AlfaCore.Central.ModulosOpcionesMenu.sql";
+        using var stream = typeof(CentralAdminService).Assembly.GetManifestResourceStream(recurso)
+            ?? throw new InvalidOperationException($"Falta el recurso {recurso}.");
+        using var reader = new StreamReader(stream);
+        var script = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            await cn.ExecuteAsync(new CommandDefinition(script, commandTimeout: 60, cancellationToken: ct)).ConfigureAwait(false);
+        }
+        catch (SqlException ex) when (ex.Number is 229 or 262 or 2760)
+        {
+            const string mensaje = "La conexión central no tiene permiso para preparar el menú de módulos. Pedí al administrador de SQL que aplique la migración de opciones de menú.";
+            var referencia = await appEvents.LogErrorAsync("Central", "PrepararOpcionesMenu", ex, mensaje, ct: ct).ConfigureAwait(false);
+            throw new AppUserFacingException($"{mensaje} Referencia {referencia}.", "ADMIN_MODULO_MENU_ESQUEMA", ex);
+        }
+    }
 
     private static async Task<string> ObtenerJoinOpcionesMenuAsync(SqlConnection cn, CancellationToken ct)
     {

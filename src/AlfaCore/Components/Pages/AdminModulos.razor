@@ -181,28 +181,10 @@
 
         <div class="adm-section" role="group" aria-labelledby="modulo-opciones-menu">
             <h4 id="modulo-opciones-menu">Opciones del menú incluidas</h4>
-            <p class="adm-hint">Tildá pantallas o secciones completas. Si el módulo solo agrega una función, podés dejar la selección vacía.</p>
-            <AlfaInput Label="Buscar opciones del menú" Placeholder="Ej. Clientes, Artículos, Stock o Caja" Value="@_menuSearch" ValueChanged="@(v => _menuSearch = v ?? string.Empty)" Disabled="@_busy" />
-            <AlfaCheckbox Value="@_soloOpcionesSeleccionadas" ValueChanged="@(v => _soloOpcionesSeleccionadas = v == true)" Disabled="@_busy">Mostrar solo las seleccionadas</AlfaCheckbox>
-            <p class="adm-hint" role="status">@(_form.ClavesMenu.Count == 1 ? "1 opción seleccionada" : $"{_form.ClavesMenu.Count} opciones seleccionadas")</p>
-            @{
-                var opciones = OpcionesMenuFiltradas();
-            }
-            @if (opciones.Count == 0)
+            @if (_showEditor)
             {
-                <p class="adm-hint">No se encontraron opciones de menú.</p>
-            }
-            else
-            {
-                <div class="adm-dependencias">
-                    @foreach (var opcion in opciones)
-                    {
-                        <AlfaCheckbox @key="opcion.Clave" Value="@_form.ClavesMenu.Contains(opcion.Clave)"
-                                      ValueChanged="@(v => ToggleOpcionMenu(opcion.Clave, v == true))" Disabled="@_busy">
-                            @opcion.Nombre (@opcion.Clave)
-                        </AlfaCheckbox>
-                    }
-                </div>
+                <ModuloOpcionesMenu @key="_form.ClavesMenu" Catalogo="_menuOptions" Seleccion="_form.ClavesMenu"
+                                    SeleccionCambiada="ToggleOpcionMenu" Disabled="@_busy" />
             }
         </div>
 
@@ -265,7 +247,7 @@
 
     private readonly CrearModuloRequest _form = new();
     private readonly List<ModuloDto> _items = [];
-    private Dictionary<string, string> _menuOptions = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, MenuRaizOptionDto> _menuOptions = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _loading = true;
     private bool _busy;
@@ -273,8 +255,6 @@
     private bool _showEditor;
     private string? _loadError;
     private string _editorError = string.Empty;
-    private string _menuSearch = string.Empty;
-    private bool _soloOpcionesSeleccionadas;
     private AppUiMessage? _feedback;
     private ModuloDto? _pendingDeactivate;
     private bool IsSuperAdmin => AppUserSession.CurrentUser?.SuperAdmin == true;
@@ -289,29 +269,14 @@
         new("opcional", "Opcional (vinculada, no se activa sola)")
     ];
 
-    private string NombreOpcionMenu(string clave) => _menuOptions.GetValueOrDefault(clave, clave);
+    private string NombreOpcionMenu(string clave) => _menuOptions.GetValueOrDefault(clave)?.Ruta ?? clave;
 
-    private List<MenuRaizOptionDto> OpcionesMenuFiltradas()
+    private void ToggleOpcionMenu((string Clave, bool Seleccionada) cambio)
     {
-        var comparador = CultureInfo.GetCultureInfo("es-AR").CompareInfo;
-        var busqueda = _menuSearch.Trim();
-        var claves = _soloOpcionesSeleccionadas
-            ? _form.ClavesMenu
-            : _menuOptions.Keys.Concat(_form.ClavesMenu).Distinct(StringComparer.OrdinalIgnoreCase);
-        return claves
-            .Select(clave => new MenuRaizOptionDto { Clave = clave, Nombre = NombreOpcionMenu(clave) })
-            .Where(opcion => busqueda.Length == 0
-                || opcion.Clave.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
-                || comparador.IndexOf(opcion.Nombre, busqueda, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
-            .ToList();
-    }
-
-    private void ToggleOpcionMenu(string clave, bool seleccionada)
-    {
-        if (seleccionada)
-            _form.ClavesMenu.Add(clave);
+        if (cambio.Seleccionada)
+            _form.ClavesMenu.Add(cambio.Clave);
         else
-            _form.ClavesMenu.Remove(clave);
+            _form.ClavesMenu.Remove(cambio.Clave);
     }
 
     private IReadOnlyList<ModuloDto> _dependenciaOptions
@@ -369,7 +334,7 @@
             _items.AddRange(await AdminSvc.GetModulosAsync());
             _menuOptions = (await AdminSvc.GetMenuRaizOptionsAsync())
                 .DistinctBy(opcion => opcion.Clave, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(opcion => opcion.Clave, opcion => opcion.Nombre, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(opcion => opcion.Clave, StringComparer.OrdinalIgnoreCase);
 
             var landingEstados = await AdminSvc.GetLandingEstadosAsync();
             _landingSuspendidas = landingEstados.Where(e => !e.Activo).Select(e => e.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -391,9 +356,7 @@
         _form.Codigo = string.Empty;
         _form.Nombre = string.Empty;
         _form.Descripcion = string.Empty;
-        _form.ClavesMenu.Clear();
-        _menuSearch = string.Empty;
-        _soloOpcionesSeleccionadas = false;
+        _form.ClavesMenu = new(StringComparer.OrdinalIgnoreCase);
         _form.Precio = 0;
         _form.Dependencias = [];
         _editorError = string.Empty;
@@ -427,8 +390,6 @@
         _form.Nombre = item.Nombre;
         _form.Descripcion = item.Descripcion ?? string.Empty;
         _form.ClavesMenu = item.ClavesMenu.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _menuSearch = string.Empty;
-        _soloOpcionesSeleccionadas = false;
         _form.Precio = item.Precio;
         _form.Dependencias = item.Dependencias
             .Select(d => new DependenciaSeleccionDto { IdModulo = d.IdModuloDependeDe, EsObligatoria = d.EsObligatoria })
