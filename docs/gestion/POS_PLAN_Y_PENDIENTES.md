@@ -21,9 +21,9 @@ en las cargas de ventas y compras.
 
 ## 1. Antes de usarlo en producción
 
-- [ ] **Revisar los artículos con fórmula.** En LANUEVA_PRUEBAS hay unos 100 con receta y solo uno marcado
-      `PROCEDENCIA = PRODUCCION`. Vender cualquiera de los otros desde el POS descarga sus insumos
-      (ej. pan: harina y levadura). Marcar como PRODUCCION los que no deban hacerlo.
+- [x] Artículos con fórmula: verificado en LANUEVA_PRUEBAS que Alfa Gestión ya descarga los insumos al
+      vender (PE con origen FC/FP, incluido el pan). El POS hace lo mismo; no hace falta marcar `PRODUCCION`.
+- [ ] Confirmar con el cliente las fórmulas dudosas (`Documents\LaNueva_Articulos_con_formula.xlsx`, filas en amarillo).
 - [ ] Dar permisos de nota de crédito (`D6054-COMPROBANTE-NC` / `-NCFP`).
 - [ ] Cargar las claves de autorización (Configuración general de ventas).
 - [ ] Verificar que corrieron los scripts de actualización en la base del cliente.
