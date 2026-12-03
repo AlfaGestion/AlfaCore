@@ -20,12 +20,19 @@ internal static class DocumentTicketLayout
             .doc-meta{min-width:0;width:100%;text-align:center!important}.fiscal-emisor--empresa{display:block!important}.fiscal-emisor--meta{display:none!important}.logo-side{align-self:center;max-width:100%}.logo{max-width:100%!important;max-height:20mm}
             .afip-box{align-self:center;margin:0}.afip-box .letra{font-size:16pt}
             .card{padding:2mm 0;border:0;border-bottom:1px dashed #444;background:white;margin:0 0 3mm}
-            .items{display:block;width:100%;margin:2mm 0;font-size:9pt}.items colgroup,.items thead{display:none}
-            .items tbody{display:block}.items tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1mm 2mm;padding:2mm 0}.doc-lines .items tr{border-bottom:1px dashed #444}
-            .items td{display:block;min-width:0;padding:0;border:0;font-size:inherit}
-            .items td:before{content:attr(data-label);display:block;font-size:7pt;color:#444}
-            .items td[data-field="Descripcion"],.items td[data-field="Total"]{grid-column:1/-1}
-            .items td[data-field="Descripcion"]{font-weight:600}.items td[data-field="Descripcion"]:before{display:none}
+            .items{display:block;width:100%;margin:2mm 0;font-size:8.5pt}.items colgroup{display:none}
+            .items thead,.items tbody{display:block}
+            .items tr{display:flex;flex-wrap:wrap;column-gap:1mm;padding:.8mm 0}
+            .items thead tr{border-top:1px solid #222;border-bottom:1px solid #222;font-size:7pt}
+            .doc-lines .items tbody tr{border-bottom:1px dashed #999}.doc-lines .items tbody tr:last-child{border-bottom:0}
+            .items th,.items td{display:block;flex:1 1 0;min-width:0;padding:0;border:0;font-size:inherit;white-space:nowrap;word-break:normal;overflow-wrap:normal}
+            .items th{background:none;color:inherit;text-transform:uppercase}.items th.right{text-align:right}
+            .items [data-field="Codigo"]{flex-grow:1.5;overflow:hidden;text-overflow:ellipsis}
+            .items [data-field="Cantidad"]{flex-grow:.9}.items [data-field="Precio"],.items [data-field="Total"]{flex-grow:1.3}
+            .items [data-field="Unidad"],.items [data-field="Iva"],.items [data-field="IVA"]{flex-grow:.7}
+            .items tr>:not([data-field]):first-child{flex-grow:3}
+            .items [data-field="Descripcion"]{order:1;flex:0 0 100%;overflow:hidden;text-overflow:ellipsis}
+            .items th[data-field="Descripcion"]{letter-spacing:.25em}
             .totals{width:100%;margin:3mm 0 0;font-size:9pt}.totals td{font-size:inherit}.total-final td{font-size:12pt}
             .transparencia-fiscal{margin-top:3mm;padding:2mm 0 2.5mm;font-size:8pt}.transparencia-fiscal__row{gap:2mm}.transparencia-fiscal__row span:first-child{min-width:0}.transparencia-fiscal__row span:last-child{white-space:nowrap}
             .ticket-extras{margin-top:3mm;padding:2mm 0;font-size:8pt}.ticket-extras__row{margin:.8mm 0}.ticket-legend{margin:4mm 0 0;font-size:8pt}.cae-barcode{font-size:7pt;letter-spacing:.04em}.cae-status{font-size:8pt}

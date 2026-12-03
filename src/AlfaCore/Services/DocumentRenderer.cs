@@ -270,7 +270,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt)).Append("><colgroup>");
         foreach (var column in columns) sb.Append("<col style=\"width:").Append(column.WidthPercent.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\">");
         sb.Append("</colgroup><thead><tr>");
-        foreach (var column in columns) sb.Append("<th class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
+        foreach (var column in columns) sb.Append("<th data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
         sb.Append("</tr></thead><tbody>");
         foreach (var item in items)
         {
@@ -483,7 +483,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt)).Append("><colgroup>");
         foreach (var column in columns) sb.Append("<col style=\"width:").Append(column.WidthPercent.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\">");
         sb.Append("</colgroup><thead><tr>");
-        foreach (var column in columns) sb.Append("<th class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
+        foreach (var column in columns) sb.Append("<th data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
         sb.Append("</tr></thead><tbody>");
         foreach (var item in items)
         {

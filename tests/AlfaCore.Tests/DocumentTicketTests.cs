@@ -50,12 +50,19 @@ public sealed class DocumentTicketTests
             }
             """));
         Assert.Equal(items, await page.Locator(".items tbody tr").CountAsync());
+        // Como el legacy: encabezado de columnas una sola vez y cada ítem en dos renglones.
+        Assert.True(await page.EvaluateAsync<bool>("""
+            () => [...document.querySelectorAll('.items tr')].every(tr =>
+                new Set([...tr.children].map(c => Math.round(c.getBoundingClientRect().top))).size === 2
+                && tr.getBoundingClientRect().height < 40)
+            """));
         Assert.Equal(1, await page.Locator(".totals").CountAsync());
         Assert.Equal(1, await page.Locator(".qr-box img").CountAsync());
         var pdf = await service.GenerateAsync(html, new(true, true, data.Empresa.Nombre));
         var directory = Path.Combine(Path.GetTempPath(), "AlfaCore-DocumentTicketTests");
         Directory.CreateDirectory(directory);
         await File.WriteAllBytesAsync(Path.Combine(directory, $"ticket-{items}.pdf"), pdf);
+        await page.Locator("main.doc").ScreenshotAsync(new() { Path = Path.Combine(directory, $"ticket-{items}.png") });
     }
 
     [Fact]
