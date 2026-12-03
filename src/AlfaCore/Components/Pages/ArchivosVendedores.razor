@@ -31,10 +31,10 @@
                     <tbody>
                     @foreach (var v in Filtrados)
                     {
-                        <tr @onclick="() => Editar(v)">
+                        <tr @onclick="() => EditarAsync(v)">
                             <td><strong>@v.IdVendedor</strong></td><td>@v.Nombre</td><td>@v.Localidad</td><td>@v.Telefono</td><td>@v.Email</td>
                             <td>@v.PorcVenta.ToString("N2")%</td><td>@v.PorcCobranza.ToString("N2")%</td>
-                            <td><AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" OnClick="_ => Editar(v)">Editar</AlfaButton></td>
+                            <td><AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" OnClick="_ => EditarAsync(v)">Editar</AlfaButton></td>
                         </tr>
                     }
                     </tbody>
@@ -48,21 +48,43 @@
     <ChildContent>
     @if (_edit is { } v)
     {
-        <div class="adm-grid">
-            <AlfaInput Label="Código" Value="@v.IdVendedor" ValueChanged="x => v.IdVendedor = x ?? string.Empty" MaxLength="4" Disabled="@(!_nuevo)" />
-            <AlfaInput Label="Nombre" Value="@v.Nombre" ValueChanged="x => v.Nombre = x ?? string.Empty" MaxLength="100" />
-            <AlfaInput Label="Domicilio" Value="@v.Domicilio" ValueChanged="x => v.Domicilio = x ?? string.Empty" MaxLength="100" />
-            <AlfaInput Label="Localidad" Value="@v.Localidad" ValueChanged="x => v.Localidad = x ?? string.Empty" MaxLength="100" />
-            <AlfaInput Label="Provincia" Value="@v.IdProvincia" ValueChanged="x => v.IdProvincia = x ?? string.Empty" MaxLength="4" />
-            <AlfaInput Label="Código postal" Value="@v.CodigoPostal" ValueChanged="x => v.CodigoPostal = x ?? string.Empty" MaxLength="50" />
-            <AlfaInput Label="Teléfono" Value="@v.Telefono" ValueChanged="x => v.Telefono = x ?? string.Empty" MaxLength="100" />
-            <AlfaInput Label="Email" Value="@v.Email" ValueChanged="x => v.Email = x ?? string.Empty" MaxLength="100" />
-            <AlfaInput Label="Porcentaje de venta" Type="number" Value="@v.PorcVenta.ToString()" ValueChanged="x => v.PorcVenta = decimal.TryParse(x, out var n) ? n : 0" />
-            <AlfaInput Label="Porcentaje de cobranza" Type="number" Value="@v.PorcCobranza.ToString()" ValueChanged="x => v.PorcCobranza = decimal.TryParse(x, out var n) ? n : 0" />
-            <AlfaInput Label="Depósito" Value="@v.IdDeposito" ValueChanged="x => v.IdDeposito = x ?? string.Empty" MaxLength="4" />
-            <AlfaInput Label="Lista de precios" Value="@v.IdLista" ValueChanged="x => v.IdLista = x ?? string.Empty" MaxLength="4" />
-            <div class="adm-span-all"><AlfaInput Label="Notas" Value="@v.Notas" ValueChanged="x => v.Notas = x ?? string.Empty" /></div>
-        </div>
+        <AlfaTabs Items="Pestanas" ActiveKey="@_pestana" ActiveKeyChanged="CambiarPestana" AriaLabel="Secciones del vendedor" />
+        @if (_pestana == "datos")
+        {
+            <div class="adm-grid">
+                <AlfaInput Label="Código" Value="@v.IdVendedor" ValueChanged="x => v.IdVendedor = x ?? string.Empty" MaxLength="4" Disabled="@(!_nuevo)" />
+                <AlfaInput Label="Nombre" Value="@v.Nombre" ValueChanged="x => v.Nombre = x ?? string.Empty" MaxLength="100" />
+                <AlfaInput Label="Domicilio" Value="@v.Domicilio" ValueChanged="x => v.Domicilio = x ?? string.Empty" MaxLength="100" />
+                <AlfaInput Label="Localidad" Value="@v.Localidad" ValueChanged="x => v.Localidad = x ?? string.Empty" MaxLength="100" />
+                <AlfaInput Label="Provincia" Value="@v.IdProvincia" ValueChanged="x => v.IdProvincia = x ?? string.Empty" MaxLength="4" />
+                <AlfaInput Label="Código postal" Value="@v.CodigoPostal" ValueChanged="x => v.CodigoPostal = x ?? string.Empty" MaxLength="50" />
+                <AlfaInput Label="Tipo de documento" Value="@v.IdTipoDocumento" ValueChanged="x => v.IdTipoDocumento = x ?? string.Empty" MaxLength="4" />
+                <AlfaInput Label="Número de documento" Value="@v.NumeroDocumento" ValueChanged="x => v.NumeroDocumento = x ?? string.Empty" MaxLength="50" />
+                <AlfaInput Label="Condición IVA" Value="@v.IdCondIva" ValueChanged="x => v.IdCondIva = x ?? string.Empty" MaxLength="4" />
+                <AlfaInput Label="Teléfono" Value="@v.Telefono" ValueChanged="x => v.Telefono = x ?? string.Empty" MaxLength="100" />
+                <AlfaInput Label="Email" Value="@v.Email" ValueChanged="x => v.Email = x ?? string.Empty" MaxLength="100" />
+                <AlfaInput Label="Sitio web" Value="@v.Http" ValueChanged="x => v.Http = x ?? string.Empty" MaxLength="100" />
+                <div class="adm-span-all"><AlfaInput Label="Notas" Value="@v.Notas" ValueChanged="x => v.Notas = x ?? string.Empty" /></div>
+            </div>
+        }
+        else if (_pestana == "configuracion")
+        {
+            <div class="adm-grid">
+                <AlfaInput Label="Porcentaje de venta" Type="number" Value="@v.PorcVenta.ToString()" ValueChanged="x => v.PorcVenta = decimal.TryParse(x, out var n) ? n : 0" />
+                <AlfaInput Label="Porcentaje de cobranza" Type="number" Value="@v.PorcCobranza.ToString()" ValueChanged="x => v.PorcCobranza = decimal.TryParse(x, out var n) ? n : 0" />
+                <AlfaInput Label="Descuento máximo" Type="number" Value="@v.DtoMaximo.ToString()" ValueChanged="x => v.DtoMaximo = decimal.TryParse(x, out var n) ? n : 0" />
+                <AlfaInput Label="Descuento máximo cobranza" Type="number" Value="@v.DtoMaximoCB.ToString()" ValueChanged="x => v.DtoMaximoCB = decimal.TryParse(x, out var n) ? n : 0" />
+                <AlfaInput Label="Depósito" Value="@v.IdDeposito" ValueChanged="x => v.IdDeposito = x ?? string.Empty" MaxLength="4" />
+                <AlfaInput Label="Lista de precios" Value="@v.IdLista" ValueChanged="x => v.IdLista = x ?? string.Empty" MaxLength="4" />
+            </div>
+        }
+        else
+        {
+            <div class="adm-grid">
+                <AlfaInput Label="Clave web / Alfa GO" Type="password" Value="@v.Clave" ValueChanged="x => v.Clave = x ?? string.Empty" MaxLength="15" />
+                <p class="gd-hint adm-span-all">Es la clave con la que este vendedor puede ingresar a Alfa GO. Si la modificás, se aplica al próximo inicio de sesión.</p>
+            </div>
+        }
     }
     </ChildContent>
     <Footer>
@@ -77,6 +99,7 @@
     private VendedorMaestro? _edit;
     private bool _nuevo, _busy, _cargado;
     private string _texto = string.Empty;
+    private string _pestana = "datos";
     private string? _error;
     private AppUiMessage? _feedback;
     private PageHeaderConfig? _header;
@@ -89,8 +112,28 @@
         if (r.Success) _lista = r.Value!; else _feedback = r.Feedback;
         _cargado = true; UpdateHeader();
     }
-    private Task Nuevo() { _nuevo = true; _error = null; _edit = new(); return Task.CompletedTask; }
-    private void Editar(VendedorMaestro v) { _nuevo = false; _error = null; _edit = new() { IdVendedor=v.IdVendedor, Nombre=v.Nombre, Domicilio=v.Domicilio, Localidad=v.Localidad, IdProvincia=v.IdProvincia, CodigoPostal=v.CodigoPostal, Telefono=v.Telefono, Email=v.Email, PorcVenta=v.PorcVenta, PorcCobranza=v.PorcCobranza, IdDeposito=v.IdDeposito, IdLista=v.IdLista, Notas=v.Notas, EnUso=v.EnUso }; }
+    private IReadOnlyList<AlfaTabItem> Pestanas =>
+    [
+        new("datos", "Datos generales"),
+        new("configuracion", "Configuración"),
+        new("alfago", "Alfa GO")
+    ];
+
+    private Task CambiarPestana(string? pestana) { _pestana = pestana ?? "datos"; return Task.CompletedTask; }
+    private Task Nuevo() { _nuevo = true; _pestana = "datos"; _error = null; _edit = new(); return Task.CompletedTask; }
+    private async Task EditarAsync(VendedorMaestro v)
+    {
+        if (_busy) return;
+        _busy = true; UpdateHeader();
+        try
+        {
+            var detalle = await Service.ObtenerAsync(v.IdVendedor);
+            _nuevo = false; _pestana = "datos"; _error = null;
+            _edit = detalle;
+        }
+        catch (Exception ex) { _feedback = ex is AppUserFacingException or InvalidOperationException ? AppUiMessage.Error("No se pudo abrir el vendedor", ex.Message) : AppUiMessage.Error("No se pudo abrir el vendedor", "Volvé a intentar."); }
+        finally { _busy = false; UpdateHeader(); }
+    }
     private async Task GuardarAsync()
     {
         if (_edit is null || _busy) return; _busy = true; _error = null;

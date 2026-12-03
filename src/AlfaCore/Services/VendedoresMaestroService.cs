@@ -8,6 +8,7 @@ namespace AlfaCore.Services;
 public interface IVendedoresMaestroService
 {
     Task<IReadOnlyList<VendedorMaestro>> ListarAsync(CancellationToken ct = default);
+    Task<VendedorMaestro> ObtenerAsync(string idVendedor, CancellationToken ct = default);
     Task<VendedorMaestro> GuardarAsync(VendedorMaestro vendedor, bool nuevo, CancellationToken ct = default);
     Task EliminarAsync(string idVendedor, CancellationToken ct = default);
 }
@@ -20,25 +21,53 @@ public sealed class VendedoresMaestroService(
 {
     private const string PermissionKey = "D30VENDEDORES";
 
-    private const string Select = """
+    private const string SelectColumns = """
         SELECT LTRIM(RTRIM(v.IdVendedor)) IdVendedor, LTRIM(RTRIM(ISNULL(v.Nombre,''))) Nombre,
                LTRIM(RTRIM(ISNULL(v.Domicilio,''))) Domicilio, LTRIM(RTRIM(ISNULL(v.Localidad,''))) Localidad,
                LTRIM(RTRIM(ISNULL(v.IdProvincia,''))) IdProvincia, LTRIM(RTRIM(ISNULL(v.CodigoPostal,''))) CodigoPostal,
+               LTRIM(RTRIM(ISNULL(v.IdTipoDocumento,''))) IdTipoDocumento, LTRIM(RTRIM(ISNULL(v.NumeroDocumento,''))) NumeroDocumento,
+               LTRIM(RTRIM(ISNULL(v.IdCondIva,''))) IdCondIva,
                LTRIM(RTRIM(ISNULL(v.Telefono,''))) Telefono, LTRIM(RTRIM(ISNULL(v.E_Mail,''))) Email,
+               LTRIM(RTRIM(ISNULL(v.http,''))) Http,
                CONVERT(decimal(18,4), ISNULL(v.Porc_Venta,0)) PorcVenta,
                CONVERT(decimal(18,4), ISNULL(v.Porc_Cobranza,0)) PorcCobranza,
                LTRIM(RTRIM(ISNULL(v.IDDeposito,''))) IdDeposito, LTRIM(RTRIM(ISNULL(v.IdLista,''))) IdLista,
-               LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), v.NOTAS),''))) Notas,
-               CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.MV_ASIENTOS a WHERE LTRIM(RTRIM(ISNULL(a.IdVendedor,''))) = LTRIM(RTRIM(v.IdVendedor)))
-                                  OR EXISTS (SELECT 1 FROM dbo.MA_CUENTASADIC a WHERE LTRIM(RTRIM(ISNULL(a.IdVendedor,''))) = LTRIM(RTRIM(v.IdVendedor)))
-                                THEN 1 ELSE 0 END) EnUso
+               CONVERT(decimal(18,4), ISNULL(v.Dto_maximo,0)) DtoMaximo,
+               CONVERT(decimal(18,4), ISNULL(v.Dto_MaximoCB,0)) DtoMaximoCB,
+               LTRIM(RTRIM(ISNULL(v.clave,''))) Clave,
+               LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), v.NOTAS),''))) Notas
+        """;
+
+    private const string SelectBase = SelectColumns + "        FROM dbo.V_TA_VENDEDORES v\n";
+
+    private const string SelectList = """
+        SELECT LTRIM(RTRIM(v.IdVendedor)) IdVendedor, LTRIM(RTRIM(ISNULL(v.Nombre,''))) Nombre,
+               LTRIM(RTRIM(ISNULL(v.Localidad,''))) Localidad, LTRIM(RTRIM(ISNULL(v.Telefono,''))) Telefono,
+               LTRIM(RTRIM(ISNULL(v.E_Mail,''))) Email,
+               CONVERT(decimal(18,4), ISNULL(v.Porc_Venta,0)) PorcVenta,
+               CONVERT(decimal(18,4), ISNULL(v.Porc_Cobranza,0)) PorcCobranza
         FROM dbo.V_TA_VENDEDORES v
         """;
+
+    private const string UsageColumn = """
+               , CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.MV_ASIENTOS a WHERE LTRIM(RTRIM(ISNULL(a.IdVendedor,''))) = LTRIM(RTRIM(v.IdVendedor)))
+                                  OR EXISTS (SELECT 1 FROM dbo.MA_CUENTASADIC a WHERE LTRIM(RTRIM(ISNULL(a.IdVendedor,''))) = LTRIM(RTRIM(v.IdVendedor)))
+                                THEN 1 ELSE 0 END) EnUso
+        """;
+
+    private const string SelectWithUsage = SelectColumns + UsageColumn + "        FROM dbo.V_TA_VENDEDORES v\n";
 
     public Task<IReadOnlyList<VendedorMaestro>> ListarAsync(CancellationToken ct = default)
         => EjecutarAsync("Listar", async cn =>
             (IReadOnlyList<VendedorMaestro>)(await cn.QueryAsync<VendedorMaestro>(new CommandDefinition(
-                Select + " ORDER BY v.Nombre, v.IdVendedor;", commandTimeout: 120, cancellationToken: ct))).ToList(), ct);
+                SelectList + " ORDER BY v.Nombre, v.IdVendedor;", commandTimeout: 120, cancellationToken: ct))).ToList(), ct);
+
+    public Task<VendedorMaestro> ObtenerAsync(string idVendedor, CancellationToken ct = default)
+        => EjecutarAsync("Obtener", async cn =>
+            await cn.QuerySingleOrDefaultAsync<VendedorMaestro>(new CommandDefinition(
+                SelectWithUsage + " WHERE LTRIM(RTRIM(v.IdVendedor)) = LTRIM(RTRIM(@IdVendedor));",
+                new { IdVendedor = idVendedor.Trim() }, cancellationToken: ct))
+            ?? throw new InvalidOperationException("El vendedor ya no existe."), ct);
 
     public Task<VendedorMaestro> GuardarAsync(VendedorMaestro vendedor, bool nuevo, CancellationToken ct = default)
         => EjecutarAsync("Guardar", async cn =>
@@ -53,12 +82,19 @@ public sealed class VendedoresMaestroService(
                 vendedor.Localidad,
                 vendedor.IdProvincia,
                 vendedor.CodigoPostal,
+                vendedor.IdTipoDocumento,
+                vendedor.NumeroDocumento,
+                vendedor.IdCondIva,
                 vendedor.Telefono,
                 Email = vendedor.Email,
+                vendedor.Http,
                 vendedor.PorcVenta,
                 vendedor.PorcCobranza,
                 vendedor.IdDeposito,
                 vendedor.IdLista,
+                vendedor.DtoMaximo,
+                vendedor.DtoMaximoCB,
+                vendedor.Clave,
                 vendedor.Notas
             };
 
@@ -68,12 +104,13 @@ public sealed class VendedoresMaestroService(
                     throw new InvalidOperationException($"Ya existe el vendedor {vendedor.IdVendedor.Trim()}.");
                 await cn.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO dbo.V_TA_VENDEDORES
-                        (IdVendedor, Nombre, Domicilio, Localidad, IdProvincia, CodigoPostal, Telefono, E_Mail,
-                         Porc_Venta, Porc_Cobranza, IDDeposito, IdLista, NOTAS, Transmision)
+                        (IdVendedor, Nombre, Domicilio, Localidad, IdProvincia, CodigoPostal, IdTipoDocumento, NumeroDocumento, IdCondIva,
+                         Telefono, E_Mail, http, Porc_Venta, Porc_Cobranza, IDDeposito, IdLista, Dto_maximo, Dto_MaximoCB, clave, NOTAS, Transmision)
                     VALUES
                         (@IdVendedor, @Nombre, NULLIF(@Domicilio,''), NULLIF(@Localidad,''), NULLIF(@IdProvincia,''),
-                         NULLIF(@CodigoPostal,''), NULLIF(@Telefono,''), NULLIF(@Email,''), @PorcVenta, @PorcCobranza,
-                         NULLIF(@IdDeposito,''), NULLIF(@IdLista,''), NULLIF(@Notas,''), 0);
+                         NULLIF(@CodigoPostal,''), NULLIF(@IdTipoDocumento,''), NULLIF(@NumeroDocumento,''), NULLIF(@IdCondIva,''),
+                         NULLIF(@Telefono,''), NULLIF(@Email,''), NULLIF(@Http,''), @PorcVenta, @PorcCobranza,
+                         NULLIF(@IdDeposito,''), NULLIF(@IdLista,''), @DtoMaximo, @DtoMaximoCB, NULLIF(@Clave,''), NULLIF(@Notas,''), 0);
                     """, args, cancellationToken: ct));
             }
             else
@@ -82,22 +119,24 @@ public sealed class VendedoresMaestroService(
                     throw new InvalidOperationException("El vendedor ya no existe.");
                 await cn.ExecuteAsync(new CommandDefinition("""
                     UPDATE dbo.V_TA_VENDEDORES SET Nombre=@Nombre, Domicilio=NULLIF(@Domicilio,''), Localidad=NULLIF(@Localidad,''),
-                        IdProvincia=NULLIF(@IdProvincia,''), CodigoPostal=NULLIF(@CodigoPostal,''), Telefono=NULLIF(@Telefono,''),
-                        E_Mail=NULLIF(@Email,''), Porc_Venta=@PorcVenta, Porc_Cobranza=@PorcCobranza,
-                        IDDeposito=NULLIF(@IdDeposito,''), IdLista=NULLIF(@IdLista,''), NOTAS=NULLIF(@Notas,'')
+                        IdProvincia=NULLIF(@IdProvincia,''), CodigoPostal=NULLIF(@CodigoPostal,''), IdTipoDocumento=NULLIF(@IdTipoDocumento,''),
+                        NumeroDocumento=NULLIF(@NumeroDocumento,''), IdCondIva=NULLIF(@IdCondIva,''), Telefono=NULLIF(@Telefono,''),
+                        E_Mail=NULLIF(@Email,''), http=NULLIF(@Http,''), Porc_Venta=@PorcVenta, Porc_Cobranza=@PorcCobranza,
+                        IDDeposito=NULLIF(@IdDeposito,''), IdLista=NULLIF(@IdLista,''), Dto_maximo=@DtoMaximo, Dto_MaximoCB=@DtoMaximoCB,
+                        clave=NULLIF(@Clave,''), NOTAS=NULLIF(@Notas,'')
                     WHERE LTRIM(RTRIM(IdVendedor)) = LTRIM(RTRIM(@IdVendedor));
                     """, args, cancellationToken: ct));
             }
 
             await events.LogAuditAsync("Vendedores", nuevo ? "Alta" : "Modificacion", "V_TA_VENDEDORES", vendedor.IdVendedor,
                 $"{(nuevo ? "Agregó" : "Modificó")} el vendedor {vendedor.IdVendedor.Trim()} {vendedor.Nombre.Trim()}.", args, CancellationToken.None);
-            return (await cn.QuerySingleAsync<VendedorMaestro>(new CommandDefinition(Select + " WHERE LTRIM(RTRIM(v.IdVendedor)) = LTRIM(RTRIM(@IdVendedor));", new { IdVendedor = codigo }, cancellationToken: ct)));
+            return (await cn.QuerySingleAsync<VendedorMaestro>(new CommandDefinition(SelectWithUsage + " WHERE LTRIM(RTRIM(v.IdVendedor)) = LTRIM(RTRIM(@IdVendedor));", new { IdVendedor = codigo }, cancellationToken: ct)));
         }, ct);
 
     public Task EliminarAsync(string idVendedor, CancellationToken ct = default)
         => EjecutarAsync("Eliminar", async cn =>
         {
-            var vendedor = await cn.QuerySingleOrDefaultAsync<VendedorMaestro>(new CommandDefinition(Select + " WHERE LTRIM(RTRIM(v.IdVendedor)) = LTRIM(RTRIM(@IdVendedor));", new { IdVendedor = idVendedor.Trim() }, cancellationToken: ct))
+            var vendedor = await cn.QuerySingleOrDefaultAsync<VendedorMaestro>(new CommandDefinition(SelectWithUsage + " WHERE LTRIM(RTRIM(v.IdVendedor)) = LTRIM(RTRIM(@IdVendedor));", new { IdVendedor = idVendedor.Trim() }, cancellationToken: ct))
                 ?? throw new InvalidOperationException("El vendedor ya no existe.");
             if (vendedor.EnUso)
                 throw new InvalidOperationException($"El vendedor {vendedor.Nombre} está en uso y no se puede borrar.");
