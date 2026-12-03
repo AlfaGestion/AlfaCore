@@ -1367,3 +1367,15 @@ body .shell .main-page-header .main-page-header__search .smart-search__panel.sma
         padding: var(--alfa-space-12, 12px) var(--alfa-space-12, 12px) var(--alfa-space-32, 32px);
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .gd .data-table tbody tr:nth-child(even) td,
+html[data-theme="light"] .gd .comparativo-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--alfa-bg-surface-raised, var(--alfa-bg-surface)) 45%, transparent);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body body:has(.shell--alfa-design) .alfacore-sticky-x-scroll__track {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

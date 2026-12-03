@@ -770,3 +770,114 @@ html[data-theme="light"] .catalogos-view-settings {
     }
 
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .section-block {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .section-block__subtitle {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .catalogos-config-logo__preview {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .catalogos-config-help {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .catalogos-toggle__label small {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .catalogos-article-thumb {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .catalog-home-card {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .catalog-home-card.is-primary {
+    background: linear-gradient(135deg, rgba(8, 145, 178, 0.22), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .catalog-home-card__icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .catalog-home-card__text {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .catalog-mode-card {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .catalog-source-card {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .catalog-source-card.is-active {
+    background: linear-gradient(135deg, rgba(8, 145, 178, 0.24), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .catalog-source-card__hint {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .usuarios-table thead th:last-child,
+html[data-theme="light"] .usuarios-table tbody td:last-child {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .usuarios-table tbody tr:hover td:last-child {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .usuarios-table tbody tr.is-selected td:last-child {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .catalogos-modal-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .catalogos-modal__card {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .catalogos-modal__header p,
+html[data-theme="light"] .catalogos-modal__meta {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .catalogos-modal__loading {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .catalogos-modal__loading-card {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .catalogos-modal__pager {
+    color: var(--alfa-text-primary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .usuarios-table thead th:last-child,
+html body .usuarios-table tbody td:last-child {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .catalogos-modal__card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .catalogos-modal__loading-card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

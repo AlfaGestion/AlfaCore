@@ -164,3 +164,9 @@
         max-height: calc(100dvh - var(--alfa-topbar-height, 40px) - 16px);
     }
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .tb-cfg__panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

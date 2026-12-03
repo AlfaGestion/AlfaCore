@@ -1462,3 +1462,96 @@
         height: calc(100dvh - 10rem);
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .segmented button.is-active {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .crm-stage small,
+html[data-theme="light"] .crm-card span,
+html[data-theme="light"] .crm-admin-row small {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .crm-stage-add:hover {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .crm-quick-card__stars button.is-active {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .crm-card__code {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .crm-modal-layer {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .crm-opportunity-title span {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .crm-card__accion {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .crm-card__accion.is-vencida {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .crm-card__accion.is-sin-accion {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .crm-accion__del:hover {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .crm-required {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .crm-cotiz-estado--enviada {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .crm-cotiz-estado--aceptada {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .crm-cotiz-estado--rechazada {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .crm-cotiz-estado--vencida {
+    color: var(--alfa-claro-naranja);
+}
+
+html[data-theme="light"] .crm-etapa.is-actual {
+    color: var(--alfa-on-accent);
+}
+
+html[data-theme="light"] .crm-estrella.is-on {
+    color: var(--alfa-claro-ambar);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .crm-stage-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .crm-card:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .crm-cliente-drop {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .crm-popover {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

@@ -21,6 +21,8 @@
     --alfa-success: #27ae60;
     --alfa-warning: #f2c94c;
     --alfa-danger: #eb5759;
+    /* Texto e íconos sobre un fondo de acento (botón primario, chip activo). */
+    --alfa-on-accent: #0e1014;
     --alfa-space-4: 4px;
     --alfa-space-8: 8px;
     --alfa-space-12: 12px;
@@ -43,6 +45,56 @@
     --alfa-z-action-menu: 1999;
     --alfa-z-modal: 2100;
     --alfa-z-notification: 2200;
+    /* Pesos de texto: en claro suben un escalón (Manrope fino sobre blanco se lee débil). */
+    --alfa-weight-body: 400;
+    --alfa-weight-secondary: 400;
+    --alfa-weight-label: 600;
+    /* Sombras (tools/modo_claro/generar_sombras.py): nada de sombras grandes y difusas.
+       borde = un bordecito de 1 px abajo, como las burbujas de WhatsApp (tarjetas, paneles, botones, chips).
+       flotante = corta, para lo que flota sobre la pantalla (menús, ventanas, avisos, paneles laterales). */
+    --alfa-shadow-borde: 0 1px .5px rgba(0, 0, 0, .45);
+    --alfa-shadow-flotante: 0 2px 8px rgba(0, 0, 0, .5);
+    --alfa-shadow-burbuja: var(--alfa-shadow-borde);
+    --alfa-shadow-overlay: var(--alfa-shadow-flotante);
+    color-scheme: dark;
+}
+
+/* ===== AlfaDesign v1 — modo claro =====
+   Misma estructura que el oscuro; solo cambian los tokens. Contrastes (WCAG) medidos sobre
+   --alfa-bg-surface (#fff): texto primario 17:1, secundario 9.4:1, acento 6.3:1 (y blanco sobre acento
+   6.3:1), danger 5.9:1, success 5.4:1, warning 5.6:1. Los estados (success/warning/danger) se usan como
+   texto e ícono, por eso son más oscuros que en el tema oscuro. */
+html[data-theme="light"] {
+    /* Fondo de página celeste muy suave; tarjetas, tablas y ventanas en blanco. */
+    --alfa-bg-canvas: #e4eefa;
+    --alfa-bg-surface: #ffffff;
+    --alfa-bg-surface-raised: #eff5fc;
+    --alfa-bg-input: #ffffff;
+    --alfa-bg-table-header: #e7eff9;
+    --alfa-bg-row-alt: #f6f9fe;
+    --alfa-bg-row-hover: #e9f0fa;
+    --alfa-border-default: #c8ced8;
+    --alfa-border-strong: #8d96a5;
+    --alfa-border-subtle: #dde2e9;
+    --alfa-text-primary: #111827;
+    --alfa-text-secondary: #3d4654;
+    /* También se usa para contadores y notas: 4.7:1 sobre blanco. */
+    --alfa-text-disabled: #5f6776;
+    --alfa-accent: #1a5fc2;
+    --alfa-accent-hover: #154fa3;
+    --alfa-accent-active: #103f84;
+    --alfa-state-selected: #d6e5fa;
+    --alfa-state-hover: #e8edf3;
+    --alfa-success: #137a40;
+    --alfa-warning: #8a5a00;
+    --alfa-danger: #c0282b;
+    --alfa-on-accent: #ffffff;
+    --alfa-weight-body: 500;
+    --alfa-weight-secondary: 500;
+    --alfa-weight-label: 700;
+    --alfa-shadow-borde: 0 1px .5px rgba(11, 20, 26, .16);
+    --alfa-shadow-flotante: 0 2px 8px rgba(15, 23, 42, .12);
+    color-scheme: light;
 }
 
 .shell.shell--alfa-design {
@@ -511,7 +563,7 @@
 .shell.shell--alfa-design .main-page-header.main-page-header--alfa-design .main-page-header__action--primary {
     border-color: var(--alfa-accent);
     background: var(--alfa-accent);
-    color: #0e1014;
+    color: var(--alfa-on-accent);
 }
 
 .shell.shell--alfa-design .main-page-header.main-page-header--alfa-design .main-page-header__action--danger {
@@ -938,7 +990,7 @@
 .shell.shell--alfa-design .smart-search__column .actions .btn--primary {
     border-color: var(--alfa-accent);
     background: var(--alfa-accent);
-    color: var(--alfa-bg-canvas);
+    color: var(--alfa-on-accent);
 }
 
 .shell.shell--alfa-design .smart-search__column .actions .btn--primary:hover,
@@ -1724,3 +1776,33 @@
 .alfa-sortable > .is-drop-after { box-shadow: 0 2px 0 0 var(--alfa-accent, #2563eb); }
 .alfa-sortable > tr.is-drop-before > td { border-top: 2px solid var(--alfa-accent, #2563eb); }
 .alfa-sortable > tr.is-drop-after > td { border-bottom: 2px solid var(--alfa-accent, #2563eb); }
+
+/* ===== Chat: sombra de burbujas =====
+   Todas las burbujas (entrantes, salientes, notas internas, por canal), las fechas y los avisos del medio
+   usan la misma sombra corta (--alfa-shadow-burbuja). Los aros de "elegido para la IA / para el ticket"
+   no se tocan. La especificidad gana a las sombras viejas por canal y por tema. */
+html body .conversations-page .message-row .message-card:not(.message-card--ai-selected):not(.message-card--ticket-selected),
+html body .conversations-page .message-row .message-card:not(.message-card--ai-selected):not(.message-card--ticket-selected):hover,
+html body .conversations-page.conversations-page .conversation-event-divider,
+html body .conversations-page.conversations-page .conversation-date-divider span {
+    box-shadow: var(--alfa-shadow-burbuja) !important;
+}
+/* Conversaciones ocupa toda la pantalla: sin el margen de 16 px del contenedor (dejaba ver una franja del
+   fondo arriba y a los costados). */
+.shell.shell--alfa-design .shell__content:has(> .conversations-page) {
+    padding: 0 !important;
+}
+
+.shell.shell--alfa-design .shell__content > .conversations-page {
+    border-radius: 0 !important;
+}
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .shell.shell--alfa-design .smart-search__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .alfa-app-topbar__more-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

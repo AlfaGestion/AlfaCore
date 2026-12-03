@@ -136,3 +136,14 @@
         transform: rotate(360deg);
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .app-msgbox-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .app-msgbox-panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

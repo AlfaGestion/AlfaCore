@@ -1,0 +1,121 @@
+/* Sombras de los estilos escritos dentro de las páginas (<style> en .razor).
+   GENERADO por tools/modo_claro/generar_sombras.py: no editar a mano. */
+
+/* --- Components/Pages/InformePublico.razor --- */
+html body .ip-hoja {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+/* --- Components/Pages/PuntoVentaAdministracion.razor --- */
+html body .pv-admin-quick-modal__card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pv-admin-pv-modal__card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pv-admin-receipt-paper {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+/* --- Components/Pages/Tareas.razor --- */
+html body .tareas-confirm__dialog {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .shell__content .tareas-field-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .shell__content .tareas-share-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .shell__content .tareas-assignment-dropdown__menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell__content .tareas-assignment-dropdown__menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell__content .tareas-share-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell__content .tareas-field-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+/* --- Components/Pages/VentasPuntoVenta.razor --- */
+html body .pos-np-loading {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .pos-topbar__logo {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .pos-product:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .pos-product:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .pos-item-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-topbar__menu-panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-settings-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-panel-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-charge-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-arca-overlay__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-point-overlay__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-receipt-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-public-qr-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .pos-topbar__logo {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+@media (max-width: 640px) {
+    html body .pos-mobile-footer {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+}
+
+html body .pos-layout__panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+/* --- Components/Shared/PosIngresoRapido.razor --- */
+html body .pos-ingreso-rapido {
+    box-shadow: var(--alfa-shadow-borde);
+}

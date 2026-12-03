@@ -1,0 +1,493 @@
+/* Modo claro de los estilos escritos dentro de las páginas (<style> en .razor).
+   GENERADO por tools/modo_claro/generar_claro.py: no editar a mano; los ajustes manuales van en
+   alfadesign-claro.css. */
+
+/* --- Components/Pages/ComprobantePublico.razor --- */
+html[data-theme="light"] .public-document-state {
+    color: var(--alfa-text-primary);
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .public-document-state p {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .public-document-state--error h1 {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .public-pdf-page {
+    background: var(--alfa-bg-surface);
+}
+
+/* --- Components/Pages/Conversaciones.razor --- */
+html[data-theme="light"] .conversations-hours-lines__row input,
+html[data-theme="light"] .conversations-hours-lines__row select {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .conversations-hours-lines__row select option {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .conversations-hours-dialog__head {
+    background: linear-gradient(90deg, var(--alfa-bg-surface), rgba(15, 23, 42, 0.032));
+}
+
+html[data-theme="light"] .conversations-hours-lines__row {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .conversations-hours-actions {
+    background: var(--alfa-bg-surface-raised) !important;
+}
+
+/* --- Components/Pages/InformePublico.razor --- */
+html[data-theme="light"] .ip-estado {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .ip-marca {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .ip-datos dt {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .ip-cuerpo th {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .ip-form label {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .ip-gracias {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .ip-error {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .ip-pie {
+    color: var(--alfa-text-secondary);
+}
+
+/* --- Components/Pages/PartesHoras.razor --- */
+html[data-theme="light"] .partes-horas-page .partes-metric--warn strong {
+    color: var(--alfa-claro-ambar);
+}
+
+/* --- Components/Pages/PuntoVentaAdministracion.razor --- */
+html[data-theme="light"] .pv-admin-quick-modal {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pv-admin-receipt-preview {
+    background: color-mix(in srgb, var(--color-background) 88%, var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .pv-admin-receipt-paper__total {
+    border-top: 1px solid var(--alfa-border-default);
+}
+
+/* --- Components/Pages/Tareas.razor --- */
+html[data-theme="light"] .tareas-priority-badge--alta {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .tareas-priority-badge--media {
+    border-color: var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .tareas-calendar__nav {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .tareas-share-option.is-selected .tareas-share-option__box {
+    color: var(--alfa-on-accent);
+}
+
+html[data-theme="light"] .shell__content .tareas-assignment-option.is-selected .tareas-assignment-option__box,
+html[data-theme="light"] .tareas-group-user.is-selected .tareas-group-users__box {
+    color: var(--alfa-on-accent);
+}
+
+html[data-theme="light"] .tareas-group-delete {
+    color: var(--alfa-text-primary);
+}
+
+/* --- Components/Pages/VentasPuntoVenta.razor --- */
+html[data-theme="light"] .pos-np-loading-overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .pos-topbar__logo {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .pos-topbar__eyebrow {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__context-item {
+    border: 1px solid var(--alfa-border-default);
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-topbar__context-item i {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__context-item strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__customer {
+    border: 1px solid var(--alfa-border-default);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__customer strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__document-label {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-topbar__document .pos-select {
+    border-color: var(--alfa-border-default);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__quick-document {
+    border: 1px solid var(--alfa-border-default);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__ghost,
+html[data-theme="light"] .pos-topbar__cart-link {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__company span {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-sidebar__empty {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-line__main span {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-line__controls .pos-line__remove {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .pos-context-pill span,
+html[data-theme="light"] .pos-catalog__meta span,
+html[data-theme="light"] .pos-mini-badge {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-grid-status {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-product__price del,
+html[data-theme="light"] .pos-mobile-product__price del {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-line__offer {
+    color: var(--alfa-claro-ambar) !important;
+}
+
+html[data-theme="light"] .pos-product__fallback {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-product__text span {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-mini-badge--muted {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-line__controls .pos-line__remove {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .pos-charge {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.02));
+}
+
+html[data-theme="light"] .pos-grid-status--warning {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-product__image-wrap {
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.03), rgba(148, 163, 184, 0.08));
+}
+
+html[data-theme="light"] .pos-item-modal-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .pos-manual-article-modal__error {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-encargo-summary {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(15, 23, 42, 0.05));
+}
+
+html[data-theme="light"] .pos-encargo-status,
+html[data-theme="light"] .pos-encargo-section__count {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-encargo-alert {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-encargo-cobranza {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pos-arca-overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .pos-arca-overlay__panel {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .pos-arca-overlay__brand {
+    color: var(--alfa-text-primary);
+    background: linear-gradient(115deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .pos-arca-overlay__environment {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-arca-overlay__spinner {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-arca-overlay__body strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-arca-overlay__body small {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .pos-success-banner button {
+    border: 1px solid var(--alfa-border-default);
+}
+
+html[data-theme="light"] .pos-success-banner button:hover {
+    background: rgba(15, 23, 42, 0.044);
+}
+
+html[data-theme="light"] .pos-charge-progress {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .pos-charge-progress small {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .pos-charge-progress__spinner {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-charge-modal__line-surcharge {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-point-status {
+    background: linear-gradient(135deg, rgba(14, 116, 144, .26), var(--alfa-bg-surface));
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-point-status__icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-point-status__copy strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-point-status__copy span,
+html[data-theme="light"] .pos-point-status__copy small {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-point-overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .pos-point-overlay__panel {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .pos-point-overlay--final .pos-point-overlay__panel {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .pos-point-overlay__title {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-point-overlay--final .pos-point-overlay__title {
+    color: var(--alfa-claro-naranja);
+}
+
+html[data-theme="light"] .pos-point-overlay__amount {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-point-overlay__detail {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-point-overlay__terminal {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .pos-charge-modal__totals-head > div {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pos-charge-modal__totals-head--pending strong {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-charge-modal__totals-head--change strong,
+html[data-theme="light"] .pos-charge-modal__summary-row--change strong {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .pos-charge-modal__test-tools {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-charge-modal__test-tools .pos-charge-modal__action {
+    border-color: var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-charge-modal:has(.pos-charge-modal__body--np) .pos-charge-modal__section--np-form {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pos-np-anticipo__status {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-charge-modal__section {
+    background: rgba(15, 23, 42, 0.03);
+}
+
+html[data-theme="light"] .pos-charge-modal__line {
+    background: rgba(15, 23, 42, 0.03);
+}
+
+html[data-theme="light"] .pos-charge-modal__line button {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-charge-modal__accept-print {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-receipt-modal__public-qr {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pos-public-qr-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .pos-public-qr-modal {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .pos-public-qr-modal__close {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .pos-public-qr-modal__link {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-receipt-modal__new {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), #155e75);
+}
+
+html[data-theme="light"] .pos-receipt-modal__new:hover {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), #176b82);
+}
+
+html[data-theme="light"] .pos-receipt-modal__flag {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-receipt-modal__cae--aprobado {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .pos-receipt-modal__cae--alerta {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-receipt-modal__cae--pendiente {
+    border: 1px solid var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-encargo-state--pending {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .pos-encargo-state--closed,
+html[data-theme="light"] .pos-encargo-state--finished {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .pos-encargo-state--cancelled,
+html[data-theme="light"] .pos-encargo-state--blocked {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .pos-topbar__version {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .pos-topbar__context-item:not(:last-child)::after {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-topbar__ghost {
+    border: 1px solid var(--alfa-border-default);
+}
+
+@media (max-width: 640px) {
+    html[data-theme="light"] .pos-receipt-modal__total small {
+        color: var(--alfa-claro-verde);
+    }
+}
+
+html[data-theme="light"] h2 {
+    border-bottom: 1px solid var(--alfa-border-default);
+}

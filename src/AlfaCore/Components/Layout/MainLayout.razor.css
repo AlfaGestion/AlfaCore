@@ -1299,3 +1299,132 @@ html[data-theme="light"] .shell--collapsed .menu__link:hover > span:not(.menu__i
         order: 2;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .shell__initial-loading {
+    background: radial-gradient(circle at top left, rgba(45, 212, 191, 0.16), transparent 24%),
+        radial-gradient(circle at bottom right, rgba(14, 165, 233, 0.14), transparent 28%),
+        var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .menu__search-label {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-icon {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-input {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .menu__search-input::placeholder {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-clear {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-clear:hover {
+    color: var(--alfa-text-primary);
+    background: rgba(15, 23, 42, 0.033);
+}
+
+html[data-theme="light"] .menu__search-state {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-state--error {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .menu__search-result {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .menu__search-result-icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .menu__search-result-title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .menu__search-result-meta {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .menu__search-result-kind {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .menu__link.active .menu__icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .menu__link--home .menu__icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .menu__link--search-shortcut .menu__icon {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .shell--collapsed .sidebar-toggle {
+    border-color: var(--alfa-border-default);
+}
+
+html[data-theme="light"] .shell--collapsed .menu__link--search-shortcut:hover .menu__icon {
+    background: var(--alfa-bg-surface);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .shell__overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] .shell__mobile-toggle:hover,
+    html[data-theme="light"] .shell__mobile-toggle:focus-visible {
+        border-color: var(--alfa-border-default);
+    }
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] .shell__overlay {
+        background: rgba(15, 23, 42, 0.32);
+    }
+    html[data-theme="light"] .shell__mobile-floating-toggle {
+        color: var(--alfa-claro-cian);
+    }
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .shell--collapsed .menu__link:hover > span:not(.menu__icon) {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell--collapsed .menu__link:hover > span:not(.menu__icon) {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+@media (max-width: 768px) {
+    html body .shell--collapsed .shell__sidebar,
+    html body .shell__sidebar {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+}
+
+@media (max-width: 768px) {
+    html body .shell.shell--mobile-open .shell__sidebar,
+    html body .shell.shell--mobile-open.shell--collapsed .shell__sidebar {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+    html body .shell__mobile-floating-toggle {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+}
+/* === fin sombras === */

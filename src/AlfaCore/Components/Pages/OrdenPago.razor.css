@@ -146,3 +146,9 @@ button.op-kpi:focus-visible { outline: 2px solid color-mix(in srgb, var(--alfa-a
 .op-resumen-medios .is-faltante strong { color: var(--alfa-accent, #4c8dff); font-size: 16px; }
 .op-resumen-medios .is-anticipo strong { color: var(--alfa-success, #3fb950); font-size: 16px; }
 @media (max-width: 900px) { .op-totales, .op-columnas { grid-template-columns: minmax(0, 1fr); } .op-entrada, .op-entrada--cheque { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .op-kpi.is-active {
+    background: color-mix(in srgb, var(--alfa-accent, #4c8dff) 10%, var(--alfa-bg-surface, var(--alfa-bg-surface)));
+}
+/* === fin modo claro === */

@@ -227,3 +227,28 @@
         grid-template-columns: 1fr;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .public-register__info p {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .public-register__features article {
+    background: linear-gradient(135deg, rgba(11, 116, 201, 0.08), rgba(15, 23, 42, 0.02));
+}
+
+html[data-theme="light"] .public-register__features i {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .public-register__features span,
+html[data-theme="light"] .public-register__card-head p {
+    color: var(--alfa-text-secondary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .public-register__info,
+html body .public-register__card {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

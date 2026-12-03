@@ -61,3 +61,13 @@
 .liva-obs__tabla table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .liva-obs__tabla th, .liva-obs__tabla td { text-align: left; padding: 6px 14px; border-bottom: 1px solid var(--alfa-border-default); vertical-align: top; }
 .liva-obs__tabla th { position: sticky; top: 0; background: var(--alfa-surface-default, inherit); color: var(--alfa-text-secondary); font-weight: 600; }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .liva-consolidado > i {
+    color: var(--alfa-claro-naranja);
+}
+
+html[data-theme="light"] .liva-consolidado strong {
+    color: var(--alfa-claro-naranja);
+}
+/* === fin modo claro === */

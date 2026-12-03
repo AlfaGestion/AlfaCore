@@ -185,3 +185,38 @@
         padding: 0.75rem;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .articulos-toolbar__meta {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .articulos-help__grid div {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .articulos-help__grid span {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .articulos-modal-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .articulos-modal__card {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .articulos-modal__header {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .articulos-modal__header p {
+    color: var(--alfa-text-secondary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .articulos-modal__card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

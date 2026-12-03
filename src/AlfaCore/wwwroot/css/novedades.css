@@ -1284,3 +1284,121 @@
     color: #34d399;
     font-size: 13px;
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .novedades-shell,
+html[data-theme="light"] .novedades-preview,
+html[data-theme="light"] .novedades-popup {
+    --nov-panel-2: var(--alfa-bg-surface);
+    --nov-text: var(--alfa-text-primary);
+    --nov-muted: var(--alfa-text-secondary);
+    --nov-accent-2: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .novedades-status--publicado {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .novedades-status--borrador {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .novedades-accent--azul {
+    --nov-current-accent: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .novedades-accent--verde {
+    --nov-current-accent: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .novedades-accent--cian {
+    --nov-current-accent: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .novedades-accent--ambar {
+    --nov-current-accent: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .novedades-accent--rojo {
+    --nov-current-accent: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .novedades-accent--grafito {
+    --nov-current-accent: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .novedades-cover {
+    background: var(--cover-bg, linear-gradient(135deg, var(--alfa-bg-surface), #0f766e));
+}
+
+html[data-theme="light"] .novedades-cover--none {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), rgba(15, 118, 110, .25));
+}
+
+html[data-theme="light"] .novedades-editor-surface {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .novedades-editor-surface .ticket-editor-banner--success .ticket-editor-banner__icon {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .novedades-editor-surface .ticket-editor-banner--warning .ticket-editor-banner__icon {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .novedades-editor-surface .ticket-editor-banner--danger .ticket-editor-banner__icon {
+    color: var(--alfa-text-primary);
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .novedades-editor-surface .ticket-editor-button {
+    color: var(--alfa-on-accent);
+}
+
+html[data-theme="light"] .novedades-settings .novedades-btn--danger {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .novedades-preview-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .novedades-preview--verde {
+    --preview-accent: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .novedades-preview--cian {
+    --preview-accent: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .novedades-preview--ambar {
+    --preview-accent: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .novedades-preview--rojo {
+    --preview-accent: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .novedades-preview--grafito {
+    --preview-accent: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .comunicados-publicado {
+    color: var(--alfa-claro-verde);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .novedades-rich-editor .ticket-link-popover,
+html body .novedades-rich-editor .ticket-editor-emoji-picker {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .novedades-command-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .novedades-preview {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

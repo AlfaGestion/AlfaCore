@@ -72,3 +72,13 @@ html[data-theme="dark"] .app-loading-frame__title {
 html[data-theme="dark"] .app-loading-frame__subtitle {
     color: #cbd5e1;
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .app-loading-frame__panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="dark"] body .app-loading-frame__panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

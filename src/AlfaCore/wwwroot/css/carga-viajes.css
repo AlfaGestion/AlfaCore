@@ -2149,3 +2149,78 @@ html[data-theme="light"] .carga-viajes-page .carga-viajes-reportes__row--paid td
         color: #1d4ed8;
     }
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .viajes-type-toggle-v2__button--active {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-filter-pill:hover {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-filter-pill--active {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-adicionales__simple-item:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .carga-viajes-page .carga-viajes-adicionales__simple-item {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .carga-viajes-page .carga-viajes-adicionales__simple-item:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .carga-viajes-page .carga-viajes-filter-pill:hover {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .carga-viajes-page .data-table th:last-child,
+html[data-theme="light"] body .carga-viajes-page .data-table td:last-child {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-row-select {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-row-select:hover:not(:disabled) {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-row-select--active {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-floating-pay {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-floating-pay:hover {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-reportes__busy-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-reportes__driver-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-adicionales__item--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-page .lookup-autocomplete__dropdown {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body .liquidacion-card {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

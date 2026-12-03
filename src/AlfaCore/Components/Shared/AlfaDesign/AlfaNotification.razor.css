@@ -80,3 +80,9 @@
     .alfa-notification,
     .alfa-notification.is-leaving { animation: none; }
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .alfa-notification {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

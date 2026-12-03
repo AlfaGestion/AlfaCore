@@ -2434,7 +2434,7 @@ html[data-theme="light"] .carga-viajes-tarifas-aumento-v2__filters .field label,
 html[data-theme="light"] .carga-viajes-tarifas-aumento-v2__search label,
 html[data-theme="light"] .carga-viajes-tarifas-aumento-v2__label,
 html[data-theme="light"] .carga-viajes-tarifas-aumento-v2__preview-header {
-    color: #64748b;
+    color: #4a5568;
 }
 
 .carga-viajes-tarifas__importe-cell {
@@ -4738,3 +4738,311 @@ html[data-theme="light"] .carga-viajes-page .carga-viajes-smart-search--tarifas 
     cursor: pointer;
     padding: 0;
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .carga-viajes-tarifas-ia__intro > i {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__processing-icon {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__dropzone > i {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__feedback {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__files i {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__source-images-title i {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__source-image img {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__match--ok {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-ia__match--missing {
+    color: var(--alfa-claro-naranja);
+}
+
+html[data-theme="light"] .carga-viajes-filter-chip:hover,
+html[data-theme="light"] .carga-viajes-filter-chip:focus-visible {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .carga-viajes-reportes__total-card {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.033), transparent 24%), linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .carga-viajes-reportes__total-card--grand {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.066), transparent 28%), linear-gradient(180deg, color-mix(in srgb, var(--alfa-accent) 22%, transparent), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .carga-viajes-filter-pill__check {
+    background: rgba(15, 23, 42, 0.088);
+}
+
+html[data-theme="light"] .carga-viajes-liquidaciones__summary-bar,
+html[data-theme="light"] .carga-viajes-liquidaciones__modal-summary {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-liquidaciones__row--paid td {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .carga-viajes-liquidaciones__row--paid .carga-viajes-row-select--locked {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .carga-viajes-liquidaciones__remove-pill {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-reportes__summary-item {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.044), transparent 24%), linear-gradient(180deg, color-mix(in srgb, var(--alfa-accent) 14%, transparent), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .carga-viajes-reportes__summary-item--primary {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.077), transparent 28%), linear-gradient(180deg, color-mix(in srgb, var(--alfa-accent) 28%, transparent), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .carga-viajes-reportes__detail-toggle--active {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.066), transparent 34%), linear-gradient(180deg, var(--alfa-accent), color-mix(in srgb, var(--alfa-accent) 80%, transparent));
+}
+
+html[data-theme="light"] .carga-viajes-tarifas-aumento__importe--simulado {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .carga-viajes-tarifas__importe-editor {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .carga-viajes-percent-field__input {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .carga-viajes-check__text,
+html[data-theme="light"] .carga-viajes-checkbox__label,
+html[data-theme="light"] .carga-viajes-switch__label {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-adicionales__name {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-adicionales__percent-input {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-adicionales__percent-suffix {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-adicionales__name {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .carga-viajes-pill--active,
+html[data-theme="light"] .carga-viajes-check--active,
+html[data-theme="light"] .carga-viajes-adicionales__item--active {
+    background: radial-gradient(circle at top left, rgba(15, 23, 42, 0.088), transparent 34%), linear-gradient(180deg, var(--alfa-accent), color-mix(in srgb, var(--alfa-accent) 82%, transparent));
+}
+
+html[data-theme="light"] .carga-viajes-viaje-tarifas__badge--fletero {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .carga-viajes-viaje-tarifas__badge--inactive {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .tarifa-aumento-backdrop-v2 {
+    background: var(--alfa-bg-surface-raised);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .carga-viajes-tarifas-ia__processing {
+    box-shadow: 0 0 0 1px rgba(98,169,255,.08), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-smart-search--reportes .smart-search__panel,
+html body .carga-viajes-smart-search--liquidaciones .smart-search__panel {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body .carga-viajes-liquidaciones__filters {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-reportes__pill--active {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-filter-pill:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-filter-pill--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-reportes__busy-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-row-select {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-row-select:hover:not(:disabled) {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-row-select--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-liquidaciones-actions {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-reportes__driver-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-page .data-table th:last-child,
+html body .carga-viajes-page .data-table td:last-child {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .tarifa-increase-card-v2 {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-tarifas__importe-editor {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), 0 0 0 3px color-mix(in srgb, var(--alfa-accent) 12%, transparent), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-percent-field__control {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-check__pill::after,
+html body .carga-viajes-switch__pill::after {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-check,
+html body .carga-viajes-checkbox,
+html body .carga-viajes-switch {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-check__box,
+html body .carga-viajes-checkbox__box {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-check__input:checked + .carga-viajes-check__box,
+html body .carga-viajes-checkbox__input:checked + .carga-viajes-checkbox__box {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-check--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-check--active .carga-viajes-check__box,
+html body .carga-viajes-check--active .carga-viajes-checkbox__box {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-switch__thumb {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-adicionales__item:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-adicionales__item--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-adicionales__box {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-adicionales__input:checked + .carga-viajes-adicionales__box {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--alfa-shadow-borde) !important;
+}
+
+html body .carga-viajes-adicionales__item:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-adicionales__item--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-pill,
+html body .carga-viajes-check,
+html body .carga-viajes-checkbox,
+html body .carga-viajes-switch,
+html body .carga-viajes-adicionales__item {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-pill:hover,
+html body .carga-viajes-check:hover,
+html body .carga-viajes-checkbox:hover,
+html body .carga-viajes-switch:hover,
+html body .carga-viajes-adicionales__item:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-pill--active,
+html body .carga-viajes-check--active,
+html body .carga-viajes-adicionales__item--active {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-switch__thumb,
+html body .carga-viajes-check__pill::after {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carga-viajes-smart-search--viajes .smart-search__panel,
+html body .carga-viajes-smart-search--tarifas .smart-search__panel,
+html body .carga-viajes-smart-search--choferes .smart-search__panel,
+html body .carga-viajes-smart-search--destinos .smart-search__panel,
+html body .carga-viajes-smart-search--tipo-vehiculos .smart-search__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .carga-viajes-viaje-tarifas {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), var(--alfa-shadow-borde);
+}
+
+html body .tarifa-aumento-modal-v2 {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .tarifa-aumento-card-v2 {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

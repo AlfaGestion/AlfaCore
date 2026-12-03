@@ -1615,3 +1615,109 @@
         white-space: nowrap;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .informes-shell {
+    --inf-text: var(--alfa-text-primary);
+    --inf-soft: var(--alfa-text-secondary);
+    --inf-warning: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .informes-autosave--pending {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .informes-autosave--error {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .informes-actions .is-active {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .informes-cover {
+    background: var(--cover-bg, linear-gradient(135deg, color-mix(in srgb, var(--alfa-accent) 22%, transparent), transparent 35%), linear-gradient(115deg, var(--alfa-bg-surface) 0%, var(--alfa-bg-surface) 32%, var(--alfa-bg-surface) 32%, var(--alfa-bg-surface) 100%));
+}
+
+html[data-theme="light"] .informes-title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .informes-editor-surface .ticket-editor-stars {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .informes-panel-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .informes-panel__header span {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .informes-panel__header strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .informes-cover-picker header span {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .informes-cover-picker h2 {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .informes-cover-option--alfa {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--alfa-accent) 36%, transparent), transparent 38%), linear-gradient(115deg, var(--alfa-bg-surface) 0%, var(--alfa-bg-surface) 32%, var(--alfa-bg-surface) 32%, var(--alfa-bg-surface) 100%);
+}
+
+html[data-theme="light"] .informes-cover-option--alfa-ondas::before {
+    background: radial-gradient(circle at 8% 25%, color-mix(in srgb, var(--alfa-accent) 40%, transparent), transparent 22%), radial-gradient(circle at 68% 20%, color-mix(in srgb, var(--alfa-accent) 24%, transparent), transparent 24%), linear-gradient(135deg, var(--alfa-bg-surface) 0%, var(--alfa-bg-surface) 45%, var(--alfa-bg-surface) 100%);
+}
+
+html[data-theme="light"] .informes-cover-option--alfa-diagonal::before {
+    background: linear-gradient(120deg, var(--alfa-bg-surface) 0 28%, var(--alfa-bg-surface) 28% 52%, var(--alfa-bg-surface) 52% 70%, var(--alfa-bg-surface) 70% 100%);
+}
+
+html[data-theme="light"] .informes-cover-option--alfa-malla::before {
+    background: radial-gradient(circle, color-mix(in srgb, var(--alfa-accent) 25%, transparent) 1px, transparent 1px), linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .informes-shell {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .informes-tree-row__menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .informes-cover__menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .informes-emoji {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .informes-command-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .informes-rich-editor .ticket-link-popover,
+html body .informes-rich-editor .ticket-editor-emoji-picker {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .informes-panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .informes-template-picker {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .informes-cover-picker {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

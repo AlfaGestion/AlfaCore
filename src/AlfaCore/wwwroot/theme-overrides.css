@@ -43,7 +43,7 @@ html[data-theme="light"] .cuentas-modal__eyebrow,
 html[data-theme="light"] .cuentas-contactos-header p,
 html[data-theme="light"] .cuentas-partner-summary__meta,
 html[data-theme="light"] .cuentas-partner-summary__address {
-    color: #64748b;
+    color: #4a5568;
 }
 
 html[data-theme="light"] .panel-card,
@@ -72,7 +72,7 @@ html[data-theme="light"] .module-actionbar .page-intro__title {
 
 html[data-theme="light"] .module-actionbar__title span,
 html[data-theme="light"] .module-actionbar .page-intro__text {
-    color: #64748b;
+    color: #4a5568;
 }
 
 html[data-theme="light"] .context-card,
@@ -142,7 +142,7 @@ html[data-theme="light"] input::placeholder,
 html[data-theme="light"] textarea::placeholder,
 html[data-theme="light"] .usuarios-input::placeholder,
 html[data-theme="light"] .smart-search__bar input::placeholder {
-    color: #94a3b8;
+    color: #5b6473;
 }
 
 html[data-theme="light"] input:focus,
@@ -239,7 +239,7 @@ html[data-theme="light"] .cuentas-tab:hover {
 html[data-theme="light"] .cuentas-tab.is-active {
     background: #ffffff;
     border-color: rgba(2, 132, 199, 0.28);
-    color: #0284c7;
+    color: #0369a1;
 }
 
 html[data-theme="light"] .cuentas-contacto-item,
@@ -355,7 +355,7 @@ html[data-theme="light"] .calendario-toolbar {
 }
 
 html[data-theme="light"] .calendario-event {
-    background: color-mix(in srgb, var(--event-color, #0284c7) 12%, #ffffff);
+    background: color-mix(in srgb, var(--event-color, #0369a1) 12%, #ffffff);
 }
 
 html[data-theme="light"] .autorizacion-panel,
@@ -433,7 +433,7 @@ html[data-theme="light"] .pos-product__text span,
 html[data-theme="light"] .pos-catalog__meta span,
 html[data-theme="light"] .pos-context-pill span,
 html[data-theme="light"] .pos-mini-badge {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .pos-stage,
@@ -470,15 +470,15 @@ html[data-theme="light"] .pos-product:hover {
 html[data-theme="light"] .pos-product__image-wrap,
 html[data-theme="light"] .pos-product__fallback {
     background: #eaf3f8 !important;
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .pos-product__price,
 html[data-theme="light"] .pos-search-btn,
 html[data-theme="light"] .pos-charge,
 html[data-theme="light"] .pos-charge__icon {
-    background: #0284c7 !important;
-    border-color: #0284c7 !important;
+    background: #0369a1 !important;
+    border-color: #0369a1 !important;
     color: #ffffff !important;
 }
 
@@ -522,7 +522,7 @@ html[data-theme="light"] .pos-sidebar__scan {
 html[data-theme="light"] .pos-search-input::placeholder,
 html[data-theme="light"] .pos-sidebar__notes::placeholder,
 html[data-theme="light"] .pos-sidebar__scan::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .pos-mini-badge,
@@ -582,7 +582,7 @@ html[data-theme="light"] .conversations-page--odoo .message-card__meta,
 html[data-theme="light"] .conversations-page--odoo .message-card__footer,
 html[data-theme="light"] .conversations-page--odoo .attachment-name,
 html[data-theme="light"] .conversations-page--odoo .attachment-link span {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-badge,
@@ -662,7 +662,7 @@ html[data-theme="light"] .conversation-header-state__closed {
 }
 
 html[data-theme="light"] .conversation-header-state__caption {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .conversation-header-state__trigger span {
@@ -766,7 +766,7 @@ html[data-theme="light"] .conversations-page--odoo .message-card--internal .mess
 html[data-theme="light"] .conversations-page--odoo .message-card__delivery,
 html[data-theme="light"] .conversations-page--odoo .message-card__delivery span,
 html[data-theme="light"] .conversations-page--odoo .message-card__delivery .bi {
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .message-action-button {
@@ -791,7 +791,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-composer selec
 
 html[data-theme="light"] .conversations-page--odoo .conversations-composer textarea::placeholder,
 html[data-theme="light"] .conversations-page--odoo .conversations-composer input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 /* Tareas: modo claro completo. */
@@ -823,7 +823,7 @@ html[data-theme="light"] .tareas-toolbar span,
 html[data-theme="light"] .tareas-row__body span,
 html[data-theme="light"] .tareas-note small,
 html[data-theme="light"] .tareas-side-row__body span {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .tareas-lists,
@@ -912,7 +912,7 @@ html[data-theme="light"] .tareas-quick-input::placeholder,
 html[data-theme="light"] .tareas-title-input::placeholder,
 html[data-theme="light"] .tareas-description textarea::placeholder,
 html[data-theme="light"] .tareas-side-panel__add input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .tareas-assignee-filter__button,
@@ -997,7 +997,7 @@ html[data-theme="light"] .tareas-side-panel__head {
 html[data-theme="light"] .tareas-empty,
 html[data-theme="light"] .tareas-side-panel__empty,
 html[data-theme="light"] .tareas-attachments__empty {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 /* Cobertura global de claro para módulos con clases nuevas o menos frecuentes. */
@@ -1023,7 +1023,7 @@ html[data-theme="light"] [class*="-subtitle"],
 html[data-theme="light"] [class*="__muted"],
 html[data-theme="light"] [class*="-muted"],
 html[data-theme="light"] small {
-    color: #64748b;
+    color: #4a5568;
 }
 
 /* Pasada final por familias de módulos: consultas, calendario, interfaces, costos,
@@ -1091,7 +1091,7 @@ html[data-theme="light"] .calendario-loading,
 html[data-theme="light"] .empty-state {
     background: #f8fafc !important;
     border-color: rgba(15, 23, 42, .12) !important;
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .interfaces-table,
@@ -1185,8 +1185,8 @@ html[data-theme="light"] .calendario-reminder-state {
 
 html[data-theme="light"] .calendario-event,
 html[data-theme="light"] .calendario-side-event {
-    background: color-mix(in srgb, var(--event-color, #0284c7) 14%, #ffffff) !important;
-    border-color: color-mix(in srgb, var(--event-color, #0284c7) 34%, #dbeafe) !important;
+    background: color-mix(in srgb, var(--event-color, #0369a1) 14%, #ffffff) !important;
+    border-color: color-mix(in srgb, var(--event-color, #0369a1) 34%, #dbeafe) !important;
     color: #0f172a !important;
 }
 
@@ -1237,7 +1237,7 @@ html[data-theme="light"] .cuentas-modal__eyebrow,
 html[data-theme="light"] .cuentas-contactos-header p,
 html[data-theme="light"] .cuentas-partner-summary__meta,
 html[data-theme="light"] .cuentas-partner-summary__address {
-    color: #64748b;
+    color: #4a5568;
 }
 
 html[data-theme="light"] .brand__title,
@@ -1253,7 +1253,7 @@ html[data-theme="light"] .usuarios-table strong {
 }
 
 html[data-theme="light"] .menu__section {
-    color: #94a3b8;
+    color: #5b6473;
 }
 
 html[data-theme="light"] .menu__link,
@@ -1343,7 +1343,7 @@ html[data-theme="light"] .shell__actions .btn--secondary {
 
 html[data-theme="light"] .shell__actions .btn--primary,
 html[data-theme="light"] .shell__actions .btn-primary {
-    background: linear-gradient(135deg, #0284c7, #0d9488);
+    background: linear-gradient(135deg, #0369a1, #0d9488);
     border-color: transparent;
     color: #ffffff;
 }
@@ -1383,7 +1383,7 @@ html[data-theme="light"] .admin-home-page .admin-modal-input {
 }
 
 html[data-theme="light"] .admin-home-page .admin-modal-input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .admin-home-page .admin-modal-input:focus {
@@ -1435,7 +1435,7 @@ html[data-theme="light"] .admin-home-page .admin-table .table-active td {
 
 html[data-theme="light"] .panel-card__tag {
     background: rgba(2, 132, 199, 0.10);
-    color: #0284c7;
+    color: #0369a1;
 }
 
 html[data-theme="light"] .app-card {
@@ -1445,13 +1445,13 @@ html[data-theme="light"] .app-card {
 
 html[data-theme="light"] .app-card__icon {
     background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(20, 184, 166, 0.16));
-    color: #0284c7;
+    color: #0369a1;
 }
 
 html[data-theme="light"] .app-card__favorite {
     background: rgba(255, 255, 255, 0.96);
     border-color: rgba(148, 163, 184, 0.22);
-    color: #94a3b8;
+    color: #5b6473;
 }
 
 html[data-theme="light"] .app-card__favorite.is-active {
@@ -1485,7 +1485,7 @@ html[data-theme="light"] .modal-card input::placeholder,
 html[data-theme="light"] .modal-card textarea::placeholder,
 html[data-theme="light"] .field input::placeholder,
 html[data-theme="light"] .field textarea::placeholder {
-    color: #94a3b8;
+    color: #5b6473;
 }
 
 html[data-theme="light"] .shell input:focus,
@@ -1551,7 +1551,7 @@ html[data-theme="light"] .app-login-overlay .app-login-userlist__manual {
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-session-note small {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-modal,
@@ -1585,7 +1585,7 @@ html[data-theme="light"] .app-login-overlay .app-login-session-note p {
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-session-note small {
-    color: #64748b !important;
+    color: #4a5568 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-userlist__item {
@@ -1595,7 +1595,7 @@ html[data-theme="light"] .app-login-overlay .app-login-userlist__item {
 html[data-theme="light"] .app-login-overlay .app-login-userlist__item:hover,
 html[data-theme="light"] .app-login-overlay .app-login-userlist__item:focus-visible,
 html[data-theme="light"] .app-login-overlay .app-login-userlist__item.is-active {
-    background: #0284c7 !important;
+    background: #0369a1 !important;
     color: #ffffff !important;
 }
 
@@ -1686,7 +1686,7 @@ html[data-theme="light"] .app-login-overlay .app-login-modal__actions .btn.btn--
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-modal__actions .btn.btn--primary {
-    background: linear-gradient(135deg, #0284c7 0%, #14b8a6 100%) !important;
+    background: linear-gradient(135deg, #0369a1 0%, #14b8a6 100%) !important;
     border-color: rgba(6, 182, 212, .34) !important;
     box-shadow: 0 16px 34px rgba(14, 165, 233, .20) !important;
 }
@@ -1865,7 +1865,7 @@ html[data-theme="light"] .app-login-overlay .drawer-new__password input {
 
 html[data-theme="light"] .app-login-overlay .app-login-input::placeholder,
 html[data-theme="light"] .app-login-overlay .drawer-new__password input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-input:focus,
@@ -1958,7 +1958,7 @@ html[data-theme="light"] body .auth-page .auth-shell--local .central-login-input
 
 html[data-theme="light"] body .app-login-overlay .auth-input-shell__icon,
 html[data-theme="light"] body .app-login-overlay .auth-input-shell__icon--password {
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html[data-theme="light"] body .app-login-overlay .auth-password__toggle,
@@ -2070,12 +2070,12 @@ html[data-theme="light"] .app-login-overlay .drawer-new__password input {
 
 html[data-theme="light"] .app-login-overlay .app-login-input::placeholder,
 html[data-theme="light"] .app-login-overlay .drawer-new__password input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon,
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon--password {
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-password__toggle,
@@ -2112,7 +2112,7 @@ html[data-theme="light"] .app-login-overlay .app-login-modal__actions .btn.btn--
 
 html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
     border-color: rgba(6, 182, 212, .34) !important;
-    background: linear-gradient(135deg, #0284c7 0%, #14b8a6 100%) !important;
+    background: linear-gradient(135deg, #0369a1 0%, #14b8a6 100%) !important;
     box-shadow: 0 16px 34px rgba(14, 165, 233, .20) !important;
 }
 
@@ -2147,7 +2147,7 @@ html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item span,
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__card span {
-        color: #0284c7 !important;
+        color: #0369a1 !important;
     }
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item strong,
@@ -2248,12 +2248,12 @@ html[data-theme="light"] .app-login-overlay .drawer-new__password input {
 
 html[data-theme="light"] .app-login-overlay .app-login-input::placeholder,
 html[data-theme="light"] .app-login-overlay .drawer-new__password input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon,
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon--password {
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-password__toggle,
@@ -2290,7 +2290,7 @@ html[data-theme="light"] .app-login-overlay .app-login-modal__actions .btn.btn--
 
 html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
     border-color: rgba(6, 182, 212, .34) !important;
-    background: linear-gradient(135deg, #0284c7 0%, #14b8a6 100%) !important;
+    background: linear-gradient(135deg, #0369a1 0%, #14b8a6 100%) !important;
     box-shadow: 0 16px 34px rgba(14, 165, 233, .20) !important;
 }
 
@@ -2325,7 +2325,7 @@ html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item span,
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__card span {
-        color: #0284c7 !important;
+        color: #0369a1 !important;
     }
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item strong,
@@ -2428,12 +2428,12 @@ html[data-theme="light"] .app-login-overlay .app-login-input {
 html[data-theme="light"] .app-login-overlay .app-login-input::placeholder,
 html[data-theme="light"] .app-login-overlay .app-login-userlist__manual-row input::placeholder,
 html[data-theme="light"] .app-login-overlay .drawer-new__password input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon,
 html[data-theme="light"] .app-login-overlay .auth-input-shell__icon--password {
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .auth-password__toggle,
@@ -2470,7 +2470,7 @@ html[data-theme="light"] .app-login-overlay .app-login-modal__actions .btn.btn--
 
 html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
     border-color: rgba(6, 182, 212, .34) !important;
-    background: linear-gradient(135deg, #0284c7 0%, #14b8a6 100%) !important;
+    background: linear-gradient(135deg, #0369a1 0%, #14b8a6 100%) !important;
     box-shadow: 0 16px 34px rgba(14, 165, 233, .20) !important;
 }
 
@@ -2509,7 +2509,7 @@ html[data-theme="light"] .app-login-overlay .app-login-action-btn.btn--primary {
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item span,
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__card span {
-        color: #0284c7 !important;
+        color: #0369a1 !important;
     }
 
     html[data-theme="light"] .auth-page .auth-shell--local .auth-mobile-system__item strong,
@@ -2594,7 +2594,7 @@ html[data-theme="light"] .app-login-overlay .drawer-new__password input {
 
 html[data-theme="light"] .app-login-overlay .app-login-input::placeholder,
 html[data-theme="light"] .app-login-overlay .drawer-new__password input::placeholder {
-    color: #94a3b8 !important;
+    color: #5b6473 !important;
 }
 
 html[data-theme="light"] .app-login-overlay .app-login-input:focus,
@@ -2640,3 +2640,220 @@ html[data-theme="light"] .conversations-page .conversation-badge--aviso-sistema 
     border-color: rgba(220, 38, 38, .3) !important;
     color: #991b1b !important;
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html[data-theme="light"] body .panel-card,
+html[data-theme="light"] body .module-actionbar,
+html[data-theme="light"] body .page-grid:not(.pos-page):not(.pos-page--odoo) > .page-intro:has(.actions),
+html[data-theme="light"] body .context-card,
+html[data-theme="light"] body .modal-card,
+html[data-theme="light"] body .cuentas-modal,
+html[data-theme="light"] body .tickets-detail,
+html[data-theme="light"] body .tickets-board,
+html[data-theme="light"] body .tickets-column,
+html[data-theme="light"] body .tickets-card,
+html[data-theme="light"] body .usuarios-view-settings,
+html[data-theme="light"] body .templates-preview,
+html[data-theme="light"] body .templates-variable-guide {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .smart-search-card,
+html[data-theme="light"] body .smart-search__panel,
+html[data-theme="light"] body .smart-search__custom,
+html[data-theme="light"] body .filters-summary,
+html[data-theme="light"] body .tickets-smart-search {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .pos-topbar {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .conversation-header-state__menu {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .conversations-page--odoo .conversation-date-divider span {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .conversations-latest-button {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .conversations-page--odoo .message-card {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .conversations-page--odoo .message-card--internal {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .tareas-header,
+html[data-theme="light"] body .shell__content .tareas-header {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .tareas-lists,
+html[data-theme="light"] body .tareas-main,
+html[data-theme="light"] body .tareas-quick,
+html[data-theme="light"] body .tareas-modal,
+html[data-theme="light"] body .tareas-side-panel,
+html[data-theme="light"] body .shell__content .tareas-lists,
+html[data-theme="light"] body .shell__content .tareas-main,
+html[data-theme="light"] body .shell__content .tareas-quick {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .shell__sidebar {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .menu__link.active {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell--collapsed .menu__link:hover {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell--collapsed .menu__link:hover > span:not(.menu__icon) {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .shell__status,
+html[data-theme="light"] body .session-chip,
+html[data-theme="light"] body .help-btn {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .panel-card,
+html[data-theme="light"] body .context-card,
+html[data-theme="light"] body .modal-card,
+html[data-theme="light"] body .app-card,
+html[data-theme="light"] body .shell-empty-state,
+html[data-theme="light"] body .empty-state {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal--split {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal__actions .btn.btn--primary {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal--split {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .auth-shell--overlay {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal__close {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] body .auth-page .auth-shell--local {
+        box-shadow: var(--alfa-shadow-borde) !important;
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface,
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface--legacy-bases {
+        box-shadow: var(--alfa-shadow-flotante) !important;
+    }
+}
+
+html[data-theme="light"] body .app-login-overlay .auth-shell--overlay {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal__close {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-session-note {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-action-btn.btn--primary {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] body .auth-page .auth-shell--local {
+        box-shadow: var(--alfa-shadow-borde) !important;
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface,
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface--legacy-bases {
+        box-shadow: var(--alfa-shadow-flotante) !important;
+    }
+}
+
+html[data-theme="light"] body .app-login-overlay .auth-shell--overlay {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal__close {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-session-note {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-action-btn.btn--primary {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] body .auth-page .auth-shell--local {
+        box-shadow: var(--alfa-shadow-borde) !important;
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface,
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface--legacy-bases {
+        box-shadow: var(--alfa-shadow-flotante) !important;
+    }
+}
+
+html[data-theme="light"] body .app-login-overlay .auth-shell--overlay {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal__close {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-session-note {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-action-btn.btn--primary {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] body .auth-page .auth-shell--local {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface,
+    html[data-theme="light"] body .auth-page .auth-shell--local .auth-form-panel__surface--legacy-bases {
+        box-shadow: var(--alfa-shadow-flotante);
+    }
+}
+
+html[data-theme="light"] body .app-login-overlay .app-login-modal--split {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+/* === fin sombras === */

@@ -1912,3 +1912,65 @@
     color: var(--alfa-text-secondary, #a6abb5);
     font-size: 12px;
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .gd.tickets-page .tickets-kanban-column--drag-target {
+    background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, var(--alfa-bg-surface, var(--alfa-bg-surface)));
+}
+
+html[data-theme="light"] .gd-legacy .costos-nueva__profile-option.is-selected {
+    background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 12%, var(--alfa-bg-surface-raised, var(--alfa-bg-surface)));
+}
+
+html[data-theme="light"] .gd-legacy.carga-viajes-page .cuentas-modal-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .drawer-overlay.drawer-overlay--alfa {
+    background: rgba(15, 23, 42, 0.32);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .gd.tickets-page .tickets-lookup__results,
+html body .gd.tickets-page .tickets-slash-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd.tickets-page .tickets-view-settings-modal,
+html body .gd.tickets-page .tickets-tags-manager,
+html body .gd.tickets-page .tickets-bulk-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd.crm-page .crm-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd.crm-page .crm-cliente-drop,
+html body .gd.crm-page .crm-cotiz-results,
+html body .gd.crm-page .crm-stage-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd.crm-page .crm-stage-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd-legacy.carga-viajes-page .carga-viajes-modal,
+html body .gd-legacy.carga-viajes-page .cuentas-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd-modal-scope .calendario-modal,
+html body .gd-modal-scope .calendario-side {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .gd-modal-scope .tareas-modal {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .drawer.drawer--alfa {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

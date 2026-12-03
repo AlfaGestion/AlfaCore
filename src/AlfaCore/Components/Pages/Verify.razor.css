@@ -318,3 +318,41 @@
     color: #5d7185;
     font-weight: 600;
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .public-verify {
+    background: radial-gradient(circle at top right, rgba(11, 116, 201, 0.18), transparent 28%),
+        linear-gradient(140deg, var(--alfa-bg-surface) 0%, var(--alfa-bg-surface) 48%, #eff5fb 48%, #edf3f9 100%);
+}
+
+html[data-theme="light"] .public-verify__state p,
+html[data-theme="light"] .public-verify__state small,
+html[data-theme="light"] .public-verify__db {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .modulos__intro p {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .modulo-card__desc {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .plan-option__trial {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .plan-option--none .plan-option__name {
+    color: var(--alfa-text-secondary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .public-verify__card {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .modulo-card.is-selected {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

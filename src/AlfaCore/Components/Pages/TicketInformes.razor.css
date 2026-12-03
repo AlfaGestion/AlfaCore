@@ -224,3 +224,19 @@ a.btn.is-disabled {
     margin: 0;
     color: var(--color-text);
 }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .tki-peligro {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .tki-respuesta.is-ok,
+html[data-theme="light"] .tki-respuesta-item.is-ok span {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .tki-respuesta.is-consulta,
+html[data-theme="light"] .tki-respuesta-item.is-consulta span {
+    color: var(--alfa-claro-naranja);
+}
+/* === fin modo claro === */

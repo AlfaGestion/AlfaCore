@@ -209,3 +209,9 @@ html[data-theme="light"] .hpc {
     font-size: 11px;
     white-space: nowrap;
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .hpc__tooltip {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

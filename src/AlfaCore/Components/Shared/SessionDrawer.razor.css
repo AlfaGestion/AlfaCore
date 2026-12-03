@@ -243,4 +243,110 @@
 .drawer--login .drawer__footer {
     border-top-color: rgba(148, 163, 184, .16);
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .drawer--login {
+    background: radial-gradient(circle at 92% 12%, rgba(148, 163, 184, .10), transparent 18%),
+        radial-gradient(circle at 18% 96%, rgba(34, 197, 94, .08), transparent 24%),
+        linear-gradient(180deg, var(--alfa-bg-surface) 0%, var(--alfa-bg-surface) 100%);
+    color: var(--alfa-text-primary);
+}
 
+html[data-theme="light"] .drawer-overlay--login {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .drawer--login .drawer__header {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .drawer__add {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer__add:hover {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer__title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer__close {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer__close:hover {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer__body {
+    background: radial-gradient(circle at 100% 0%, rgba(56, 189, 248, .06), transparent 20%),
+        linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .drawer--login .drawer-empty,
+html[data-theme="light"] .drawer--login .drawer-session {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .drawer--login .drawer-empty {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer-session__nombre {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer-session__detalle,
+html[data-theme="light"] .drawer--login .drawer-session__usuario,
+html[data-theme="light"] .drawer--login .drawer__note {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer--login .drawer-session__badge {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .drawer-add-session__eyebrow {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .drawer-add-session__head h4 {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer-add-session__hint {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .drawer-add-session__error {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer-add-session__field label {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer-add-session__field .drawer-search__input {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .drawer-add-session__field .drawer-search__input::placeholder {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .drawer__logout {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .drawer__logout:hover {
+    color: var(--alfa-claro-rojo);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .drawer--login {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

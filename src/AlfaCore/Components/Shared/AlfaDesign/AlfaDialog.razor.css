@@ -102,3 +102,18 @@
         border-radius: 0;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .alfa-dialog__backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .alfa-dialog__error {
+    color: color-mix(in srgb, var(--alfa-danger) 72%, #000);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .alfa-dialog {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

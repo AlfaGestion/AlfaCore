@@ -130,7 +130,7 @@
                     @foreach (var tag in _lookups.Etiquetas)
                     {
                         <div class="tickets-tags-manager__item">
-                            <span class="tickets-tag-chip" style="border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
+                            <span class="tickets-tag-chip" style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
                             <div class="actions">
                                 <button type="button" class="btn btn--ghost btn--sm" @onclick="() => EditarEtiqueta(tag)" disabled="@_saving">
                                     <i class="bi bi-pencil"></i> Editar
@@ -440,7 +440,7 @@
                     <div class="tk-etiquetas">
                         @foreach (var tag in _lookups.Etiquetas.Where(t => _formTagIds.Contains(t.IdEtiqueta)))
                         {
-                            <span class="tickets-tag-chip tk-etiqueta" style="border-color:@tag.Color;color:@tag.Color">
+                            <span class="tickets-tag-chip tk-etiqueta" style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">
                                 @tag.Nombre
                                 <button type="button" title="Quitar etiqueta" disabled="@_saving"
                                         @onclick="() => _formTagIds.Remove(tag.IdEtiqueta)"><i class="bi bi-x"></i></button>
@@ -728,7 +728,7 @@
                                     <div class="tickets-tags">
                                         @foreach (var tag in item.Etiquetas)
                                         {
-                                            <span style="border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
+                                            <span style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
                                         }
                                     </div>
                                 }

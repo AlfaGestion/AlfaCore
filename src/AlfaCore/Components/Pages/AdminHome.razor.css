@@ -171,3 +171,49 @@
     display: grid;
     gap: 0.45rem;
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .alfa-dialog__backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .alfa-dialog__error {
+    color: color-mix(in srgb, var(--alfa-danger) 72%, #000);
+}
+
+html[data-theme="light"] .admin-modal-input {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .admin-modal-input::placeholder {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html[data-theme="light"] .admin-modal-input:focus {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .admin-modal-input:disabled,
+html[data-theme="light"] .admin-modal-input[readonly] {
+    color: var(--alfa-text-secondary) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+}
+
+html[data-theme="light"] .admin-modal-check {
+    background-color: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .admin-modal .form-label {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .admin-sync-card {
+    background: var(--alfa-bg-surface-raised);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .alfa-dialog {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

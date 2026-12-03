@@ -1398,3 +1398,52 @@
     border: 0;
     border-top: 1px solid rgba(148, 163, 184, 0.2);
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .salon-modal-backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .salon-qr-card__url {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .carta {
+    --carta-muted: var(--alfa-text-secondary);
+}
+
+@media (prefers-color-scheme: dark) {
+    html[data-theme="light"] .carta {
+        --carta-bg: var(--alfa-bg-surface);
+        --carta-surface: var(--alfa-bg-surface);
+        --carta-text: var(--alfa-text-primary);
+        --carta-muted: var(--alfa-text-secondary);
+        --carta-border: var(--alfa-border-default);
+        --carta-accent: var(--alfa-claro-naranja);
+        --carta-ok: var(--alfa-claro-verde);
+        --carta-warn: var(--alfa-claro-ambar);
+        --carta-error: var(--alfa-claro-rojo);
+    }
+}
+
+html[data-theme="light"] .carta-sheet-fondo {
+    background: rgba(15, 23, 42, 0.32);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .salon-plano__agregar {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .salon-mesa:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .salon-panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .salon-caja-menu__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

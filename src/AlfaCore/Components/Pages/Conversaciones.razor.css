@@ -4247,3 +4247,659 @@ html[data-theme="light"] .conversation-asistente-toggle.is-pausado {
         flex: 0 0 auto !important;
     }
 }
+
+/* Variantes que antes iban como style="" en Conversaciones.razor (mismos colores en oscuro). */
+.conversation-badge--notas {
+    margin-left: .25rem;
+    border-color: rgba(45, 212, 191, .85);
+    color: #67e8f9;
+    background: rgba(14, 116, 144, .28);
+}
+
+.conversation-badge[data-variante="observaciones"] {
+    border-color: rgba(45, 212, 191, .9);
+    color: #67e8f9;
+    background: linear-gradient(90deg, rgba(14, 116, 144, .34), rgba(15, 23, 42, .72));
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, .10);
+    cursor: pointer;
+}
+
+.conversation-badge[data-variante="tickets"] {
+    border-color: rgba(251, 146, 60, .9);
+    color: #fdba74;
+    background: linear-gradient(90deg, rgba(154, 52, 18, .34), rgba(15, 23, 42, .72));
+    box-shadow: 0 0 0 3px rgba(251, 146, 60, .10);
+    cursor: pointer;
+}
+
+.context-card--azul {
+    border-color: rgba(96, 165, 250, .6);
+    background: #0d1a2e;
+}
+
+.context-card--ambar {
+    border-color: rgba(250, 204, 21, .6);
+    background: #1a1506;
+}
+
+/* Menús flotantes de canal y de modo (antes style="" en Conversaciones.razor). */
+.conversations-popover-menu {
+    position: fixed;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    min-width: 178px;
+    padding: .28rem;
+    border: 1px solid rgba(14, 165, 233, .28);
+    border-radius: 12px;
+    background: rgba(15, 23, 42, .98);
+    box-shadow: 0 16px 32px rgba(2, 6, 23, .34);
+}
+
+html[data-theme="light"] .conversations-popover-menu {
+    border-color: var(--alfa-border-default);
+    background: var(--alfa-bg-surface);
+    box-shadow: var(--alfa-shadow-overlay);
+}
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .conversation-header-state__option.conversations-canal-suboption {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .attachment-preview-action:hover,
+html[data-theme="light"] .attachment-preview-action:focus-visible {
+    background: rgba(15, 23, 42, 0.05);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversations-close-ticket-warning__icon {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversations-close-ticket-warning .panel-card__subtitle {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversations-close-ticket-warning__summary i {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .conversations-hours-lines__row input,
+html[data-theme="light"] .conversations-hours-lines__row select {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .conversations-hours-lines__row select option {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-context-drawer,
+html[data-theme="light"] .conversations-page--odoo .conversations-context-drawer.is-open {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-empty--onboarding {
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-empty--onboarding > i {
+    color: var(--alfa-claro-cian) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-empty--onboarding strong {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-inbox-tools {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox input {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox input::placeholder {
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-inbox-search .conversations-contact-suggest {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__header {
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__header .btn {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__item {
+    background: var(--alfa-bg-surface-raised) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__item:hover {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__main strong {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__main span,
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__main small {
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__state {
+    color: var(--alfa-claro-azul) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row__delivery {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row__delivery.is-read {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row__delivery.is-pending {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row__delivery.is-error {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-social-profile {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-social-profile a {
+    color: var(--alfa-claro-rosa);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-social-profile a:hover,
+html[data-theme="light"] .conversations-page--odoo .conversation-social-profile a:focus-visible {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-social-profile .bi-patch-check-fill {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-badge--whatsapp-qr {
+    color: var(--alfa-claro-cian) !important;
+}
+
+html[data-theme="light"] .conversations-page--facebook .conversation-social-profile a {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .conversations-page--facebook .conversation-social-profile a:hover,
+html[data-theme="light"] .conversations-page--facebook .conversation-social-profile a:focus-visible {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversation-badge--mercadolibre-buyer {
+    border-color: var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversation-badge--mercadolibre-count {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .mercadolibre-group-chevron {
+    border: 1px solid var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child:hover,
+html[data-theme="light"] .mercadolibre-inbox-child:focus-visible {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child.is-active {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child__buyer {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .mercadolibre-inbox-child small {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .mercadolibre-thread-picker {
+    border-bottom: 1px solid var(--alfa-border-default);
+    background: linear-gradient(90deg, rgba(250, 204, 21, .08), rgba(15, 23, 42, 0.05));
+}
+
+html[data-theme="light"] .mercadolibre-thread-picker__item {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .mercadolibre-thread-picker__item:hover,
+html[data-theme="light"] .mercadolibre-thread-picker__item:focus-visible {
+    border-color: var(--alfa-border-default);
+}
+
+html[data-theme="light"] .mercadolibre-thread-picker__buyer {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .mercadolibre-thread-picker__item small {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-social-profile a {
+    border-color: var(--alfa-border-default);
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-social-profile a:hover,
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-social-profile a:focus-visible {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversations-page--odoo .message-card--incoming {
+    border-color: var(--alfa-border-default) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .message-card--incoming .message-card__meta,
+html[data-theme="light"] .conversations-page--odoo .message-card--outgoing .message-card__meta {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .message-card__delivery i {
+    color: var(--alfa-claro-cian) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .message-attachment--image > .btn {
+    background: var(--alfa-bg-surface-raised) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .attachment-unavailable {
+    color: var(--alfa-text-primary) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .attachment-unavailable i {
+    color: var(--alfa-claro-cian) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .attachment-unavailable.is-loading {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .attachment-unavailable.is-loading i {
+    color: var(--alfa-claro-cian) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-composer__feedback--error {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account i {
+    color: var(--alfa-claro-verde) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account label {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account select {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conversations-ai-correction-overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] .conversations-page--odoo .conversations-mobile-inbox-count {
+        color: var(--alfa-claro-cian) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox {
+        background: var(--alfa-bg-surface) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-chat {
+        background: var(--alfa-bg-surface) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__toggle {
+        background: var(--alfa-bg-surface) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__menu {
+        background: var(--alfa-bg-surface) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__menu strong {
+        color: var(--alfa-claro-cian) !important;
+    }
+}
+
+html[data-theme="light"] .conversations-page--mercadolibre .message-card--outgoing {
+    border-color: var(--alfa-border-default) !important;
+}
+
+html[data-theme="light"] .conversations-page--mercadolibre .message-card--incoming {
+    background: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface)) !important;
+}
+
+html[data-theme="light"] .conversations-window-banner--provider {
+    color: var(--alfa-text-primary) !important;
+}
+
+@media (min-width: 769px) {
+    html[data-theme="light"] .conversations-page--odoo .message-actions__trigger {
+        color: var(--alfa-text-primary) !important;
+        background: var(--alfa-bg-surface-raised) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .message-actions__trigger:hover,
+    html[data-theme="light"] .conversations-page--odoo .message-actions__trigger:focus-visible,
+    html[data-theme="light"] .conversations-page--odoo .message-actions[open] .message-actions__trigger {
+        color: var(--alfa-text-primary) !important;
+    }
+    html[data-theme="light"] .conversations-page--odoo .message-actions__popout {
+        background: var(--alfa-bg-surface) !important;
+    }
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-badge--technician {
+    background: color-mix(in srgb, var(--technician-color) 22%, var(--alfa-bg-surface)) !important;
+    color: color-mix(in srgb, var(--technician-color) 82%, #000) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-badge--technician-prominent {
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--technician-color) 28%, var(--alfa-bg-surface)),
+        color-mix(in srgb, var(--technician-color) 16%, var(--alfa-bg-surface))
+    ) !important;
+    color: color-mix(in srgb, var(--technician-color) 88%, #000) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-improve-ai {
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversations-improve-ai:hover:not(:disabled) {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversations-page--instagram {
+    --channel-accent-2: var(--alfa-claro-naranja);
+    --channel-incoming: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    --channel-meta: var(--alfa-claro-rosa);
+}
+
+html[data-theme="light"] .conversations-page--facebook {
+    --channel-accent-2: var(--alfa-claro-azul);
+    --channel-incoming: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    --channel-meta: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .conversations-page--mercadolibre {
+    --channel-accent: var(--alfa-claro-ambar);
+    --channel-accent-2: var(--alfa-claro-ambar);
+    --channel-incoming: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    --channel-meta: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversations-page--whatsapp {
+    --channel-accent: var(--alfa-claro-verde);
+    --channel-incoming: linear-gradient(135deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    --channel-meta: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .conversations-page--instagram .conversations-chat__header,
+html[data-theme="light"] .conversations-page--facebook .conversations-chat__header,
+html[data-theme="light"] .conversations-page--mercadolibre .conversations-chat__header,
+html[data-theme="light"] .conversations-page--whatsapp .conversations-chat__header {
+    background: linear-gradient(90deg, var(--channel-soft), transparent 42%),
+        var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-profile-avatar__channel {
+    border: 2px solid var(--alfa-border-default) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row__priority {
+    border: 2px solid var(--alfa-border-default);
+}
+
+html[data-theme="light"] .conversations-page--instagram .conversation-row--instagram:hover,
+html[data-theme="light"] .conversations-page--facebook .conversation-row--facebook:hover,
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-row--mercadolibre:hover,
+html[data-theme="light"] .conversations-page--whatsapp .conversation-row--whatsapp:hover,
+html[data-theme="light"] .conversations-page--instagram .conversation-row--instagram.has-technician:hover,
+html[data-theme="light"] .conversations-page--facebook .conversation-row--facebook.has-technician:hover,
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-row--mercadolibre.has-technician:hover,
+html[data-theme="light"] .conversations-page--whatsapp .conversation-row--whatsapp.has-technician:hover {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--channel-accent) 9%, var(--alfa-bg-surface)), var(--alfa-bg-surface) 80%) !important;
+}
+
+html[data-theme="light"] .conversations-page--instagram .conversation-row--instagram.is-selected,
+html[data-theme="light"] .conversations-page--facebook .conversation-row--facebook.is-selected,
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-row--mercadolibre.is-selected,
+html[data-theme="light"] .conversations-page--whatsapp .conversation-row--whatsapp.is-selected,
+html[data-theme="light"] .conversations-page--instagram .conversation-row--instagram.has-technician.is-selected,
+html[data-theme="light"] .conversations-page--facebook .conversation-row--facebook.has-technician.is-selected,
+html[data-theme="light"] .conversations-page--mercadolibre .conversation-row--mercadolibre.has-technician.is-selected,
+html[data-theme="light"] .conversations-page--whatsapp .conversation-row--whatsapp.has-technician.is-selected {
+    background: linear-gradient(90deg, var(--channel-row-selected), var(--alfa-bg-surface) 82%) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook {
+    background: linear-gradient(90deg, rgba(37, 99, 235, .18), rgba(15, 23, 42, 0.032) 46%, transparent 82%),
+        rgba(15, 23, 42, 0.032) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook:hover,
+html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook.has-technician:hover {
+    background: linear-gradient(90deg, rgba(37, 99, 235, .26), rgba(15, 23, 42, 0.043) 52%, var(--alfa-bg-surface) 100%) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook.is-selected,
+html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook.has-technician.is-selected {
+    background: linear-gradient(90deg, rgba(37, 99, 235, .34), var(--alfa-bg-surface) 82%) !important;
+}
+
+html[data-theme="light"] .conversations-page--odoo .conversation-abono-avatar {
+    border: 2px solid var(--alfa-border-default) !important;
+}
+
+html[data-theme="light"] .conversations-page--instagram .conversations-composer,
+html[data-theme="light"] .conversations-page--facebook .conversations-composer,
+html[data-theme="light"] .conversations-page--mercadolibre .conversations-composer,
+html[data-theme="light"] .conversations-page--whatsapp .conversations-composer {
+    background: linear-gradient(90deg, var(--channel-soft), transparent 42%),
+        var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .conv-confianza--alta {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .conv-confianza--baja {
+    color: var(--alfa-claro-naranja);
+}
+
+html[data-theme="light"] .conv-confianza--escalar {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .message-card__problema > i {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .conversation-badge--notas {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .conversation-badge[data-variante="observaciones"] {
+    color: var(--alfa-claro-cian);
+    background: linear-gradient(90deg, rgba(14, 116, 144, .34), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .conversation-badge[data-variante="tickets"] {
+    color: var(--alfa-claro-naranja);
+    background: linear-gradient(90deg, rgba(154, 52, 18, .34), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .context-card--azul {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .context-card--ambar {
+    border-color: var(--alfa-border-default);
+    background: var(--alfa-bg-surface);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .attachment-preview-modal {
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, .14), var(--alfa-shadow-flotante);
+}
+
+html body .attachment-preview-thumb.is-active {
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, .24), var(--alfa-shadow-flotante);
+}
+
+html body .conversations-close-ticket-warning {
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, .18), var(--alfa-shadow-borde);
+}
+
+html body .conversations-page--odoo .conversations-context-drawer,
+html body .conversations-page--odoo .conversations-context-drawer.is-open {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body .conversations-page--odoo .conversations-inbox-search .conversations-contact-suggest {
+    box-shadow: 0 0 0 1px rgba(96, 165, 250, .06), var(--alfa-shadow-flotante) !important;
+}
+
+html body .conversations-page--odoo .message-card,
+html body .conversations-page--odoo .message-row--incoming .message-card,
+html body .conversations-page--odoo .message-row--internal .message-card,
+html body .conversations-page--odoo .message-row--outgoing .message-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .message-card--internal {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+@media (min-width: 901px) {
+    html body .conversations-page--odoo > .conversations-ai-suggestion-drawer.conversations-ai-suggestion-drawer.is-open {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), var(--alfa-shadow-flotante) !important;
+    }
+}
+
+@media (max-width: 768px) {
+    html body .conversations-page--odoo .conversations-mobile-chat-actions__menu {
+        box-shadow: var(--alfa-shadow-flotante) !important;
+    }
+}
+
+html body .conversations-page--mercadolibre .message-card--outgoing {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), var(--alfa-shadow-borde) !important;
+}
+
+@media (min-width: 901px) {
+    html body .conversations-column-resizer:hover::before,
+    html body .conversations-column-resizer:focus-visible::before,
+    html body .conversations-column-resizer.is-dragging::before {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+}
+
+@media (min-width: 769px) {
+    html body .conversations-page--odoo .message-actions__popout {
+        box-shadow: var(--alfa-shadow-flotante) !important;
+    }
+}
+
+html body .conversations-page--odoo .conversation-badge--technician-prominent {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--technician-color) 20%, transparent), var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversation-assign-to-me {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversations-improve-ai {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--whatsapp .conversation-profile-avatar,
+html body .conversations-page--instagram .conversation-profile-avatar,
+html body .conversations-page--facebook .conversation-profile-avatar,
+html body .conversations-page--mercadolibre .conversation-profile-avatar {
+    box-shadow: 0 0 0 3px var(--channel-soft), var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversation-profile-avatar__channel {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversation-row__channel-badge {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversation-row__priority {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .conversations-page--odoo .conversation-row--facebook .conversation-row__avatar {
+    box-shadow: 0 0 0 3px rgba(24, 119, 242, .22), var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-page--odoo .conversation-abono-avatar {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 0 3px rgba(148, 163, 184, .12), var(--alfa-shadow-borde) !important;
+}
+
+html body .conversations-tone-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .shell.shell--alfa-design .conversations-page--odoo .conversations-context-drawer,
+html body .shell.shell--alfa-design .conversations-page--odoo .conversations-context-drawer.is-open {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body .conversation-etiquetas__popover {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .conversation-llamar__menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .conversations-popover-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

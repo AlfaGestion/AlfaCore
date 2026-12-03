@@ -600,3 +600,40 @@ html[data-theme="light"] .viaje-preview-detail--fletero {
         break-inside: avoid;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .viaje-preview-card__badge span,
+html[data-theme="light"] .viaje-preview-section__head span,
+html[data-theme="light"] .viaje-preview-field__label,
+html[data-theme="light"] .viaje-preview-detail__head span,
+html[data-theme="light"] .viaje-preview-detail__line span,
+html[data-theme="light"] .viaje-preview-detail__total span {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .viaje-preview-section__head h2 {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .viaje-preview-additional__check {
+    background: rgba(15, 23, 42, 0.033);
+}
+
+html[data-theme="light"] .viaje-preview-section--observaciones .viaje-preview-observaciones {
+    color: var(--alfa-text-primary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .viaje-preview-page__loading {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .viaje-preview-card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .viaje-preview-page__loading,
+html[data-theme="light"] body .viaje-preview-card {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

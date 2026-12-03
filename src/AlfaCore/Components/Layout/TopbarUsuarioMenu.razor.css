@@ -133,3 +133,9 @@
     font-size: 11px;
     opacity: .7;
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .tb-usr__panel {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

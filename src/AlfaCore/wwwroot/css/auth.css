@@ -4430,3 +4430,201 @@ html[data-theme="light"] .auth-legacy-login__actions .btn.btn--ghost:focus-visib
     background: rgba(241, 245, 249, .98);
     border-color: rgba(14, 165, 233, .34);
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .auth-hero__logo-frame {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), var(--alfa-shadow-borde);
+}
+
+html body .auth-hero__summary-card {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-borde);
+}
+
+html body .auth-hero__system {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-borde);
+}
+
+html body .auth-hero__modules {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-borde);
+}
+
+html body .auth-card {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-password__toggle {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), var(--alfa-shadow-borde);
+}
+
+html body .auth-password__toggle:hover,
+html body .auth-password__toggle:focus-visible {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .app-login-modal--compact .auth-input-shell__icon {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), var(--alfa-shadow-flotante);
+}
+
+html body .app-login-modal--compact .app-login-modal__close:hover,
+html body .app-login-modal--compact .app-login-modal__close:focus-visible {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .auth-card__submit {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-card__submit:hover:not(:disabled),
+html body .auth-card__submit:focus-visible:not(:disabled) {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-base-card {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.02), var(--alfa-shadow-borde);
+}
+
+html body .auth-base-card--active {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-base-card__action {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-base-card__action:hover,
+html body .auth-base-card__action:focus-visible {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-base-card__action--active {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .auth-legacy-login__login {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.02), var(--alfa-shadow-borde);
+}
+
+html body .auth-legacy-login__sidebar {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.02), var(--alfa-shadow-borde);
+}
+
+html body .auth-legacy-login__add-form {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-borde);
+}
+
+html body .auth-legacy-login__add-field .drawer-search__input {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-flotante);
+}
+
+html body .auth-legacy-login__add-field .drawer-search__input:focus,
+html body .auth-legacy-login__add-field .drawer-search__input:focus-visible {
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, .12), var(--alfa-shadow-flotante);
+}
+
+html body .auth-legacy-login__selected {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), var(--alfa-shadow-borde);
+}
+
+html body .auth-legacy-login__picker {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.02), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-shell {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-form-panel__surface {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .82), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-card__submit {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-base-card,
+html[data-theme="light"] body .auth-legacy-login__login,
+html[data-theme="light"] body .auth-legacy-login__sidebar,
+html[data-theme="light"] body .auth-legacy-login__picker,
+html[data-theme="light"] body .auth-legacy-login__selected {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.82), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-base-card--active {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-page .auth-shell--saas .auth-input-shell__icon {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.90), var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .auth-page .auth-shell--saas {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-page .auth-shell--saas .auth-hero__summary-card {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05), var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-page .auth-shell--saas .auth-form-panel__surface {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .88), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-page .auth-shell--saas .auth-saas-login__info {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+@media (max-width: 768px) {
+    html[data-theme="light"] body .auth-page .auth-shell--selection {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--selection .auth-form-panel__surface--selection {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .82), var(--alfa-shadow-flotante);
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--selection .auth-base-card {
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.82), var(--alfa-shadow-borde);
+    }
+    html[data-theme="light"] body .auth-page .auth-shell--selection .auth-base-card--active {
+        box-shadow: var(--alfa-shadow-borde);
+    }
+}
+
+html[data-theme="light"] body .auth-hero__summary-card--accent {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.90), var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-hero__system {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.82), var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-shell {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-form-panel__surface {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .88), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-shell {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html[data-theme="light"] body .auth-form-panel__surface {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .88), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-card__submit {
+    box-shadow: var(--alfa-shadow-borde) !important;
+}
+
+html[data-theme="light"] body .auth-base-card,
+html[data-theme="light"] body .auth-legacy-login__login,
+html[data-theme="light"] body .auth-legacy-login__sidebar,
+html[data-theme="light"] body .auth-legacy-login__picker,
+html[data-theme="light"] body .auth-legacy-login__selected {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.82), var(--alfa-shadow-flotante);
+}
+
+html[data-theme="light"] body .auth-base-card--active {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

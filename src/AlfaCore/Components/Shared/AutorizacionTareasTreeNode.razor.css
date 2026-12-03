@@ -163,3 +163,45 @@
     background: rgba(102, 171, 255, .22);
     pointer-events: none;
 }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .auth-tree-node__row:hover {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .auth-tree-node__expand {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .auth-tree-node__expand:hover {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .auth-tree-node__name {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .auth-badge--desktop {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .auth-badge--shared {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .auth-badge--partial {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .auth-badge--disabled {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .auth-badge--perfil {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .auth-badge--explicito {
+    color: var(--alfa-claro-violeta);
+}
+/* === fin modo claro === */

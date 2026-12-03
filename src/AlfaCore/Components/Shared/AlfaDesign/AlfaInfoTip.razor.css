@@ -75,3 +75,9 @@
     z-index: 39;
     background: transparent;
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .alfa-info-tip__bubble {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

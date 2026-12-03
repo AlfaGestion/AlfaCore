@@ -72,3 +72,9 @@
 .reclamo-tiempo__item.is-error .reclamo-tiempo__icono { background: color-mix(in srgb, var(--alfa-danger, #eb5759) 18%, transparent); color: var(--alfa-danger, #eb5759); }
 .reclamo-tiempo__detalle { font-size: 13px; opacity: .85; white-space: pre-wrap; word-break: break-word; }
 .reclamo-tiempo__cuerpo small { opacity: .7; }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .reclamo-vista__aviso {
+    color: var(--alfa-claro-ambar);
+}
+/* === fin modo claro === */

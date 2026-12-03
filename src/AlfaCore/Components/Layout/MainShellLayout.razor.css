@@ -225,3 +225,59 @@
         display: none;
     }
 }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .main-shell__sidebar {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .main-shell__logo-fallback {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-shell__eyebrow {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .main-shell__title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-shell__toggle {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .main-shell__toggle:hover {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .main-shell__back,
+html[data-theme="light"] .main-shell__nav-link {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-shell__back {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .main-shell__nav-link:hover,
+html[data-theme="light"] .main-shell__back:hover {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-shell__footer {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .main-shell__module-label {
+    color: var(--alfa-claro-azul);
+}
+
+html[data-theme="light"] .main-shell__module-title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-shell__topbar-meta {
+    color: var(--alfa-claro-azul);
+}
+/* === fin modo claro === */

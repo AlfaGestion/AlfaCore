@@ -1,0 +1,236 @@
+/* AlfaDesign v1 — modo claro.
+   Los tokens claros viven en alfacore-design.css (html[data-theme="light"]). Acá van solo los ajustes que
+   los tokens no alcanzan: componentes con colores fijos pensados para fondo oscuro. Todo está acotado a
+   html[data-theme="light"], así el modo oscuro no cambia. Se carga después de las demás hojas.
+   Criterio: texto ≥ 4.5:1 (≥ 3:1 si es grande), bordes de controles ≥ 3:1, y pesos un escalón más
+   altos que en oscuro (ver --alfa-weight-*). */
+
+/* --- Texto de estado para claro ---
+   Las etiquetas (chips, badges, contadores) del tema oscuro usan texto pastel (#fca5a5, #86efac...) sobre
+   un tinte del 12-20 %. Sobre blanco ese texto da 1.4:1: en claro se usan estos tonos (≥ 5:1 sobre su
+   propio tinte). */
+html[data-theme="light"] {
+    --alfa-claro-rojo: #a51f1f;
+    --alfa-claro-ambar: #8a5a00;
+    --alfa-claro-verde: #0f6b37;
+    --alfa-claro-azul: #1d4fb8;
+    --alfa-claro-violeta: #6b3fc4;
+    --alfa-claro-cian: #0b6b82;
+    --alfa-claro-naranja: #a2440a;
+    --alfa-claro-rosa: #a8255f;
+}
+
+/* --- Variables del modo claro anterior (app.css) ---
+   Muchas pantallas viejas y componentes compartidos todavía usan --color-*: se alinean con AlfaDesign y
+   se suben al contraste mínimo (gris #64748b daba 4.2:1 sobre el fondo, primario #0284c7 4.1:1 con blanco). */
+html[data-theme="light"] {
+    --color-bg: #e4eefa;
+    --color-muted: #4a5568;
+    --text-soft: #3d4654;
+    --color-primary: #0369a1;
+    --color-success: #047857;
+    --color-warning: #a2440a;
+    --color-danger: #c0282b;
+    --color-border: rgba(15, 23, 42, 0.16);
+    --input-border: #8d96a5;
+}
+
+/* --- Variables que se usan pero nunca se definieron ---
+   Varias hojas piden tokens con otro nombre (--alfa-row-hover, --alfa-text-muted, --color-text-muted...).
+   Como no existen, siempre cae el respaldo, que es oscuro. En claro se apuntan a los tokens reales.
+   No se definen en oscuro para no cambiar cómo se ve hoy. */
+html[data-theme="light"] {
+    --alfa-border: var(--alfa-border-default);
+    --alfa-color-primary: var(--alfa-accent);
+    --alfa-primary: var(--alfa-accent);
+    --alfa-accent-text: var(--alfa-accent);
+    --alfa-border-accent: var(--alfa-accent);
+    --alfa-accent-contrast: var(--alfa-on-accent);
+    --alfa-text: var(--alfa-text-primary);
+    --text-primary: var(--alfa-text-primary);
+    --alfa-text-muted: var(--alfa-text-secondary);
+    --alfa-color-text-muted: var(--alfa-text-secondary);
+    --color-text-muted: var(--alfa-text-secondary);
+    --text-secondary: var(--alfa-text-secondary);
+    --alfa-color-danger: var(--alfa-danger);
+    --alfa-status-danger: var(--alfa-danger);
+    --alfa-danger-text: var(--alfa-danger);
+    --alfa-danger-border: var(--alfa-danger);
+    --alfa-status-success: var(--alfa-success);
+    --alfa-success-text: var(--alfa-success);
+    --alfa-success-border: var(--alfa-success);
+    --alfa-status-warning: var(--alfa-warning);
+    --alfa-color-warning: var(--alfa-warning);
+    --alfa-bg-hover: var(--alfa-bg-row-hover);
+    --alfa-row-hover: var(--alfa-bg-row-hover);
+    --alfa-bg-selected: var(--alfa-state-selected);
+    --alfa-bg-subtle: var(--alfa-bg-surface-raised);
+    --alfa-surface-subtle: var(--alfa-bg-surface-raised);
+    --alfa-surface-alt: var(--alfa-bg-surface-raised);
+    --alfa-surface-raised: var(--alfa-bg-surface-raised);
+    --color-surface-muted: var(--alfa-bg-surface-raised);
+    --alfa-surface: var(--alfa-bg-surface);
+    --alfa-surface-default: var(--alfa-bg-surface);
+    --color-surface: var(--alfa-bg-surface);
+    --card-bg: var(--alfa-bg-surface);
+    --alfa-bg-control: var(--alfa-bg-input);
+    --alfa-bg-page: var(--alfa-bg-canvas);
+    --page-bg: var(--alfa-bg-canvas);
+    --crm-border: var(--alfa-border-default);
+    --border-color: var(--alfa-border-default);
+    --color-border-strong: var(--alfa-border-strong);
+}
+
+/* --- Tipografía: Manrope 400 sobre blanco se lee débil --- */
+html[data-theme="light"] body {
+    font-weight: var(--alfa-weight-body);
+    -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="light"] label,
+html[data-theme="light"] th {
+    font-weight: var(--alfa-weight-label);
+}
+
+/* --- Selector de vista (Listado / Kanban) del encabezado --- */
+html[data-theme="light"] .main-page-header .main-page-header__view-btn {
+    border-color: var(--alfa-border-default) !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html[data-theme="light"] .main-page-header .main-page-header__view-btn:hover {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .main-page-header .main-page-header__view-btn.is-active {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+}
+
+/* --- Campos: el borde por defecto (1.6:1) no marca el control sobre blanco --- */
+html[data-theme="light"] .shell--alfa-design input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not(:focus),
+html[data-theme="light"] .shell--alfa-design select:not(:focus),
+html[data-theme="light"] .shell--alfa-design textarea:not(:focus) {
+    border-color: var(--alfa-border-strong);
+}
+
+/* --- Punto de venta (estilos en VentasPuntoVenta.razor, pensados para la barra oscura) --- */
+html[data-theme="light"] .pos-shell,
+html[data-theme="light"] .pos-topbar {
+    /* #0284c7 da 4.1:1 con texto blanco: en claro el primario del POS es un tono más oscuro. */
+    --color-primary: #0369a1;
+}
+
+html[data-theme="light"] .pos-topbar__customer {
+    border-color: var(--alfa-border-default);
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .pos-topbar__customer strong {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__document-label,
+html[data-theme="light"] .pos-topbar__version {
+    color: var(--alfa-text-secondary);
+    opacity: 1;
+}
+
+html[data-theme="light"] .pos-topbar__document .pos-select,
+html[data-theme="light"] .pos-topbar__quick-document {
+    border-color: var(--alfa-border-strong);
+    background: var(--alfa-bg-surface);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .pos-topbar__quick-document:hover,
+html[data-theme="light"] .pos-topbar__quick-document.is-active {
+    border-color: #0369a1;
+    background: #0369a1;
+    color: #ffffff;
+}
+
+html[data-theme="light"] .pos-product__price {
+    background: #0369a1;
+    color: #ffffff;
+}
+
+/* --- Código en línea (rutas de scripts, claves): el rosa de Bootstrap da 4.3:1 sobre fondo ámbar --- */
+html[data-theme="light"] code {
+    color: var(--alfa-claro-rosa);
+}
+
+/* --- Badges de Bootstrap: el tema oscuro los aclara; en claro vuelven a texto blanco sobre color pleno --- */
+html[data-theme="light"] .badge.text-bg-success {
+    background-color: var(--alfa-success) !important;
+    color: #ffffff !important;
+}
+
+/* --- Casos puntuales --- */
+html[data-theme="light"] .panel-card__tag {
+    background: rgba(3, 105, 161, 0.10);
+    color: #0369a1;
+}
+
+/* Rubros del punto de venta: el color lo elige cada negocio; una sombra corta mantiene legible el blanco
+   sobre colores claros (naranja, verde). */
+html[data-theme="light"] .pos-catalog__rubro {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+
+/* Botones primarios: varias pantallas pintan el <span> interno con un color de texto general (gris u
+   oscuro), que sobre el acento queda ilegible. */
+html[data-theme="light"] .btn--primary,
+html[data-theme="light"] .btn--primary span,
+html[data-theme="light"] .btn--primary i,
+html[data-theme="light"] .alfa-button--primary,
+html[data-theme="light"] .alfa-button--primary .alfa-button__content,
+html[data-theme="light"] .novedades-primary,
+html[data-theme="light"] .novedades-primary span,
+html[data-theme="light"] .novedades-primary i {
+    color: var(--alfa-on-accent);
+}
+
+/* Títulos de columna del panel de filtros (celeste del tema oscuro). */
+html[data-theme="light"] .smart-search__column h4 {
+    color: var(--alfa-text-secondary);
+}
+
+/* --- Colores elegidos por el usuario (etiquetas de tickets, CRM y conversaciones) ---
+   Suelen ser tonos vivos pensados para fondo oscuro (#38bdf8, #facc15): en claro se oscurecen
+   manteniendo el tono, para que el texto se lea sobre blanco. */
+html[data-theme="light"] [style*="--color-usuario"] {
+    color: color-mix(in srgb, var(--color-usuario) 58%, #000) !important;
+}
+
+html[data-theme="light"] .conversation-etiquetas__chip,
+html[data-theme="light"] .conversation-badge--etiqueta {
+    color: color-mix(in srgb, var(--etiqueta-color) 58%, #000) !important;
+}
+
+/* Secundario del tema anterior (#0d9488) daba 3.7:1 como texto. */
+html[data-theme="light"] {
+    --color-secondary: #0f766e;
+}
+
+/* Logo "PV" del punto de venta: va sobre el degradé turquesa, siempre en blanco. */
+html[data-theme="light"] .pos-topbar__logo {
+    color: #ffffff !important;
+}
+
+/* Ícono del logo de la barra (sobre el acento): blanco, como en oscuro. */
+html[data-theme="light"] .alfa-app-topbar__logo-mark {
+    color: var(--alfa-on-accent);
+}
+
+/* Controles nativos (calendarios de fecha, listas desplegables, barras de desplazamiento): algunas hojas fijan
+   color-scheme: dark o "light dark" (sigue al Windows del usuario). En claro van siempre claros. */
+html[data-theme="light"],
+html[data-theme="light"] * {
+    color-scheme: light !important;
+}

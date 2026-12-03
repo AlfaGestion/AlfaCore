@@ -161,7 +161,7 @@
                                     <div class="crm-tags">
                                         @foreach (var tag in item.Etiquetas.Take(3))
                                         {
-                                            <span class="crm-tag" style="border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
+                                            <span class="crm-tag" style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
                                         }
                                     </div>
                                 </article>
@@ -410,7 +410,7 @@
             @foreach (var tag in _lookups.Etiquetas)
             {
                 <div class="crm-admin-row">
-                    <span class="crm-tag" style="border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
+                    <span class="crm-tag" style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">@tag.Nombre</span>
                     <button type="button" class="btn btn--ghost btn--sm" @onclick="() => EditTag(tag)">Editar</button>
                     <button type="button" class="btn btn--ghost btn--sm" @onclick="() => DeleteTagAsync(tag.IdEtiqueta)">Eliminar</button>
                 </div>
@@ -1120,7 +1120,7 @@
                 <div class="crm-etiquetas">
                     @foreach (var tag in _lookups.Etiquetas.Where(t => _selectedTags.Contains(t.IdEtiqueta)))
                     {
-                        <span class="crm-tag crm-etiqueta" style="border-color:@tag.Color;color:@tag.Color">
+                        <span class="crm-tag crm-etiqueta" style="--color-usuario:@tag.Color;border-color:@tag.Color;color:@tag.Color">
                             @tag.Nombre
                             <button type="button" title="Quitar etiqueta" disabled="@_saving" @onclick="() => _selectedTags.Remove(tag.IdEtiqueta)"><i class="bi bi-x"></i></button>
                         </span>

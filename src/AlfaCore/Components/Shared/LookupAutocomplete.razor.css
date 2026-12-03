@@ -228,3 +228,68 @@
 .lookup-autocomplete__dropdown::-webkit-scrollbar-thumb:hover {
     background: rgba(148, 163, 184, .72);
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .lookup-autocomplete__input {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .lookup-autocomplete__input::placeholder {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .lookup-autocomplete__clear {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .lookup-autocomplete__dropdown {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface)) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .lookup-autocomplete__item {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html[data-theme="light"] .lookup-autocomplete__item--create {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .lookup-autocomplete__subtitle,
+html[data-theme="light"] .lookup-autocomplete__empty {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .lookup-autocomplete__empty {
+    background: var(--alfa-bg-surface) !important;
+}
+
+html[data-theme="light"] .lookup-autocomplete__empty--error {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .lookup-autocomplete__dropdown::-webkit-scrollbar-track {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .lookup-autocomplete__dropdown::-webkit-scrollbar-thumb {
+    border: 2px solid var(--alfa-border-default);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .lookup-autocomplete__clear {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), var(--alfa-shadow-flotante);
+}
+
+html body .lookup-autocomplete__clear:hover,
+html body .lookup-autocomplete__clear:focus-visible {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .lookup-autocomplete__dropdown {
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+/* === fin sombras === */

@@ -140,3 +140,55 @@
         transform: rotate(360deg);
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .app-ui-dialog-host__backdrop {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__panel {
+    background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
+}
+
+html[data-theme="light"] .app-ui-dialog-host__panel--success .app-ui-dialog-host__icon {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__panel--warning .app-ui-dialog-host__icon {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__panel--error .app-ui-dialog-host__icon {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__panel--loading .app-ui-dialog-host__icon {
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__spinner {
+    border: 2px solid var(--alfa-border-default);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__eyebrow {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__title {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__message {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .app-ui-dialog-host__detail {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .app-ui-dialog-host__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

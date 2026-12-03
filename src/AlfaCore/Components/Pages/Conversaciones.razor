@@ -256,7 +256,7 @@
                     <span>Contexto</span>
                     @if (HasContextNotes)
                     {
-                        <span class="conversation-badge" style="margin-left:.25rem;border-color:rgba(45,212,191,.85);color:#67e8f9;background:rgba(14,116,144,.28);">Notas</span>
+                        <span class="conversation-badge conversation-badge--notas">Notas</span>
                     }
                 </button>
                 @if (_ticketsModuloActivo)
@@ -358,8 +358,7 @@
                         @GetCurrentCanalSocialLabel()
                         <i class="bi bi-chevron-down conversations-mode-caret" style="display:inline-flex;"></i>
                     </button>
-                    <div id="conversations-canal-menu" popover="auto" role="listbox"
-                         style="position:fixed;right:auto;bottom:auto;margin:0;min-width:178px;padding:.28rem;border:1px solid rgba(14,165,233,.28);border-radius:12px;background:rgba(15,23,42,.98);box-shadow:0 16px 32px rgba(2,6,23,.34);">
+                    <div id="conversations-canal-menu" popover="auto" role="listbox" class="conversations-popover-menu">
                         @foreach (var canal in _canalSocialOptions)
                         {
                             var isCurrent = canal.Value == _canalActivo;
@@ -489,8 +488,7 @@
                     @GetCurrentModeLabel()
                     <i class="bi bi-chevron-down conversations-mode-caret" style="display:inline-flex;"></i>
                 </button>
-                <div id="conversations-mode-menu" popover="auto" role="listbox"
-                     style="position:fixed;right:auto;bottom:auto;margin:0;min-width:178px;padding:.28rem;border:1px solid rgba(14,165,233,.28);border-radius:12px;background:rgba(15,23,42,.98);box-shadow:0 16px 32px rgba(2,6,23,.34);">
+                <div id="conversations-mode-menu" popover="auto" role="listbox" class="conversations-popover-menu">
                     @foreach (var mode in _modeOptions)
                     {
                         var isCurrent = mode.Value == _filters.Modo;
@@ -1277,7 +1275,7 @@
                                         {
                                             <button type="button"
                                                     class="conversation-badge"
-                                                    style="border-color:rgba(45,212,191,.9);color:#67e8f9;background:linear-gradient(90deg,rgba(14,116,144,.34),rgba(15,23,42,.72));box-shadow:0 0 0 3px rgba(34,211,238,.10);cursor:pointer;"
+                                                    data-variante="observaciones"
                                                     title="Hay observaciones del cliente o contacto. Abrir contexto."
                                                     @onclick="OpenContextPanel">
                                                 <i class="bi bi-info-circle"></i> Observaciones
@@ -1287,7 +1285,7 @@
                                         {
                                             <button type="button"
                                                     class="conversation-badge"
-                                                    style="border-color:rgba(251,146,60,.9);color:#fdba74;background:linear-gradient(90deg,rgba(154,52,18,.34),rgba(15,23,42,.72));box-shadow:0 0 0 3px rgba(251,146,60,.10);cursor:pointer;"
+                                                    data-variante="tickets"
                                                     title="Este cliente tiene tickets pendientes. Click para abrir."
                                                     @onclick="OpenPendingTicketsFromHeader">
                                                 <i class="bi bi-life-preserver"></i>
@@ -3014,7 +3012,7 @@
                         {
                             @if (!string.IsNullOrWhiteSpace(_aiSuggestion.EscalationHint))
                             {
-                                <div class="context-card" style="border-color:rgba(96,165,250,.6);background:#0d1a2e;">
+                                <div class="context-card context-card--azul">
                                     <span class="context-card__label">Hay documentación interna relacionada</span>
                                     <strong>@_aiSuggestion.EscalationHint</strong>
                                     @if (AlfaKnowledgeSvc.IsConfigured)
@@ -3027,7 +3025,7 @@
                             }
                             else if (_aiSuggestion.NeedsClarification)
                             {
-                                <div class="context-card" style="border-color:rgba(250,204,21,.6);background:#1a1506;">
+                                <div class="context-card context-card--ambar">
                                     <span class="context-card__label">La IA pide una aclaración</span>
                                     <strong>@_aiSuggestion.ClarificationQuestion</strong>
                                 </div>

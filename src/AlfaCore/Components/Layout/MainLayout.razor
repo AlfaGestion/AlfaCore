@@ -847,6 +847,14 @@ else
                             <i class="bi bi-question-circle" aria-hidden="true"></i>
                         </button>
                     }
+                    @* Modo claro / oscuro: mismo dashboardTheme (localStorage 'dashboard.theme') que el shell clásico. *@
+                    <button type="button" class="alfa-app-topbar__global-icon alfa-app-topbar__global-icon--theme no-print"
+                            @onclick="ToggleThemeAsync"
+                            title="@(_isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro")"
+                            aria-label="@(_isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro")"
+                            aria-pressed="@(!_isDark ? "true" : "false")">
+                        <i class="bi @(_isDark ? "bi-sun" : "bi-moon-stars")" aria-hidden="true"></i>
+                    </button>
                     @if (AppUserSession.IsAuthenticated && !IsDirectMode)
                     {
                         <TopbarConfiguracionMenu ModuloActual="@_currentModule" OnConfigurarPush="TogglePushPanelAsync" />

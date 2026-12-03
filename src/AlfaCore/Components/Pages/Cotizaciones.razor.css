@@ -1177,3 +1177,13 @@ button.cotiz-stat--action.is-active {
         margin-left: 0;
     }
 }
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .cotiz-version-picker__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .cotiz-rich-editor .tickets-rich-editor__bar {
+    box-shadow: var(--alfa-shadow-borde);
+}
+/* === fin sombras === */

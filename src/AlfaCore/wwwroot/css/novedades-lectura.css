@@ -319,3 +319,43 @@
     margin: 0;
     color: var(--alfa-text-secondary, #a6abb5);
 }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .nov-card--verde {
+    --nov-accent: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .nov-card--cian {
+    --nov-accent: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .nov-card--ambar {
+    --nov-accent: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .nov-card--rojo {
+    --nov-accent: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] .nov-card--grafito {
+    --nov-accent: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .nov-contenido .ticket-editor-banner--success .ticket-editor-banner__icon {
+    color: var(--alfa-claro-verde);
+}
+
+html[data-theme="light"] .nov-contenido .ticket-editor-banner--warning .ticket-editor-banner__icon {
+    color: var(--alfa-claro-ambar);
+}
+
+html[data-theme="light"] .nov-contenido .ticket-editor-banner--danger .ticket-editor-banner__icon {
+    color: var(--alfa-claro-rojo);
+}
+
+html[data-theme="light"] :is(.nov-contenido,
+html[data-theme="light"] .novedades-editor-surface,
+html[data-theme="light"] .novedades-preview__body) .nov-compare__col--despues .nov-compare__label {
+    color: var(--alfa-claro-verde);
+}
+/* === fin modo claro === */

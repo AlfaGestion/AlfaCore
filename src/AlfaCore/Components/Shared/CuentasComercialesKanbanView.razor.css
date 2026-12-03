@@ -98,7 +98,7 @@
 .cuentas-kanban-card__selection input:checked + span {
     border-color: var(--alfa-accent);
     background: var(--alfa-accent);
-    color: var(--alfa-bg-canvas);
+    color: var(--alfa-on-accent);
 }
 
 .cuentas-kanban-card__actions {

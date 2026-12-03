@@ -603,3 +603,82 @@
         height: 8.05rem;
     }
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .main-page-header {
+    background: var(--alfa-bg-surface);
+}
+
+html[data-theme="light"] .main-page-header__home-link {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__home-link:hover,
+html[data-theme="light"] .main-page-header__home-link:focus-visible {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__home-icon {
+    background: var(--alfa-bg-surface);
+    color: var(--alfa-claro-cian);
+}
+
+html[data-theme="light"] .main-page-header__context h1 {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__breadcrumb {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .main-page-header__search-box {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .main-page-header__search-box input {
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__search-box input::placeholder {
+    color: var(--alfa-text-secondary);
+}
+
+html[data-theme="light"] .main-page-header__icon-btn,
+html[data-theme="light"] .main-page-header__overflow summary {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__view-btn {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__action {
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .main-page-header__action--danger {
+    background: var(--alfa-bg-surface-raised);
+}
+
+html[data-theme="light"] .main-page-header__overflow-menu {
+    background: var(--alfa-bg-surface);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .main-page-header {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .main-page-header:not(.main-page-header--alfa-design) .main-page-header__search ::deep .smart-search__panel {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+
+html body .main-page-header__overflow-menu {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */

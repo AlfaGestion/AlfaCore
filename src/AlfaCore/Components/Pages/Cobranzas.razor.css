@@ -34,3 +34,9 @@ button.cobranzas-kpi:focus-visible { outline: 2px solid color-mix(in srgb, var(-
 .cobranzas-page__expandir i { font-size: 12px; opacity: .7; }
 .cobranzas-page__tabla tr.cobranzas-page__detalle td { font-size: 12px; }
 .cobranzas-page__detalle-cpte { padding-left: 32px !important; }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .cobranzas-kpi.is-active {
+    background: color-mix(in srgb, var(--alfa-accent, #4c8dff) 10%, var(--alfa-bg-surface, var(--alfa-bg-surface)));
+}
+/* === fin modo claro === */

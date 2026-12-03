@@ -150,3 +150,9 @@ tfoot td { white-space: nowrap; }
         white-space: normal;
     }
 }
+
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--alfa-bg-surface-raised, var(--alfa-bg-surface)) 45%, transparent);
+}
+/* === fin modo claro === */

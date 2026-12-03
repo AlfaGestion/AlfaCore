@@ -1249,3 +1249,46 @@ html[data-theme="dark"] .carrito-card__code {
     background: var(--portal-surface-2);
     border-color: var(--portal-border);
 }
+/* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
+html[data-theme="light"] .carrito-fab strong {
+    border-left: 1px solid var(--alfa-border-default);
+}
+
+html[data-theme="light"] .carrito-overlay {
+    background: rgba(15, 23, 42, 0.32);
+}
+
+html[data-theme="light"] .carrito-product-lightbox {
+    background: var(--alfa-bg-surface);
+}
+/* === fin modo claro === */
+
+/* === sombras (generado por tools/modo_claro/generar_sombras.py) === */
+html body .carrito-smart-search {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carrito-page.is-toolbar-collapsed .carrito-smart-search {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .catalogo-publico-pagination {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carrito-card {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carrito-card:hover {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carrito-fab {
+    box-shadow: var(--alfa-shadow-borde);
+}
+
+html body .carrito-product-lightbox__content {
+    box-shadow: var(--alfa-shadow-flotante);
+}
+/* === fin sombras === */
