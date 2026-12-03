@@ -1071,7 +1071,7 @@ html[data-theme="light"] .app-login-shell__form-fields .auth-card__submit {
     }
 
     html[data-theme="light"] .app-login-shell__hero {
-        border-bottom: 1px solid rgba(148, 163, 184, .16);
+        border-bottom-color: rgba(148, 163, 184, .16);
     }
 
     html[data-theme="light"] .app-login-shell__copy {
@@ -1322,36 +1322,28 @@ html[data-theme="light"] .app-login-modal--compact {
 }
 
 html[data-theme="light"] .app-login-modal__close {
-    border: 1px solid var(--alfa-border-default);
-    background: rgba(15, 23, 42, 0.044);
+    border-color: var(--alfa-border-default);
+    background-color: rgba(15, 23, 42, 0.044);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .app-login-modal__close:hover,
 html[data-theme="light"] .app-login-modal__close:focus-visible {
-    background: rgba(15, 23, 42, 0.088);
+    background-color: rgba(15, 23, 42, 0.088);
     border-color: var(--alfa-border-default);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .app-login-shell__hero {
-    border-right: 1px solid var(--alfa-border-default);
-}
-
-html[data-theme="light"] .app-login-shell__base-icon {
-    border: 1px solid var(--alfa-border-default);
+    border-right-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .app-login-shell__note i {
     color: var(--alfa-claro-cian);
 }
 
-html[data-theme="light"] .app-login-shell__change-base-icon {
-    border: 1px solid var(--alfa-border-default);
-}
-
 html[data-theme="light"] .app-login-shell__form-fields .auth-input-shell__icon {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 @media (min-width: 769px) {

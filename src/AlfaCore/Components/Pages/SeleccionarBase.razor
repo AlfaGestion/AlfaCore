@@ -16,7 +16,8 @@
 
 <PageTitle>Seleccionar base | AlfaNet</PageTitle>
 
-<div class="auth-page">
+<div class="auth-page auth-page--ad">
+    <AuthThemeToggle />
     <LoginShell RootClass="auth-shell auth-shell--selection">
         <HeroContent>
             <div class="auth-hero__brand">
@@ -41,15 +42,20 @@
                 </p>
             </div>
 
-            <ul class="auth-hero__points">
-                <li><i class="bi bi-check-circle-fill"></i> Una base por cliente o varias si el cliente lo necesita</li>
-                <li><i class="bi bi-check-circle-fill"></i> Acceso directo desde la URL</li>
-                <li><i class="bi bi-check-circle-fill"></i> Cambio seguro sin tocar credenciales</li>
+            <ul class="auth-hero__features">
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-database"></i></span>
+                    <span><strong>@_bases.Count @(_bases.Count == 1 ? "base disponible" : "bases disponibles")</strong> Una por empresa, o varias si la necesitás.</span>
+                </li>
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-link-45deg"></i></span>
+                    <span><strong>Acceso directo</strong> Cada base tiene su dirección para entrar sin pasar por acá.</span>
+                </li>
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-arrow-left-right"></i></span>
+                    <span><strong>Cambiá cuando quieras</strong> Desde la barra de arriba, sin volver a ingresar.</span>
+                </li>
             </ul>
-
-            <div class="auth-hero__note">
-                @_bases.Count base(s) disponibles
-            </div>
         </HeroContent>
 
         <FormContent>

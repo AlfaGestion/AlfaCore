@@ -4308,7 +4308,7 @@ html[data-theme="light"] .conversation-header-state__option.conversations-canal-
 
 html[data-theme="light"] .attachment-preview-action:hover,
 html[data-theme="light"] .attachment-preview-action:focus-visible {
-    background: rgba(15, 23, 42, 0.05);
+    background-color: rgba(15, 23, 42, 0.05);
     color: var(--alfa-text-primary);
 }
 
@@ -4326,16 +4326,16 @@ html[data-theme="light"] .conversations-close-ticket-warning__summary i {
 
 html[data-theme="light"] .conversations-hours-lines__row input,
 html[data-theme="light"] .conversations-hours-lines__row select {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-hours-lines__row select option {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-context-drawer,
 html[data-theme="light"] .conversations-page--odoo .conversations-context-drawer.is-open {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-empty--onboarding {
@@ -4351,11 +4351,11 @@ html[data-theme="light"] .conversations-page--odoo .conversations-empty--onboard
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-inbox-tools {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
     color: var(--alfa-claro-azul) !important;
 }
 
@@ -4368,7 +4368,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbo
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-inbox-search .conversations-contact-suggest {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
     color: var(--alfa-text-primary) !important;
 }
 
@@ -4381,11 +4381,11 @@ html[data-theme="light"] .conversations-page--odoo .conversations-contact-sugges
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__item {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__item:hover {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-contact-suggest__main strong {
@@ -4457,22 +4457,22 @@ html[data-theme="light"] .conversation-badge--mercadolibre-count {
 }
 
 html[data-theme="light"] .mercadolibre-group-chevron {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
 html[data-theme="light"] .mercadolibre-inbox-child {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .mercadolibre-inbox-child:hover,
 html[data-theme="light"] .mercadolibre-inbox-child:focus-visible {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .mercadolibre-inbox-child.is-active {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .mercadolibre-inbox-child__buyer {
@@ -4488,12 +4488,12 @@ html[data-theme="light"] .mercadolibre-inbox-child small {
 }
 
 html[data-theme="light"] .mercadolibre-thread-picker {
-    border-bottom: 1px solid var(--alfa-border-default);
+    border-bottom-color: var(--alfa-border-default);
     background: linear-gradient(90deg, rgba(250, 204, 21, .08), rgba(15, 23, 42, 0.05));
 }
 
 html[data-theme="light"] .mercadolibre-thread-picker__item {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -4521,7 +4521,6 @@ html[data-theme="light"] .conversations-page--mercadolibre .conversation-social-
 }
 
 html[data-theme="light"] .conversations-page--odoo .message-card--incoming {
-    border-color: var(--alfa-border-default) !important;
     color: var(--alfa-text-primary) !important;
 }
 
@@ -4535,12 +4534,12 @@ html[data-theme="light"] .conversations-page--odoo .message-card__delivery i {
 }
 
 html[data-theme="light"] .conversations-page--odoo .message-attachment--image > .btn {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .attachment-unavailable {
     color: var(--alfa-text-primary) !important;
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .attachment-unavailable i {
@@ -4560,7 +4559,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-composer__feed
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
     color: var(--alfa-text-secondary) !important;
 }
 
@@ -4573,11 +4572,11 @@ html[data-theme="light"] .conversations-page--odoo .conversations-composer--supp
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-composer--support > .conversations-send-account select {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-ai-correction-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 @media (max-width: 768px) {
@@ -4585,16 +4584,16 @@ html[data-theme="light"] .conversations-ai-correction-overlay {
         color: var(--alfa-claro-cian) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox {
-        background: var(--alfa-bg-surface) !important;
+        background-color: var(--alfa-bg-surface) !important;
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-chat {
-        background: var(--alfa-bg-surface) !important;
+        background-color: var(--alfa-bg-surface) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__toggle {
-        background: var(--alfa-bg-surface) !important;
+        background-color: var(--alfa-bg-surface) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__menu {
-        background: var(--alfa-bg-surface) !important;
+        background-color: var(--alfa-bg-surface) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .conversations-mobile-chat-actions__menu strong {
         color: var(--alfa-claro-cian) !important;
@@ -4616,7 +4615,7 @@ html[data-theme="light"] .conversations-window-banner--provider {
 @media (min-width: 769px) {
     html[data-theme="light"] .conversations-page--odoo .message-actions__trigger {
         color: var(--alfa-text-primary) !important;
-        background: var(--alfa-bg-surface-raised) !important;
+        background-color: var(--alfa-bg-surface-raised) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .message-actions__trigger:hover,
     html[data-theme="light"] .conversations-page--odoo .message-actions__trigger:focus-visible,
@@ -4624,7 +4623,7 @@ html[data-theme="light"] .conversations-window-banner--provider {
         color: var(--alfa-text-primary) !important;
     }
     html[data-theme="light"] .conversations-page--odoo .message-actions__popout {
-        background: var(--alfa-bg-surface) !important;
+        background-color: var(--alfa-bg-surface) !important;
     }
 }
 
@@ -4684,11 +4683,11 @@ html[data-theme="light"] .conversations-page--whatsapp .conversations-chat__head
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-profile-avatar__channel {
-    border: 2px solid var(--alfa-border-default) !important;
+    border-color: var(--alfa-border-default) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-row__priority {
-    border: 2px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .conversations-page--instagram .conversation-row--instagram:hover,
@@ -4729,7 +4728,7 @@ html[data-theme="light"] .conversations-page--odoo .conversation-row--facebook.h
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-abono-avatar {
-    border: 2px solid var(--alfa-border-default) !important;
+    border-color: var(--alfa-border-default) !important;
 }
 
 html[data-theme="light"] .conversations-page--instagram .conversations-composer,
@@ -4771,12 +4770,12 @@ html[data-theme="light"] .conversation-badge[data-variante="tickets"] {
 }
 
 html[data-theme="light"] .context-card--azul {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .context-card--ambar {
     border-color: var(--alfa-border-default);
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 /* === fin modo claro === */
 

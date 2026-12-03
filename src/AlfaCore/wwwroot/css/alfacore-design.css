@@ -45,10 +45,11 @@
     --alfa-z-action-menu: 1999;
     --alfa-z-modal: 2100;
     --alfa-z-notification: 2200;
-    /* Pesos de texto: en claro suben un escalón (Manrope fino sobre blanco se lee débil). */
-    --alfa-weight-body: 400;
-    --alfa-weight-secondary: 400;
-    --alfa-weight-label: 600;
+    /* Pesos de texto: iguales en los dos temas (si cambian, el texto cambia de ancho y todo se mueve al
+       pasar de claro a oscuro). Un escalón arriba de Manrope 400, que sobre blanco se lee débil. */
+    --alfa-weight-body: 500;
+    --alfa-weight-secondary: 500;
+    --alfa-weight-label: 700;
     /* Sombras (tools/modo_claro/generar_sombras.py): nada de sombras grandes y difusas.
        borde = un bordecito de 1 px abajo, como las burbujas de WhatsApp (tarjetas, paneles, botones, chips).
        flotante = corta, para lo que flota sobre la pantalla (menús, ventanas, avisos, paneles laterales). */
@@ -89,9 +90,6 @@ html[data-theme="light"] {
     --alfa-warning: #8a5a00;
     --alfa-danger: #c0282b;
     --alfa-on-accent: #ffffff;
-    --alfa-weight-body: 500;
-    --alfa-weight-secondary: 500;
-    --alfa-weight-label: 700;
     --alfa-shadow-borde: 0 1px .5px rgba(11, 20, 26, .16);
     --alfa-shadow-flotante: 0 2px 8px rgba(15, 23, 42, .12);
     color-scheme: light;
@@ -1795,6 +1793,40 @@ html body .conversations-page.conversations-page .conversation-date-divider span
 
 .shell.shell--alfa-design .shell__content > .conversations-page {
     border-radius: 0 !important;
+}
+/* ===== Cambio de tema suave =====
+   dashboardTheme.set (App.razor) usa View Transitions: fundido de la pantalla vieja a la nueva.
+   Respaldo para navegadores sin View Transitions: los colores pasan con una transición corta
+   mientras dura la clase .tema-en-transicion. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: .45s;
+    animation-timing-function: ease;
+}
+
+html.tema-en-transicion,
+html.tema-en-transicion *,
+html.tema-en-transicion *::before,
+html.tema-en-transicion *::after {
+    transition: background-color .4s ease, color .4s ease, border-color .4s ease, fill .4s ease, stroke .4s ease, box-shadow .4s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none;
+    }
+}
+
+/* Pesos de texto, iguales en claro y oscuro (ver --alfa-weight-*). */
+body {
+    font-weight: var(--alfa-weight-body);
+    -webkit-font-smoothing: antialiased;
+}
+
+label,
+th {
+    font-weight: var(--alfa-weight-label);
 }
 
 /* === sombras (generado por tools/modo_claro/generar_sombras.py) === */

@@ -166,7 +166,7 @@
 
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .auth-tree-node__row:hover {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .auth-tree-node__expand {

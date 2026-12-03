@@ -259,8 +259,18 @@ def reemplazar_color(valor, nuevo):
     return valor[:m.start()] + nuevo + valor[m.end():]
 
 
+SOLO_CON_CLASE = False  # en estilos de páginas (<style> en .razor) que van a una hoja global
+
+
+def tiene_clase(selector):
+    """El selector apunta a algo con clase o id (h2, td, body a secas no)."""
+    return bool(re.search(r'[.#]', selector))
+
+
 def prefijar(selector):
     sel = selector.strip()
+    if SOLO_CON_CLASE and not tiene_clase(sel):
+        return None  # un 'h2' de una página no puede pasar a todo el sistema
     if not sel or 'data-theme' in sel or sel.startswith('::deep') or sel.startswith('@'):
         return None
     if sel.startswith(':root'):
@@ -347,6 +357,7 @@ def procesar_reglas(reglas, salida, contexto=None):
             if es_tematico(valor):
                 continue
             nuevo = None
+            original = nombre
             if nombre.startswith('--'):
                 nuevo = variable_clara(nombre, valor)
             elif nombre in PROPS_TEXTO:
@@ -366,14 +377,26 @@ def procesar_reglas(reglas, salida, contexto=None):
                     elif c:
                         nuevo = fondo_claro(c)
                         if nuevo and nombre == 'background':
-                            nuevo = reemplazar_color(valor, nuevo) if re.search(r'url\(', valor) else nuevo
+                            if re.search(r'url\(', valor):
+                                nuevo = reemplazar_color(valor, nuevo)
+                            else:
+                                nombre = 'background-color'  # solo el color: no borra imágenes de otras reglas
+                    if nuevo == VELO and nombre == 'background':
+                        nombre = 'background-color'
             elif nombre in PROPS_BORDE:
                 c = parse_color(valor)
                 if c:
                     claro = borde_claro(c)
                     if claro:
-                        nuevo = reemplazar_color(valor, claro) if nombre != 'border-color' or ' ' in valor.strip() else claro
-            if nuevo and all(nombre in A_MANO.get(normalizar_selector(x), ()) for x in selector_txt.split(',')):
+                        if nombre.endswith('-color'):
+                            nuevo = reemplazar_color(valor, claro) if ' ' in valor.strip() else claro
+                        else:
+                            # Forma abreviada (border: 1px solid X): se escribe solo el color. Repetir el grosor y
+                            # el estilo volvería a poner un borde que otra regla posterior había sacado.
+                            nombre = 'border-color' if nombre == 'border' else nombre + '-color'
+                            nuevo = claro
+            if nuevo and all(A_MANO.get(normalizar_selector(x), set()) & {nombre, original}
+                             for x in selector_txt.split(',')):
                 nuevo = None  # ya tiene su versión clara escrita a mano
             if nuevo:
                 nuevas.append(f'    {nombre}: {nuevo}{" !important" if importante else ""};')
@@ -422,6 +445,8 @@ def paginas_con_estilos():
 
 
 def generar_paginas(solo_ver):
+    global SOLO_CON_CLASE
+    SOLO_CON_CLASE = True
     partes, total = [], 0
     for ruta, css in paginas_con_estilos():
         A_MANO.clear()
@@ -439,6 +464,7 @@ def generar_paginas(solo_ver):
             '   GENERADO por tools/modo_claro/generar_claro.py: no editar a mano; los ajustes manuales van en',
             '   alfadesign-claro.css. */', '', ''])
         open(HOJA_PAGINAS, 'w', encoding='utf-8', newline=NL).write(cabecera + (NL + NL).join(partes) + NL)
+    SOLO_CON_CLASE = False
     return total
 
 

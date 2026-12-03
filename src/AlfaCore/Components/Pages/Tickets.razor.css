@@ -386,7 +386,7 @@ html[data-theme="light"] .tickets-sort-button.is-active i {
 }
 
 html[data-theme="light"] .tickets-bulk-layer {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tk-etapa.is-actual {

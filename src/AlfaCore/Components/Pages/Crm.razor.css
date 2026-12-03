@@ -1464,7 +1464,7 @@
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .segmented button.is-active {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .crm-stage small,
@@ -1486,7 +1486,7 @@ html[data-theme="light"] .crm-card__code {
 }
 
 html[data-theme="light"] .crm-modal-layer {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .crm-opportunity-title span {

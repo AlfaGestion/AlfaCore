@@ -83,8 +83,13 @@ def sombra_nueva(valor, selector):
     return ', '.join(quedan + [token])
 
 
+SOLO_CON_CLASE = False
+
+
 def prefijar(selector):
     sel = selector.strip()
+    if SOLO_CON_CLASE and not re.search(r'[.#]', sel):
+        return None
     if not sel or sel.startswith('::deep') or sel.startswith('@'):
         return None
     if sel.startswith(':root'):
@@ -165,7 +170,9 @@ def main():
             nuevo = nuevo.replace('\n', '\r\n')
         if nuevo != texto:
             open(ruta, 'wb').write((b'\xef\xbb\xbf' if bom else b'') + nuevo.encode('utf-8'))
-    # <style> dentro de páginas
+    # <style> dentro de páginas (van a una hoja global: solo reglas con clase o id)
+    global SOLO_CON_CLASE
+    SOLO_CON_CLASE = True
     partes, en_paginas = [], 0
     for ruta, css in gc.paginas_con_estilos():
         generadas = []

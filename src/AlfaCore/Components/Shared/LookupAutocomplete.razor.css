@@ -249,12 +249,12 @@ html[data-theme="light"] .lookup-autocomplete__dropdown {
 }
 
 html[data-theme="light"] .lookup-autocomplete__item {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
     color: var(--alfa-text-primary) !important;
 }
 
 html[data-theme="light"] .lookup-autocomplete__item--create {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .lookup-autocomplete__subtitle,
@@ -263,7 +263,7 @@ html[data-theme="light"] .lookup-autocomplete__empty {
 }
 
 html[data-theme="light"] .lookup-autocomplete__empty {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .lookup-autocomplete__empty--error {
@@ -271,11 +271,11 @@ html[data-theme="light"] .lookup-autocomplete__empty--error {
 }
 
 html[data-theme="light"] .lookup-autocomplete__dropdown::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .lookup-autocomplete__dropdown::-webkit-scrollbar-thumb {
-    border: 2px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 /* === fin modo claro === */
 

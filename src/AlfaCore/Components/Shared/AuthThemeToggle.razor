@@ -1,0 +1,10 @@
+@* Botón sol / luna de las pantallas de acceso (login, elegir base). Usa el mismo dashboardTheme que la app;
+   el ícono cambia por CSS según html[data-theme], sin estado en el servidor. *@
+<button type="button"
+        class="auth-theme-toggle"
+        onclick="window.dashboardTheme && dashboardTheme.set(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light')"
+        aria-label="Cambiar entre modo claro y oscuro"
+        title="Cambiar entre modo claro y oscuro">
+    <i class="bi bi-sun auth-theme-toggle__sol" aria-hidden="true"></i>
+    <i class="bi bi-moon-stars auth-theme-toggle__luna" aria-hidden="true"></i>
+</button>

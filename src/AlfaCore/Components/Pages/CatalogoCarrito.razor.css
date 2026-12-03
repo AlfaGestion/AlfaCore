@@ -1251,15 +1251,15 @@ html[data-theme="dark"] .carrito-card__code {
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .carrito-fab strong {
-    border-left: 1px solid var(--alfa-border-default);
+    border-left-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .carrito-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .carrito-product-lightbox {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 /* === fin modo claro === */
 

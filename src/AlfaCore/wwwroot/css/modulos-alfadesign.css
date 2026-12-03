@@ -1922,11 +1922,11 @@ html[data-theme="light"] .gd-legacy .costos-nueva__profile-option.is-selected {
 }
 
 html[data-theme="light"] .gd-legacy.carga-viajes-page .cuentas-modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .drawer-overlay.drawer-overlay--alfa {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 /* === fin modo claro === */
 

@@ -1602,7 +1602,7 @@
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .cuentas-portal-cliente {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .cuentas-portal-cliente__email--sin-mail {
@@ -1610,7 +1610,7 @@ html[data-theme="light"] .cuentas-portal-cliente__email--sin-mail {
 }
 
 html[data-theme="light"] .cuentas-contacto-preview dl div {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 /* === fin modo claro === */
 

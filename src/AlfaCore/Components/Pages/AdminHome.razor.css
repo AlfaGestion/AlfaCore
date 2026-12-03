@@ -173,7 +173,7 @@
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .alfa-dialog__backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .alfa-dialog__error {
@@ -181,7 +181,7 @@ html[data-theme="light"] .alfa-dialog__error {
 }
 
 html[data-theme="light"] .admin-modal-input {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
     color: var(--alfa-text-primary) !important;
 }
 
@@ -190,13 +190,13 @@ html[data-theme="light"] .admin-modal-input::placeholder {
 }
 
 html[data-theme="light"] .admin-modal-input:focus {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .admin-modal-input:disabled,
 html[data-theme="light"] .admin-modal-input[readonly] {
     color: var(--alfa-text-secondary) !important;
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .admin-modal-check {
@@ -208,7 +208,7 @@ html[data-theme="light"] .admin-modal .form-label {
 }
 
 html[data-theme="light"] .admin-sync-card {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 /* === fin modo claro === */
 

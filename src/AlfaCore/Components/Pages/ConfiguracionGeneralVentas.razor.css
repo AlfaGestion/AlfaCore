@@ -600,19 +600,19 @@
 
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .cfgventas-save-bar {
-    border: 1px solid var(--alfa-border-default);
-    background: var(--alfa-bg-surface);
+    border-color: var(--alfa-border-default);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .cfgarca-select,
 html[data-theme="light"] .cfgarca-input {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     border-color: var(--alfa-border-default);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .cfgarca-select option {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
@@ -621,7 +621,7 @@ html[data-theme="light"] .cfgarca-input::placeholder {
 }
 
 html[data-theme="light"] .cfgarca-readonly {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .cfgarca-cert-estado i {
@@ -629,11 +629,11 @@ html[data-theme="light"] .cfgarca-cert-estado i {
 }
 
 html[data-theme="light"] .mp-instruction-card {
-    border: 1px dashed var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-point-tabs {
-    border-bottom: 1px solid var(--alfa-border-default);
+    border-bottom-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-point-tab i {
@@ -641,24 +641,24 @@ html[data-theme="light"] .mp-point-tab i {
 }
 
 html[data-theme="light"] .mp-config-token-options {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-payment-method {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-auto-payment-option {
-    border: 1px solid var(--alfa-border-default);
-    background: var(--alfa-bg-surface-raised);
+    border-color: var(--alfa-border-default);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .mp-terminal-pane {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-terminal-pane__title {
-    border-bottom: 1px solid var(--alfa-border-default);
+    border-bottom-color: var(--alfa-border-default);
     color: var(--alfa-text-primary);
 }
 
@@ -667,14 +667,14 @@ html[data-theme="light"] .mp-terminal-list__code {
 }
 
 html[data-theme="light"] .mp-terminal-selected-label {
-    border-top: 1px solid var(--alfa-border-default);
+    border-top-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-terminal-actions {
-    border-top: 1px solid var(--alfa-border-default);
+    border-top-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .mp-point-navigation {
-    border-top: 1px solid var(--alfa-border-default);
+    border-top-color: var(--alfa-border-default);
 }
 /* === fin modo claro === */

@@ -252,7 +252,7 @@ html[data-theme="light"] .drawer--login {
 }
 
 html[data-theme="light"] .drawer-overlay--login {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .drawer--login .drawer__header {
@@ -286,7 +286,7 @@ html[data-theme="light"] .drawer--login .drawer__body {
 
 html[data-theme="light"] .drawer--login .drawer-empty,
 html[data-theme="light"] .drawer--login .drawer-session {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .drawer--login .drawer-empty {
@@ -328,7 +328,7 @@ html[data-theme="light"] .drawer-add-session__field label {
 }
 
 html[data-theme="light"] .drawer-add-session__field .drawer-search__input {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 

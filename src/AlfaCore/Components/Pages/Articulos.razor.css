@@ -191,7 +191,7 @@ html[data-theme="light"] .articulos-toolbar__meta {
 }
 
 html[data-theme="light"] .articulos-help__grid div {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .articulos-help__grid span {
@@ -199,15 +199,15 @@ html[data-theme="light"] .articulos-help__grid span {
 }
 
 html[data-theme="light"] .articulos-modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .articulos-modal__card {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .articulos-modal__header {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .articulos-modal__header p {

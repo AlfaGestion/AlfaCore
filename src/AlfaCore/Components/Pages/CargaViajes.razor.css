@@ -4764,7 +4764,7 @@ html[data-theme="light"] .carga-viajes-tarifas-ia__source-images-title i {
 }
 
 html[data-theme="light"] .carga-viajes-tarifas-ia__source-image img {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .carga-viajes-tarifas-ia__match--ok {
@@ -4777,7 +4777,7 @@ html[data-theme="light"] .carga-viajes-tarifas-ia__match--missing {
 
 html[data-theme="light"] .carga-viajes-filter-chip:hover,
 html[data-theme="light"] .carga-viajes-filter-chip:focus-visible {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .carga-viajes-reportes__total-card {
@@ -4789,7 +4789,7 @@ html[data-theme="light"] .carga-viajes-reportes__total-card--grand {
 }
 
 html[data-theme="light"] .carga-viajes-filter-pill__check {
-    background: rgba(15, 23, 42, 0.088);
+    background-color: rgba(15, 23, 42, 0.088);
 }
 
 html[data-theme="light"] .carga-viajes-liquidaciones__summary-bar,
@@ -4870,7 +4870,7 @@ html[data-theme="light"] .carga-viajes-viaje-tarifas__badge--inactive {
 }
 
 html[data-theme="light"] .tarifa-aumento-backdrop-v2 {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 /* === fin modo claro === */
 

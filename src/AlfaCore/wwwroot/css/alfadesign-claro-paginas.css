@@ -5,7 +5,7 @@
 /* --- Components/Pages/ComprobantePublico.razor --- */
 html[data-theme="light"] .public-document-state {
     color: var(--alfa-text-primary);
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .public-document-state p {
@@ -17,17 +17,17 @@ html[data-theme="light"] .public-document-state--error h1 {
 }
 
 html[data-theme="light"] .public-pdf-page {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 /* --- Components/Pages/Conversaciones.razor --- */
 html[data-theme="light"] .conversations-hours-lines__row input,
 html[data-theme="light"] .conversations-hours-lines__row select {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-hours-lines__row select option {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-hours-dialog__head {
@@ -35,11 +35,11 @@ html[data-theme="light"] .conversations-hours-dialog__head {
 }
 
 html[data-theme="light"] .conversations-hours-lines__row {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-hours-actions {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 /* --- Components/Pages/InformePublico.razor --- */
@@ -82,7 +82,7 @@ html[data-theme="light"] .partes-horas-page .partes-metric--warn strong {
 
 /* --- Components/Pages/PuntoVentaAdministracion.razor --- */
 html[data-theme="light"] .pv-admin-quick-modal {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pv-admin-receipt-preview {
@@ -90,7 +90,7 @@ html[data-theme="light"] .pv-admin-receipt-preview {
 }
 
 html[data-theme="light"] .pv-admin-receipt-paper__total {
-    border-top: 1px solid var(--alfa-border-default);
+    border-top-color: var(--alfa-border-default);
 }
 
 /* --- Components/Pages/Tareas.razor --- */
@@ -104,7 +104,7 @@ html[data-theme="light"] .tareas-priority-badge--media {
 }
 
 html[data-theme="light"] .tareas-calendar__nav {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tareas-share-option.is-selected .tareas-share-option__box {
@@ -122,7 +122,7 @@ html[data-theme="light"] .tareas-group-delete {
 
 /* --- Components/Pages/VentasPuntoVenta.razor --- */
 html[data-theme="light"] .pos-np-loading-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .pos-topbar__logo {
@@ -134,7 +134,7 @@ html[data-theme="light"] .pos-topbar__eyebrow {
 }
 
 html[data-theme="light"] .pos-topbar__context-item {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-text-secondary);
 }
 
@@ -147,7 +147,7 @@ html[data-theme="light"] .pos-topbar__context-item strong {
 }
 
 html[data-theme="light"] .pos-topbar__customer {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-text-primary);
 }
 
@@ -165,7 +165,7 @@ html[data-theme="light"] .pos-topbar__document .pos-select {
 }
 
 html[data-theme="light"] .pos-topbar__quick-document {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-text-primary);
 }
 
@@ -238,7 +238,7 @@ html[data-theme="light"] .pos-product__image-wrap {
 }
 
 html[data-theme="light"] .pos-item-modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .pos-manual-article-modal__error {
@@ -259,15 +259,15 @@ html[data-theme="light"] .pos-encargo-alert {
 }
 
 html[data-theme="light"] .pos-encargo-cobranza {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pos-arca-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .pos-arca-overlay__panel {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .pos-arca-overlay__brand {
@@ -291,12 +291,8 @@ html[data-theme="light"] .pos-arca-overlay__body small {
     color: var(--alfa-claro-azul);
 }
 
-html[data-theme="light"] .pos-success-banner button {
-    border: 1px solid var(--alfa-border-default);
-}
-
 html[data-theme="light"] .pos-success-banner button:hover {
-    background: rgba(15, 23, 42, 0.044);
+    background-color: rgba(15, 23, 42, 0.044);
 }
 
 html[data-theme="light"] .pos-charge-progress {
@@ -334,7 +330,7 @@ html[data-theme="light"] .pos-point-status__copy small {
 }
 
 html[data-theme="light"] .pos-point-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .pos-point-overlay__panel {
@@ -366,7 +362,7 @@ html[data-theme="light"] .pos-point-overlay__terminal {
 }
 
 html[data-theme="light"] .pos-charge-modal__totals-head > div {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pos-charge-modal__totals-head--pending strong {
@@ -388,7 +384,7 @@ html[data-theme="light"] .pos-charge-modal__test-tools .pos-charge-modal__action
 }
 
 html[data-theme="light"] .pos-charge-modal:has(.pos-charge-modal__body--np) .pos-charge-modal__section--np-form {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pos-np-anticipo__status {
@@ -396,11 +392,11 @@ html[data-theme="light"] .pos-np-anticipo__status {
 }
 
 html[data-theme="light"] .pos-charge-modal__section {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .pos-charge-modal__line {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .pos-charge-modal__line button {
@@ -412,19 +408,19 @@ html[data-theme="light"] .pos-charge-modal__accept-print {
 }
 
 html[data-theme="light"] .pos-receipt-modal__public-qr {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pos-public-qr-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .pos-public-qr-modal {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .pos-public-qr-modal__close {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .pos-public-qr-modal__link {
@@ -452,7 +448,7 @@ html[data-theme="light"] .pos-receipt-modal__cae--alerta {
 }
 
 html[data-theme="light"] .pos-receipt-modal__cae--pendiente {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
@@ -479,15 +475,11 @@ html[data-theme="light"] .pos-topbar__context-item:not(:last-child)::after {
 }
 
 html[data-theme="light"] .pos-topbar__ghost {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 @media (max-width: 640px) {
     html[data-theme="light"] .pos-receipt-modal__total small {
         color: var(--alfa-claro-verde);
     }
-}
-
-html[data-theme="light"] h2 {
-    border-bottom: 1px solid var(--alfa-border-default);
 }

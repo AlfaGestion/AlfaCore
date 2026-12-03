@@ -1348,7 +1348,7 @@ html[data-theme="light"] .novedades-editor-surface .ticket-editor-banner--warnin
 
 html[data-theme="light"] .novedades-editor-surface .ticket-editor-banner--danger .ticket-editor-banner__icon {
     color: var(--alfa-text-primary);
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .novedades-editor-surface .ticket-editor-button {
@@ -1360,7 +1360,7 @@ html[data-theme="light"] .novedades-settings .novedades-btn--danger {
 }
 
 html[data-theme="light"] .novedades-preview-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .novedades-preview--verde {

@@ -1328,7 +1328,7 @@ html[data-theme="light"] .menu__search-clear {
 
 html[data-theme="light"] .menu__search-clear:hover {
     color: var(--alfa-text-primary);
-    background: rgba(15, 23, 42, 0.033);
+    background-color: rgba(15, 23, 42, 0.033);
 }
 
 html[data-theme="light"] .menu__search-state {
@@ -1368,7 +1368,7 @@ html[data-theme="light"] .menu__link--home .menu__icon {
 }
 
 html[data-theme="light"] .menu__link--search-shortcut .menu__icon {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-secondary);
 }
 
@@ -1377,12 +1377,12 @@ html[data-theme="light"] .shell--collapsed .sidebar-toggle {
 }
 
 html[data-theme="light"] .shell--collapsed .menu__link--search-shortcut:hover .menu__icon {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .shell__overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 @media (max-width: 768px) {
@@ -1394,7 +1394,7 @@ html[data-theme="light"] .shell__overlay {
 
 @media (max-width: 768px) {
     html[data-theme="light"] .shell__overlay {
-        background: rgba(15, 23, 42, 0.32);
+        background-color: rgba(15, 23, 42, 0.32);
     }
     html[data-theme="light"] .shell__mobile-floating-toggle {
         color: var(--alfa-claro-cian);

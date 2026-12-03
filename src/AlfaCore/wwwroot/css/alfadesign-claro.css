@@ -82,15 +82,8 @@ html[data-theme="light"] {
 }
 
 /* --- Tipografía: Manrope 400 sobre blanco se lee débil --- */
-html[data-theme="light"] body {
-    font-weight: var(--alfa-weight-body);
-    -webkit-font-smoothing: antialiased;
-}
-
-html[data-theme="light"] label,
-html[data-theme="light"] th {
-    font-weight: var(--alfa-weight-label);
-}
+/* (Los pesos de texto se aplican en alfacore-design.css para los dos temas: si difieren, el texto
+   cambia de ancho y todo se mueve al cambiar de tema.) */
 
 /* --- Selector de vista (Listado / Kanban) del encabezado --- */
 html[data-theme="light"] .main-page-header .main-page-header__view-btn {

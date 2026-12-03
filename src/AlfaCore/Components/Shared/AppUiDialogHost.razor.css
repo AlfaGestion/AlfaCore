@@ -166,7 +166,7 @@ html[data-theme="light"] .app-ui-dialog-host__panel--loading .app-ui-dialog-host
 }
 
 html[data-theme="light"] .app-ui-dialog-host__spinner {
-    border: 2px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .app-ui-dialog-host__eyebrow {
@@ -182,7 +182,7 @@ html[data-theme="light"] .app-ui-dialog-host__message {
 }
 
 html[data-theme="light"] .app-ui-dialog-host__detail {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 /* === fin modo claro === */

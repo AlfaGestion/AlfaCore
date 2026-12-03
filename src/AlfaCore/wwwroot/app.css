@@ -372,7 +372,7 @@ html[data-theme="light"] .global-message-notice {
 
 html[data-theme="light"] .panel-card {
     background: #ffffff;
-    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-color: rgba(15, 23, 42, 0.1);
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
@@ -30530,7 +30530,7 @@ html body .conversations-page .conversation-badge--aviso-sistema.conversation-ba
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .portal-cliente__pedido-editor-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .portal-cliente__pedido-editor-eyebrow {
@@ -30539,11 +30539,11 @@ html[data-theme="light"] .portal-cliente__pedido-editor-eyebrow {
 
 html[data-theme="light"] .portal-cliente__pedido-editor-close:hover,
 html[data-theme="light"] .portal-cliente__pedido-editor-close:focus-visible {
-    background: rgba(15, 23, 42, 0.055);
+    background-color: rgba(15, 23, 42, 0.055);
 }
 
 html[data-theme="light"] .portal-cliente__pedido-editor-body {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .validation-message {
@@ -30551,16 +30551,16 @@ html[data-theme="light"] .validation-message {
 }
 
 html[data-theme="light"] .contactos-commandbar + .smart-search-card {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .contactos-page > .contactos-commandbar {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .usuarios-page > .usuarios-commandbar,
 html[data-theme="light"] .tecnicos-page > .tecnicos-commandbar {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .calendario-feedback {
@@ -30592,11 +30592,11 @@ html[data-theme="light"] .calendario-day.is-today .calendario-day-number {
 }
 
 html[data-theme="light"] .calendario-panel-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .shell__main--calendario .calendario-panel-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .smart-option.is-active {
@@ -30606,7 +30606,7 @@ html[data-theme="light"] .smart-option.is-active {
 html[data-theme="light"] .smart-search select,
 html[data-theme="light"] .smart-search input[type="text"],
 html[data-theme="light"] .smart-search input[type="date"] {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .smart-search input[type="date"]::-webkit-datetime-edit-text {
@@ -30634,7 +30634,7 @@ html[data-theme="light"] .admin-table thead th {
 }
 
 html[data-theme="light"] .admin-table-wrap::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .quick-filter-btn--up.btn--primary {
@@ -30682,7 +30682,7 @@ html[data-theme="light"] .action-link {
 }
 
 html[data-theme="light"] .costos-perfiles__lookup-item {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .costos-perfiles__lookup-code {
@@ -30690,11 +30690,11 @@ html[data-theme="light"] .costos-perfiles__lookup-code {
 }
 
 html[data-theme="light"] .costos-perfiles__provider-preview {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .costos-nueva__profile-option {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .costos-lote__state.is-confirmed {
@@ -30749,15 +30749,11 @@ html[data-theme="light"] .costos-lote__variation.is-flat {
 }
 
 html[data-theme="light"] .costos-lote__modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .global-message-notice__icon {
     color: var(--alfa-claro-verde);
-}
-
-html[data-theme="light"] .menu__link.active {
-    border: 1px solid var(--alfa-border-default);
 }
 
 html[data-theme="light"] .kpi-card--highlight .kpi-card__description {
@@ -30803,7 +30799,7 @@ html[data-theme="light"] .var-badge--new {
 }
 
 html[data-theme="light"] .alert-band {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .alert-chip--warn {
@@ -30823,11 +30819,11 @@ html[data-theme="light"] .alert-chip--success {
 }
 
 html[data-theme="light"] .menu__link--module {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .menu__search-clear:hover {
-    background: rgba(15, 23, 42, 0.033);
+    background-color: rgba(15, 23, 42, 0.033);
 }
 
 html[data-theme="light"] .menu__search-state--error {
@@ -30897,7 +30893,7 @@ html[data-theme="light"] .conversation-header-state__trigger i {
 }
 
 html[data-theme="light"] .conversations-mode-menu__tecnico-select {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .message-card__marca {
@@ -30914,7 +30910,7 @@ html[data-theme="light"] .message-card__ad-referral a {
 
 html[data-theme="light"] .message-card__quote:hover,
 html[data-theme="light"] .message-card__quote:focus-visible {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .message-delivery.is-sent,
@@ -30931,7 +30927,7 @@ html[data-theme="light"] .message-delivery.is-error {
 }
 
 html[data-theme="light"] .conversation-event-divider {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -30945,7 +30941,7 @@ html[data-theme="light"] .conversation-event-divider__time {
 }
 
 html[data-theme="light"] .conversation-audit-result {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversation-audit-result p {
@@ -30953,7 +30949,7 @@ html[data-theme="light"] .conversation-audit-result p {
 }
 
 html[data-theme="light"] .conversations-composer--support.is-file-dragging::after {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -30975,15 +30971,15 @@ html[data-theme="light"] .conversations-error {
 }
 
 html[data-theme="light"] .conversations-contact-suggest {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-contact-suggest::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-contact-suggest__item {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-module-actions .conversations-message-search-button.is-active {
@@ -30995,7 +30991,7 @@ html[data-theme="light"] .conversations-module-actions .conversations-wait-time-
 }
 
 html[data-theme="light"] .conversations-anydesk-panel {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .message-action-button.is-active {
@@ -31004,7 +31000,7 @@ html[data-theme="light"] .message-action-button.is-active {
 
 html[data-theme="light"] .conversations-ai-context select,
 html[data-theme="light"] .conversations-ai-composer textarea {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-ai-focus > span {
@@ -31012,7 +31008,7 @@ html[data-theme="light"] .conversations-ai-focus > span {
 }
 
 html[data-theme="light"] .conversations-ai-chat__message {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-ai-source-link .bi {
@@ -31021,7 +31017,7 @@ html[data-theme="light"] .conversations-ai-source-link .bi {
 
 html[data-theme="light"] .conversations-page--odoo .conversation-row:hover,
 html[data-theme="light"] .templates-page--odoo .conversation-row:hover {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .conversations-message-search > i.bi-search {
@@ -31029,16 +31025,16 @@ html[data-theme="light"] .conversations-message-search > i.bi-search {
 }
 
 html[data-theme="light"] .conversation-title-editor__input {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .message-ticket-selector {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .conversations-ticket-dialog > .actions {
@@ -31050,7 +31046,7 @@ html[data-theme="light"] .conversations-hours-dialog__head {
 }
 
 html[data-theme="light"] .conversations-hours-summary > div {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-hours-hint {
@@ -31058,7 +31054,7 @@ html[data-theme="light"] .conversations-hours-hint {
 }
 
 html[data-theme="light"] .conversations-hours-check {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-hours-actions {
@@ -31066,29 +31062,29 @@ html[data-theme="light"] .conversations-hours-actions {
 }
 
 html[data-theme="light"] .conversations-link-client-dialog input {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-link-client-result {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-link-client-result:hover,
 html[data-theme="light"] .conversations-link-client-result:focus-visible {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-ticket-dialog::-webkit-scrollbar-track,
 html[data-theme="light"] .conversations-ticket-duplicates__list::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-ticket-hours-toggle__box {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-ticket-hours-toggle__box::after {
-    border: solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .ticket-creator-assignment {
@@ -31112,11 +31108,11 @@ html[data-theme="light"] .conversations-ticket-duplicates__terms span {
 }
 
 html[data-theme="light"] .conversations-page--odoo .message-card__quote {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .message-reaction-picker {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .quoted-reply {
@@ -31128,11 +31124,11 @@ html[data-theme="light"] .quoted-reply__preview {
 }
 
 html[data-theme="light"] .conversations-tools-panel {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .conversations-drawer-close {
-    background: rgba(15, 23, 42, 0.044);
+    background-color: rgba(15, 23, 42, 0.044);
 }
 
 html[data-theme="light"] .templates-body-limit.is-danger {
@@ -31143,11 +31139,11 @@ html[data-theme="light"] .conversations-page--odoo textarea::-webkit-scrollbar-t
 html[data-theme="light"] .templates-page--odoo textarea::-webkit-scrollbar-track,
 html[data-theme="light"] .conversations-page--odoo select::-webkit-scrollbar-track,
 html[data-theme="light"] .templates-page--odoo select::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .modal-overlay.conversations-template-modal {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .conversations-template-phone-preview {
@@ -31159,7 +31155,7 @@ html[data-theme="light"] .modal-overlay.conversations-template-modal .conversati
 html[data-theme="light"] .modal-overlay.conversations-template-modal .conversations-template-phone-preview::-webkit-scrollbar-track,
 html[data-theme="light"] .modal-overlay.conversations-template-modal textarea::-webkit-scrollbar-track,
 html[data-theme="light"] .modal-overlay.conversations-template-modal select::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .templates-page--odoo .templates-form .conversations-composer__actions {
@@ -31169,7 +31165,7 @@ html[data-theme="light"] .templates-page--odoo .templates-form .conversations-co
 html[data-theme="light"] .templates-page--odoo .templates-layout::-webkit-scrollbar-track,
 html[data-theme="light"] .templates-page--odoo .templates-form::-webkit-scrollbar-track,
 html[data-theme="light"] .templates-page--odoo .templates-preview::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conv-stat-card {
@@ -31186,7 +31182,7 @@ html[data-theme="light"] .conv-stats-inline-link a:hover {
 }
 
 html[data-theme="light"] .conv-stats-table__head {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .help-hero {
@@ -31196,14 +31192,6 @@ html[data-theme="light"] .help-hero {
 
 html[data-theme="light"] .help-hero__eyebrow {
     color: var(--alfa-claro-cian);
-}
-
-html[data-theme="light"] .help-search {
-    border: 1px solid var(--alfa-border-default);
-}
-
-html[data-theme="light"] .help-search__input {
-    border: 1px solid var(--alfa-border-default);
 }
 
 html[data-theme="light"] .help-sidebar {
@@ -31220,7 +31208,7 @@ html[data-theme="light"] .help-toc__link:hover {
 }
 
 html[data-theme="light"] .help-result-card {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     background: linear-gradient(180deg, var(--alfa-bg-surface), var(--alfa-bg-surface));
 }
 
@@ -31238,19 +31226,19 @@ html[data-theme="light"] .ia-sources__item {
 }
 
 html[data-theme="light"] .ia-chip {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ia-chip:hover {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .ia-history-item {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ia-report-meta {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .consulta-stale-warn {
@@ -31258,11 +31246,11 @@ html[data-theme="light"] .consulta-stale-warn {
 }
 
 html[data-theme="light"] .drawer-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .drawer-overlay--login {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .drawer--login {
@@ -31295,7 +31283,7 @@ html[data-theme="light"] .drawer--login .drawer__body {
 
 html[data-theme="light"] .drawer--login .drawer-empty,
 html[data-theme="light"] .drawer--login .drawer-session {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .drawer--login .drawer-empty {
@@ -31321,7 +31309,7 @@ html[data-theme="light"] .drawer-new__error {
 }
 
 html[data-theme="light"] .tareas-feedback.editor-msg--warning {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
@@ -31330,7 +31318,7 @@ html[data-theme="light"] .tareas-feedback > .bi {
 }
 
 html[data-theme="light"] .tareas-feedback__close {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
@@ -31349,7 +31337,7 @@ html[data-theme="light"] .tareas-attachment-card__remove:hover {
 }
 
 html[data-theme="light"] .modal-backdrop.app-modal-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .kpi-card--warning .kpi-card__icon {
@@ -31357,29 +31345,25 @@ html[data-theme="light"] .kpi-card--warning .kpi-card__icon {
 }
 
 html[data-theme="light"] .attachment-preview-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .attachment-preview-action:hover,
 html[data-theme="light"] .attachment-preview-action:focus-visible {
-    background: rgba(15, 23, 42, 0.05);
+    background-color: rgba(15, 23, 42, 0.05);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .attachment-preview-canvas video {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .attachment-preview-thumb {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .attachment-preview-thumb span {
     color: var(--alfa-text-primary);
-}
-
-html[data-theme="light"] .message-attachment--image .btn {
-    border: 1px solid var(--alfa-border-default);
 }
 
 html[data-theme="light"] .wa-audio-player {
@@ -31399,17 +31383,17 @@ html[data-theme="light"] .wa-audio-player__meta {
 }
 
 html[data-theme="light"] .wa-audio-player__speed {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .wa-audio-player__speed:hover,
 html[data-theme="light"] .wa-audio-player__speed:focus-visible {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .message-attachment--video video {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .message-video-preview__open {
@@ -31418,7 +31402,7 @@ html[data-theme="light"] .message-video-preview__open {
 }
 
 html[data-theme="light"] .message-video-preview__open i {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .attachment-video-meta span:last-child {
@@ -31426,13 +31410,13 @@ html[data-theme="light"] .attachment-video-meta span:last-child {
 }
 
 html[data-theme="light"] .interfaces-detail-modal-overlay {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .interfaces-sticky-filters .smart-search select,
 html[data-theme="light"] .interfaces-sticky-filters .smart-search input[type="text"],
 html[data-theme="light"] .interfaces-sticky-filters .smart-search input[type="date"] {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .interfaces-inline-note i {
@@ -31440,11 +31424,11 @@ html[data-theme="light"] .interfaces-inline-note i {
 }
 
 html[data-theme="light"] .updates-history-item pre {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .interfaces-icon-action {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .interfaces-form-grid .field,
@@ -31461,19 +31445,19 @@ html[data-theme="light"] .interfaces-section--soft {
 
 html[data-theme="light"] .interfaces-attachment-row,
 html[data-theme="light"] .interfaces-history-modern__item {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .interfaces-pending-file__thumb {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .interfaces-pending-preview__canvas {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .usuarios-table__avatar {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .usuarios-table__avatar--filled {
@@ -31481,16 +31465,16 @@ html[data-theme="light"] .usuarios-table__avatar--filled {
 }
 
 html[data-theme="light"] .usuarios-empty {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .usuarios-photo-card,
 html[data-theme="light"] .usuarios-password-card {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .usuarios-photo-preview {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .usuarios-photo-preview__empty {
@@ -31506,19 +31490,19 @@ html[data-theme="light"] .usuarios-btn-danger {
 }
 
 html[data-theme="light"] .contactos-page .usuarios-table-wrap::-webkit-scrollbar-track {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-commandbar {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-page--odoo .tickets-commandbar.module-actionbar {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .tickets-commandbar__editor-context {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-commandbar__editor-context span {
@@ -31532,11 +31516,11 @@ html[data-theme="light"] .tickets-commandbar__editor-context strong {
 html[data-theme="light"] .tickets-page--odoo .field input,
 html[data-theme="light"] .tickets-page--odoo .field select,
 html[data-theme="light"] .tickets-page--odoo .field textarea {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-card--closed:hover {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-card--closed .tickets-card__head::after {
@@ -31548,7 +31532,7 @@ html[data-theme="light"] .tickets-card__head span {
 }
 
 html[data-theme="light"] .tickets-tag-option .tickets-tag-chip {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-tag-option:has(input:checked) .tickets-tag-chip {
@@ -31556,19 +31540,19 @@ html[data-theme="light"] .tickets-tag-option:has(input:checked) .tickets-tag-chi
 }
 
 html[data-theme="light"] .tickets-tag-option:has(input:checked) .tickets-tag-chip::after {
-    border: solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .tickets-tags-modal-layer {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-tags-manager {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .tickets-tags-manager__form {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-lookup__selected {
@@ -31576,7 +31560,7 @@ html[data-theme="light"] .tickets-lookup__selected {
 }
 
 html[data-theme="light"] .tickets-lookup__results {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .tickets-lookup__results small {
@@ -31588,19 +31572,19 @@ html[data-theme="light"] .tickets-rich-editor__surface:empty::before {
 }
 
 html[data-theme="light"] .tickets-rich-editor__surface pre {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .tickets-rich-editor__surface details {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .ticket-editor-banner,
 html[data-theme="light"] .ticket-editor-file,
 html[data-theme="light"] .ticket-editor-media,
 html[data-theme="light"] .ticket-editor-index {
-    background: rgba(15, 23, 42, 0.03);
+    background-color: rgba(15, 23, 42, 0.03);
 }
 
 html[data-theme="light"] .ticket-editor-file__icon {
@@ -31608,7 +31592,7 @@ html[data-theme="light"] .ticket-editor-file__icon {
 }
 
 html[data-theme="light"] .ticket-editor-file__files span {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ticket-editor-file__files .bi {
@@ -31616,7 +31600,7 @@ html[data-theme="light"] .ticket-editor-file__files .bi {
 }
 
 html[data-theme="light"] .ticket-editor-file__preview img {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ticket-editor-file__resize {
@@ -31644,28 +31628,28 @@ html[data-theme="light"] .ticket-editor-stars {
 }
 
 html[data-theme="light"] .tickets-rich-editor__bar {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ticket-link-popover,
 html[data-theme="light"] .ticket-editor-emoji-picker {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .ticket-link-popover__fields input {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .ticket-editor-emoji-picker__grid button {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .tickets-slash-menu {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .tickets-slash-menu button i {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .app-login-modal__title {
@@ -31673,7 +31657,7 @@ html[data-theme="light"] .app-login-modal__title {
 }
 
 html[data-theme="light"] .app-login-userlist__select {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -31682,7 +31666,7 @@ html[data-theme="light"] .app-login-userlist__empty {
 }
 
 html[data-theme="light"] .app-login-session-note {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -31708,7 +31692,7 @@ html[data-theme="light"] .app-login-userlist__manual:focus-visible {
 }
 
 html[data-theme="light"] .app-login-userlist__manual-row input {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
@@ -31718,15 +31702,15 @@ html[data-theme="light"] .app-login-userlist__manual-row input::placeholder {
 
 html[data-theme="light"] .app-login-userlist__manual-row input:focus,
 html[data-theme="light"] .app-login-userlist__manual-row input:focus-visible {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 @media (max-width: 768px) {
     html[data-theme="light"] .shell__overlay {
-        background: rgba(15, 23, 42, 0.32);
+        background-color: rgba(15, 23, 42, 0.32);
     }
     html[data-theme="light"] .conversations-mobile-icon-button {
-        background: var(--alfa-bg-surface-raised);
+        background-color: var(--alfa-bg-surface-raised);
     }
     html[data-theme="light"] .conversations-mobile-actions,
     html[data-theme="light"] .mobile-actions {
@@ -31736,19 +31720,19 @@ html[data-theme="light"] .app-login-userlist__manual-row input:focus-visible {
         color: var(--alfa-claro-cian);
     }
     html[data-theme="light"] .conversations-mobile-chip {
-        background: var(--alfa-bg-surface-raised);
+        background-color: var(--alfa-bg-surface-raised);
     }
     html[data-theme="light"] .conversations-mobile-state-card {
-        background: var(--alfa-bg-surface-raised);
+        background-color: var(--alfa-bg-surface-raised);
     }
     html[data-theme="light"] .conversations-mobile-inbox-count {
         color: var(--alfa-claro-cian);
     }
     html[data-theme="light"] .conversations-mobile-sheet-backdrop {
-        background: rgba(15, 23, 42, 0.32);
+        background-color: rgba(15, 23, 42, 0.32);
     }
     html[data-theme="light"] .conversations-mobile-filter-sheet {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
     html[data-theme="light"] .conversations-mobile-sheet-option i {
         color: var(--alfa-claro-cian);
@@ -31759,27 +31743,27 @@ html[data-theme="light"] .app-login-userlist__manual-row input:focus-visible {
     html[data-theme="light"] .shell:not(.shell--collapsed) .conversations-page--odoo.conversations-page--chat-active,
     html[data-theme="light"] .shell.shell--collapsed .conversations-page--odoo.conversations-page--chat-active,
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-chat {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-chat__header {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-chat__header .panel-card__subtitle {
         color: var(--alfa-text-secondary);
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-thread {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
     html[data-theme="light"] .conversations-page--odoo.conversations-page--chat-active .conversations-composer {
-        background: var(--alfa-bg-surface);
+        background-color: var(--alfa-bg-surface);
     }
 }
 
 html[data-theme="light"] .main-shell__sidebar {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .main-shell__eyebrow {
@@ -31821,7 +31805,7 @@ html[data-theme="light"] .main-shell__topbar-meta {
 }
 
 html[data-theme="light"] .tareas-side-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .tareas-side-panel__title span {
@@ -31929,37 +31913,37 @@ html[data-theme="light"] .shell__content .tareas-modal option {
 }
 
 html[data-theme="light"] .shell__content .cuentas-smart-stat {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .shell__content .cuentas-tab {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .shell__content .cuentas-tab.is-active {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .shell__content .cuentas-contacto-item {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .shell__content .cuentas-contacto-item--add:hover,
 html[data-theme="light"] .shell__content .cuentas-contacto-item:hover {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .cuentas-contacto-preview dl div {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .cuentas-contacto-preview dd .usuarios-input {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .cuentas-link-result:hover,
 html[data-theme="light"] .cuentas-link-result:focus-visible {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .shell__content .cuentas-partner-summary {
@@ -31971,11 +31955,11 @@ html[data-theme="light"] .shell__content .cuentas-partner-summary__meta {
 }
 
 html[data-theme="light"] .shell__content .cuentas-tab {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .shell__content .cuentas-tab.is-active {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .pos-topbar__logo {
@@ -32020,7 +32004,7 @@ html[data-theme="light"] .reuniones-calendar,
 html[data-theme="light"] .reuniones-slots,
 html[data-theme="light"] .reuniones-card,
 html[data-theme="light"] .reuniones-detail {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .cal-reuniones-form label,
@@ -32036,7 +32020,7 @@ html[data-theme="light"] .reuniones-publicas input,
 html[data-theme="light"] .reuniones-publicas select,
 html[data-theme="light"] .reuniones-publicas textarea,
 html[data-theme="light"] .reuniones-timezone select {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
@@ -32051,7 +32035,7 @@ html[data-theme="light"] .reuniones-loading {
 }
 
 html[data-theme="light"] .reuniones-header {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .reuniones-brand {
@@ -32073,7 +32057,7 @@ html[data-theme="light"] .reuniones-back {
 html[data-theme="light"] .reuniones-calendar button,
 html[data-theme="light"] .reuniones-slots button,
 html[data-theme="light"] .reuniones-btn {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .reuniones-weekdays {
@@ -32081,7 +32065,7 @@ html[data-theme="light"] .reuniones-weekdays {
 }
 
 html[data-theme="light"] .reuniones-day.is-available {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
@@ -32108,7 +32092,7 @@ html[data-theme="light"] .smart-chip--clear:hover {
 }
 
 html[data-theme="light"] .app-msgbox-backdrop {
-    background: rgba(15, 23, 42, 0.32) !important;
+    background-color: rgba(15, 23, 42, 0.32) !important;
 }
 
 html[data-theme="light"] .shell__content .carga-viajes-page .carga-viajes-adicionales__percent-input {
@@ -32132,31 +32116,31 @@ html[data-theme="light"] .shell__content .carga-viajes-page .carga-viajes-percen
 }
 
 html[data-theme="light"] .conversations-inbox-searchbox {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-inbox-filter-panel select {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-inbox-filter-panel {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-filters.desktop-only {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-inbox-tools {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-inbox-searchbox {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-row__channel-badge {
-    border: 1.5px solid var(--alfa-border-default) !important;
+    border-color: var(--alfa-border-default) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-chat__header .panel-card__subtitle,
@@ -32215,7 +32199,7 @@ html[data-theme="light"] .conversations-page--odoo .conversation-row--mercadolib
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversation-profile-avatar__channel {
-    border: 2px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .conversations-page--instagram .conversation-social-profile a {
@@ -32231,20 +32215,20 @@ html[data-theme="light"] .conversations-page--mercadolibre .conversation-social-
 }
 
 html[data-theme="light"] .tickets-view-settings-layer::before {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .panel-card:has(> .panel-card__header + .usuarios-view-settings) .usuarios-view-settings__item,
 html[data-theme="light"] .cuentas-modal:has(.usuarios-view-settings) .usuarios-view-settings__item {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .panel-card:has(> .panel-card__header + .usuarios-view-settings) .usuarios-view-settings__item .checkbox input {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .qcm-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .qcm-msg--error {
@@ -32260,7 +32244,7 @@ html[data-theme="light"] .qcm-field-error {
 }
 
 html[data-theme="light"] .qcm-alert--warn {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
@@ -32297,17 +32281,17 @@ html[data-theme="light"] .shell .menu__link.active .menu__icon {
 }
 
 html[data-theme="light"] .shell .menu__link--search-shortcut .menu__icon {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-secondary);
 }
 
 html[data-theme="light"] .shell--collapsed .menu__link--search-shortcut:hover .menu__icon {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .main-page-header .main-page-header__view-btn {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
     color: var(--alfa-text-primary) !important;
 }
 
@@ -32317,7 +32301,7 @@ html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestio
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-ai-context {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-ai-context label {
@@ -32325,7 +32309,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conve
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-ai-context select {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-ai-context small {
@@ -32333,7 +32317,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conve
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .context-card {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .context-card .context-card__label {
@@ -32345,7 +32329,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .con
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-source-link {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-context__section .panel-card__title .conversations-ai-source-count {
@@ -32353,7 +32337,7 @@ html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conve
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body .conversations-ai-chat__message--assistant {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-composer label {
@@ -32361,15 +32345,15 @@ html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestio
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .btn {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .btn:hover {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-ai-body > .conversations-empty {
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-core-workspace .conversations-chat {
@@ -32385,7 +32369,7 @@ html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestio
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-header > .conversations-drawer-close {
     color: var(--alfa-text-secondary) !important;
-    background: var(--alfa-bg-surface-raised) !important;
+    background-color: var(--alfa-bg-surface-raised) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-header > .conversations-drawer-close:hover {
@@ -32403,23 +32387,23 @@ html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestio
 }
 
 html[data-theme="light"] .conversations-page--odoo .conversations-core-workspace > .conversations-filters.desktop-only {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer.conversations-ai-suggestion-drawer {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-header {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-composer {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .conversations-page--odoo > .conversations-ai-suggestion-drawer .conversations-ai-composer textarea {
-    background: var(--alfa-bg-surface) !important;
+    background-color: var(--alfa-bg-surface) !important;
 }
 
 html[data-theme="light"] .launcher-portal-access__icon {
@@ -32427,11 +32411,11 @@ html[data-theme="light"] .launcher-portal-access__icon {
 }
 
 html[data-theme="light"] .portal-comprobante__titulo {
-    border-bottom: 2px solid var(--alfa-border-default);
+    border-bottom-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .portal-comprobante__letra {
-    border: 2px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .portal-comprobante__doc span {
@@ -32459,7 +32443,7 @@ html[data-theme="light"] .portal-comprobante__table th {
 }
 
 html[data-theme="light"] .portal-comprobante__total-final {
-    border-top: 2px solid var(--alfa-border-default);
+    border-top-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] body .conversations-page .conversation-badge--aviso-sistema.conversation-badge--aviso-sistema {

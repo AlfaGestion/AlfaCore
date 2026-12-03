@@ -178,7 +178,7 @@ html[data-theme="light"] .informe-pv-fecha {
 
 html[data-theme="light"] .informe-pv-periodo select,
 html[data-theme="light"] .informe-pv-periodo input {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .informe-pv-opciones__notice {
@@ -195,11 +195,11 @@ html[data-theme="light"] .informe-pv-comprobante-link:focus-visible {
 }
 
 html[data-theme="light"] .informe-pv-comprobante-backdrop {
-    background: rgba(15, 23, 42, 0.32);
+    background-color: rgba(15, 23, 42, 0.32);
 }
 
 html[data-theme="light"] .informe-pv-comprobante-modal {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .informe-pv-comprobante-modal__eyebrow {

@@ -605,11 +605,11 @@
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .main-page-header {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 
 html[data-theme="light"] .main-page-header__home-link {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -619,7 +619,7 @@ html[data-theme="light"] .main-page-header__home-link:focus-visible {
 }
 
 html[data-theme="light"] .main-page-header__home-icon {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
     color: var(--alfa-claro-cian);
 }
 
@@ -632,7 +632,7 @@ html[data-theme="light"] .main-page-header__breadcrumb {
 }
 
 html[data-theme="light"] .main-page-header__search-box {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-secondary);
 }
 
@@ -646,26 +646,26 @@ html[data-theme="light"] .main-page-header__search-box input::placeholder {
 
 html[data-theme="light"] .main-page-header__icon-btn,
 html[data-theme="light"] .main-page-header__overflow summary {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .main-page-header__view-btn {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .main-page-header__action {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
 html[data-theme="light"] .main-page-header__action--danger {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
 }
 
 html[data-theme="light"] .main-page-header__overflow-menu {
-    background: var(--alfa-bg-surface);
+    background-color: var(--alfa-bg-surface);
 }
 /* === fin modo claro === */
 

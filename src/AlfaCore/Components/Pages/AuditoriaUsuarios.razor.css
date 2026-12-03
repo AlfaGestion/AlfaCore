@@ -268,7 +268,7 @@ html[data-theme="light"] .audit-activity-group--user td {
 }
 
 html[data-theme="light"] .audit-activity-group--day td {
-    background: var(--alfa-bg-surface-raised);
+    background-color: var(--alfa-bg-surface-raised);
     color: var(--alfa-text-primary);
 }
 
@@ -277,7 +277,7 @@ html[data-theme="light"] .audit-reading-text {
 }
 
 html[data-theme="light"] .audit-reading-banner {
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
     color: var(--alfa-claro-ambar);
 }
 
@@ -295,7 +295,7 @@ html[data-theme="light"] .audit-risk--high {
 
 html[data-theme="light"] .audit-risk--medium {
     color: var(--alfa-claro-ambar);
-    border: 1px solid var(--alfa-border-default);
+    border-color: var(--alfa-border-default);
 }
 
 html[data-theme="light"] .checkbox-row__item {

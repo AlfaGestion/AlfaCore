@@ -615,7 +615,7 @@ html[data-theme="light"] .viaje-preview-section__head h2 {
 }
 
 html[data-theme="light"] .viaje-preview-additional__check {
-    background: rgba(15, 23, 42, 0.033);
+    background-color: rgba(15, 23, 42, 0.033);
 }
 
 html[data-theme="light"] .viaje-preview-section--observaciones .viaje-preview-observaciones {

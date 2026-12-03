@@ -15,7 +15,8 @@
 
 <PageTitle>Login | AlfaNet</PageTitle>
 
-<div class="auth-page">
+<div class="auth-page auth-page--ad">
+    <AuthThemeToggle />
     <LoginShell RootClass="@LoginShellClass">
         <HeroContent>
             <div class="auth-hero__brand">
@@ -33,31 +34,20 @@
                     <p class="auth-hero__text">Ingresá a tu cuenta para acceder a tus empresas y bases disponibles.</p>
                 </div>
 
-                <div class="auth-hero__summary">
-                    <article class="auth-hero__summary-card auth-hero__summary-card--accent">
-                        <span class="auth-hero__summary-icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
-                        <span class="auth-hero__summary-label">Cuenta segura</span>
-                        <strong>Protegemos tus datos</strong>
-                        <small>Tu ingreso se valida contra la cuenta AlfaNet.</small>
-                    </article>
-                    <article class="auth-hero__summary-card">
-                        <span class="auth-hero__summary-icon" aria-hidden="true"><i class="bi bi-display"></i></span>
-                        <span class="auth-hero__summary-label">Acceso web</span>
-                        <strong>Desde cualquier dispositivo</strong>
-                        <small>Entrá desde escritorio, tablet o móvil con la misma experiencia.</small>
-                    </article>
-                    <article class="auth-hero__summary-card auth-hero__summary-card--status">
-                        <span class="auth-hero__summary-icon" aria-hidden="true"><i class="bi bi-building"></i></span>
-                        <span class="auth-hero__summary-label">Empresas disponibles</span>
-                        <strong class="auth-hero__status">
-                            <span class="auth-hero__status-dot" aria-hidden="true"></span>
-                            <span>Se muestran después del ingreso</span>
-                        </strong>
-                        <small>Al autenticarte vas a ver las bases habilitadas para tu cuenta.</small>
-                    </article>
-                </div>
-
-                <div class="auth-hero__note">Ingresá con tus credenciales de Alfa Net para continuar.</div>
+                <ul class="auth-hero__features">
+                    <li>
+                        <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+                        <span><strong>Cuenta segura</strong> Tu ingreso se valida contra tu cuenta AlfaNet.</span>
+                    </li>
+                    <li>
+                        <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-display"></i></span>
+                        <span><strong>Desde cualquier dispositivo</strong> Escritorio, tablet o celular, con la misma experiencia.</span>
+                    </li>
+                    <li>
+                        <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-building"></i></span>
+                        <span><strong>Tus empresas en un lugar</strong> Después de ingresar elegís la empresa y la base.</span>
+                    </li>
+                </ul>
             }
             else
             {
@@ -146,11 +136,10 @@
                             </span>
                             <div class="auth-saas-login__header-copy">
                                 <h1 class="auth-card__title">Ingresar a tu cuenta</h1>
-                                <p class="auth-card__subtitle">Usá tus credenciales de AlfaNet para continuar.</p>
+                                <p class="auth-card__subtitle">Usá tus credenciales de AlfaNet. Después elegís la empresa y la base.</p>
                             </div>
                         </div>
 
-                        <div class="auth-saas-login__lead">Ingresá tus credenciales</div>
 
                         <form class="auth-form" @onsubmit="LoginAsync" @onsubmit:preventDefault="true">
                             <div class="auth-field">
@@ -198,10 +187,6 @@
                                               IsBusy="@_busy"
                                               Disabled="@_busy" />
 
-                            <div class="auth-saas-login__info">
-                                <i class="bi bi-info-circle"></i>
-                                <span>Luego del ingreso podrás seleccionar la empresa y la base con la que deseas trabajar.</span>
-                            </div>
 
                             <div class="auth-saas-login__footer">
                                 <span class="auth-saas-login__forgot">
@@ -218,10 +203,9 @@
                                 </button>
                             </div>
 
-                            <div class="auth-saas-login__info">
-                                <i class="bi bi-stars"></i>
-                                <span>¿Todavía no tenés cuenta? <a href="/registrarme">Registrarme gratis</a></span>
-                            </div>
+                            <p class="auth-saas-login__signup">
+                                ¿Todavía no tenés cuenta? <a href="/registrarme">Registrarme gratis</a>
+                            </p>
                         </form>
                     </div>
                 }
