@@ -14,14 +14,11 @@
     display: grid;
     place-items: center;
     padding: 2rem;
-    background:
-        radial-gradient(circle at top left, rgba(45, 212, 191, 0.16), transparent 24%),
-        radial-gradient(circle at bottom right, rgba(14, 165, 233, 0.14), transparent 28%),
-        #071426;
+    background: var(--alfa-bg-canvas);
 }
 
 .shell__initial-loading ::deep .app-loading-frame {
-    width: min(100%, 760px);
+    width: 100%;
     min-height: calc(100dvh - 4rem);
 }
 
@@ -1300,12 +1297,6 @@ html[data-theme="light"] .shell--collapsed .menu__link:hover > span:not(.menu__i
     }
 }
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
-html[data-theme="light"] .shell__initial-loading {
-    background: radial-gradient(circle at top left, rgba(45, 212, 191, 0.16), transparent 24%),
-        radial-gradient(circle at bottom right, rgba(14, 165, 233, 0.14), transparent 28%),
-        var(--alfa-bg-surface);
-}
-
 html[data-theme="light"] .menu__search-label {
     color: var(--alfa-claro-azul);
 }

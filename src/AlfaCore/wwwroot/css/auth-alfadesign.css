@@ -648,3 +648,213 @@ html body .auth-page--ad .auth-input-shell__icon::after {
     box-shadow: none !important;
     color: var(--alfa-text-secondary) !important;
 }
+
+/* ===== Ingreso con el usuario interno de la base (AppLoginOverlay, ventana sobre la app) ===== */
+html body .auth-page--ad-overlay {
+    --ad-auth-radio: 12px;
+    --ad-auth-tinte: color-mix(in srgb, var(--alfa-accent) 7%, var(--alfa-bg-surface));
+    width: 100%;
+    color: var(--alfa-text-primary);
+    font-family: 'Manrope', sans-serif;
+    display: grid;
+    place-items: center;
+}
+
+html body .auth-page--ad-overlay .auth-shell {
+    width: min(100%, 900px) !important;
+    max-height: calc(100dvh - 32px);
+}
+
+html body .auth-page--ad-overlay .auth-hero {
+    padding: 40px 36px !important;
+}
+
+html body .auth-page--ad .app-login-shell__base-card {
+    margin: 0 !important;
+    padding: 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: var(--alfa-shadow-borde) !important;
+    text-align: left !important;
+}
+
+html body .auth-page--ad .app-login-shell__base-eyebrow {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-caption) !important;
+    font-weight: 700 !important;
+    letter-spacing: .06em !important;
+    text-transform: uppercase;
+}
+
+html body .auth-page--ad .app-login-shell__base-head {
+    display: grid !important;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+}
+
+html body .auth-page--ad .app-login-shell__base-icon {
+    width: 36px !important;
+    height: 36px !important;
+    display: grid !important;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--alfa-accent) 28%, var(--alfa-border-default)) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--ad-auth-tinte) !important;
+    box-shadow: none !important;
+    color: var(--alfa-accent) !important;
+    font-size: 16px !important;
+}
+
+html body .auth-page--ad .app-login-shell__base-copy strong {
+    display: block;
+    overflow: hidden;
+    color: var(--alfa-text-primary) !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html body .auth-page--ad .app-login-shell__base-copy small {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+}
+
+html body .auth-page--ad .app-login-shell__base-info {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body .auth-page--ad .app-login-shell__header {
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: left !important;
+}
+
+html body .auth-page--ad .app-login-shell__eyebrow {
+    display: none !important;
+}
+
+html body .auth-page--ad .app-login-shell__title {
+    margin: 0 !important;
+    color: var(--alfa-text-primary) !important;
+    -webkit-text-fill-color: currentColor !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
+    line-height: 28px !important;
+    letter-spacing: -.01em !important;
+}
+
+html body .auth-page--ad .app-login-shell__subtitle {
+    margin: 6px 0 0 !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 13px !important;
+    line-height: 19px !important;
+}
+
+html body .auth-page--ad .app-login-shell__surface {
+    display: flex !important;
+    flex-direction: column;
+    gap: 16px;
+}
+
+html body .auth-page--ad .app-login-shell__change-base {
+    width: 100% !important;
+    height: 40px !important;
+    min-height: 0 !important;
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: none !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+}
+
+html body .auth-page--ad .app-login-shell__change-base:hover:not(:disabled) {
+    border-color: var(--alfa-border-strong) !important;
+    background: var(--alfa-state-hover) !important;
+}
+
+html body .auth-page--ad .app-login-shell__change-base-icon {
+    width: auto !important;
+    height: auto !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--alfa-accent) !important;
+}
+
+html body .auth-page--ad .app-login-shell__change-base-label {
+    flex: 1 1 auto;
+    text-align: left;
+}
+
+html body .auth-page--ad .app-login-shell__change-base-chevron {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body .auth-page--ad .auth-legacy-login__remember {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+}
+
+html body .auth-page--ad .auth-legacy-login__remember input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--alfa-accent);
+}
+
+html body .auth-page--ad .auth-legacy-login__footer {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 !important;
+    padding: 16px 0 0 !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+}
+
+html body .auth-page--ad .app-login-action-btn {
+    width: auto !important;
+    height: 32px !important;
+    min-height: 0 !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+}
+
+html body .auth-page--ad .app-login-action-btn:hover:not(:disabled) {
+    border-color: var(--alfa-border-strong) !important;
+    background: var(--alfa-state-hover) !important;
+}
+
+@media (max-width: 860px) {
+    html body .auth-page--ad-overlay .auth-shell {
+        width: min(100%, 440px) !important;
+    }
+}

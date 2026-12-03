@@ -2,6 +2,8 @@
                 CanClose="CanClose"
                 AriaLabel="@(IsSwitchUserMode ? "Cambio de usuario" : "Inicio de sesión")"
                 OnClose="CloseAsync">
+    @* Mismo diseño que el login (auth-alfadesign.css, clase auth-page--ad). *@
+    <div class="auth-page--ad auth-page--ad-overlay">
     <LoginShell RootClass="app-login-shell auth-shell auth-shell--selection auth-shell--overlay"
                 HeroClass="app-login-shell__hero auth-hero auth-hero--overlay"
                 FormClass="app-login-shell__form auth-form-panel auth-form-panel--selection auth-form-panel--overlay">
@@ -35,10 +37,6 @@
                 </div>
             </div>
 
-            <div class="app-login-shell__note">
-                <i class="bi bi-info-circle"></i>
-                <span>La base activa se mantiene para evitar errores de operación.</span>
-            </div>
         </HeroContent>
 
         <FormContent>
@@ -125,14 +123,13 @@
                                       Disabled="@IsBusy" />
                 </form>
 
-                <AuthActionButton Type="button"
-                                  CssClass="btn btn--secondary app-login-action-btn auth-legacy-login__logout"
-                                  Text="Cerrar sesión"
-                                  IconClass="bi bi-person-circle"
-                                  OnClick="HandleLogoutClickAsync"
-                                  Disabled="@IsBusy" />
-
                 <div class="auth-legacy-login__footer">
+                    <AuthActionButton Type="button"
+                                      CssClass="btn btn--secondary app-login-action-btn auth-legacy-login__logout"
+                                      Text="Cerrar sesión"
+                                      IconClass="bi bi-person-circle"
+                                      OnClick="HandleLogoutClickAsync"
+                                      Disabled="@IsBusy" />
                     <AuthActionButton Type="button"
                                       CssClass="btn btn--secondary app-login-action-btn auth-legacy-login__cancel"
                                       Text="Cancelar"
@@ -143,6 +140,7 @@
             </div>
         </FormContent>
     </LoginShell>
+    </div>
 </LoginModalHost>
 
 @code {

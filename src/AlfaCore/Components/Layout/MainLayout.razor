@@ -1408,7 +1408,7 @@ else
     private string CurrentPageTitle => GetCurrentPageTitle();
     private RenderFragment? ModuleBackLink => null;
     private string ShellClass
-        => $"shell {(IsSidebarCollapsed ? "shell--collapsed" : string.Empty)} {(_sidebarToggleHoverBlocked ? "shell--toggle-hover-blocked" : string.Empty)} {(_mobileSidebarOpen ? "shell--mobile-open" : string.Empty)} {(IsDirectMode ? "shell--direct" : string.Empty)} {(IsPosFullscreenRoute ? "shell--pos-fullscreen" : string.Empty)} {(UseTopOnlyNavigation ? "shell--top-only" : string.Empty)} {(ShowAlfaTopbar ? "shell--alfa-design" : string.Empty)} {(IsAlfaHomeActive && IsLauncherRoute ? "shell--alfa-home" : string.Empty)}";
+        => $"shell {(IsSidebarCollapsed ? "shell--collapsed" : string.Empty)} {(_sidebarToggleHoverBlocked ? "shell--toggle-hover-blocked" : string.Empty)} {(_mobileSidebarOpen ? "shell--mobile-open" : string.Empty)} {(IsDirectMode ? "shell--direct" : string.Empty)} {(IsPosFullscreenRoute ? "shell--pos-fullscreen" : string.Empty)} {(UseTopOnlyNavigation ? "shell--top-only" : string.Empty)} {(ShowAlfaTopbar || IsAccesoPendiente ? "shell--alfa-design" : string.Empty)} {(IsAlfaHomeActive && IsLauncherRoute ? "shell--alfa-home" : string.Empty)}";
     private bool ShowShellContext => string.IsNullOrWhiteSpace(_currentModule);
     private bool ShowLauncherContext => ShowShellContext && !IsDirectMode && !IsAlfaDesignShellActive && !IsAlfaHomeActive;
     private bool CanShowLauncherAccess => !IsDirectMode;
@@ -1438,7 +1438,10 @@ else
     private bool ShouldSuppressPageHeader
         => IsLauncherRoute
            || (PageHeader.Current.ShellMode == PageHeaderShellMode.AlfaDesignPilot && !IsCurrentRouteAlfaDesignManaged());
-    private bool ShowSidebar => !UseTopOnlyNavigation && !IsAlfaDesignShellActive && !IsAlfaHomeActive && !IsDirectMode;
+    private bool ShowSidebar => !UseTopOnlyNavigation && !IsAlfaDesignShellActive && !IsAlfaHomeActive && !IsDirectMode && !IsAccesoPendiente;
+    // Mientras falta el ingreso con el usuario interno de la base (ventana de ingreso abierta), no se dibuja
+    // el armado viejo (menú lateral y encabezado legacy): queda solo el fondo de AlfaDesign detrás de la ventana.
+    private bool IsAccesoPendiente => !IsDirectMode && !IsActiveSessionAuthorized;
     private bool DefaultSidebarCollapsed => !ShowLauncherContext;
     private bool IsSidebarCollapsed => _sidebarCollapsedOverride ?? DefaultSidebarCollapsed;
     private string SidebarToggleTitle => IsSidebarCollapsed ? "Desplegar menú principal" : "Plegar menú principal";
