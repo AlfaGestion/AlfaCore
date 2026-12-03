@@ -1421,6 +1421,21 @@ public sealed class ConversacionesAutomationPipelineTests
     public void MensajePideCantidadDeArticulo_DetectaPedidosConCantidad(string mensaje, bool esperado)
         => Assert.Equal(esperado, ConversacionAsistenteHerramientasService.MensajePideCantidadDeArticulo(mensaje));
 
+    // Al rearmar el pedido la IA reescribió el nombre y la resma no aparecía (copia local 4271, 2026-12-02).
+    [Fact]
+    public void Parecidos_OfreceLosQueTienenMasTerminosEnComun()
+    {
+        var articulos = new List<CatalogosCatalogoItemDto>
+        {
+            new() { IdArticulo = "03", DescripcionArticulo = "RESMA A4 75G X500 AUTOR", Precio = 7500m },
+            new() { IdArticulo = "05", DescripcionArticulo = "PILA DURACELL AA", Precio = 2500m },
+        };
+
+        Assert.Empty(ConversacionBotPedidosService.BuscarEnCatalogo(articulos, "resma A4 75 g 500 hojas papel"));
+        Assert.Equal("03", Assert.Single(ConversacionBotPedidosService.Parecidos(articulos, "resma A4 75 g 500 hojas papel")).IdArticulo);
+        Assert.Empty(ConversacionBotPedidosService.Parecidos(articulos, "cartucho epson"));
+    }
+
     [Fact]
     public void BuscarEnCatalogo_DistingueAADeAAAYAceptaCodigoExacto()
     {

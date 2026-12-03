@@ -87,7 +87,16 @@ public sealed class ConversacionBotPedidosService(
 
             var candidatos = BuscarEnCatalogo(articulosCliente, articulo);
             if (candidatos.Count == 0)
-                problemas.AppendLine($"- \"{articulo}\": no lo encontré entre los artículos a la venta (probá con otro nombre o preguntale cuál es).");
+            {
+                // Al rearmar el pedido la IA a veces reescribe el nombre ("resma A4 75 g x 500 hojas") y ya no
+                // coincide (copia local 4271, 2026-12-02): se le pasan los más parecidos para que decida ella.
+                var parecidos = Parecidos(articulosCliente, articulo);
+                problemas.AppendLine(parecidos.Count == 0
+                    ? $"- \"{articulo}\": no lo encontré entre los artículos a la venta (probá con otro nombre o preguntale cuál es)."
+                    : $"- \"{articulo}\": no lo encontré con ese nombre. Los más parecidos son: "
+                      + string.Join("; ", parecidos.Select(a => $"{a.DescripcionArticulo.Trim()} (código {a.IdArticulo.Trim()})"))
+                      + ". Si por lo que dijo el cliente es uno de estos, volvé a llamar con su código; si no, preguntale.");
+            }
             else if (candidatos.Count > 1)
                 problemas.AppendLine($"- \"{articulo}\": hay varias opciones: "
                     + string.Join("; ", candidatos.Take(MaxOpciones).Select(a => $"{a.DescripcionArticulo.Trim()} (código {a.IdArticulo.Trim()})")) + ".");
@@ -96,8 +105,16 @@ public sealed class ConversacionBotPedidosService(
         }
 
         if (problemas.Length > 0)
-            return "No se armó el pedido todavía:\n" + problemas.ToString().Trim()
+        {
+            // Si había uno armado, sigue pendiente tal cual: si el cliente confirma ahora se graba ESE, sin el cambio
+            // que acaba de pedir (se registró una NP sin la birome agregada; copia local 4271, 2026-12-02).
+            var anterior = await LeerPendienteAsync(idConversacion, cuenta.Codigo, ct);
+            var avisoAnterior = anterior is { } previo
+                ? "\nOjo: el pedido que ya tenía armado sigue pendiente SIN este cambio (" + string.Join(", ", previo.Lineas.Select(l => $"{l.Cantidad.ToString("0.##", CultureInfo.GetCultureInfo("es-AR"))} x {l.Descripcion}")) + "). Si confirmara ahora, se registraría ese."
+                : string.Empty;
+            return "No se armó el pedido todavía:\n" + problemas.ToString().Trim() + avisoAnterior
                 + "\nRespondé tipo ACLARA con UNA pregunta para resolverlo (qué opción, qué cantidad, o si quiere otro artículo). No digas que el pedido está hecho.";
+        }
 
         var total = lineas.Sum(l => l.Cantidad * l.Precio);
         string direccionEntrega;
@@ -240,6 +257,32 @@ public sealed class ConversacionBotPedidosService(
             return terminos.All(palabras.Contains);
         }).ToList();
         return exactas.Count > 0 && exactas.Count < coinciden.Count ? exactas : coinciden;
+    }
+
+    /// <summary>
+    /// Cuando no hay ninguno con todos los términos: los que tienen más términos en común (al menos la mitad),
+    /// para que la IA elija por contexto o pregunte. No elige por ella: sólo se ofrecen.
+    /// </summary>
+    internal static IReadOnlyList<CatalogosCatalogoItemDto> Parecidos(IReadOnlyList<CatalogosCatalogoItemDto> articulos, string pedido)
+    {
+        var terminos = ConversacionAsistenteHerramientasService.NormalizarBusquedaArticulo(pedido)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (terminos.Length == 0)
+            return [];
+
+        var puntajes = articulos
+            .Select(a =>
+            {
+                var texto = Normalizar($"{a.IdArticulo} {a.DescripcionArticulo} {a.Marca} {a.Presentacion}");
+                return (Articulo: a, Puntaje: terminos.Count(t => texto.Contains(t, StringComparison.Ordinal)));
+            })
+            .Where(x => x.Puntaje > 0 && x.Puntaje * 2 >= terminos.Length)
+            .ToList();
+        if (puntajes.Count == 0)
+            return [];
+
+        var mejor = puntajes.Max(x => x.Puntaje);
+        return puntajes.Where(x => x.Puntaje == mejor).Take(MaxOpciones).Select(x => x.Articulo).ToList();
     }
 
     internal static string FormatearResumen(IReadOnlyList<LineaBorrador> lineas, decimal total, string? direccionEntrega = null)

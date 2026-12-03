@@ -9592,6 +9592,9 @@ public sealed partial class ConversacionesService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Ej.: el chat del sitio web sólo acepta imágenes y audios; ventana de WhatsApp vencida.
+            await _appEvents.LogErrorAsync("Conversaciones", "BotEnviarComprobante", ex,
+                "No se pudo mandar por el chat el PDF pedido al asistente.",
+                new { idConversacion, comprobante.NombreArchivo }, AppEventSeverity.Warning, ct).ConfigureAwait(false);
             return $"No se pudo mandar el PDF de {comprobante.Descripcion} por este chat. Decíselo y ofrecele el enlace a su cuenta corriente, donde lo puede descargar.";
         }
 

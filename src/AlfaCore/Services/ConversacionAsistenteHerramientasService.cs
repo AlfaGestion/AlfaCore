@@ -689,43 +689,41 @@ public sealed class ConversacionAsistenteHerramientasService(
         if (destino is not null && seccion.Length == 0)
             return "Elegí carrito o cuenta-corriente según lo que pidió el cliente.";
 
+        var config = await conversacionesConfigService.GetAutomatizacionesConfigAsync(ct);
+        if (destino is not null && (!config.AsistenteAutogestionPortal || !config.AsistenteHerramientaPortalLink))
+            return "El acceso a la autogestión no está habilitado.";
+
+        // Sin enlace, el saldo igual se informa: antes "¿cuánto debo?" quedaba sin respuesta si fallaba el link.
+        async Task<string> SinEnlaceAsync(string motivo)
+        {
+            var saldoSinLink = seccion == "cuenta-corriente" ? await SaldoParaAutogestionAsync(config, cuenta, ct) : string.Empty;
+            return saldoSinLink.Length == 0
+                ? motivo
+                : $"{saldoSinLink.TrimEnd()}\n(No se pudo generar el enlace a su cuenta: informale el saldo sin pasarle ningún link; si quiere el detalle, un asesor se lo manda.)";
+        }
+
         var whatsAppConfig = await conversacionesConfigService.GetWhatsAppConfigAsync(ct);
         var baseUrl = (whatsAppConfig.PublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
         if (string.IsNullOrWhiteSpace(baseUrl))
-            return "El portal está disponible pero todavía no se configuró la URL pública del sistema; avisale que un asesor le manda el link.";
+            return await SinEnlaceAsync("El portal está disponible pero todavía no se configuró la URL pública del sistema; avisale que un asesor le manda el link.");
 
         // Sin /{idweb}/{idbase} el portal no sabe de qué empresa es y pide todo (Base4264, 2026-10-27).
         var contexto = await ResolverContextoCatalogoPublicoAsync(ct);
         if (contexto is null)
-            return destino is null ? $"{baseUrl}/portal-cliente" : "No se pudo identificar la base para el enlace al portal.";
+            return destino is null ? $"{baseUrl}/portal-cliente" : await SinEnlaceAsync("No se pudo identificar la base para el enlace al portal.");
 
         var (idWeb, idBase) = contexto.Value;
         var urlPortal = $"{baseUrl}/{Uri.EscapeDataString(idWeb)}/{idBase}/portal-cliente";
 
-        var config = await conversacionesConfigService.GetAutomatizacionesConfigAsync(ct);
         if (destino is not null)
         {
-            if (!config.AsistenteAutogestionPortal || !config.AsistenteHerramientaPortalLink)
-                return "El acceso a la autogestión no está habilitado.";
-
             var link = config.AsistentePortalAccesoDirecto
                 ? await GenerarAccesoDirectoPortalAsync(cuenta, idWeb, idBase, urlPortal, seccion, ct)
                 : $"{urlPortal}/{seccion}";
             if (seccion == "carrito")
                 return $"{MarcaRespuestaAutogestion}Podés ver tus precios y hacer tu pedido en el carrito:\n{link}";
 
-            var saldo = string.Empty;
-            if (config.AsistenteHerramientaSaldoCliente)
-            {
-                try
-                {
-                    saldo = await EjecutarConsultarSaldoTotalAsync(cuenta, ct) + "\n\n";
-                }
-                catch (AppUserFacingException)
-                {
-                    // El servicio de Cuenta corriente ya registró el error. El enlace sigue disponible.
-                }
-            }
+            var saldo = await SaldoParaAutogestionAsync(config, cuenta, ct);
             return $"{MarcaRespuestaAutogestion}{saldo}Podés ver el detalle de tu cuenta corriente acá:\n{link}";
         }
 
@@ -734,6 +732,21 @@ public sealed class ConversacionAsistenteHerramientasService(
 
         var urlAutoLogin = await GenerarAccesoDirectoPortalAsync(cuenta, idWeb, idBase, urlPortal, null, ct);
         return $"{urlAutoLogin}\n(Enviá el enlace tal cual, en su propia línea. Aclarale que es personal, que puede entrar sin registrarse ni ingresar contraseña y que puede usarlo durante 24 horas. Si quiere cargar o actualizar su email, indicále Mi cuenta.)";
+    }
+
+    private async Task<string> SaldoParaAutogestionAsync(ConversacionAutomatizacionesConfigDto config, ConversacionCuentaVinculadaDto cuenta, CancellationToken ct)
+    {
+        if (!config.AsistenteHerramientaSaldoCliente)
+            return string.Empty;
+        try
+        {
+            return await EjecutarConsultarSaldoTotalAsync(cuenta, ct) + "\n\n";
+        }
+        catch (AppUserFacingException)
+        {
+            // El servicio de Cuenta corriente ya registró el error. El enlace sigue disponible.
+            return string.Empty;
+        }
     }
 
     private async Task<string> GenerarAccesoDirectoPortalAsync(
@@ -803,12 +816,21 @@ public sealed class ConversacionAsistenteHerramientasService(
         if (idBase <= 0)
             return null;
 
-        var baseCentral = await centralBasesService.GetByIdAsync(idBase, ct);
-        if (baseCentral is null || baseCentral.IdBase != idBase || string.IsNullOrWhiteSpace(baseCentral.IdCliente))
-            return null;
+        // Si la central no responde, se sigue sin enlace (el saldo igual se informa) en vez de cortar la herramienta.
+        string idWeb;
+        try
+        {
+            var baseCentral = await centralBasesService.GetByIdAsync(idBase, ct);
+            if (baseCentral is null || baseCentral.IdBase != idBase || string.IsNullOrWhiteSpace(baseCentral.IdCliente))
+                return null;
 
-        var clienteCentral = await centralClientesService.GetByIdClienteAsync(baseCentral.IdCliente, ct);
-        var idWeb = clienteCentral?.IdWeb?.Trim() ?? string.Empty;
+            var clienteCentral = await centralClientesService.GetByIdClienteAsync(baseCentral.IdCliente, ct);
+            idWeb = clienteCentral?.IdWeb?.Trim() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
         if (string.IsNullOrWhiteSpace(idWeb))
             return null;
 
