@@ -147,6 +147,7 @@ public sealed class MenuService(
                     .ToList();
             }
 
+            var clavesNavegables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var includeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in mapped)
             {
@@ -154,25 +155,16 @@ public sealed class MenuService(
                 if (permissionSet is not null && permissionSet.Count > 0 && !permissionSet.Contains(key))
                     continue;
 
+                clavesNavegables.Add(key);
                 includeKeys.Add(key);
                 AddAncestors(includeKeys, parentByKey, key);
-            }
-
-            if (permissionSet is null || permissionSet.Count == 0)
-            {
-                foreach (var row in mapped)
-                {
-                    var key = row.Clave.Trim();
-                    includeKeys.Add(key);
-                    AddAncestors(includeKeys, parentByKey, key);
-                }
             }
 
             var visibleRows = rows
                 .Where(x => !string.IsNullOrWhiteSpace(x.Clave) && includeKeys.Contains(x.Clave.Trim()))
                 .ToList();
 
-            if (visibleRows.Count == 0 && mapped.Count > 0)
+            if (moduloFiltro is null && visibleRows.Count == 0 && mapped.Count > 0)
             {
                 visibleRows = mapped
                     .Where(x => !string.IsNullOrWhiteSpace(x.Clave))
@@ -187,6 +179,9 @@ public sealed class MenuService(
 
             var nodes = visibleRows
                 .Where(x => x.HabilitadoWeb && !string.IsNullOrWhiteSpace(x.RutaWeb))
+                // Los contenedores agregados para navegar hacia una opción licenciada
+                // no habilitan por sí solos una pantalla propia.
+                .Where(x => moduloFiltro is null || clavesNavegables.Contains(x.Clave.Trim()))
                 .Select(x => new ShellMenuNodeDto
                 {
                     Menu = x.Menu.Trim(),
@@ -213,7 +208,10 @@ public sealed class MenuService(
                     Menu = x.Menu.Trim(),
                     Clave = x.Clave.Trim(),
                     Nombre = !string.IsNullOrWhiteSpace(x.Nombre) ? x.Nombre.Trim() : x.Clave.Trim(),
-                    RutaWeb = !string.IsNullOrWhiteSpace(x.RutaWeb) ? x.RutaWeb.Trim() : $"/shell/{Uri.EscapeDataString(x.Clave.Trim())}",
+                    RutaWeb = !string.IsNullOrWhiteSpace(x.RutaWeb)
+                        && (moduloFiltro is null || clavesNavegables.Contains(x.Clave.Trim()))
+                            ? x.RutaWeb.Trim()
+                            : $"/shell/{Uri.EscapeDataString(x.Clave.Trim())}",
                     Icono = string.IsNullOrWhiteSpace(x.Icono) ? "bi-grid" : x.Icono.Trim(),
                     OrdenWeb = x.OrdenWeb > 0 ? x.OrdenWeb : ParseOrder(x.Clave)
                 })

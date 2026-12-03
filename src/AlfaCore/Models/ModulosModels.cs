@@ -1,7 +1,7 @@
 namespace AlfaCore.Models;
 
 /// <summary>
-/// Nodo raíz de menú disponible para elegir como base de un módulo nuevo. Sale de
+/// Opción o sección del menú disponible para incluir en un módulo. Sale de
 /// dbo.ALFACORE_MENU_WEB (misma estructura en todas las bases de clientes, confirmado
 /// 2026-08-05 — ver docs/gestion/CONTINUIDAD_MODULOS_ADMINISTRAR.md).
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class ModuloDto
     public string Codigo { get; init; } = string.Empty;
     public string Nombre { get; init; } = string.Empty;
     public string? Descripcion { get; init; }
-    public string MenuKeyRaiz { get; init; } = string.Empty;
+    public IReadOnlyList<string> ClavesMenu { get; init; } = [];
     public decimal Precio { get; init; }
     public bool Activo { get; init; }
     public List<ModuloDependenciaDto> Dependencias { get; init; } = [];
@@ -52,7 +52,7 @@ public sealed class CrearModuloRequest
     public string Codigo { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public string? Descripcion { get; set; }
-    public string MenuKeyRaiz { get; set; } = string.Empty;
+    public HashSet<string> ClavesMenu { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public decimal Precio { get; set; }
     public List<DependenciaSeleccionDto> Dependencias { get; set; } = [];
 }
@@ -202,10 +202,12 @@ public sealed class ModuloMenuFiltroDto
         "D989003", // Actualizaciones
     };
 
-    /// <summary>Todas las claves de menú (MenuKeyRaiz) que tienen un módulo definido en el catálogo.</summary>
+    /// <summary>Raíces históricas que delimitan los módulos en el menú.</summary>
     public HashSet<string> MenuKeysDefinidos { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>De las anteriores, las que corresponden a un módulo activo para este cliente.</summary>
     public HashSet<string> MenuKeysActivos { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Opciones incluidas en paquetes activos, con sus descendientes.</summary>
+    public HashSet<string> OpcionesIncluidasActivas { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Un nodo está permitido si él mismo o algún ancestro corresponde a un módulo activo para
@@ -216,14 +218,22 @@ public sealed class ModuloMenuFiltroDto
     /// </summary>
     public bool PermiteClave(string clave, IReadOnlyDictionary<string, string> parentByKey)
     {
+        var raizEncontrada = false;
         var current = clave;
         while (!string.IsNullOrWhiteSpace(current))
         {
-            if (NucleoSiempreVisible.Contains(current))
+            if (OpcionesIncluidasActivas.Contains(current))
                 return true;
 
-            if (MenuKeysDefinidos.Contains(current))
-                return MenuKeysActivos.Contains(current);
+            // Una raíz histórica sigue delimitando su rama. Las opciones de un paquete
+            // otorgan acceso sin convertirse en límites para los demás módulos.
+            if (!raizEncontrada)
+            {
+                if (NucleoSiempreVisible.Contains(current) || MenuKeysActivos.Contains(current))
+                    return true;
+
+                raizEncontrada = MenuKeysDefinidos.Contains(current);
+            }
 
             current = parentByKey.TryGetValue(current, out var parent) ? parent : string.Empty;
         }

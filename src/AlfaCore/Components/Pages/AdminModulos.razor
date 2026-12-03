@@ -2,9 +2,11 @@
 @page "/{idweb}/{idbase:int}/admin/modulos"
 @layout AlfaCore.Components.Layout.MainLayout
 @using AlfaCore.Models
+@using System.Globalization
 @implements IDisposable
 @inject AlfaCore.Services.IAppUserSessionService AppUserSession
 @inject AlfaCore.Services.ICentralAdminService AdminSvc
+@inject AlfaCore.Services.IAppEventService AppEvents
 @inject AlfaCore.Services.IPageHeaderService PageHeader
 @inject AlfaCore.Services.IRouteContextService RouteContext
 @inject NavigationManager Nav
@@ -21,7 +23,7 @@
         <header class="adm-header">
             <div>
                 <h2>Módulos</h2>
-                <p>Un módulo es un nodo raíz del menú (con todo lo que cuelga de él) más los módulos de los que depende. La base de datos sigue siendo completa para todos los clientes: esto solo controla qué ve cada uno.</p>
+                <p>Armá cada módulo comercial con las opciones del menú que incluye y, cuando corresponda, con otros módulos de los que depende.</p>
             </div>
         </header>
 
@@ -52,7 +54,7 @@
                                 <tr>
                                     <th>Código</th>
                                     <th>Nombre</th>
-                                    <th>Nodo de menú</th>
+                                    <th>Opciones del menú</th>
                                     <th class="is-number">Precio</th>
                                     <th>Depende de</th>
                                     <th class="adm-actions-col"><span class="visually-hidden">Acciones</span></th>
@@ -64,7 +66,18 @@
                                     <tr>
                                         <td><code>@item.Codigo</code></td>
                                         <td><strong>@item.Nombre</strong></td>
-                                        <td>@(string.IsNullOrWhiteSpace(item.MenuKeyRaiz) ? "—" : item.MenuKeyRaiz)</td>
+                                        <td>
+                                            @if (item.ClavesMenu.Count == 0)
+                                            {
+                                                <span>—</span>
+                                            }
+                                            else
+                                            {
+                                                <span title="@string.Join("\n", item.ClavesMenu.Select(NombreOpcionMenu))">
+                                                    @(item.ClavesMenu.Count == 1 ? NombreOpcionMenu(item.ClavesMenu[0]) : $"{item.ClavesMenu.Count} opciones")
+                                                </span>
+                                            }
+                                        </td>
                                         <td class="is-number">@item.Precio.ToString("C2")</td>
                                         <td>
                                             @if (item.Dependencias.Count == 0)
@@ -163,11 +176,34 @@
                 <label for="modulo-descripcion">Descripción</label>
                 <textarea id="modulo-descripcion" rows="2" value="@_form.Descripcion" @oninput="@(e => _form.Descripcion = e.Value?.ToString() ?? string.Empty)" disabled="@_busy"></textarea>
             </div>
-            <div class="adm-grid">
-                <AlfaSelect Label="Nodo de menú raíz (opcional)" Placeholder="Sin nodo propio (módulo solo funcionalidad)" Options="MenuOptions" Value="@_form.MenuKeyRaiz" ValueChanged="@(v => _form.MenuKeyRaiz = v ?? string.Empty)" Disabled="@_busy" />
-                <AlfaInput Label="Precio" Type="number" Value="@_form.Precio.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" ValueChanged="@(v => _form.Precio = ParseDecimal(v) ?? 0)" Disabled="@_busy" />
-            </div>
-            <p class="adm-hint">El nodo de menú arrastra automáticamente todo lo que cuelga de él. Dejalo vacío si el módulo no agrega una sección propia (ej.: una función dentro de otro módulo, como AlfaKnowledge dentro de Conversaciones).</p>
+            <AlfaInput Label="Precio" Type="number" Value="@_form.Precio.ToString("0.##", CultureInfo.InvariantCulture)" ValueChanged="@(v => _form.Precio = ParseDecimal(v) ?? 0)" Disabled="@_busy" />
+        </div>
+
+        <div class="adm-section" role="group" aria-labelledby="modulo-opciones-menu">
+            <h4 id="modulo-opciones-menu">Opciones del menú incluidas</h4>
+            <p class="adm-hint">Tildá pantallas o secciones completas. Si el módulo solo agrega una función, podés dejar la selección vacía.</p>
+            <AlfaInput Label="Buscar opciones del menú" Placeholder="Ej. Clientes, Artículos, Stock o Caja" Value="@_menuSearch" ValueChanged="@(v => _menuSearch = v ?? string.Empty)" Disabled="@_busy" />
+            <AlfaCheckbox Value="@_soloOpcionesSeleccionadas" ValueChanged="@(v => _soloOpcionesSeleccionadas = v == true)" Disabled="@_busy">Mostrar solo las seleccionadas</AlfaCheckbox>
+            <p class="adm-hint" role="status">@(_form.ClavesMenu.Count == 1 ? "1 opción seleccionada" : $"{_form.ClavesMenu.Count} opciones seleccionadas")</p>
+            @{
+                var opciones = OpcionesMenuFiltradas();
+            }
+            @if (opciones.Count == 0)
+            {
+                <p class="adm-hint">No se encontraron opciones de menú.</p>
+            }
+            else
+            {
+                <div class="adm-dependencias">
+                    @foreach (var opcion in opciones)
+                    {
+                        <AlfaCheckbox @key="opcion.Clave" Value="@_form.ClavesMenu.Contains(opcion.Clave)"
+                                      ValueChanged="@(v => ToggleOpcionMenu(opcion.Clave, v == true))" Disabled="@_busy">
+                            @opcion.Nombre (@opcion.Clave)
+                        </AlfaCheckbox>
+                    }
+                </div>
+            }
         </div>
 
         <div class="adm-section">
@@ -229,7 +265,7 @@
 
     private readonly CrearModuloRequest _form = new();
     private readonly List<ModuloDto> _items = [];
-    private readonly List<MenuRaizOptionDto> _menuOptions = [];
+    private Dictionary<string, string> _menuOptions = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _loading = true;
     private bool _busy;
@@ -237,6 +273,8 @@
     private bool _showEditor;
     private string? _loadError;
     private string _editorError = string.Empty;
+    private string _menuSearch = string.Empty;
+    private bool _soloOpcionesSeleccionadas;
     private AppUiMessage? _feedback;
     private ModuloDto? _pendingDeactivate;
     private bool IsSuperAdmin => AppUserSession.CurrentUser?.SuperAdmin == true;
@@ -251,8 +289,30 @@
         new("opcional", "Opcional (vinculada, no se activa sola)")
     ];
 
-    private IReadOnlyList<AlfaSelectOption> MenuOptions
-        => _menuOptions.Select(o => new AlfaSelectOption(o.Clave, $"{o.Nombre} ({o.Clave})")).ToList();
+    private string NombreOpcionMenu(string clave) => _menuOptions.GetValueOrDefault(clave, clave);
+
+    private List<MenuRaizOptionDto> OpcionesMenuFiltradas()
+    {
+        var comparador = CultureInfo.GetCultureInfo("es-AR").CompareInfo;
+        var busqueda = _menuSearch.Trim();
+        var claves = _soloOpcionesSeleccionadas
+            ? _form.ClavesMenu
+            : _menuOptions.Keys.Concat(_form.ClavesMenu).Distinct(StringComparer.OrdinalIgnoreCase);
+        return claves
+            .Select(clave => new MenuRaizOptionDto { Clave = clave, Nombre = NombreOpcionMenu(clave) })
+            .Where(opcion => busqueda.Length == 0
+                || opcion.Clave.Contains(busqueda, StringComparison.OrdinalIgnoreCase)
+                || comparador.IndexOf(opcion.Nombre, busqueda, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
+            .ToList();
+    }
+
+    private void ToggleOpcionMenu(string clave, bool seleccionada)
+    {
+        if (seleccionada)
+            _form.ClavesMenu.Add(clave);
+        else
+            _form.ClavesMenu.Remove(clave);
+    }
 
     private IReadOnlyList<ModuloDto> _dependenciaOptions
         => _editing ? _items.Where(m => m.Id != _form.Id).ToArray() : _items;
@@ -306,16 +366,17 @@
         try
         {
             _items.Clear();
-            _menuOptions.Clear();
             _items.AddRange(await AdminSvc.GetModulosAsync());
-            _menuOptions.AddRange(await AdminSvc.GetMenuRaizOptionsAsync());
+            _menuOptions = (await AdminSvc.GetMenuRaizOptionsAsync())
+                .DistinctBy(opcion => opcion.Clave, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(opcion => opcion.Clave, opcion => opcion.Nombre, StringComparer.OrdinalIgnoreCase);
 
             var landingEstados = await AdminSvc.GetLandingEstadosAsync();
             _landingSuspendidas = landingEstados.Where(e => !e.Activo).Select(e => e.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception ex)
         {
-            _loadError = UserMessage(ex);
+            _loadError = await ErrorModulosAsync("Cargar", ex, "No se pudo consultar el catálogo central. Volvé a intentar.");
         }
         finally
         {
@@ -330,7 +391,9 @@
         _form.Codigo = string.Empty;
         _form.Nombre = string.Empty;
         _form.Descripcion = string.Empty;
-        _form.MenuKeyRaiz = string.Empty;
+        _form.ClavesMenu.Clear();
+        _menuSearch = string.Empty;
+        _soloOpcionesSeleccionadas = false;
         _form.Precio = 0;
         _form.Dependencias = [];
         _editorError = string.Empty;
@@ -346,7 +409,8 @@
         }
         catch (Exception ex)
         {
-            _feedback = AppUiMessage.Error("No se pudo abrir el módulo", UserMessage(ex));
+            _feedback = AppUiMessage.Error("No se pudo abrir el módulo",
+                await ErrorModulosAsync("Editar", ex, "Actualizá el listado y volvé a intentar.", idModulo));
             return;
         }
 
@@ -362,7 +426,9 @@
         _form.Codigo = item.Codigo;
         _form.Nombre = item.Nombre;
         _form.Descripcion = item.Descripcion ?? string.Empty;
-        _form.MenuKeyRaiz = item.MenuKeyRaiz;
+        _form.ClavesMenu = item.ClavesMenu.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _menuSearch = string.Empty;
+        _soloOpcionesSeleccionadas = false;
         _form.Precio = item.Precio;
         _form.Dependencias = item.Dependencias
             .Select(d => new DependenciaSeleccionDto { IdModulo = d.IdModuloDependeDe, EsObligatoria = d.EsObligatoria })
@@ -420,7 +486,7 @@
         }
         catch (Exception ex)
         {
-            _editorError = UserMessage(ex);
+            _editorError = await ErrorModulosAsync("Guardar", ex, "No se pudo guardar el módulo. Volvé a intentar.", _form.Id);
         }
         finally
         {
@@ -499,4 +565,13 @@
 
     private static string UserMessage(Exception ex)
         => ex is AlfaCore.Services.AppUserFacingException userFacing ? userFacing.UserMessage : ex.Message;
+
+    private async Task<string> ErrorModulosAsync(string accion, Exception ex, string mensaje, int? idModulo = null)
+    {
+        if (ex is AlfaCore.Services.AppUserFacingException error)
+            return error.UserMessage;
+
+        var referencia = await AppEvents.LogErrorAsync("AdministrarModulos", accion, ex, mensaje, new { idModulo });
+        return $"{mensaje} Referencia {referencia}.";
+    }
 }

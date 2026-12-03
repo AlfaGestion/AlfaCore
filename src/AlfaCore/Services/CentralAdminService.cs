@@ -704,7 +704,8 @@ public sealed class CentralAdminService(
                     w.PadreClave,
                     ISNULL(NULLIF(w.NombreWeb, ''), w.Clave) AS Nombre,
                     CAST(ISNULL(NULLIF(w.NombreWeb, ''), w.Clave) AS nvarchar(400)) AS Ruta,
-                    0 AS Nivel
+                    CAST(CASE WHEN ISNULL(w.HabilitadoWeb, 1) = 1 AND NULLIF(LTRIM(RTRIM(w.RutaWeb)), '') IS NOT NULL
+                        THEN 1 ELSE 0 END AS bit) AS TienePantalla
                 FROM dbo.ALFACORE_MENU_WEB w
                 WHERE UPPER(LTRIM(RTRIM(ISNULL(w.Menu, '')))) = N'ALFA'
                   AND (w.PadreClave IS NULL OR LTRIM(RTRIM(w.PadreClave)) = '')
@@ -717,15 +718,23 @@ public sealed class CentralAdminService(
                     w.PadreClave,
                     ISNULL(NULLIF(w.NombreWeb, ''), w.Clave),
                     CAST(n.Ruta + N' > ' + ISNULL(NULLIF(w.NombreWeb, ''), w.Clave) AS nvarchar(400)),
-                    n.Nivel + 1
+                    CAST(CASE WHEN ISNULL(w.HabilitadoWeb, 1) = 1 AND NULLIF(LTRIM(RTRIM(w.RutaWeb)), '') IS NOT NULL
+                        THEN 1 ELSE 0 END AS bit)
                 FROM dbo.ALFACORE_MENU_WEB w
                 JOIN nodos n ON w.PadreClave = n.Clave
                 WHERE UPPER(LTRIM(RTRIM(ISNULL(w.Menu, '')))) = N'ALFA'
                   AND ISNULL(w.Clave, '') <> ''
+            ), ramasVisibles AS (
+                SELECT Clave, PadreClave FROM nodos WHERE TienePantalla = 1
+                UNION ALL
+                SELECT n.Clave, n.PadreClave
+                FROM nodos n
+                JOIN ramasVisibles r ON n.Clave = r.PadreClave
             )
-            SELECT Clave, Ruta AS Nombre
-            FROM nodos
-            ORDER BY Ruta;
+            SELECT LTRIM(RTRIM(n.Clave)) AS Clave, n.Ruta AS Nombre
+            FROM nodos n
+            WHERE EXISTS (SELECT 1 FROM ramasVisibles r WHERE r.Clave = n.Clave)
+            ORDER BY n.Ruta;
             """;
 
         await using var cn = new SqlConnection(defaultConnectionString);
@@ -751,15 +760,12 @@ public sealed class CentralAdminService(
     {
         var codigo = NormalizeKey(request.Codigo).ToUpperInvariant();
         var nombre = NormalizeText(request.Nombre);
-        var menuKeyRaiz = NormalizeKey(request.MenuKeyRaiz);
+        var clavesMenu = NormalizarOpcionesMenu(request.ClavesMenu);
 
         if (string.IsNullOrWhiteSpace(codigo))
             throw new AppUserFacingException("El código del módulo es obligatorio.", "ADMIN_MODULO_CODIGO");
         if (string.IsNullOrWhiteSpace(nombre))
             throw new AppUserFacingException("El nombre del módulo es obligatorio.", "ADMIN_MODULO_NOMBRE");
-        // MenuKeyRaiz es opcional: hay módulos "solo funcionalidad" que no agregan una sección
-        // propia al menú (ej.: AlfaKnowledge, un panel dentro de Conversaciones).
-
         await using var cn = new SqlConnection(ConnectionString);
         await cn.OpenAsync(ct).ConfigureAwait(false);
 
@@ -771,7 +777,7 @@ public sealed class CentralAdminService(
         {
             const string insertSql = """
                 INSERT INTO dbo.Modulos (Codigo, Nombre, Descripcion, MenuKeyRaiz, Precio, Activo)
-                VALUES (@Codigo, @Nombre, @Descripcion, @MenuKeyRaiz, @Precio, 1);
+                VALUES (@Codigo, @Nombre, @Descripcion, NULL, @Precio, 1);
                 SELECT CAST(SCOPE_IDENTITY() AS int);
                 """;
 
@@ -780,10 +786,11 @@ public sealed class CentralAdminService(
                 Codigo = codigo,
                 Nombre = nombre,
                 Descripcion = string.IsNullOrWhiteSpace(request.Descripcion) ? null : request.Descripcion.Trim(),
-                MenuKeyRaiz = string.IsNullOrWhiteSpace(menuKeyRaiz) ? null : menuKeyRaiz,
                 request.Precio
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
+            if (clavesMenu.Length > 0)
+                await ReplaceOpcionesMenuAsync(cn, tx, newId, clavesMenu, ct).ConfigureAwait(false);
             await ReplaceDependenciasAsync(cn, tx, newId, request.Dependencias, ct).ConfigureAwait(false);
             tx.Commit();
         }
@@ -801,15 +808,12 @@ public sealed class CentralAdminService(
 
         var codigo = NormalizeKey(request.Codigo).ToUpperInvariant();
         var nombre = NormalizeText(request.Nombre);
-        var menuKeyRaiz = NormalizeKey(request.MenuKeyRaiz);
+        var clavesMenu = NormalizarOpcionesMenu(request.ClavesMenu);
 
         if (string.IsNullOrWhiteSpace(codigo))
             throw new AppUserFacingException("El código del módulo es obligatorio.", "ADMIN_MODULO_CODIGO");
         if (string.IsNullOrWhiteSpace(nombre))
             throw new AppUserFacingException("El nombre del módulo es obligatorio.", "ADMIN_MODULO_NOMBRE");
-        // MenuKeyRaiz es opcional: hay módulos "solo funcionalidad" que no agregan una sección
-        // propia al menú (ej.: AlfaKnowledge, un panel dentro de Conversaciones).
-
         await using var cn = new SqlConnection(ConnectionString);
         await cn.OpenAsync(ct).ConfigureAwait(false);
 
@@ -824,21 +828,27 @@ public sealed class CentralAdminService(
                 SET Codigo = @Codigo,
                     Nombre = @Nombre,
                     Descripcion = @Descripcion,
-                    MenuKeyRaiz = @MenuKeyRaiz,
+                    MenuKeyRaiz = CASE WHEN UPPER(LTRIM(RTRIM(MenuKeyRaiz))) IN @ClavesMenu THEN MenuKeyRaiz END,
                     Precio = @Precio
                 WHERE Id = @Id;
+
+                SELECT ISNULL(UPPER(LTRIM(RTRIM(MenuKeyRaiz))), '') FROM dbo.Modulos WHERE Id = @Id;
                 """;
 
-            await cn.ExecuteAsync(new CommandDefinition(sql, new
+            var raizHistorica = await cn.QuerySingleOrDefaultAsync<string>(new CommandDefinition(sql, new
             {
                 Id = id,
                 Codigo = codigo,
                 Nombre = nombre,
                 Descripcion = string.IsNullOrWhiteSpace(request.Descripcion) ? null : request.Descripcion.Trim(),
-                MenuKeyRaiz = string.IsNullOrWhiteSpace(menuKeyRaiz) ? null : menuKeyRaiz,
+                ClavesMenu = clavesMenu,
                 request.Precio
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
+            if (raizHistorica is null)
+                throw new AppUserFacingException("El módulo ya no existe. Actualizá el listado.", "ADMIN_MODULO_NO_EXISTE");
+
+            await ReplaceOpcionesMenuAsync(cn, tx, id, clavesMenu.Where(clave => clave != raizHistorica).ToArray(), ct).ConfigureAwait(false);
             await ReplaceDependenciasAsync(cn, tx, id, request.Dependencias, ct).ConfigureAwait(false);
             tx.Commit();
         }
@@ -1720,22 +1730,24 @@ public sealed class CentralAdminService(
                 return null;
             }
 
-            const string sql = """
-                SELECT m.MenuKeyRaiz, cm.Estado, cm.PruebaVenceUtc
+            var opcionesJoin = await ObtenerJoinOpcionesMenuAsync(cn, ct).ConfigureAwait(false);
+            var sql = $"""
+                SELECT m.MenuKeyRaiz, om.Clave AS ClaveIncluida, cm.Estado, cm.PruebaVenceUtc
                 FROM dbo.Modulos m
+                {opcionesJoin}
                 LEFT JOIN dbo.ClienteModulos cm
                     ON cm.IdModulo = m.Id AND UPPER(LTRIM(RTRIM(cm.IdCliente))) = UPPER(LTRIM(RTRIM(@IdCliente)))
-                WHERE m.Activo = 1 AND m.MenuKeyRaiz IS NOT NULL AND LTRIM(RTRIM(m.MenuKeyRaiz)) <> '';
+                WHERE m.Activo = 1 AND (NULLIF(LTRIM(RTRIM(m.MenuKeyRaiz)), '') IS NOT NULL OR om.Clave IS NOT NULL);
                 """;
 
-            var rows = (await cn.QueryAsync<(string MenuKeyRaiz, string? Estado, DateTime? PruebaVenceUtc)>(
+            var rows = (await cn.QueryAsync<(string? MenuKeyRaiz, string? ClaveIncluida, string? Estado, DateTime? PruebaVenceUtc)>(
                 new CommandDefinition(sql, new { IdCliente = idCliente }, cancellationToken: ct)).ConfigureAwait(false)).ToList();
 
-            var definidos = new HashSet<string>(rows.Select(r => r.MenuKeyRaiz.Trim()), StringComparer.OrdinalIgnoreCase);
-            var activos = new HashSet<string>(
-                rows.Where(r => string.Equals(r.Estado, ClienteModuloEstados.Activo, StringComparison.OrdinalIgnoreCase) || EstaEnPruebaVigente(r.Estado, r.PruebaVenceUtc))
-                    .Select(r => r.MenuKeyRaiz.Trim()),
-                StringComparer.OrdinalIgnoreCase);
+            var vigentes = rows.Where(r => string.Equals(r.Estado, ClienteModuloEstados.Activo, StringComparison.OrdinalIgnoreCase)
+                || EstaEnPruebaVigente(r.Estado, r.PruebaVenceUtc)).ToArray();
+            var definidos = NormalizarClavesMenu(rows.Select(r => r.MenuKeyRaiz));
+            var activos = NormalizarClavesMenu(vigentes.Select(r => r.MenuKeyRaiz));
+            var incluidas = NormalizarClavesMenu(vigentes.Select(r => r.ClaveIncluida));
 
             await appEvents.LogAuditAsync(
                 "Central",
@@ -1743,10 +1755,15 @@ public sealed class CentralAdminService(
                 "Modulos",
                 idCliente,
                 "Filtro calculado.",
-                new { idCliente, definidos = definidos.ToArray(), activos = activos.ToArray() },
+                new { idCliente, definidos, activos, incluidas },
                 ct).ConfigureAwait(false);
 
-            return new ModuloMenuFiltroDto { MenuKeysDefinidos = definidos, MenuKeysActivos = activos };
+            return new ModuloMenuFiltroDto
+            {
+                MenuKeysDefinidos = definidos,
+                MenuKeysActivos = activos,
+                OpcionesIncluidasActivas = incluidas
+            };
         }
         catch (Exception ex)
         {
@@ -1808,10 +1825,12 @@ public sealed class CentralAdminService(
 
     private static async Task<IReadOnlyList<ModuloDto>> QueryModulosAsync(SqlConnection cn, CancellationToken ct)
     {
-        const string modulosSql = """
-            SELECT Id, Codigo, Nombre, Descripcion, ISNULL(MenuKeyRaiz, '') AS MenuKeyRaiz, Precio, Activo
-            FROM dbo.Modulos
-            ORDER BY Nombre;
+        var opcionesJoin = await ObtenerJoinOpcionesMenuAsync(cn, ct).ConfigureAwait(false);
+        var modulosSql = $"""
+            SELECT m.Id, m.Codigo, m.Nombre, m.Descripcion, m.MenuKeyRaiz, m.Precio, m.Activo, om.Clave AS ClaveIncluida
+            FROM dbo.Modulos m
+            {opcionesJoin}
+            ORDER BY m.Nombre, m.Id, om.Clave;
             """;
         const string depsSql = """
             SELECT d.IdModulo, d.IdModuloDependeDe, m.Codigo, m.Nombre, d.EsObligatoria
@@ -1822,23 +1841,74 @@ public sealed class CentralAdminService(
         var modulos = (await cn.QueryAsync<ModuloRow>(new CommandDefinition(modulosSql, cancellationToken: ct)).ConfigureAwait(false)).ToList();
         var deps = (await cn.QueryAsync<DependenciaRow>(new CommandDefinition(depsSql, cancellationToken: ct)).ConfigureAwait(false)).ToLookup(x => x.IdModulo);
 
-        return modulos.Select(m => new ModuloDto
+        return modulos.GroupBy(m => m.Id).Select(grupo =>
         {
-            Id = m.Id,
-            Codigo = m.Codigo,
-            Nombre = m.Nombre,
-            Descripcion = m.Descripcion,
-            MenuKeyRaiz = m.MenuKeyRaiz,
-            Precio = m.Precio,
-            Activo = m.Activo,
-            Dependencias = deps[m.Id].Select(x => new ModuloDependenciaDto
+            var m = grupo.First();
+            return new ModuloDto
             {
-                IdModuloDependeDe = x.IdModuloDependeDe,
-                Codigo = x.Codigo,
-                Nombre = x.Nombre,
-                EsObligatoria = x.EsObligatoria
-            }).ToList()
+                Id = m.Id,
+                Codigo = m.Codigo,
+                Nombre = m.Nombre,
+                Descripcion = m.Descripcion,
+                ClavesMenu = NormalizarClavesMenu(grupo.Select(x => x.ClaveIncluida).Prepend(m.MenuKeyRaiz))
+                    .OrderBy(clave => clave, StringComparer.OrdinalIgnoreCase).ToArray(),
+                Precio = m.Precio,
+                Activo = m.Activo,
+                Dependencias = deps[m.Id].Select(x => new ModuloDependenciaDto
+                {
+                    IdModuloDependeDe = x.IdModuloDependeDe,
+                    Codigo = x.Codigo,
+                    Nombre = x.Nombre,
+                    EsObligatoria = x.EsObligatoria
+                }).ToList()
+            };
         }).ToArray();
+    }
+
+    private const string ExisteOpcionesMenuSql =
+        "SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ModulosOpcionesMenu', N'U') IS NULL THEN 0 ELSE 1 END AS bit);";
+
+    private static async Task<string> ObtenerJoinOpcionesMenuAsync(SqlConnection cn, CancellationToken ct)
+    {
+        // Las instalaciones que aún no aplicaron el script conservan la lectura del catálogo histórico.
+        var existe = await cn.ExecuteScalarAsync<bool>(new CommandDefinition(ExisteOpcionesMenuSql, cancellationToken: ct)).ConfigureAwait(false);
+        return existe
+            ? "LEFT JOIN dbo.ModulosOpcionesMenu om ON om.IdModulo = m.Id"
+            : "CROSS JOIN (SELECT CAST(NULL AS nvarchar(100)) AS Clave) om";
+    }
+
+    private static HashSet<string> NormalizarClavesMenu(IEnumerable<string?> claves)
+        => claves.Select(NormalizeKey).Where(clave => clave.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string[] NormalizarOpcionesMenu(IEnumerable<string> claves)
+    {
+        var opciones = NormalizarClavesMenu(claves);
+        if (opciones.Any(clave => clave.Length > 100))
+            throw new AppUserFacingException("Hay una opción de menú con una clave inválida.", "ADMIN_MODULO_MENU_CLAVE");
+
+        return opciones.Select(clave => clave.ToUpperInvariant()).ToArray();
+    }
+
+    private static async Task ReplaceOpcionesMenuAsync(SqlConnection cn, SqlTransaction tx, int idModulo, string[] claves, CancellationToken ct)
+    {
+        if (!await cn.ExecuteScalarAsync<bool>(new CommandDefinition(ExisteOpcionesMenuSql, transaction: tx, cancellationToken: ct)).ConfigureAwait(false))
+        {
+            if (claves.Length > 0)
+                throw new AppUserFacingException("Actualizá la base central para poder guardar las opciones seleccionadas.", "ADMIN_MODULO_MENU_ESQUEMA");
+
+            return;
+        }
+
+        await cn.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM dbo.ModulosOpcionesMenu WHERE IdModulo = @IdModulo;",
+            new { IdModulo = idModulo }, tx, cancellationToken: ct)).ConfigureAwait(false);
+
+        if (claves.Length > 0)
+        {
+            await cn.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO dbo.ModulosOpcionesMenu (IdModulo, Clave) VALUES (@IdModulo, @Clave);",
+                claves.Select(clave => new { IdModulo = idModulo, Clave = clave }), tx, cancellationToken: ct)).ConfigureAwait(false);
+        }
     }
 
     private static IReadOnlyCollection<int> ResolveDependenciasTransitivas(IReadOnlyCollection<ModuloDto> catalogo, int idModulo)
@@ -1923,7 +1993,8 @@ public sealed class CentralAdminService(
         public string Codigo { get; set; } = string.Empty;
         public string Nombre { get; set; } = string.Empty;
         public string? Descripcion { get; set; }
-        public string MenuKeyRaiz { get; set; } = string.Empty;
+        public string? MenuKeyRaiz { get; set; }
+        public string? ClaveIncluida { get; set; }
         public decimal Precio { get; set; }
         public bool Activo { get; set; }
     }
