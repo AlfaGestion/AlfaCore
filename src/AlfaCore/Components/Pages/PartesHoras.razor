@@ -594,6 +594,7 @@
                             <th>Ticket</th>
                             <th>Técnico</th>
                             <th>Tipo</th>
+                            <th>Origen</th>
                             <th>Horas</th>
                             <th>Estado</th>
                             <th>Fact.</th>
@@ -610,6 +611,7 @@
                                 <td>@(string.IsNullOrWhiteSpace(parte.TicketCodigo) ? "-" : parte.TicketCodigo)<br /><small>@parte.TicketTitulo</small></td>
                                 <td>@(string.IsNullOrWhiteSpace(parte.TecnicoNombre) ? parte.Usuario : parte.TecnicoNombre)</td>
                                 <td>@LabelTipo(parte.TipoTrabajo)</td>
+                                <td title="@TituloOrigen(parte.Origen)">@LabelOrigen(parte.Origen)</td>
                                 <td>@FormatMinutes(parte.Minutos)</td>
                                 <td>@LabelEstado(parte.Estado)</td>
                                 <td>@(parte.Facturable ? "Sí" : "No")</td>
@@ -763,6 +765,13 @@
                         <span class="smart-search__active-filter-remove" aria-hidden="true"><i class="bi bi-x"></i></span>
                     </button>
                 }
+                @if (!string.IsNullOrWhiteSpace(_filters.Origen))
+                {
+                    <button type="button" class="smart-search__active-filter" title="Quitar filtro" aria-label="Quitar filtro origen" @onclick='() => QuitarFiltroAsync("origen")'>
+                        <span>Origen @LabelOrigen(_filters.Origen)</span>
+                        <span class="smart-search__active-filter-remove" aria-hidden="true"><i class="bi bi-x"></i></span>
+                    </button>
+                }
                 @if (_filters.SoloFacturables)
                 {
                     <button type="button" class="smart-search__active-filter" title="Quitar filtro" aria-label="Quitar filtro facturables" @onclick='() => QuitarFiltroAsync("facturables")'>
@@ -839,6 +848,17 @@
                             }
                         </select>
                     </div>
+                    <div class="smart-search__inline">
+                        <label>Origen</label>
+                        <select @bind="_filters.Origen">
+                            <option value="">Todos</option>
+                            <option value="@ParteHoraOrigenKeys.Ia">IA (Claude o Codex)</option>
+                            @foreach (var origen in ParteHoraOrigenKeys.All)
+                            {
+                                <option value="@origen">@LabelOrigen(origen)</option>
+                            }
+                        </select>
+                    </div>
                 </div>
                 <div class="smart-search__column">
                     <h4><i class="bi bi-sliders"></i> Opciones</h4>
@@ -873,6 +893,7 @@
         {
             case "cliente": _filters.ClienteCodigo = string.Empty; break;
             case "tecnico": _filters.IdTecnico = string.Empty; break;
+            case "origen": _filters.Origen = string.Empty; break;
             case "facturables": _filters.SoloFacturables = false; break;
             case "excedentes": _filters.SoloExcedentes = false; break;
         }
@@ -884,7 +905,7 @@
 
     // Estado que muestra la barra superior (acciones habilitadas, buscador): si cambia, se
     // republica el header después del render de la página.
-    private string HeaderSnapshot() => string.Join('|', _loading, _filtersExpanded, _quickSearch, _filters.ClienteCodigo, _filters.IdTecnico, _filters.SoloFacturables, _filters.SoloExcedentes, _filters.FechaDesde, _filters.FechaHasta, _lookups.Tecnicos.Count);
+    private string HeaderSnapshot() => string.Join('|', _loading, _filtersExpanded, _quickSearch, _filters.ClienteCodigo, _filters.IdTecnico, _filters.Origen, _filters.SoloFacturables, _filters.SoloExcedentes, _filters.FechaDesde, _filters.FechaHasta, _lookups.Tecnicos.Count);
 
     protected override void OnInitialized() => UpdatePageHeader();
 
@@ -1327,6 +1348,23 @@
         ParteHoraTipoTrabajoKeys.Viaje => "Viaje",
         ParteHoraTipoTrabajoKeys.Interno => "Interno",
         _ => value
+    };
+
+    private static string LabelOrigen(string value) => value switch
+    {
+        ParteHoraOrigenKeys.Manual => "Manual",
+        ParteHoraOrigenKeys.Conversacion => "Conversación",
+        ParteHoraOrigenKeys.Claude => "Claude",
+        ParteHoraOrigenKeys.Codex => "Codex",
+        ParteHoraOrigenKeys.Ia => "IA",
+        _ => value
+    };
+
+    private static string TituloOrigen(string value) => value switch
+    {
+        ParteHoraOrigenKeys.Claude or ParteHoraOrigenKeys.Codex => "Generado automáticamente por una sesión de IA (puesto de soporte / desarrollo)",
+        ParteHoraOrigenKeys.Conversacion => "Generado desde la atención de una conversación",
+        _ => "Cargado a mano en AlfaCore"
     };
 
     private static string GetFeedbackClass(AppUiMessage feedback)

@@ -24,6 +24,22 @@ public static class ParteHoraTipoTrabajoKeys
     public static readonly string[] All = [Soporte, Desarrollo, Implementacion, Capacitacion, Reunion, Viaje, Interno];
 }
 
+/// <summary>
+/// De donde salio el parte. CLAUDE/CODEX los graba la API de soporte (sesiones de IA); los de
+/// conversaciones y los cargados a mano no tienen Origen grabado y se distinguen por la descripcion.
+/// </summary>
+public static class ParteHoraOrigenKeys
+{
+    public const string Manual = "MANUAL";
+    public const string Conversacion = "CONVERSACION";
+    public const string Claude = "CLAUDE";
+    public const string Codex = "CODEX";
+    /// <summary>Filtro: Claude o Codex.</summary>
+    public const string Ia = "IA";
+
+    public static readonly string[] All = [Manual, Conversacion, Claude, Codex];
+}
+
 public sealed class PartesHorasFilters
 {
     public string Texto { get; set; } = string.Empty;
@@ -34,6 +50,7 @@ public sealed class PartesHorasFilters
     public string Usuario { get; set; } = string.Empty;
     public string Estado { get; set; } = string.Empty;
     public string TipoTrabajo { get; set; } = string.Empty;
+    public string Origen { get; set; } = string.Empty;
     public long? IdTicket { get; set; }
     public bool SoloFacturables { get; set; }
     public bool SoloExcedentes { get; set; }
@@ -60,6 +77,7 @@ public class ParteHoraGridItemDto
     public bool Excedente { get; set; }
     public string Estado { get; set; } = ParteHoraEstadoKeys.Borrador;
     public string Descripcion { get; set; } = string.Empty;
+    public string Origen { get; set; } = ParteHoraOrigenKeys.Manual;
     public DateTime FechaHoraAlta { get; set; }
 }
 

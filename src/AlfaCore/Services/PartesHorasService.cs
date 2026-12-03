@@ -464,7 +464,17 @@ public sealed class PartesHorasService(
     public Task RechazarAsync(long idParteHora, string usuarioAccion, CancellationToken ct = default)
         => CambiarEstadoAsync(idParteHora, ParteHoraEstadoKeys.Rechazado, usuarioAccion, "Rechazar", ct);
 
-    private static string SelectGridSql() => """
+    // Origen del parte: lo graba la API de soporte (CLAUDE/CODEX); los generados desde una
+    // conversacion se reconocen por su descripcion ("Atencion de conversacion #N..."); el resto, MANUAL.
+    private const string OrigenSql = """
+        CASE
+            WHEN LTRIM(RTRIM(ISNULL(p.Origen, N''))) <> N'' THEN UPPER(LTRIM(RTRIM(p.Origen)))
+            WHEN ISNULL(p.Descripcion, N'') LIKE N'Atenci_n de conversaci_n #%' THEN N'CONVERSACION'
+            ELSE N'MANUAL'
+        END
+        """;
+
+    private static string SelectGridSql() => $"""
         SELECT
             p.IdParteHora,
             p.Fecha,
@@ -482,6 +492,7 @@ public sealed class PartesHorasService(
             p.Excedente,
             ISNULL(p.Estado, '') AS Estado,
             ISNULL(p.Descripcion, '') AS Descripcion,
+            {OrigenSql} AS Origen,
             p.FechaHoraAlta
         """;
 
@@ -492,7 +503,7 @@ public sealed class PartesHorasService(
         LEFT JOIN dbo.V_TA_Tecnicos tec ON LTRIM(RTRIM(tec.IdTecnico)) = LTRIM(RTRIM(p.IdTecnico))
         """;
 
-    private static string WhereSql() => """
+    private static string WhereSql() => $"""
         WHERE ISNULL(p.Baja, 0) = 0
           AND (@FechaDesde IS NULL OR p.Fecha >= @FechaDesde)
           AND (@FechaHasta IS NULL OR p.Fecha < DATEADD(DAY, 1, @FechaHasta))
@@ -502,6 +513,9 @@ public sealed class PartesHorasService(
           AND (@Estado = '' OR UPPER(LTRIM(RTRIM(ISNULL(p.Estado, '')))) = @Estado)
           AND (@TipoTrabajo = '' OR UPPER(LTRIM(RTRIM(ISNULL(p.TipoTrabajo, '')))) = @TipoTrabajo)
           AND (@IdTicket IS NULL OR p.IdTicket = @IdTicket)
+          AND (@Origen = ''
+               OR (@Origen = 'IA' AND {OrigenSql} IN (N'CLAUDE', N'CODEX'))
+               OR {OrigenSql} = @Origen)
           AND (@SoloFacturables = 0 OR p.Facturable = 1)
           AND (@SoloExcedentes = 0 OR p.Excedente = 1)
           AND (
@@ -523,6 +537,7 @@ public sealed class PartesHorasService(
         Usuario = TrimUpper(filters.Usuario),
         Estado = TrimUpper(filters.Estado),
         TipoTrabajo = TrimUpper(filters.TipoTrabajo),
+        Origen = TrimUpper(filters.Origen),
         filters.IdTicket,
         filters.SoloFacturables,
         filters.SoloExcedentes,
