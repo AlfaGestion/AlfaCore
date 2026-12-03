@@ -602,6 +602,20 @@ public class Program
         builder.Services.AddSingleton<IaUsoCola>();
         builder.Services.AddScoped<IIaUsoRecorder, IaUsoRecorder>();
         builder.Services.AddScoped<IIaConsumoService, IaConsumoService>();
+        // Consultas con IA (fase 1, 2026-12-03): herramientas de negocio de AlfaCore.Dir (las mismas del MCP) sobre la base de
+        // la sesion, siempre con el login de solo lectura mcp_ro_<idbase> (ConsultasIaConexionResolver), nunca con el SQL de la sesion.
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaConexionResolver>();
+        builder.Services.AddScoped<AlfaCore.Dir.Infra.IConexionResolver>(sp => sp.GetRequiredService<AlfaCore.Services.ConsultasIa.ConsultasIaConexionResolver>());
+        builder.Services.AddScoped<AlfaCore.Dir.Infra.IMcpUserContext, AlfaCore.Services.ConsultasIa.ConsultasIaUsuarioContext>();
+        builder.Services.AddScoped<AlfaCore.Dir.Infra.IMcpConfigProvider, AlfaCore.Dir.Infra.McpConfigProvider>();
+        builder.Services.AddScoped<AlfaCore.Dir.Infra.IAuditLog, AlfaCore.Dir.Infra.SqlAuditLog>();
+        builder.Services.AddScoped<AlfaCore.Dir.Infra.SqlExecutor>();
+        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false });
+        builder.Services.AddScoped<AlfaCore.Dir.Tools.ToolRunner>();
+        foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposNegocio)
+            builder.Services.AddScoped(tipo);
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaConfigService, AlfaCore.Services.ConsultasIa.ConsultasIaConfigService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();
         builder.Services.AddHostedService<IaUsoFlushService>();
         if (!builder.Configuration.GetValue("ProcesosSegundoPlano:Deshabilitados", false))
             builder.Services.AddHostedService<DatabaseUpdatesHostedService>();

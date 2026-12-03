@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using Microsoft.Data.SqlClient;
 using ModelContextProtocol;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>Respuesta comun de todas las herramientas: filas + totales + advertencias para que el modelo no invente contexto.</summary>
 public sealed class ToolResponse
@@ -20,11 +20,24 @@ public sealed class ToolResponse
     public List<string> Advertencias { get; } = new();
 }
 
+/// <summary>Opciones de quien usa las herramientas. El servidor MCP no registra ninguna y quedan los valores por defecto.</summary>
+public sealed class ToolRunnerOptions
+{
+    /// <summary>
+    /// Cortar si la base tiene IA_MCP_HABILITADO = NO (interruptor del conector MCP). AlfaCore (Consultas con IA) lo apaga:
+    /// ahi la habilitacion es la base en MCP_BASE y el permiso del usuario.
+    /// </summary>
+    public bool ExigirMcpHabilitado { get; init; } = true;
+}
+
 /// <summary>
 /// Envuelve cada herramienta: verifica IA_MCP_HABILITADO, mide, traduce errores a mensajes seguros y audita en IA_LOG_CONSULTAS.
 /// </summary>
-public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpUserContext usuario, ILogger<ToolRunner> log)
+public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpUserContext usuario, ILogger<ToolRunner> log,
+    ToolRunnerOptions? opciones = null)
 {
+    private readonly bool _exigirHabilitado = opciones?.ExigirMcpHabilitado ?? true;
+
     private static readonly JsonSerializerOptions JsonLog = new() { WriteIndented = false };
 
     public async Task<ToolResponse> RunAsync(string herramienta, object? parametros,
@@ -37,7 +50,7 @@ public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpU
         try
         {
             cfg = await config.GetAsync(ct);
-            if (!cfg.Habilitado)
+            if (_exigirHabilitado && !cfg.Habilitado)
                 throw new ToolUserException("El servidor MCP está deshabilitado (clave IA_MCP_HABILITADO).");
 
             var respuesta = await cuerpo(cfg);

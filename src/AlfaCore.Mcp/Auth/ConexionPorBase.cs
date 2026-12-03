@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using Microsoft.Data.SqlClient;
 
 namespace AlfaCore.Mcp.Auth;

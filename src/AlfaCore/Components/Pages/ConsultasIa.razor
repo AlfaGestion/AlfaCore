@@ -1,0 +1,676 @@
+@page "/consultas-ia"
+@page "/{idweb}/{idbase:int}/consultas-ia"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using AlfaCore.Services.ConsultasIa
+@using Markdig
+@inject IConsultasIaService Service
+@inject IAppUiOperationService UiOps
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@implements IDisposable
+
+<PageTitle>Consultas con IA | Alfa Gestión</PageTitle>
+
+<div class="gd-page gd cia">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+    @if (_ctx is null)
+    {
+        <AlfaEmptyState Loading="true" Title="Cargando" Message="Preparando las consultas con IA de esta base." />
+    }
+    else if (!_ctx.Disponible)
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Las consultas con IA no están disponibles" Message="@_ctx.Motivo"
+                        ActionLabel="@(_ctx.PuedeConfigurar ? "Ir a Configuración" : null)" ActionIcon="bi-gear" OnAction="IrAConfiguracion" />
+    }
+    else
+    {
+        <div class="cia-layout">
+            <aside class="cia-side" aria-label="Historial de consultas">
+                @if (_ctx.Creditos is { } cr)
+                {
+                    <section class="cia-creditos">
+                        <div class="cia-creditos__fila">
+                            <span>Créditos de @MesActual</span>
+                            <strong>@(cr.TopeCliente is int tope ? $"{cr.UsadosCliente:N0} de {tope:N0}" : $"{cr.UsadosCliente:N0} usados")</strong>
+                        </div>
+                        @if (cr.TopeCliente is not null)
+                        {
+                            <div class="cia-barra" role="img" aria-label="@($"Usado el {cr.Porcentaje} por ciento de los créditos del mes")">
+                                <div class="cia-barra__uso" style="width: @(cr.Porcentaje)%"></div>
+                            </div>
+                        }
+                        <span class="cia-creditos__usuario">Tus consultas: @cr.UsadosUsuario.ToString("N0")@(cr.TopeUsuario is int tu ? $" de {tu:N0}" : "")</span>
+                    </section>
+                }
+
+                <section class="cia-grupo">
+                    <div class="cia-grupo__titulo">
+                        <h2>Proyectos</h2>
+                        <button type="button" class="cia-icono" aria-label="Nuevo proyecto" title="Nuevo proyecto" @onclick="AbrirNuevoProyecto"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+                    </div>
+                    <button type="button" class="cia-item @(_filtroProyecto is null ? "cia-item--activo" : "")" @onclick="() => FiltrarProyecto(null)">
+                        <span class="cia-punto cia-punto--todas" aria-hidden="true"></span>
+                        <span class="cia-item__texto">Todas las consultas</span>
+                        <span class="cia-item__meta">@_conversaciones.Count</span>
+                    </button>
+                    @foreach (var p in _proyectos)
+                    {
+                        <div class="cia-item-fila">
+                            <button type="button" class="cia-item @(_filtroProyecto == p.IdProyecto ? "cia-item--activo" : "")" @onclick="() => FiltrarProyecto(p.IdProyecto)">
+                                <span class="cia-punto" style="background: @p.Color" aria-hidden="true"></span>
+                                <span class="cia-item__texto">@p.Nombre</span>
+                                <span class="cia-item__meta">@p.Conversaciones</span>
+                            </button>
+                            <button type="button" class="cia-icono cia-icono--oculto" aria-label="@($"Borrar el proyecto {p.Nombre}")" title="Borrar proyecto" @onclick="() => _borrarProyecto = p"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </div>
+                    }
+                </section>
+
+                <section class="cia-grupo">
+                    <h2>Fijadas</h2>
+                    @foreach (var c in Visibles.Where(c => c.Fijada))
+                    {
+                        <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
+                            <i class="bi bi-pin-angle-fill cia-pin" aria-hidden="true"></i>
+                            <span class="cia-item__texto">@c.Titulo</span>
+                        </button>
+                    }
+                    @if (!Visibles.Any(c => c.Fijada))
+                    {
+                        <p class="cia-vacio">No hay consultas fijadas@(_filtroProyecto is null ? "" : " en este proyecto").</p>
+                    }
+                </section>
+
+                <section class="cia-grupo">
+                    <h2>Recientes</h2>
+                    @foreach (var c in Visibles.Where(c => !c.Fijada).Take(_verMasRecientes ? 200 : 15))
+                    {
+                        <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
+                            <span class="cia-punto cia-punto--chico" style="background: @ColorProyecto(c.IdProyecto)" aria-hidden="true"></span>
+                            <span class="cia-item__texto">@c.Titulo</span>
+                            <span class="cia-item__meta">@FechaCorta(c.FechaUltimo)</span>
+                        </button>
+                    }
+                    @if (!_verMasRecientes && Visibles.Count(c => !c.Fijada) > 15)
+                    {
+                        <button type="button" class="cia-link" @onclick="() => _verMasRecientes = true">Ver todas</button>
+                    }
+                    @if (!Visibles.Any(c => !c.Fijada))
+                    {
+                        <p class="cia-vacio">@(string.IsNullOrWhiteSpace(_buscar) ? "Todavía no hay consultas." : "Ninguna consulta coincide con la búsqueda.")</p>
+                    }
+                </section>
+
+                <section class="cia-grupo">
+                    <h2>Consultas frecuentes</h2>
+                    @foreach (var f in _frecuentes)
+                    {
+                        <div class="cia-frecuente @(_frecuente?.IdFrecuente == f.IdFrecuente ? "cia-frecuente--activa" : "")">
+                            <button type="button" class="cia-frecuente__abrir" @onclick="() => AbrirFrecuenteAsync(f)">
+                                <span class="cia-frecuente__nombre">@f.Nombre</span>
+                                <span class="cia-frecuente__meta">@(f.UltimaEjecucion is DateTime u ? "Actualizada " + FechaHoraCorta(u) : "Sin ejecutar") · sin créditos</span>
+                            </button>
+                            <button type="button" class="cia-icono" aria-label="@($"Actualizar {f.Nombre}")" title="Actualizar (sin créditos)" disabled="@_ocupado" @onclick="() => EjecutarFrecuenteAsync(f)"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+                            <button type="button" class="cia-icono cia-icono--oculto" aria-label="@($"Borrar {f.Nombre}")" title="Borrar" @onclick="() => _borrarFrecuente = f"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </div>
+                    }
+                    @if (_frecuentes.Count == 0)
+                    {
+                        <p class="cia-vacio">Guardá una respuesta como frecuente para repetirla con datos al día, sin gastar créditos.</p>
+                    }
+                </section>
+            </aside>
+
+            <section class="cia-main">
+                @if (_frecuente is not null)
+                {
+                    <header class="cia-cabecera">
+                        <div class="cia-cabecera__titulos">
+                            <h1>@_frecuente.Nombre</h1>
+                            <div class="cia-cabecera__meta">Consulta frecuente · @(_frecuente.Ejecutada is DateTime e ? "datos del " + e.ToString("dd/MM/yyyy HH:mm") : "sin ejecutar") · sin créditos</div>
+                        </div>
+                        <div class="cia-cabecera__acciones">
+                            <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi-arrow-clockwise" Loading="@_ocupado" OnClick="_ => EjecutarFrecuenteAsync(null)">Actualizar</AlfaButton>
+                        </div>
+                    </header>
+                    <div class="cia-hilo">
+                        @if (_frecuente.Herramientas.Count == 0)
+                        {
+                            <AlfaEmptyState Title="Todavía no se ejecutó" Message="Tocá Actualizar para traer los datos de hoy." />
+                        }
+                        @foreach (var l in _frecuente.Herramientas)
+                        {
+                            @Tabla(l)
+                        }
+                    </div>
+                }
+                else
+                {
+                    @if (_actual is not null)
+                    {
+                        <header class="cia-cabecera">
+                            <div class="cia-cabecera__titulos">
+                                <h1>@_actual.Titulo</h1>
+                                <div class="cia-cabecera__meta">
+                                    <span class="cia-punto cia-punto--chico" style="background: @ColorProyecto(_actual.IdProyecto)" aria-hidden="true"></span>
+                                    <span>@NombreProyecto(_actual.IdProyecto)</span>
+                                    <span>·</span>
+                                    <span>@FechaCorta(_actual.FechaUltimo)</span>
+                                </div>
+                            </div>
+                            <div class="cia-cabecera__acciones">
+                                <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="@(_actual.Fijada ? "bi-pin-angle-fill" : "bi-pin-angle")" OnClick="_ => FijarAsync()">@(_actual.Fijada ? "Desfijar" : "Fijar")</AlfaButton>
+                                <AlfaActionMenu Items="MenuMover" TriggerLabel="Mover a proyecto" TriggerIcon="bi bi-folder-symlink" MenuLabel="Mover a proyecto" />
+                                <AlfaActionMenu Items="MenuMas" TriggerLabel="Más opciones" />
+                            </div>
+                        </header>
+                    }
+
+                    <div class="cia-hilo" aria-live="polite">
+                        @if (_actual is null && _mensajes.Count == 0 && _pendiente is null)
+                        {
+                            <div class="cia-bienvenida">
+                                <span class="cia-avatar cia-avatar--grande" aria-hidden="true">α</span>
+                                <h1>¿Qué querés saber de tu negocio?</h1>
+                                <p>Preguntá por ventas, compras, stock, clientes, proveedores o deudas de esta base. Las respuestas salen de tus datos, con importes netos de IVA.</p>
+                            </div>
+                        }
+                        @foreach (var m in _mensajes)
+                        {
+                            <article class="cia-mensaje">
+                                <div class="cia-pregunta">@m.Pregunta</div>
+                                <div class="cia-respuesta">
+                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <div class="cia-respuesta__cuerpo">
+                                        @if (m.Herramientas.Count > 0)
+                                        {
+                                            <span class="cia-chip-consulta"><i class="bi bi-database" aria-hidden="true"></i> Consultó: @string.Join(", ", m.Herramientas.Select(h => h.Titulo).Distinct()) · @Segundos(m.DuracionMs)</span>
+                                        }
+                                        @if (m.Error is not null)
+                                        {
+                                            <div class="cia-nota cia-nota--error" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>@m.Error</span></div>
+                                        }
+                                        else
+                                        {
+                                            <div class="cia-texto">@Markdown(m.Respuesta)</div>
+                                            @foreach (var l in TablasDe(m))
+                                            {
+                                                @Tabla(l)
+                                            }
+                                            <div class="cia-acciones">
+                                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-clipboard" OnClick="_ => CopiarAsync(m)">Copiar</AlfaButton>
+                                                @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda))
+                                                {
+                                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-bookmark-plus" OnClick="_ => AbrirGuardarFrecuente(m)">Guardar como consulta frecuente</AlfaButton>
+                                                }
+                                                @if (_ctx.Permisos.VeCreditos && m.Creditos is decimal cred)
+                                                {
+                                                    <span class="cia-creditos-msg">@cred.ToString("0.##") créditos</span>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </article>
+                        }
+                        @if (_pendiente is not null)
+                        {
+                            <article class="cia-mensaje">
+                                <div class="cia-pregunta">@_pendiente</div>
+                                <div class="cia-respuesta">
+                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Consultando tus datos…</span></div>
+                                </div>
+                            </article>
+                        }
+                    </div>
+
+                    <div class="cia-composer">
+                        @if (_actual is null && _mensajes.Count == 0)
+                        {
+                            <div class="cia-sugerencias">
+                                @foreach (var s in Sugerencias)
+                                {
+                                    <button type="button" class="cia-sugerencia" disabled="@_ocupado" @onclick="() => PreguntarAsync(s)">@s</button>
+                                }
+                            </div>
+                        }
+                        <div class="cia-caja">
+                            <label for="cia-pregunta" class="visually-hidden">Escribí tu consulta</label>
+                            <textarea id="cia-pregunta" rows="2" maxlength="2000" disabled="@_ocupado"
+                                      placeholder="Escribí tu consulta… por ejemplo: ¿cuánto le vendí a un cliente este año, mes por mes?"
+                                      @bind="_pregunta" @bind:event="oninput" @onkeydown="TeclaAsync"></textarea>
+                            <div class="cia-caja__pie">
+                                @if (_actual is null)
+                                {
+                                    <label for="cia-proyecto" class="cia-caja__label">Proyecto</label>
+                                    <select id="cia-proyecto" class="cia-select" @bind="_proyectoNueva">
+                                        <option value="">Sin proyecto</option>
+                                        @foreach (var p in _proyectos)
+                                        {
+                                            <option value="@p.IdProyecto">@p.Nombre</option>
+                                        }
+                                    </select>
+                                }
+                                <span class="cia-caja__ayuda">Solo datos de esta base · importes netos de IVA · Ctrl+Enter para enviar</span>
+                                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-arrow-right" Loading="@_ocupado" Disabled="@(string.IsNullOrWhiteSpace(_pregunta))" OnClick="_ => PreguntarAsync(null)">Enviar</AlfaButton>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+<AlfaDialog Open="@_dialogo.HasValue" Title="@TituloDialogo" Size="AlfaDialogSize.Sm" Loading="@_ocupado" ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
+    <ChildContent>
+        <AlfaInput Label="Nombre" Value="@_textoDialogo" ValueChanged="x => _textoDialogo = x ?? string.Empty" MaxLength="150" />
+        @if (_dialogo == Dialogo.Frecuente)
+        {
+            <p class="gd-hint">Se guarda qué datos se consultaron. Al actualizarla se vuelven a traer, sin pasar por la IA y sin gastar créditos. Las fechas como "este mes" o "hoy" se corren solas.</p>
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_ocupado" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@_ocupado" OnClick="_ => ConfirmarDialogoAsync()">Grabar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+<AlfaConfirmDialog Open="@(_borrarConversacion || _borrarProyecto is not null || _borrarFrecuente is not null)" Title="@TituloBorrar" Message="@MensajeBorrar"
+                   ConfirmLabel="Borrar" Icon="bi-trash" Loading="@_ocupado" OnConfirm="BorrarConfirmadoAsync" OnCancel="CancelarBorrar" />
+
+@code {
+    private enum Dialogo { Proyecto, Renombrar, Frecuente }
+
+    private ConsultasIaContextoDto? _ctx;
+    private List<ConsultasIaProyectoDto> _proyectos = [];
+    private List<ConsultasIaConversacionDto> _conversaciones = [];
+    private List<ConsultasIaFrecuenteDto> _frecuentes = [];
+    private ConsultasIaConversacionDto? _actual;
+    private List<ConsultasIaMensajeDto> _mensajes = [];
+    private ConsultasIaFrecuenteResultadoDto? _frecuente;
+    private int? _filtroProyecto;
+    private string _proyectoNueva = string.Empty;
+    private string _buscar = string.Empty;
+    private string _pregunta = string.Empty;
+    private string? _pendiente;
+    private bool _ocupado, _verMasRecientes;
+    private readonly HashSet<string> _tablasCompletas = [];
+    private AppUiMessage? _feedback;
+    private PageHeaderConfig? _header;
+    private Dialogo? _dialogo;
+    private string _textoDialogo = string.Empty;
+    private string? _errorDialogo;
+    private ConsultasIaMensajeDto? _mensajeFrecuente;
+    private bool _borrarConversacion;
+    private ConsultasIaProyectoDto? _borrarProyecto;
+    private ConsultasIaFrecuenteDto? _borrarFrecuente;
+
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private IEnumerable<ConsultasIaConversacionDto> Visibles => _conversaciones.Where(c => _filtroProyecto is null || c.IdProyecto == _filtroProyecto);
+    private string MesActual => DateTime.Today.ToString("MMMM", Ar);
+
+    private IEnumerable<string> Sugerencias => _ctx?.Permisos.VeCostos == true
+        ? ["Ventas de este mes por vendedor", "¿Qué artículo me dejó más ganancia este mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"]
+        : ["Ventas de este mes por vendedor", "¿Cuáles son los 10 artículos más vendidos del mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        UpdateHeader();
+        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        if (!r.Success) { _feedback = r.Feedback; _ctx = new ConsultasIaContextoDto { Motivo = r.Feedback?.Message }; UpdateHeader(); return; }
+        _ctx = r.Value;
+        if (_ctx!.Disponible) await RecargarListasAsync();
+        UpdateHeader();
+    }
+
+    private async Task RecargarListasAsync()
+    {
+        var r = await UiOps.RunAsync(async () =>
+        {
+            _proyectos = (await Service.GetProyectosAsync()).ToList();
+            _conversaciones = (await Service.GetConversacionesAsync(_buscar)).ToList();
+            _frecuentes = (await Service.GetFrecuentesAsync()).ToList();
+        }, "Consultas con IA");
+        if (!r.Success) _feedback = r.Feedback;
+    }
+
+    private async Task RecargarContextoAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        if (r.Success && r.Value!.Disponible) _ctx = r.Value;
+    }
+
+    // ---- navegación ----------------------------------------------------------------------------------------------
+    private Task NuevaConsulta()
+    {
+        _actual = null; _mensajes = []; _frecuente = null; _pregunta = string.Empty; _tablasCompletas.Clear();
+        _proyectoNueva = _filtroProyecto?.ToString() ?? string.Empty;
+        UpdateHeader();
+        return Task.CompletedTask;
+    }
+
+    private void FiltrarProyecto(int? id) { _filtroProyecto = id; _proyectoNueva = id?.ToString() ?? string.Empty; }
+
+    private async Task AbrirAsync(ConsultasIaConversacionDto c)
+    {
+        if (_ocupado) return;
+        _frecuente = null;
+        var r = await UiOps.RunAsync(() => Service.GetMensajesAsync(c.IdConversacion), "No se pudo abrir la consulta");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _actual = c; _mensajes = r.Value!.ToList(); _tablasCompletas.Clear();
+    }
+
+    private async Task AbrirFrecuenteAsync(ConsultasIaFrecuenteDto f)
+    {
+        if (_ocupado) return;
+        var r = await UiOps.RunAsync(() => Service.GetFrecuenteAsync(f.IdFrecuente), "No se pudo abrir la consulta frecuente");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _actual = null; _mensajes = []; _frecuente = r.Value; _tablasCompletas.Clear();
+        if (_frecuente!.Herramientas.Count == 0) await EjecutarFrecuenteAsync(f);
+    }
+
+    private async Task EjecutarFrecuenteAsync(ConsultasIaFrecuenteDto? f)
+    {
+        var id = f?.IdFrecuente ?? _frecuente?.IdFrecuente;
+        if (id is null || _ocupado) return;
+        _ocupado = true; UpdateHeader();
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.EjecutarFrecuenteAsync(id.Value), "No se pudo actualizar la consulta frecuente");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            _actual = null; _mensajes = []; _frecuente = r.Value; _tablasCompletas.Clear();
+            _frecuentes = (await Service.GetFrecuentesAsync()).ToList();
+        }
+        finally { _ocupado = false; UpdateHeader(); }
+    }
+
+    // ---- preguntar -----------------------------------------------------------------------------------------------
+    private async Task TeclaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey)) await PreguntarAsync(null);
+    }
+
+    private async Task PreguntarAsync(string? sugerencia)
+    {
+        var texto = (sugerencia ?? _pregunta).Trim();
+        if (texto.Length == 0 || _ocupado) return;
+        _ocupado = true; _pendiente = texto; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
+        StateHasChanged();
+        try
+        {
+            int? proyecto = int.TryParse(_proyectoNueva, out var p) ? p : null;
+            var r = await UiOps.RunAsync(() => Service.PreguntarAsync(_actual?.IdConversacion, _actual is null ? proyecto : null, texto), "No se pudo hacer la consulta");
+            if (!r.Success) { _feedback = r.Feedback; _pregunta = texto; return; }
+            var res = r.Value!;
+            _mensajes.Add(res.Mensaje);
+            _conversaciones = (await Service.GetConversacionesAsync(_buscar)).ToList();
+            _actual = _conversaciones.FirstOrDefault(c => c.IdConversacion == res.IdConversacion) ?? _actual;
+            _proyectos = (await Service.GetProyectosAsync()).ToList();
+            if (_ctx?.Permisos.VeCreditos == true) await RecargarContextoAsync();
+        }
+        finally { _pendiente = null; _ocupado = false; UpdateHeader(); }
+    }
+
+    // ---- acciones sobre la conversación --------------------------------------------------------------------------
+    private IReadOnlyList<AlfaActionMenuItem> MenuMover =>
+        _proyectos.Select(p => new AlfaActionMenuItem { Key = "p" + p.IdProyecto, Label = p.Nombre, Icon = "bi bi-folder", Active = _actual?.IdProyecto == p.IdProyecto, OnClick = () => MoverAsync(p.IdProyecto) })
+            .Append(new AlfaActionMenuItem { Key = "sin", Label = "Sin proyecto", Icon = "bi bi-folder-x", Active = _actual?.IdProyecto is null, SeparatorBefore = _proyectos.Count > 0, OnClick = () => MoverAsync(null) })
+            .Append(new AlfaActionMenuItem { Key = "nuevo", Label = "Nuevo proyecto…", Icon = "bi bi-plus-lg", OnClick = () => { AbrirNuevoProyecto(); return Task.CompletedTask; } })
+            .ToList();
+
+    private IReadOnlyList<AlfaActionMenuItem> MenuMas =>
+    [
+        new() { Key = "renombrar", Label = "Cambiar el título", Icon = "bi bi-pencil", OnClick = () => { AbrirDialogo(Dialogo.Renombrar, _actual?.Titulo ?? ""); return Task.CompletedTask; } },
+        new() { Key = "borrar", Label = "Borrar la consulta", Icon = "bi bi-trash", Danger = true, SeparatorBefore = true, OnClick = () => { _borrarConversacion = true; return Task.CompletedTask; } }
+    ];
+
+    private async Task FijarAsync()
+    {
+        if (_actual is null) return;
+        var nuevo = !_actual.Fijada;
+        var r = await UiOps.RunAsync(() => Service.FijarAsync(_actual.IdConversacion, nuevo), "No se pudo fijar la consulta");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _actual.Fijada = nuevo;
+    }
+
+    private async Task MoverAsync(int? idProyecto)
+    {
+        if (_actual is null) return;
+        var r = await UiOps.RunAsync(() => Service.MoverAsync(_actual.IdConversacion, idProyecto), "No se pudo mover la consulta");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _actual.IdProyecto = idProyecto;
+        _proyectos = (await Service.GetProyectosAsync()).ToList();
+        StateHasChanged();
+    }
+
+    private async Task CopiarAsync(ConsultasIaMensajeDto m)
+    {
+        var sb = new System.Text.StringBuilder(m.Respuesta ?? string.Empty);
+        foreach (var l in TablasDe(m))
+        {
+            sb.AppendLine().AppendLine().AppendLine(string.Join('\t', l.Columnas.Select(Etiqueta)));
+            foreach (var f in l.Filas) sb.AppendLine(string.Join('\t', f.Select(v => ConsultasIaHerramientas.Formato(v))));
+        }
+        try { await Js.InvokeVoidAsync("navigator.clipboard.writeText", sb.ToString()); _feedback = AppUiMessage.Success("Copiado", "La respuesta y sus tablas quedaron en el portapapeles."); }
+        catch (JSException) { _feedback = AppUiMessage.Error("No se pudo copiar", "El navegador no permitió usar el portapapeles."); }
+    }
+
+    private async Task ExportarAsync(ConsultasIaLlamadaDto l)
+    {
+        var archivo = ConsultasIaService.ExportarExcel(l);
+        var nombre = $"consulta-{l.Herramienta}-{DateTime.Now:yyyyMMdd-HHmm}.xlsx";
+        await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(archivo),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre);
+    }
+
+    // ---- diálogos ------------------------------------------------------------------------------------------------
+    private string TituloDialogo => _dialogo switch
+    {
+        Dialogo.Proyecto => "Nuevo proyecto",
+        Dialogo.Renombrar => "Cambiar el título",
+        Dialogo.Frecuente => "Guardar como consulta frecuente",
+        _ => ""
+    };
+
+    private void AbrirNuevoProyecto() => AbrirDialogo(Dialogo.Proyecto, string.Empty);
+
+    private void AbrirGuardarFrecuente(ConsultasIaMensajeDto m)
+    {
+        _mensajeFrecuente = m;
+        AbrirDialogo(Dialogo.Frecuente, m.Pregunta.Length > 80 ? m.Pregunta[..80] : m.Pregunta);
+    }
+
+    private void AbrirDialogo(Dialogo d, string texto) { _dialogo = d; _textoDialogo = texto; _errorDialogo = null; }
+    private void CerrarDialogo() { _dialogo = null; _mensajeFrecuente = null; }
+
+    private async Task ConfirmarDialogoAsync()
+    {
+        if (_ocupado || _dialogo is null) return;
+        _ocupado = true; _errorDialogo = null;
+        try
+        {
+            switch (_dialogo)
+            {
+                case Dialogo.Proyecto:
+                    var id = await Service.CrearProyectoAsync(_textoDialogo);
+                    if (_actual is not null && _actual.IdProyecto is null) await Service.MoverAsync(_actual.IdConversacion, id);
+                    if (_actual is not null) _actual.IdProyecto ??= id;
+                    _proyectos = (await Service.GetProyectosAsync()).ToList();
+                    if (_actual is null) _proyectoNueva = id.ToString();
+                    break;
+                case Dialogo.Renombrar when _actual is not null:
+                    await Service.RenombrarAsync(_actual.IdConversacion, _textoDialogo);
+                    _actual.Titulo = _textoDialogo.Trim();
+                    break;
+                case Dialogo.Frecuente when _mensajeFrecuente is not null:
+                    await Service.GuardarFrecuenteAsync(_mensajeFrecuente.IdMensaje, _textoDialogo);
+                    _frecuentes = (await Service.GetFrecuentesAsync()).ToList();
+                    _feedback = AppUiMessage.Success("Consulta frecuente guardada", "La ves en el panel de la izquierda; actualizala cuando quieras sin gastar créditos.");
+                    break;
+            }
+            CerrarDialogo();
+        }
+        catch (Exception ex) { _errorDialogo = ex is InvalidOperationException ? ex.Message : "No se pudo grabar."; }
+        finally { _ocupado = false; }
+    }
+
+    private string TituloBorrar => _borrarProyecto is not null ? "Borrar proyecto" : _borrarFrecuente is not null ? "Borrar consulta frecuente" : "Borrar consulta";
+    private string MensajeBorrar => _borrarProyecto is { } p ? $"Se borra el proyecto {p.Nombre}. Sus consultas no se pierden: quedan sin proyecto."
+        : _borrarFrecuente is { } f ? $"Se borra la consulta frecuente {f.Nombre}."
+        : "Se borra esta consulta del historial.";
+
+    private void CancelarBorrar() { _borrarConversacion = false; _borrarProyecto = null; _borrarFrecuente = null; }
+
+    private async Task BorrarConfirmadoAsync()
+    {
+        _ocupado = true;
+        try
+        {
+            var r = await UiOps.RunAsync(async () =>
+            {
+                if (_borrarProyecto is { } p)
+                {
+                    await Service.BorrarProyectoAsync(p.IdProyecto);
+                    if (_filtroProyecto == p.IdProyecto) _filtroProyecto = null;
+                    if (_actual?.IdProyecto == p.IdProyecto) _actual.IdProyecto = null;
+                }
+                else if (_borrarFrecuente is { } f)
+                {
+                    await Service.BorrarFrecuenteAsync(f.IdFrecuente);
+                    if (_frecuente?.IdFrecuente == f.IdFrecuente) _frecuente = null;
+                }
+                else if (_actual is not null)
+                {
+                    await Service.BorrarAsync(_actual.IdConversacion);
+                    _actual = null; _mensajes = [];
+                }
+            }, "No se pudo borrar");
+            if (!r.Success) _feedback = r.Feedback;
+            await RecargarListasAsync();
+        }
+        finally { _ocupado = false; CancelarBorrar(); UpdateHeader(); }
+    }
+
+    // ---- tablas --------------------------------------------------------------------------------------------------
+    private static IEnumerable<ConsultasIaLlamadaDto> TablasDe(ConsultasIaMensajeDto m)
+    {
+        var ok = m.Herramientas.Where(h => h.Error is null && h.Columnas.Count > 0).ToList();
+        return ok.Any(h => !h.EsBusqueda) ? ok.Where(h => !h.EsBusqueda) : ok;
+    }
+
+    private const int FilasIniciales = 50;
+
+    private RenderFragment Tabla(ConsultasIaLlamadaDto l) => __builder =>
+    {
+        var clave = l.GetHashCode().ToString();
+        var todas = _tablasCompletas.Contains(clave);
+        var numericas = Enumerable.Range(0, l.Columnas.Count).Select(i => l.Filas.Any(f => i < f.Count && ConsultasIaHerramientas.EsNumero(f[i]))).ToList();
+        <div class="cia-tabla">
+            <div class="cia-tabla__cabecera">
+                <span>@l.Titulo · @l.Filas.Count.ToString("N0") @(l.Filas.Count == 1 ? "fila" : "filas")</span>
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-file-earmark-excel" OnClick="_ => ExportarAsync(l)">Exportar a Excel</AlfaButton>
+            </div>
+            <div class="table-scroll cia-tabla__scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            @for (var i = 0; i < l.Columnas.Count; i++)
+                            {
+                                <th scope="col" class="@(numericas[i] ? "cia-num" : "")">@Etiqueta(l.Columnas[i])</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var f in todas ? l.Filas : l.Filas.Take(FilasIniciales))
+                        {
+                            <tr>
+                                @for (var i = 0; i < f.Count; i++)
+                                {
+                                    <td class="@(numericas[i] ? "cia-num" : "")">@ConsultasIaHerramientas.Formato(f[i])</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!todas && l.Filas.Count > FilasIniciales)
+            {
+                <button type="button" class="cia-link" @onclick="() => _tablasCompletas.Add(clave)">Ver las @l.Filas.Count.ToString("N0") filas</button>
+            }
+            @if (l.Totales is { Count: > 0 } tot)
+            {
+                <dl class="cia-totales">
+                    @foreach (var (k, v) in tot)
+                    {
+                        <div><dt>@Etiqueta(k)</dt><dd>@ConsultasIaHerramientas.Formato(v)</dd></div>
+                    }
+                </dl>
+            }
+            @foreach (var a in l.Advertencias)
+            {
+                <div class="cia-nota" role="note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>@a</span></div>
+            }
+        </div>
+    };
+
+    /// <summary>"MargenPct" → "Margen %", "VentasA" → "Ventas A", "ClienteCodigo" → "Cliente código".</summary>
+    private static string Etiqueta(string columna)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < columna.Length; i++)
+        {
+            var ch = columna[i];
+            if (i > 0 && char.IsUpper(ch) && (char.IsLower(columna[i - 1]) || char.IsDigit(columna[i - 1]))) sb.Append(' ').Append(char.ToLowerInvariant(ch));
+            else if (i > 0 && char.IsDigit(ch) && !char.IsDigit(columna[i - 1])) sb.Append(' ').Append(ch);
+            else sb.Append(ch);
+        }
+        var t = sb.ToString().Replace(" pct", " %").Replace("_", " ");
+        // Las letras sueltas finales (períodos A / B) van en mayúscula.
+        if (t.Length > 2 && t[^2] == ' ' && char.IsLetter(t[^1])) t = t[..^1] + char.ToUpperInvariant(t[^1]);
+        return t;
+    }
+
+    // ---- formato -------------------------------------------------------------------------------------------------
+    private static MarkupString Markdown(string? texto) => new(Markdig.Markdown.ToHtml(texto ?? string.Empty, Pipeline));
+    private static string Segundos(int? ms) => ms is int v ? (v / 1000m).ToString("0.0", Ar) + " s" : "";
+    private static string FechaCorta(DateTime d) => d.Date == DateTime.Today ? "Hoy " + d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "Ayer" : d.ToString("dd/MM");
+    private static string FechaHoraCorta(DateTime d) => d.Date == DateTime.Today ? "hoy " + d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "ayer " + d.ToString("HH:mm") : d.ToString("dd/MM HH:mm");
+    private string ColorProyecto(int? id) => _proyectos.FirstOrDefault(p => p.IdProyecto == id)?.Color is { Length: > 0 } c ? c : "var(--alfa-border-strong)";
+    private string NombreProyecto(int? id) => _proyectos.FirstOrDefault(p => p.IdProyecto == id)?.Nombre ?? "Sin proyecto";
+
+    private Task IrAConfiguracion() { Nav.NavigateTo(RouteContext.BuildRoute("/consultas-ia/configuracion")); return Task.CompletedTask; }
+
+    private async Task CambiarBusqueda(string texto)
+    {
+        _buscar = texto;
+        var r = await UiOps.RunAsync(() => Service.GetConversacionesAsync(_buscar), "No se pudo buscar");
+        if (r.Success) _conversaciones = r.Value!.ToList(); else _feedback = r.Feedback;
+        UpdateHeader();
+        StateHasChanged();
+    }
+
+    private void UpdateHeader() => PageHeader.Set(_header = new PageHeaderConfig
+    {
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "consultas-ia",
+        Title = "Consultas con IA",
+        Breadcrumb = ["Consultas IA"],
+        TopNavigationItems = ModuleTopNavPresets.BuildConsultasIa(RouteContext, Nav, "consultas", _ctx?.PuedeConfigurar ?? false),
+        State = _ocupado ? PageHeaderState.Loading : PageHeaderState.List,
+        Search = _ctx?.Disponible == true
+            ? new PageHeaderSearchConfig { Text = _buscar, Placeholder = "Buscar en el historial (ej.: deuda, noviembre, proveedor)", OnTextChanged = CambiarBusqueda }
+            : null,
+        Actions = _ctx?.Disponible == true
+            ? [new() { Key = "nueva", Label = "Nueva consulta", Icon = "bi-plus-lg", Style = PageHeaderActionStyle.Primary, Disabled = _ocupado, OnClick = NuevaConsulta }]
+            : []
+    });
+
+    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+}

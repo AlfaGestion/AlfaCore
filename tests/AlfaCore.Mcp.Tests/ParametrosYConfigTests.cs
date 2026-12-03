@@ -1,5 +1,5 @@
-using AlfaCore.Mcp.Infra;
-using AlfaCore.Mcp.Tools;
+using AlfaCore.Dir.Infra;
+using AlfaCore.Dir.Tools;
 using Xunit;
 
 namespace AlfaCore.Mcp.Tests;

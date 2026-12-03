@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AlfaCore.Mcp.Auth;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;

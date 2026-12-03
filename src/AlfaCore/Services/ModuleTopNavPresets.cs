@@ -165,6 +165,12 @@ public static class ModuleTopNavPresets
             ("historial", "Historial", "/costos/historial")
         ]);
 
+    // Consultas con IA (2026-12-03): la pantalla de preguntas y su configuración (permisos por usuario, modelo).
+    public static IReadOnlyList<PageHeaderTopNavItem> BuildConsultasIa(IRouteContextService routeContext, NavigationManager nav, string activeKey, bool conConfiguracion = true)
+        => Build(routeContext, nav, activeKey, conConfiguracion
+            ? [("consultas", "Consultas", "/consultas-ia"), ("configuracion", "Configuración", "/consultas-ia/configuracion")]
+            : [("consultas", "Consultas", "/consultas-ia")]);
+
     // Mismas entradas que el sidebar legacy de Consultas.
     public static IReadOnlyList<PageHeaderTopNavItem> BuildConsultas(IRouteContextService routeContext, NavigationManager nav, string activeKey)
         => Build(routeContext, nav, activeKey,

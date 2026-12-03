@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.WebUtilities;
 

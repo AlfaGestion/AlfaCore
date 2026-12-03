@@ -1,4 +1,4 @@
-using AlfaCore.Mcp.Security;
+using AlfaCore.Dir.Security;
 using Xunit;
 
 namespace AlfaCore.Mcp.Tests;

@@ -1,5 +1,5 @@
-using AlfaCore.Mcp.Infra;
-using AlfaCore.Mcp.Tools;
+using AlfaCore.Dir.Infra;
+using AlfaCore.Dir.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using Xunit;

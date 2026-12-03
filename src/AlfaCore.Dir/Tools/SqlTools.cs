@@ -1,10 +1,10 @@
 using System.ComponentModel;
-using AlfaCore.Mcp.Infra;
-using AlfaCore.Mcp.Security;
+using AlfaCore.Dir.Infra;
+using AlfaCore.Dir.Security;
 using Microsoft.Data.SqlClient;
 using ModelContextProtocol.Server;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>Consulta libre (acotada) y descripcion del esquema, para preguntas que las herramientas de negocio no cubren.</summary>
 [McpServerToolType]

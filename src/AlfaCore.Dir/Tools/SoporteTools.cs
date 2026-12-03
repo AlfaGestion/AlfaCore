@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using ModelContextProtocol.Server;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>
 /// Soporte y atencion al cliente: tickets, conversaciones (WhatsApp, web, redes), encuestas de satisfaccion y partes de horas.

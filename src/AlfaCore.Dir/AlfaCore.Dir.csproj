@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Herramientas de consulta de solo lectura sobre el esquema dir (ventas, compras, fichas, soporte, SQL validado),
+    su infraestructura (configuracion IA_MCP_*, ejecucion SQL, auditoria) y el validador de SELECT.
+    La usan el servidor MCP (AlfaCore.Mcp) y AlfaCore (Consultas con IA). No depende de ninguno de los dos.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AlfaCore.Dir</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Los archivos vienen de un proyecto web (AlfaCore.Mcp), que importaba esto implicitamente. -->
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.35" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="170.191.0" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+  </ItemGroup>
+
+</Project>

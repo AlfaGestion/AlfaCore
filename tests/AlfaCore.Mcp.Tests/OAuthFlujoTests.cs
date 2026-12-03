@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AlfaCore.Mcp.Auth;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
@@ -201,6 +201,16 @@ public class OAuthFlujoTests : IClassFixture<OAuthApp>
         var texto = await lista.Content.ReadAsStringAsync();
         foreach (var herramienta in new[] { "ventas_resumen", "ranking_articulos", "comparar_periodos", "clientes_top", "deuda_clientes", "stock_critico", "consultar_sql" })
             Assert.Contains(herramienta, texto);
+        // Las herramientas viven en AlfaCore.Dir (compartidas con AlfaCore): el servidor tiene que publicarlas todas.
+        var declaradas = typeof(AlfaCore.Dir.Tools.NegocioTools).Assembly.GetTypes()
+            .SelectMany(t => t.GetMethods())
+            .Select(m => m.GetCustomAttributes(typeof(ModelContextProtocol.Server.McpServerToolAttribute), false).FirstOrDefault())
+            .OfType<ModelContextProtocol.Server.McpServerToolAttribute>()
+            .Select(a => a.Name!)
+            .ToList();
+        Assert.True(declaradas.Count >= 26, $"Se esperaban al menos 26 herramientas declaradas y hay {declaradas.Count}.");
+        foreach (var herramienta in declaradas)
+            Assert.Contains("\"" + herramienta + "\"", texto);
 
         // El token lleva lo esperado.
         var jwt = new JsonWebTokenHandler().ReadJsonWebToken(access);

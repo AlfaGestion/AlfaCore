@@ -1,7 +1,7 @@
 using System.Threading.RateLimiting;
 using AlfaCore.Mcp.Auth;
-using AlfaCore.Mcp.Infra;
-using AlfaCore.Mcp.Tools;
+using AlfaCore.Dir.Infra;
+using AlfaCore.Dir.Tools;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using ModelContextProtocol.AspNetCore.Authentication;
@@ -139,7 +139,7 @@ builder.Services
             "Si una respuesta trae 'advertencias', comunicarlas al usuario: pueden afectar la confiabilidad del margen.";
     })
     .WithHttpTransport(options => options.Stateless = true)   // sin sesiones: cada request es independiente (escala detras de un proxy)
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly(typeof(NegocioTools).Assembly);   // las herramientas viven en AlfaCore.Dir (compartidas con AlfaCore)
 
 var app = builder.Build();
 

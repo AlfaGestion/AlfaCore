@@ -1,0 +1,55 @@
+/* Consultas con IA · configuración (diseño 2026-12-03). */
+.ciac-tarjetas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
+@media (max-width: 900px) { .ciac-tarjetas { grid-template-columns: minmax(0, 1fr); } }
+
+.ciac-tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+    background: var(--alfa-bg-surface);
+}
+.ciac-tarjeta--tabla { padding: 0; gap: 0; overflow: hidden; }
+.ciac-tarjeta h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--alfa-text-primary); }
+.ciac-tabla-titulo { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; }
+
+.ciac-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--alfa-text-secondary); }
+
+.ciac-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ciac-datos div { display: flex; flex-direction: column; gap: 4px; }
+.ciac-datos span { font-size: 12px; color: var(--alfa-text-secondary); }
+.ciac-datos strong { font-size: 15px; color: var(--alfa-text-primary); }
+
+.ciac-barra { height: 6px; border-radius: 3px; background: var(--alfa-bg-input); overflow: hidden; }
+.ciac-barra div { height: 6px; background: var(--alfa-accent); }
+
+.ciac-usuarios { min-width: 760px; }
+.ciac-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ciac-tope {
+    box-sizing: border-box;
+    width: 110px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--alfa-radius-sm);
+    border: 1px solid var(--alfa-border-default);
+    background: var(--alfa-bg-input);
+    color: var(--alfa-text-primary);
+    font: inherit;
+    font-size: 13px;
+}
+.ciac-tope:focus-visible { outline: 2px solid var(--alfa-accent); outline-offset: 2px; }
+
+.ciac-aviso {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border-radius: var(--alfa-radius-sm);
+    border: 1px solid var(--alfa-warning);
+    background: color-mix(in srgb, var(--alfa-warning) 12%, transparent);
+    color: var(--alfa-text-primary);
+    font-size: 13px;
+}

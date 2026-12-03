@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using ModelContextProtocol.Server;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>
 /// Busquedas por texto (para que el modelo resuelva "Perez" o "tornillo 8mm" a un codigo exacto) y fichas de un cliente / articulo.

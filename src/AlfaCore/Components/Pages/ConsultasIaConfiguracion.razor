@@ -1,0 +1,165 @@
+@page "/consultas-ia/configuracion"
+@page "/{idweb}/{idbase:int}/consultas-ia/configuracion"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using AlfaCore.Services.ConsultasIa
+@inject IConsultasIaConfigService Service
+@inject IAppUiOperationService UiOps
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Consultas con IA · Configuración | Alfa Gestión</PageTitle>
+
+<div class="gd-page gd ciac">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+    @if (_config is null)
+    {
+        @if (_error is null)
+        {
+            <AlfaEmptyState Loading="true" Title="Cargando" Message="Leyendo la configuración de las consultas con IA." />
+        }
+        else
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se puede configurar" Message="@_error" />
+        }
+    }
+    else
+    {
+        @if (!_config.BaseHabilitada)
+        {
+            <div class="ciac-aviso" role="note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>@_config.MotivoBase Mientras tanto nadie puede consultar, aunque tenga el permiso.</span></div>
+        }
+        <div class="ciac-tarjetas">
+            <section class="ciac-tarjeta">
+                <h2>Modelo de IA</h2>
+                <AlfaSelect Label="Para el cliente (todas sus bases)" Value="@_config.ModeloCliente" ValueChanged="x => { _config.ModeloCliente = x ?? string.Empty; }"
+                            Options="OpcionesCliente" Disabled="@(!_config.PuedeCambiarModelo)" />
+                <AlfaSelect Label="Para esta base" Value="@_config.ModeloBase" ValueChanged="x => { _config.ModeloBase = x ?? string.Empty; }"
+                            Options="OpcionesBase" Disabled="@(!_config.PuedeCambiarModelo)" />
+                <p class="ciac-nota">Lo configura ALFA NET. El modelo avanzado gasta unas 10 veces más créditos por consulta.</p>
+            </section>
+
+            <section class="ciac-tarjeta">
+                <h2>Créditos del cliente</h2>
+                <div class="ciac-datos">
+                    <div><span>Plan</span><strong>@(_config.Plan is { } plan ? $"{plan} · {_config.CreditosIncluidos:N0} por mes" : "Sin plan de créditos")</strong></div>
+                    <div><span>Usados en @DateTime.Today.ToString("MMMM", Ar)</span><strong>@_config.CreditosUsadosCliente.ToString("N0")@(_config.TopeCliente is int t ? $" de {t:N0}" : "")</strong></div>
+                </div>
+                @if (_config.TopeCliente is int tope && tope > 0)
+                {
+                    var pct = (int)Math.Min(100, _config.CreditosUsadosCliente * 100 / tope);
+                    <div class="ciac-barra" role="img" aria-label="@($"Usado el {pct} por ciento de los créditos del mes")"><div style="width: @(pct)%"></div></div>
+                }
+                <p class="ciac-nota">Se suman a los demás usos de IA del cliente (bot, informes). Las consultas frecuentes que se actualizan no gastan créditos.</p>
+            </section>
+        </div>
+
+        <section class="ciac-tarjeta ciac-tarjeta--tabla">
+            <div class="ciac-tabla-titulo">
+                <h2>Usuarios</h2>
+                <p class="ciac-nota">Quién puede usar las consultas y qué ve cada uno. Sin "Ve costos y márgenes", esas columnas no le llegan ni a la IA. El tope propio es opcional: corta a ese usuario antes que al cliente.</p>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table ciac-usuarios">
+                    <thead>
+                        <tr>
+                            <th scope="col">Usuario</th>
+                            <th scope="col">Puede usar</th>
+                            <th scope="col">Ve los créditos</th>
+                            <th scope="col">Ve costos y márgenes</th>
+                            <th scope="col">Tope propio por mes</th>
+                            <th scope="col" class="ciac-num">Usado en @DateTime.Today.ToString("MMMM", Ar)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in _config.Usuarios)
+                        {
+                            <tr>
+                                <td>@u.Usuario @if (u.Administrador) { <AlfaTag>Administrador</AlfaTag> }</td>
+                                <td><AlfaCheckbox Value="@u.PuedeUsar" ValueChanged="x => { u.PuedeUsar = x == true; }" AriaLabel="@($"{u.Usuario} puede usar Consultas con IA")" /></td>
+                                <td><AlfaCheckbox Value="@u.VeCreditos" ValueChanged="x => { u.VeCreditos = x == true; }" AriaLabel="@($"{u.Usuario} ve los créditos")" /></td>
+                                <td><AlfaCheckbox Value="@u.VeCostos" ValueChanged="x => { u.VeCostos = x == true; }" AriaLabel="@($"{u.Usuario} ve costos y márgenes")" /></td>
+                                <td>
+                                    <label class="visually-hidden" for="@($"tope-{u.Usuario}")">Tope mensual de créditos de @u.Usuario</label>
+                                    <input id="@($"tope-{u.Usuario}")" class="ciac-tope" type="number" min="0" step="1" placeholder="Sin tope"
+                                           value="@u.TopeCreditosMes" @onchange="e => CambiarTope(u, e.Value?.ToString())" />
+                                </td>
+                                <td class="ciac-num">@u.UsadoMes.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (_config.Usuarios.Count == 0)
+            {
+                <AlfaEmptyState Title="Sin usuarios" Message="No hay usuarios activos del sistema en esta base." />
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private ConsultasIaConfigDto? _config;
+    private string? _error;
+    private bool _busy;
+    private AppUiMessage? _feedback;
+    private PageHeaderConfig? _header;
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private IReadOnlyList<AlfaSelectOption> OpcionesCliente =>
+        [new("", $"Estándar del sistema ({ConsultasIaConfigService.ModeloPorDefecto})"), .. ConsultasIaConfigService.Modelos.Select(m => new AlfaSelectOption(m.Modelo, $"{m.Nombre} · {m.Modelo}"))];
+
+    private IReadOnlyList<AlfaSelectOption> OpcionesBase =>
+        [new("", "Usar el del cliente"), .. ConsultasIaConfigService.Modelos.Select(m => new AlfaSelectOption(m.Modelo, $"{m.Nombre} · {m.Modelo}"))];
+
+    protected override async Task OnInitializedAsync() { UpdateHeader(); await CargarAsync(); }
+
+    private async Task CargarAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.GetConfigAsync(), "Consultas con IA");
+        if (r.Success) { _config = r.Value; _error = null; }
+        else { _config = null; _error = r.Feedback?.Message ?? "No se pudo leer la configuración."; }
+        UpdateHeader();
+    }
+
+    private void CambiarTope(ConsultasIaUsuarioConfigDto u, string? valor)
+    {
+        u.TopeCreditosMes = int.TryParse(valor, out var n) && n >= 0 ? n : null;
+        UpdateHeader();
+    }
+
+    private async Task GrabarAsync()
+    {
+        if (_config is null || _busy) return;
+        _busy = true; UpdateHeader();
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.GuardarConfigAsync(_config), "No se pudo grabar la configuración");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            _feedback = AppUiMessage.Success("Configuración grabada", "Los cambios rigen desde la próxima consulta.");
+            await CargarAsync();
+        }
+        finally { _busy = false; UpdateHeader(); }
+    }
+
+    private Task CancelarAsync() => CargarAsync();
+
+    private void UpdateHeader() => PageHeader.Set(_header = new PageHeaderConfig
+    {
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "consultas-ia",
+        Title = "Consultas con IA · configuración",
+        Breadcrumb = ["Consultas IA", "Configuración"],
+        TopNavigationItems = ModuleTopNavPresets.BuildConsultasIa(RouteContext, Nav, "configuracion"),
+        State = _busy ? PageHeaderState.Loading : PageHeaderState.Editing,
+        Actions = _config is null ? [] :
+        [
+            new() { Key = "cancelar", Label = "Cancelar", Icon = "bi-x-lg", Style = PageHeaderActionStyle.Secondary, Disabled = _busy, OnClick = CancelarAsync },
+            new() { Key = "grabar", Label = "Grabar", Icon = "bi-check-lg", Style = PageHeaderActionStyle.Primary, Disabled = _busy, OnClick = GrabarAsync }
+        ]
+    });
+
+    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+}

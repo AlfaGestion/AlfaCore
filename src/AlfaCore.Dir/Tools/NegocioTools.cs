@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using ModelContextProtocol.Server;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>
 /// Herramientas de negocio. TODO el SQL es parametrizado y de solo lectura sobre dir.vw_*; los unicos fragmentos de texto

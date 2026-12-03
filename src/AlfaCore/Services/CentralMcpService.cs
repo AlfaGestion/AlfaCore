@@ -86,11 +86,11 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                 {
                     await cn.ExecuteAsync(new CommandDefinition(SqlCrearLogin, new { Login = login, Clave = clave }, cancellationToken: ct));
                 }
-                catch (SqlException ex) when (ex.Number is 15247 or 15151 or 229 or 262 or 300 or 916)
+                catch (SqlException ex) when (EsFaltaDePermiso(ex))
                 {
-                    throw new InvalidOperationException($"El usuario SQL registrado para esta base ({b.DbUser}) no tiene permiso para crear logins en ese servidor. " +
-                                                        "Opciones: registrar la base con un usuario administrador, o crear el login a mano con " +
-                                                        "dir-mcp/005_login_solo_lectura.sql y habilitarla con usuarios_mcp.ps1 habilitar-base.");
+                    // El usuario de la base (AW_xxx) no suele poder crear logins: se crea con el login de administración de
+                    // AlfaCore (el de AlfaGestion, el mismo con el que el alta de bases crea los AW_xxx), solo para este paso.
+                    await CrearLoginComoAdministradorAsync(b.DbServer, b.DbName, b.DbUser, login, clave, ct);
                 }
             }
 
@@ -132,6 +132,33 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
     /// (la clave ademas solo usa caracteres sin comillas ni corchetes). Si el login ya existe se le cambia la clave y se reactiva:
     /// es propio de esta base (mcp_ro_&lt;idbase&gt;), no lo usa nadie mas.
     /// </summary>
+    private static bool EsFaltaDePermiso(SqlException ex) => ex.Number is 15247 or 15151 or 229 or 262 or 300 or 916;
+
+    private async Task CrearLoginComoAdministradorAsync(string servidor, string db, string usuarioBase, string login, string clave, CancellationToken ct)
+    {
+        var admin = configuration.GetConnectionString("AlfaGestion");
+        if (string.IsNullOrWhiteSpace(admin))
+            throw new InvalidOperationException($"El usuario SQL registrado para esta base ({usuarioBase}) no tiene permiso para crear logins en ese servidor " +
+                                                "y no está configurada la conexión de administración (AlfaGestion).");
+        var cs = new SqlConnectionStringBuilder(admin)
+        {
+            DataSource = servidor, InitialCatalog = db, ConnectTimeout = 15, ApplicationName = "AlfaCore.Admin.Mcp", Pooling = false
+        }.ConnectionString;
+        try
+        {
+            await using var cn = new SqlConnection(cs);
+            await cn.OpenAsync(ct);
+            await cn.ExecuteAsync(new CommandDefinition(SqlCrearLogin, new { Login = login, Clave = clave }, cancellationToken: ct));
+        }
+        catch (SqlException ex)
+        {
+            throw new InvalidOperationException(EsFaltaDePermiso(ex) || ex.Number is 18456 or 4060
+                ? $"Ni el usuario de la base ({usuarioBase}) ni el de administración de AlfaCore pueden crear logins en {servidor}. " +
+                  "Crear el login a mano con dir-mcp/005_login_solo_lectura.sql (login " + login + ") y habilitarla con usuarios_mcp.ps1 habilitar-base."
+                : $"No se pudo crear el login {login} en {servidor}: {ex.Message}");
+        }
+    }
+
     internal const string SqlCrearLogin = """
         DECLARE @sql nvarchar(max);
         IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = @Login)

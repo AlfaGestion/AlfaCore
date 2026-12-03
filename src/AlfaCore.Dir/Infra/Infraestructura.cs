@@ -3,7 +3,7 @@ using System.Globalization;
 using Dapper;
 using Microsoft.Data.SqlClient;
 
-namespace AlfaCore.Mcp.Infra;
+namespace AlfaCore.Dir.Infra;
 
 /// <summary>Error pensado para mostrarse tal cual al usuario del MCP (mensaje corto, en español, sin detalles internos).</summary>
 public sealed class ToolUserException(string message) : Exception(message);

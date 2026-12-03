@@ -1,6 +1,6 @@
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
-namespace AlfaCore.Mcp.Security;
+namespace AlfaCore.Dir.Security;
 
 public sealed record ValidacionSql(bool Valido, string? Error);
 

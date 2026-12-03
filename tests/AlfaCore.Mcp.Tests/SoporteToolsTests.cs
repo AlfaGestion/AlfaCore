@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using AlfaCore.Mcp.Tools;
+using AlfaCore.Dir.Tools;
 using ModelContextProtocol.Server;
 using Xunit;
 

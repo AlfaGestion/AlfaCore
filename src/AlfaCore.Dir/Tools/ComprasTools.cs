@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using ModelContextProtocol.Server;
 
-namespace AlfaCore.Mcp.Tools;
+namespace AlfaCore.Dir.Tools;
 
 /// <summary>
 /// Compras y proveedores. Requieren el script 013 (dir.vw_Proveedores, vw_Compras, vw_ComprasDetalle, vw_CuentaCorrienteProveedores).

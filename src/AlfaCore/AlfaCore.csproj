@@ -41,6 +41,7 @@
     <EmbeddedResource Include="Docs\manual_conciliacion_tarjetas.md" />
     <EmbeddedResource Include="Docs\manual_cobranzas.md" />
     <EmbeddedResource Include="Docs\manual_stock_movimientos.md" />
+    <EmbeddedResource Include="Docs\manual_consultas_ia.md" />
     <EmbeddedResource Include="Docs\manual_punto_venta_salon.md" />
     <EmbeddedResource Include="Docs\manual_punto_venta_mostrador.md" />
     <EmbeddedResource Include="Docs\manual_archivos.md" />
@@ -119,6 +120,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Herramientas de consulta del esquema dir (las mismas del servidor MCP), para Consultas con IA. -->
+    <ProjectReference Include="..\AlfaCore.Dir\AlfaCore.Dir.csproj" />
   </ItemGroup>
 
   <ItemGroup>

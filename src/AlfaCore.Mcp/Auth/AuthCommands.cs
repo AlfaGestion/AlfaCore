@@ -1,4 +1,4 @@
-using AlfaCore.Mcp.Infra;
+using AlfaCore.Dir.Infra;
 using QRCoder;
 
 namespace AlfaCore.Mcp.Auth;
