@@ -2,6 +2,7 @@
 @layout AlfaCore.Components.Layout.PublicLayout
 @inherits SaaSRoutePageBase
 @using AlfaCore.Models
+@using AlfaCore.Services
 @inject AlfaCore.Services.ICentralPublicLinkService PublicLinkSvc
 @inject AlfaCore.Services.ICentralBasesService CentralBasesSvc
 @inject AlfaCore.Services.ISessionService SessionSvc
@@ -40,7 +41,15 @@
             <section class="ip-respuesta" aria-label="Respuesta al informe">
                 @if (_respondido is { } r)
                 {
-                    <p class="ip-gracias">@(r == TicketInformeRespuestaTipos.Conforme ? "¡Gracias! Registramos tu conformidad con el informe." : "¡Gracias! Recibimos tu consulta; te vamos a responder por el canal habitual.")</p>
+                    @if (r == TicketInformeRespuestaTipos.Consulta && ConWhatsApp)
+                    {
+                        <p class="ip-gracias">¡Gracias! Te abrimos WhatsApp con tu consulta: solo tenés que enviar el mensaje.</p>
+                        <a class="ip-btn ip-btn--wa" href="@LinkWhatsApp" target="_blank" rel="noopener">¿No se abrió? Abrir WhatsApp</a>
+                    }
+                    else
+                    {
+                        <p class="ip-gracias">@(r == TicketInformeRespuestaTipos.Conforme ? "¡Gracias! Registramos tu conformidad con el informe." : "¡Gracias! Recibimos tu consulta y ya le avisamos al responsable del ticket.")</p>
+                    }
                 }
                 else
                 {
@@ -52,12 +61,25 @@
                     </div>
                     <div class="ip-form">
                         <label for="ip-nombre">Tu nombre (opcional)</label>
-                        <input id="ip-nombre" type="text" maxlength="120" @bind="_nombre" />
+                        <input id="ip-nombre" type="text" maxlength="120" @bind="_nombre" @bind:event="oninput" />
                         @if (_modoConsulta)
                         {
                             <label for="ip-consulta">Tu consulta</label>
-                            <textarea id="ip-consulta" rows="4" maxlength="2000" @bind="_texto"></textarea>
-                            <button type="button" class="ip-btn ip-btn--ok" disabled="@_enviando" @onclick="() => ResponderAsync(TicketInformeRespuestaTipos.Consulta)">Enviar consulta</button>
+                            <textarea id="ip-consulta" rows="4" maxlength="2000" @bind="_texto" @bind:event="oninput"></textarea>
+                            @if (!ConWhatsApp)
+                            {
+                                <button type="button" class="ip-btn ip-btn--ok" disabled="@_enviando" @onclick="() => ResponderAsync(TicketInformeRespuestaTipos.Consulta)">Enviar consulta</button>
+                            }
+                            else if (string.IsNullOrWhiteSpace(_texto))
+                            {
+                                <button type="button" class="ip-btn ip-btn--wa" disabled>Enviar por WhatsApp</button>
+                            }
+                            else
+                            {
+                                @* El enlace abre WhatsApp en el mismo clic (un window.open después de grabar lo bloquea el navegador);
+                                   en paralelo se anota la consulta para que al responsable le llegue el aviso. *@
+                                <a class="ip-btn ip-btn--wa" href="@LinkWhatsApp" target="_blank" rel="noopener" @onclick="EnviarPorWhatsAppAsync">Enviar por WhatsApp</a>
+                            }
                         }
                     </div>
                     @if (!string.IsNullOrEmpty(_errorRespuesta)) { <p class="ip-error">@_errorRespuesta</p> }
@@ -104,6 +126,7 @@
     .ip-btn:disabled { opacity: .6; cursor: default; }
     .ip-btn--ok { background: #1f5fa8; border-color: #1f5fa8; color: #fff; }
     .ip-btn--link { margin-left: auto; }
+    .ip-btn--wa { background: #1f8f4e; border-color: #1f8f4e; color: #fff; text-decoration: none; justify-self: start; }
     .ip-form { display: grid; gap: 6px; max-width: 520px; }
     .ip-form label { font-size: 13px; color: #5b6574; }
     .ip-form input, .ip-form textarea { font: inherit; padding: 8px 10px; border: 1px solid #c9d2de; border-radius: 6px; width: 100%; box-sizing: border-box; }
@@ -148,6 +171,14 @@
         }
         finally { _enviando = false; }
     }
+
+    private string LinkWhatsApp => _informe is null ? string.Empty
+        : InformeDocumento.LinkWhatsApp(_informe.WhatsAppSoporte, _informe.MensajeWhatsAppConsulta(_nombre) + _texto.Trim());
+
+    private bool ConWhatsApp => _informe is { WhatsAppSoporte.Length: > 0 };
+
+    /// <summary>WhatsApp ya se abrió con el texto (el enlace); acá se anota la consulta para el aviso al responsable.</summary>
+    private Task EnviarPorWhatsAppAsync() => ResponderAsync(TicketInformeRespuestaTipos.Consulta);
 
     private async Task DescargarPdfAsync()
     {

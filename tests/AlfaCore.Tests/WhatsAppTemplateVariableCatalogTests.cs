@@ -408,7 +408,8 @@ public sealed class WhatsAppTemplateVariableCatalogTests
                 WhatsAppTemplateVariableCatalog.GuardiaFin,
                 WhatsAppTemplateVariableCatalog.CapacitacionTecnico, WhatsAppTemplateVariableCatalog.CapacitacionCliente,
                 WhatsAppTemplateVariableCatalog.CapacitacionTipo, WhatsAppTemplateVariableCatalog.CapacitacionFechaHora,
-                WhatsAppTemplateVariableCatalog.FacturaDetalle
+                WhatsAppTemplateVariableCatalog.FacturaDetalle,
+                WhatsAppTemplateVariableCatalog.TicketNumero, WhatsAppTemplateVariableCatalog.InformeTitulo, WhatsAppTemplateVariableCatalog.InformeLink
             }.OrderBy(x => x, StringComparer.Ordinal),
             selectableKeys.OrderBy(x => x, StringComparer.Ordinal));
     }

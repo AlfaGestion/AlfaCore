@@ -30,8 +30,8 @@ public interface ITicketInformesService
     /// <summary>Contacto, mail, teléfono y conversación sugeridos para mandar el informe publicado.</summary>
     Task<TicketInformeEnvioDto> DatosEnvioAsync(int idInforme, TicketInformeDestino destino, CancellationToken ct = default);
     Task EnviarMailAsync(TicketInformeMailRequest request, TicketInformeDestino destino, CancellationToken ct = default);
-    /// <summary>Manda el link por la conversación de WhatsApp del ticket (requiere la ventana de 24 h abierta).</summary>
-    Task EnviarWhatsAppAsync(int idInforme, string texto, string usuario, TicketInformeDestino destino, CancellationToken ct = default);
+    /// <summary>Manda el link por WhatsApp con la plantilla aprobada de informes (sale aunque la ventana de 24 h esté cerrada).</summary>
+    Task EnviarWhatsAppAsync(int idInforme, string telefono, string usuario, TicketInformeDestino destino, CancellationToken ct = default);
     /// <summary>Deja en la actividad que se abrió WhatsApp con el link (envío desde el teléfono o WhatsApp Web).</summary>
     Task RegistrarEnvioManualAsync(int idInforme, string canal, string destinatario, string usuario, CancellationToken ct = default);
     Task<IReadOnlyList<TicketInformeRespuestaDto>> RespuestasAsync(int idInforme, CancellationToken ct = default);
@@ -51,7 +51,10 @@ public sealed class TicketInformesService(
     IDocumentPdfService? pdfService = null,
     CorreoSalienteService? correo = null,
     IConversacionesService? conversaciones = null,
-    IInformeTrabajoDocumentService? documento = null) : ITicketInformesService
+    IInformeTrabajoDocumentService? documento = null,
+    IAvisosPushNotifier? avisosPush = null,
+    INotificacionesPushService? pushService = null,
+    IAppEventService? appEvents = null) : ITicketInformesService
 {
     private const int Timeout = 60;
 
@@ -215,8 +218,12 @@ public sealed class TicketInformesService(
             """, new { IdInforme = idInforme }, commandTimeout: Timeout, cancellationToken: ct));
         if (r is null) return null;
         r.Html = InformeHtmlSanitizer.Limpiar(r.Html);
+        r.WhatsAppSoporte = InformeDocumento.TelefonoWhatsApp(await CorreoSalienteService.LeerConfigAsync(cn, ClaveWhatsAppSoporte, ct)) is { Length: >= 8 } w ? w : string.Empty;
         return r;
     }
+
+    /// <summary>Número de WhatsApp de soporte para que el cliente escriba su consulta desde el informe. Vacío: no se ofrece.</summary>
+    internal const string ClaveWhatsAppSoporte = "TICKETS-INFORME-WHATSAPP-SOPORTE";
 
     public async Task RegistrarVistaAsync(int idInforme, string? navegador, CancellationToken ct = default)
     {
@@ -286,7 +293,76 @@ public sealed class TicketInformesService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { d.WhatsAppDisponible = false; }
         }
+        if (conversaciones is not null)
+        {
+            try
+            {
+                if (await PlantillaInformeAsync(cn, d.IdConversacion, ct) is { } pl)
+                {
+                    d.PlantillaWhatsApp = pl.NombreVisible.Length > 0 ? pl.NombreVisible : pl.NombreMeta;
+                    d.PlantillaWhatsAppVistaPrevia = ReclamoSaldosPlantilla.RellenarPlantilla(pl.CuerpoTexto, ValoresPlantillaInforme(pl, d));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { d.PlantillaWhatsApp = null; }
+        }
         return d;
+    }
+
+    /// <summary>Plantilla de WhatsApp de los informes: id, nombre de Meta o nombre visible. Vacía: <see cref="PlantillaWhatsAppPorDefecto"/>.</summary>
+    internal const string ClavePlantillaWhatsApp = "TICKETS-WA-INFORME-PLANTILLA";
+    public const string PlantillaWhatsAppPorDefecto = "informe_de_ticket";
+
+    /// <summary>
+    /// Plantilla aprobada y activa para mandar informes. Con conversación, entre las válidas para la WABA de su número
+    /// (incluye las aprobadas directo en Meta); sin conversación, entre las aprobadas de la base.
+    /// </summary>
+    private async Task<ConversacionPlantillaDto?> PlantillaInformeAsync(SqlConnection cn, long? idConversacion, CancellationToken ct)
+    {
+        if (conversaciones is null) return null;
+        var buscada = (await CorreoSalienteService.LeerConfigAsync(cn, ClavePlantillaWhatsApp, ct)).Trim();
+        if (buscada.Length == 0) buscada = PlantillaWhatsAppPorDefecto;
+        var candidatas = idConversacion is > 0
+            ? await conversaciones.GetTemplatesForConversationAsync(idConversacion.Value, ct)
+            : await conversaciones.GetTemplatesAsync(new ConversacionPlantillaFilters { EstadoMeta = "APPROVED" }, ct);
+        var pl = candidatas.FirstOrDefault(p => p.Activa && string.Equals(p.EstadoMeta, "APPROVED", StringComparison.OrdinalIgnoreCase)
+            && (p.IdPlantilla.ToString(CultureInfo.InvariantCulture) == buscada
+                || string.Equals(p.NombreMeta, buscada, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p.NombreVisible, buscada, StringComparison.OrdinalIgnoreCase)));
+        // El listado no trae qué variable va en cada {{N}}: se lee el detalle (las remotas de Meta no tienen).
+        return pl is { EsMetaRemota: false } ? await conversaciones.GetTemplateAsync(pl.IdPlantilla, ct) ?? pl : pl;
+    }
+
+    private static Dictionary<string, string> VariablesInforme(TicketInformeEnvioDto d)
+    {
+        var nombre = d.Contacto.Trim().Length > 0 ? d.Contacto.Trim().Split(' ')[0] : d.Cliente.Trim();
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [WhatsAppTemplateVariableCatalog.ContactName] = nombre,
+            [WhatsAppTemplateVariableCatalog.ClienteNombre] = d.Cliente.Trim(),
+            [WhatsAppTemplateVariableCatalog.TicketNumero] = d.NumeroTicket.ToString(CultureInfo.InvariantCulture),
+            [WhatsAppTemplateVariableCatalog.InformeTitulo] = Recortar(d.TituloInforme.Trim(), 150),
+            [WhatsAppTemplateVariableCatalog.InformeLink] = d.Link,
+            [WhatsAppTemplateVariableCatalog.FechaHoy] = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("es-AR"))
+        };
+    }
+
+    /// <summary>
+    /// Valores {{1}}..{{N}}: por la variable asignada a cada posición; sin asignar, el orden de la plantilla sugerida
+    /// (nombre, número de ticket, título, link). Meta rechaza valores vacíos o con saltos de línea.
+    /// </summary>
+    internal static IReadOnlyList<string> ValoresPlantillaInforme(ConversacionPlantillaDto pl, TicketInformeEnvioDto d)
+    {
+        var porKey = VariablesInforme(d);
+        string[] orden = [WhatsAppTemplateVariableCatalog.ContactName, WhatsAppTemplateVariableCatalog.TicketNumero,
+            WhatsAppTemplateVariableCatalog.InformeTitulo, WhatsAppTemplateVariableCatalog.InformeLink];
+        var n = ReclamoSaldosPlantilla.ContarVariablesPlantilla(pl.CuerpoTexto);
+        var valores = new List<string>(n);
+        for (var i = 1; i <= n; i++)
+        {
+            var key = pl.VariableMappings.TryGetValue(i, out var k) ? k : i <= orden.Length ? orden[i - 1] : string.Empty;
+            valores.Add(porKey.TryGetValue(key, out var v) && v.Length > 0 ? ReclamoSaldosPlantilla.LimpiarParaWhatsApp(v) : "-");
+        }
+        return valores;
     }
 
     public async Task EnviarMailAsync(TicketInformeMailRequest request, TicketInformeDestino destino, CancellationToken ct = default)
@@ -310,18 +386,44 @@ public sealed class TicketInformesService(
         await ActividadInformeAsync(cn, request.IdInforme, $"Informe enviado por mail a {string.Join(", ", validos)}: {doc.Titulo}", usuario, ct);
     }
 
-    public async Task EnviarWhatsAppAsync(int idInforme, string texto, string usuario, TicketInformeDestino destino, CancellationToken ct = default)
+    /// <summary>
+    /// Siempre con la plantilla aprobada (TICKETS-WA-INFORME-PLANTILLA): así sale aunque hayan pasado más de 24 h desde
+    /// el último mensaje del cliente. Va por la conversación del ticket si el número es el mismo; si no, por la
+    /// conversación de ese número (se crea si no existe), así la respuesta del cliente queda en Conversaciones.
+    /// </summary>
+    public async Task EnviarWhatsAppAsync(int idInforme, string telefono, string usuario, TicketInformeDestino destino, CancellationToken ct = default)
     {
         if (conversaciones is null) throw new InvalidOperationException("WhatsApp no está disponible en este servidor.");
         var datos = await DatosEnvioAsync(idInforme, destino, ct);
         if (string.IsNullOrEmpty(datos.Link)) throw new InvalidOperationException("Publicá el informe antes de enviarlo.");
-        if (datos.IdConversacion is not > 0) throw new InvalidOperationException("El ticket no tiene una conversación de WhatsApp vinculada. Usá Abrir en WhatsApp.");
-        if (!datos.WhatsAppDisponible) throw new InvalidOperationException("Pasaron más de 24 horas desde el último mensaje del cliente: WhatsApp no deja mandar texto libre. Usá Abrir en WhatsApp o una plantilla desde Conversaciones.");
-        var mensaje = (texto ?? string.Empty).Trim();
-        if (!mensaje.Contains(datos.Link, StringComparison.Ordinal)) mensaje = (mensaje + "\n" + datos.Link).Trim();
-        await conversaciones.SendMessageAsync(new ConversacionSendMessageRequest { IdConversacion = datos.IdConversacion.Value, Texto = mensaje, UsuarioAccion = Usuario(usuario), SistemaAccion = "INFORME_TICKET" }, ct);
+        var numero = InformeDocumento.TelefonoWhatsApp(telefono);
+        var quien = Usuario(usuario);
+
+        ConversacionDetalleDto? delTicket = datos.IdConversacion is > 0 ? await conversaciones.GetConversationAsync(datos.IdConversacion.Value, ct) : null;
+        long idConversacion;
+        if (delTicket is not null && (numero.Length == 0 || InformeDocumento.TelefonoWhatsApp(delTicket.TelefonoWhatsApp) == numero))
+            idConversacion = delTicket.IdConversacion;
+        else
+        {
+            if (numero.Length < 8) throw new InvalidOperationException("Escribí el celular del cliente con código de área (ej. 11 1234-5678).");
+            idConversacion = (await conversaciones.CreateOrGetWhatsAppConversationAsync(new ConversacionCrearWhatsAppRequest
+            {
+                TelefonoWhatsApp = "+" + numero, IdNumeroWhatsApp = delTicket?.IdNumeroWhatsApp, UsuarioAccion = quien, SistemaAccion = "INFORME_TICKET"
+            }, ct)).IdConversacion;
+        }
+
         await using var cn = await AbrirAsync(ct);
-        await ActividadInformeAsync(cn, idInforme, $"Informe enviado por WhatsApp (conversación del ticket): {datos.TituloInforme}", Usuario(usuario), ct);
+        var plantilla = await PlantillaInformeAsync(cn, idConversacion, ct)
+            ?? throw new InvalidOperationException("No hay una plantilla de WhatsApp aprobada para mandar informes. Creala con «Crear plantilla para informes», enviala a aprobación y, cuando Meta la apruebe, ya se puede enviar.");
+        var valores = ValoresPlantillaInforme(plantilla, datos);
+        await conversaciones.SendTemplateMessageAsync(new ConversacionPlantillaSendRequest
+        {
+            IdConversacion = idConversacion, IdPlantilla = plantilla.IdPlantilla, NombreMeta = plantilla.NombreMeta, Idioma = plantilla.Idioma,
+            EsMetaRemota = plantilla.EsMetaRemota, ValoresVariables = [.. valores],
+            UsuarioAccion = quien, SistemaAccion = "INFORME_TICKET"
+        }, ct);
+        var a = numero.Length > 0 ? $" a +{numero}" : delTicket is not null ? " (conversación del ticket)" : string.Empty;
+        await ActividadInformeAsync(cn, idInforme, $"Informe enviado por WhatsApp{a}: {datos.TituloInforme}", quien, ct);
     }
 
     public async Task RegistrarEnvioManualAsync(int idInforme, string canal, string destinatario, string usuario, CancellationToken ct = default)
@@ -366,6 +468,44 @@ public sealed class TicketInformesService(
             : $"{quien} hizo una consulta sobre el informe: {x}";
         await ActividadAsync(cn, tx, idTicket, descripcion, "Cliente (informe)", ct);
         await tx.CommitAsync(ct);
+        await AvisarRespuestaAsync(cn, idInforme, t, n, x, ct);
+    }
+
+    /// <summary>
+    /// Push al responsable del ticket cuando el cliente responde (regla en <see cref="TicketInformeAvisos"/>; la campana
+    /// usa la misma). Nunca corta la respuesta del cliente: un fallo queda en AUX_ERR.
+    /// </summary>
+    private async Task AvisarRespuestaAsync(SqlConnection cn, int idInforme, string tipo, string nombre, string texto, CancellationToken ct)
+    {
+        try
+        {
+            var d = await cn.QueryFirstOrDefaultAsync<(long IdTicket, int Numero, string IdTecnico, string UsuarioInforme, string Cliente)>(new CommandDefinition("""
+                SELECT t.IdTicket, t.Numero, LTRIM(RTRIM(ISNULL(t.IdTecnico, N''))), LTRIM(RTRIM(ISNULL(i.UsuarioAlta, N''))),
+                       ISNULL((SELECT TOP (1) c.RAZON_SOCIAL FROM dbo.VT_CLIENTES c WHERE LTRIM(RTRIM(c.CODIGO)) = LTRIM(RTRIM(t.ClienteCodigo))), N'')
+                FROM dbo.TICK_INFORMES i INNER JOIN dbo.TICK_TICKETS t ON t.IdTicket = i.IdTicket
+                WHERE i.IdInforme = @IdInforme;
+                """, new { IdInforme = idInforme }, cancellationToken: ct));
+            if (d.IdTicket == 0) return;
+            var quien = nombre.Length == 0 ? d.Cliente.Trim() : d.Cliente.Trim().Length == 0 ? nombre : $"{nombre} ({d.Cliente.Trim()})";
+            var titulo = TicketInformeAvisos.Titulo(tipo, d.Numero);
+            var cuerpo = TicketInformeAvisos.Detalle(tipo, quien, texto);
+            var url = $"/tickets?id={d.IdTicket.ToString(CultureInfo.InvariantCulture)}";
+            if (d.IdTecnico.Length > 0)
+            {
+                if (avisosPush is not null) await avisosPush.NotificarTecnicoAsync(d.IdTecnico, titulo, cuerpo, url, ct);
+                return;
+            }
+            if (pushService is null) return;
+            var coordinadores = TicketInformeAvisos.Coordinadores(await CorreoSalienteService.LeerConfigAsync(cn, "TICKETS-AVISO-COORDINADORES", ct));
+            var destino = coordinadores.Count > 0 ? coordinadores : d.UsuarioInforme.Length > 0 ? [d.UsuarioInforme] : [];
+            if (destino.Count > 0) await pushService.NotifyAvisoAsync(destino.ToList(), titulo, cuerpo, url, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (appEvents is not null)
+                await appEvents.LogErrorAsync("TicketInformes", "AvisoRespuesta", ex, "No se pudo avisar la respuesta del cliente al informe.",
+                    new { idInforme, tipo }, AppEventSeverity.Warning, CancellationToken.None);
+        }
     }
 
     private static async Task ActividadInformeAsync(SqlConnection cn, int idInforme, string texto, string usuario, CancellationToken ct)

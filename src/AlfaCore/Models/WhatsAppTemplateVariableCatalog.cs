@@ -70,6 +70,9 @@ public static class WhatsAppTemplateVariableCatalog
     public const string CapacitacionTipo = "capacitacion.tipo";
     public const string CapacitacionFechaHora = "capacitacion.fechaHora";
     public const string FacturaDetalle = "factura.detalle";
+    public const string TicketNumero = "ticket.numero";
+    public const string InformeTitulo = "informe.titulo";
+    public const string InformeLink = "informe.link";
 
     public const string GroupContacto = "Contacto";
     public const string GroupCliente = "Cliente";
@@ -80,6 +83,7 @@ public static class WhatsAppTemplateVariableCatalog
     public const string GroupEvento = "Evento del Calendario";
     public const string GroupCapacitacion = "Capacitación online";
     public const string GroupFacturacion = "Facturación";
+    public const string GroupTickets = "Tickets";
 
     /// <summary>Único componente de plantilla soportado por la lógica de negocio actual.</summary>
     public const string ComponenteBody = "BODY";
@@ -271,6 +275,28 @@ public static class WhatsAppTemplateVariableCatalog
             "Tipo, número, fecha y total del comprobante compartido (ej: FC 0002-00003874 A del 01/12/2026 por $ 1.774.000,00).",
             GroupFacturacion,
             RequiredContext: "Se completa sola al compartir desde Ventas → Ver comprobantes → Compartir. Si mandás la plantilla a mano desde Conversaciones, se pide el valor.",
+            CanResolveAutomaticallyInManualSend: true),
+
+        // Se completan solas al enviar un informe desde la ficha del ticket → Informes → WhatsApp.
+        new(TicketNumero,
+            "Número de ticket",
+            "Número del ticket del informe (ej: 193).",
+            GroupTickets,
+            RequiredContext: "Se completa sola al enviar un informe desde el ticket. Si mandás la plantilla a mano desde Conversaciones, se pide el valor.",
+            CanResolveAutomaticallyInManualSend: true),
+
+        new(InformeTitulo,
+            "Título del informe",
+            "Título del informe enviado al cliente.",
+            GroupTickets,
+            RequiredContext: "Se completa sola al enviar un informe desde el ticket. Si mandás la plantilla a mano desde Conversaciones, se pide el valor.",
+            CanResolveAutomaticallyInManualSend: true),
+
+        new(InformeLink,
+            "Link del informe",
+            "Dirección pública donde el cliente lee el informe y responde.",
+            GroupTickets,
+            RequiredContext: "Se completa sola al enviar un informe desde el ticket. Si mandás la plantilla a mano desde Conversaciones, se pide el valor.",
             CanResolveAutomaticallyInManualSend: true),
     ];
 

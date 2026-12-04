@@ -4036,6 +4036,9 @@ public sealed partial class ConversacionesService(
                 => Falta("Los datos de la capacitación se completan solos cuando reservan desde el enlace público; desde acá completalos a mano."),
             WhatsAppTemplateVariableCatalog.FacturaDetalle
                 => Falta("El detalle del comprobante se completa solo al compartir desde Ver comprobantes; desde acá completalo a mano."),
+            WhatsAppTemplateVariableCatalog.TicketNumero or WhatsAppTemplateVariableCatalog.InformeTitulo
+                or WhatsAppTemplateVariableCatalog.InformeLink
+                => Falta("Los datos del informe se completan solos al enviarlo desde el ticket; desde acá completalos a mano."),
             _ => Falta($"No hay resolución automática implementada para '{variableKey}'.")
         };
     }

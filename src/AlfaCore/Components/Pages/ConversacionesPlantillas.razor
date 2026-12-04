@@ -620,6 +620,11 @@ else
                 && string.Equals(nuevaFactura.ToString(), "factura", StringComparison.OrdinalIgnoreCase)
                 && IsCurrentRequest(generation, expectedBaseId, null))
                 PrecargarPlantillaFactura();
+            // ?nueva=informe-ticket (Ticket → Informes → WhatsApp sin plantilla): link al informe publicado.
+            else if (query.TryGetValue("nueva", out var nuevaInforme)
+                && string.Equals(nuevaInforme.ToString(), "informe-ticket", StringComparison.OrdinalIgnoreCase)
+                && IsCurrentRequest(generation, expectedBaseId, null))
+                PrecargarPlantillaInformeTicket();
         }
         catch (Exception)
         {
@@ -1288,6 +1293,25 @@ else
             [2] = WhatsAppTemplateVariableCatalog.FacturaDetalle
         };
         _examplesText = string.Join("\n", "Cliente Ejemplo S.A.", "FC 0001-00000123 A del 01/12/2026 por $ 150.000,00");
+        UpdatePageHeader();
+    }
+
+    private void PrecargarPlantillaInformeTicket()
+    {
+        NuevaPlantilla();
+        _form.NombreVisible = "Informe de ticket";
+        _form.NombreMeta = AlfaCore.Services.TicketInformesService.PlantillaWhatsAppPorDefecto;
+        _form.Categoria = ConversacionPlantillaCategorias.Utility;
+        _form.CuerpoTexto = "Hola {{1}}, te compartimos el informe del ticket #{{2}}: {{3}}. Podés leerlo en este link: {{4}} Desde esa página nos podés confirmar que está todo bien o hacernos una consulta.";
+        _form.PieTexto = "Enviado desde AlfaCore";
+        _form.VariableMappings = new Dictionary<int, string>
+        {
+            [1] = WhatsAppTemplateVariableCatalog.ContactName,
+            [2] = WhatsAppTemplateVariableCatalog.TicketNumero,
+            [3] = WhatsAppTemplateVariableCatalog.InformeTitulo,
+            [4] = WhatsAppTemplateVariableCatalog.InformeLink
+        };
+        _examplesText = string.Join("\n", "Solange", "193", "Actualización de reportes", "https://www.ejemplo.com/informe/informe-ejemplo");
         UpdatePageHeader();
     }
 

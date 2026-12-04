@@ -90,9 +90,15 @@ En la ficha del ticket, solapa **Informes**:
 1. Tocá [[bi:file-earmark-plus]] **Nuevo informe** para escribirlo, o [[bi:stars]] **Generar con IA** para que la IA lo redacte con lo que tiene el ticket.
 2. Revisalo y tocá [[bi:save]] **Guardar**.
 3. Tocá [[bi:link-45deg]] **Publicar y copiar link**: el informe queda disponible en un link para el cliente y el link se copia. [[bi:box-arrow-up-right]] **Ver como cliente** muestra cómo lo ve.
-4. Mandalo con [[bi:envelope]] **Enviar por mail** o [[bi:whatsapp]] **WhatsApp** ([[bi:send]] **Enviar por la conversación del ticket** o [[bi:box-arrow-up-right]] **Abrir en WhatsApp**).
+4. Mandalo con [[bi:envelope]] **Enviar por mail** o [[bi:whatsapp]] **WhatsApp** ([[bi:send]] **Enviar por WhatsApp** o [[bi:box-arrow-up-right]] **Abrir en WhatsApp**).
 
-El cliente responde desde el link con **Conforme** o **Tengo una consulta**: el informe muestra [[bi:check2-circle]] o [[bi:question-circle]] según lo que eligió. [[bi:file-earmark-pdf]] **Descargar PDF** lo baja, [[bi:eye-slash]] **Despublicar** corta el link y [[bi:trash]] **Eliminar** lo borra.
+**WhatsApp con plantilla.** [[bi:send]] **Enviar por WhatsApp** manda siempre una plantilla aprobada por Meta, así le llega al cliente aunque no haya escrito en las últimas 24 horas. En el panel se ve el mensaje tal cual le llega. La respuesta del cliente queda en Conversaciones.
+
+La primera vez no hay plantilla: tocá [[bi:plus-lg]] **Crear plantilla para informes**. Se abre **Conversaciones → Plantillas** con la plantilla ya armada (nombre, número de ticket, título y link del informe). Guardala y enviala a aprobación; cuando Meta la apruebe, el botón la usa sola. Para usar otra plantilla, poné su nombre en la configuración `TICKETS-WA-INFORME-PLANTILLA` (grupo TICKETS).
+
+El cliente responde desde el link con **Conforme** o **Tengo una consulta**: el informe muestra [[bi:check2-circle]] o [[bi:question-circle]] según lo que eligió. Además, al responsable del ticket le llega un aviso en la campana [[bi:bell]] (y una notificación en el celular o la PC si las tiene activadas) con lo que contestó el cliente. Si el ticket no tiene técnico asignado, el aviso va a los coordinadores de Tickets y, si no hay, a quien escribió el informe.
+
+Si cargás el WhatsApp de soporte en la configuración `TICKETS-INFORME-WHATSAPP-SOPORTE` (grupo TICKETS), la consulta va directo a WhatsApp: el cliente escribe su consulta en la página, toca **Enviar por WhatsApp** y se le abre WhatsApp con ese mismo texto, que empieza diciendo quién es y de qué ticket se trata. Solo tiene que enviarlo. La consulta igual queda en el ticket y el responsable recibe el aviso. [[bi:file-earmark-pdf]] **Descargar PDF** lo baja, [[bi:eye-slash]] **Despublicar** corta el link y [[bi:trash]] **Eliminar** lo borra.
 
 ## Trabajar varios tickets a la vez
 

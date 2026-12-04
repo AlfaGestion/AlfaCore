@@ -6,6 +6,7 @@
 @inject AlfaCore.Services.IAppUserSessionService AppUserSession
 @inject AlfaCore.Services.ISessionService SessionSvc
 @inject NavigationManager Nav
+@inject AlfaCore.Services.IRouteContextService RouteContext
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
@@ -41,7 +42,7 @@
                         <span class="tki-item__titulo">@i.Titulo</span>
                         <span class="tki-item__meta">
                             <span class="tki-chip @(i.Publicado ? "is-publicado" : "")">@(i.Publicado ? "Publicado" : "Borrador")</span>
-                            @(i.FechaHoraModificacion ?? i.FechaHoraAlta).ToString("dd/MM/yyyy HH:mm")
+                            @((i.FechaHoraModificacion ?? i.FechaHoraAlta).ToString("dd/MM/yyyy HH:mm"))
                         </span>
                         @if (i.Publicado)
                         {
@@ -133,14 +134,28 @@
                         <strong><i class="bi bi-whatsapp"></i> Enviar por WhatsApp</strong>
                         <label for="tki-wa-numero">Número</label>
                         <input id="tki-wa-numero" type="tel" @bind="_waNumero" @bind:event="oninput" placeholder="11 1234-5678" />
-                        <label for="tki-wa-mensaje">Mensaje</label>
-                        <textarea id="tki-wa-mensaje" rows="4" @bind="_waMensaje" @bind:event="oninput"></textarea>
+                        @if (ew.PlantillaWhatsApp is not null)
+                        {
+                            <label>Mensaje que le llega (plantilla «@ew.PlantillaWhatsApp»)</label>
+                            <p class="tki-wa-vista">@ew.PlantillaWhatsAppVistaPrevia</p>
+                        }
+                        else
+                        {
+                            <label for="tki-wa-mensaje">Mensaje (para Abrir en WhatsApp)</label>
+                            <textarea id="tki-wa-mensaje" rows="4" @bind="_waMensaje" @bind:event="oninput"></textarea>
+                        }
                         <div class="tki-acciones">
-                            @if (ew.IdConversacion is > 0)
+                            @if (ew.PlantillaWhatsApp is not null)
                             {
-                                <button type="button" class="btn btn--primary btn--sm" disabled="@(_ocupado || !ew.WhatsAppDisponible)" title="@(ew.WhatsAppDisponible ? "Sale por la conversación de WhatsApp del ticket" : "Pasaron más de 24 horas desde el último mensaje del cliente")" @onclick="EnviarWhatsAppAsync">
-                                    <i class="bi bi-send"></i> Enviar por la conversación del ticket
+                                <button type="button" class="btn btn--primary btn--sm" disabled="@(_ocupado || (ew.IdConversacion is not > 0 && InformeDocumento.TelefonoWhatsApp(_waNumero).Length < 8))" title="Sale con la plantilla aprobada: llega aunque el cliente no haya escrito en las últimas 24 horas" @onclick="EnviarWhatsAppAsync">
+                                    <i class="bi bi-send"></i> @(_ocupado ? "Enviando…" : "Enviar por WhatsApp")
                                 </button>
+                            }
+                            else
+                            {
+                                <a class="btn btn--primary btn--sm" href="@RouteContext.BuildRoute("/conversaciones/plantillas?nueva=informe-ticket")" target="_blank" rel="noopener">
+                                    <i class="bi bi-plus-lg"></i> Crear plantilla para informes
+                                </a>
                             }
                             <a class="btn btn--sm @(InformeDocumento.TelefonoWhatsApp(_waNumero).Length < 8 ? "is-disabled" : "")" href="@InformeDocumento.LinkWhatsApp(_waNumero, _waMensaje)" target="_blank" rel="noopener" @onclick="RegistrarWhatsAppManualAsync">
                                 <i class="bi bi-box-arrow-up-right"></i> Abrir en WhatsApp
@@ -148,7 +163,14 @@
                             <button type="button" class="btn btn--sm" disabled="@_ocupado" @onclick="() => _panel = null">Cancelar</button>
                         </div>
                         <small>
-                            @if (ew.IdConversacion is > 0 && !ew.WhatsAppDisponible) { <span>La conversación del ticket está fuera de las 24 horas: WhatsApp solo deja mandar plantillas. </span> }
+                            @if (ew.PlantillaWhatsApp is null)
+                            {
+                                <span>Todavía no hay una plantilla aprobada para mandar informes: WhatsApp solo deja escribirle al cliente con una plantilla. Creala, enviala a aprobación y, cuando Meta la apruebe, este botón la usa siempre. </span>
+                            }
+                            else
+                            {
+                                <span>La conversación queda en Conversaciones. </span>
+                            }
                             "Abrir en WhatsApp" abre WhatsApp (en el teléfono o WhatsApp Web) con el mensaje listo para mandar.
                         </small>
                     </div>
@@ -234,9 +256,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_htmlPendiente is null) return;
+        // Tomar el HTML antes del await: mientras se importa el módulo puede entrar otro render y, si lo leyera
+        // después, el segundo encontraría null y vaciaría el editor (pasaba al abrir el primer informe).
+        if (_htmlPendiente is not { } html) return;
+        _htmlPendiente = null;
         _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/tickets-rich-editor.js?v=20261119a");
-        var html = _htmlPendiente; _htmlPendiente = null;
         await _js.InvokeVoidAsync("setHtml", _superficie, html);
     }
 
@@ -424,12 +448,13 @@
     {
         if (_actual is not { IdInforme: > 0 } a) return;
         _ocupado = true; _feedback = null;
-        var r = await UiOps.RunAsync(async () => { await InformesSvc.EnviarWhatsAppAsync(a.IdInforme, _waMensaje, Usuario, Destino); return true; }, "No se pudo enviar por WhatsApp.");
+        StateHasChanged();
+        var r = await UiOps.RunAsync(async () => { await InformesSvc.EnviarWhatsAppAsync(a.IdInforme, _waNumero, Usuario, Destino); return true; }, "No se pudo enviar por WhatsApp.");
         _ocupado = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
         _panel = null;
         await OnActividad.InvokeAsync();
-        _feedback = new AppUiMessage { Severity = AppUiFeedbackSeverity.Success, Message = "Informe enviado por la conversación de WhatsApp del ticket." };
+        _feedback = new AppUiMessage { Severity = AppUiFeedbackSeverity.Success, Message = "Informe enviado por WhatsApp. La respuesta del cliente llega a Conversaciones." };
     }
 
     private async Task RegistrarWhatsAppManualAsync()

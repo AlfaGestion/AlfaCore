@@ -32,7 +32,13 @@ public static class AvisoTipos
     public const string Conversacion = "CONVERSACION";
     public const string AsistenteAprendizaje = "ASISTENTE_APRENDIZAJE";
     public const string CalificacionMala = "CALIFICACION_MALA";
+    public const string InformeCliente = "INFORME_CLIENTE";
 }
+
+/// <summary>Respuesta del cliente a un informe de ticket (Conforme o Consulta) desde el link público.</summary>
+public sealed record AvisoInformeRespuestaFuente(
+    long IdRespuesta, long IdTicket, int Numero, string IdTecnico, string UsuarioInforme,
+    string Tipo, string Nombre, string Texto, string Cliente, DateTime FechaHora);
 
 /// <summary>Encuesta de satisfacción respondida con "Mal" (2026-10-19).</summary>
 public sealed record AvisoCalificacionFuente(long IdEncuesta, long IdConversacion, string Contacto, string Comentario, DateTime FechaRespuesta);

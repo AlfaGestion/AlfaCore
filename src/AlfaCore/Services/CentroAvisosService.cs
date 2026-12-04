@@ -161,7 +161,15 @@ public sealed class CentroAvisosService(
             ? await GetCalificacionesMalasAsync(cn, esAdminConversaciones, tecnicos, ahora, ct)
             : [];
 
-        return ConstruirAvisos(eventos, novedades, tecnicos, usuario, leidos, ahora, tickets, tope, oportunidades, sistema, conversaciones, correcciones, calificaciones);
+        var respuestasInformes = tablas.Contains("TICK_INFORME_RESPUESTAS") && tablas.Contains("TICK_INFORMES") && tablas.Contains("TICK_TICKETS")
+            ? await GetRespuestasInformesAsync(cn, ahora, ct)
+            : [];
+        var coordinadoresTickets = respuestasInformes.Count > 0
+            ? TicketInformeAvisos.Coordinadores(await CorreoSalienteService.LeerConfigAsync(cn, "TICKETS-AVISO-COORDINADORES", ct))
+            : [];
+
+        return ConstruirAvisos(eventos, novedades, tecnicos, usuario, leidos, ahora, tickets, tope, oportunidades, sistema, conversaciones, correcciones, calificaciones,
+            respuestasInformes, coordinadoresTickets);
     }
 
     /// <summary>
@@ -188,7 +196,9 @@ public sealed class CentroAvisosService(
         IEnumerable<NovedadSistemaInfo>? sistema = null,
         IEnumerable<AvisoConversacionFuente>? conversaciones = null,
         AvisoCorreccionesFuente? correcciones = null,
-        IEnumerable<AvisoCalificacionFuente>? calificaciones = null)
+        IEnumerable<AvisoCalificacionFuente>? calificaciones = null,
+        IEnumerable<AvisoInformeRespuestaFuente>? respuestasInformes = null,
+        IReadOnlyCollection<string>? coordinadoresTickets = null)
     {
         var avisos = new List<AvisoDto>();
         var hoy = ahora.Date;
@@ -378,6 +388,25 @@ public sealed class CentroAvisosService(
             });
         }
 
+        // Respuesta del cliente a un informe de ticket (2026-12-04): Conforme o Consulta, al responsable del ticket
+        // (regla en TicketInformeAvisos).
+        foreach (var r in respuestasInformes ?? [])
+        {
+            if (r.FechaHora < ahora.AddDays(-DiasAvisoAlta)
+                || !TicketInformeAvisos.EsParaUsuario(r.IdTecnico, r.UsuarioInforme, tecnicosDelUsuario, usuario, coordinadoresTickets ?? []))
+                continue;
+            var quien = string.IsNullOrWhiteSpace(r.Nombre) ? r.Cliente : string.IsNullOrWhiteSpace(r.Cliente) ? r.Nombre : $"{r.Nombre.Trim()} ({r.Cliente.Trim()})";
+            avisos.Add(new AvisoDto
+            {
+                Clave = $"tkinf:{r.IdRespuesta.ToString(CultureInfo.InvariantCulture)}",
+                Tipo = AvisoTipos.InformeCliente,
+                Titulo = TicketInformeAvisos.Titulo(r.Tipo, r.Numero),
+                Detalle = TicketInformeAvisos.Detalle(r.Tipo, quien, r.Texto),
+                FechaHora = r.FechaHora,
+                Ruta = $"/tickets?id={r.IdTicket.ToString(CultureInfo.InvariantCulture)}"
+            });
+        }
+
         // Correcciones del asistente para aprobar (2026-10-15): un aviso con la cantidad; la clave lleva
         // la última, así que una corrección nueva vuelve a avisar aunque se haya marcado leído el anterior.
         if (correcciones is { Pendientes: > 0 } corr)
@@ -487,7 +516,8 @@ public sealed class CentroAvisosService(
             WHERE name IN (N'CAL_EVENTOS', N'CAL_RECORDATORIOS', N'CAL_RESERVAS_REUNION',
                            N'ALFACORE_NOVEDADES', N'ALFACORE_NOVEDADES_LECTURAS', N'ALFACORE_AVISOS_LEIDOS',
                            N'TICK_TICKETS', N'TICK_ESTADOS', N'CRM_OPORTUNIDADES', N'CRM_ETAPAS',
-                           N'CONV_CONVERSACIONES', N'CONV_ASIGNACIONES', N'CONV_ASISTENTE_CORRECCIONES', N'CONV_ENCUESTAS');
+                           N'CONV_CONVERSACIONES', N'CONV_ASIGNACIONES', N'CONV_ASISTENTE_CORRECCIONES', N'CONV_ENCUESTAS',
+                           N'TICK_INFORMES', N'TICK_INFORME_RESPUESTAS');
             """;
         var tablas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await using var cmd = new SqlCommand(sql, cn);
@@ -734,6 +764,31 @@ public sealed class CentroAvisosService(
             });
         }
         return conversaciones;
+    }
+
+    private static async Task<List<AvisoInformeRespuestaFuente>> GetRespuestasInformesAsync(SqlConnection cn, DateTime ahora, CancellationToken ct)
+    {
+        const string sql = """
+            SELECT TOP (30)
+                r.IdRespuesta, t.IdTicket, t.Numero, LTRIM(RTRIM(ISNULL(t.IdTecnico, N''))), LTRIM(RTRIM(ISNULL(i.UsuarioAlta, N''))),
+                ISNULL(r.Tipo, ''), ISNULL(r.Nombre, N''), ISNULL(r.Texto, N''),
+                ISNULL((SELECT TOP (1) c.RAZON_SOCIAL FROM dbo.VT_CLIENTES c WHERE LTRIM(RTRIM(c.CODIGO)) = LTRIM(RTRIM(t.ClienteCodigo))), N''),
+                r.FechaHora
+            FROM dbo.TICK_INFORME_RESPUESTAS r
+            INNER JOIN dbo.TICK_INFORMES i ON i.IdInforme = r.IdInforme
+            INNER JOIN dbo.TICK_TICKETS t ON t.IdTicket = i.IdTicket
+            WHERE r.FechaHora >= @Desde
+            ORDER BY r.FechaHora DESC;
+            """;
+        var lista = new List<AvisoInformeRespuestaFuente>();
+        await using var cmd = new SqlCommand(sql, cn);
+        cmd.Parameters.AddWithValue("@Desde", ahora.AddDays(-DiasAvisoAlta));
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct))
+            lista.Add(new AvisoInformeRespuestaFuente(
+                Convert.ToInt64(rd.GetValue(0), CultureInfo.InvariantCulture), rd.GetInt64(1), rd.GetInt32(2), rd.GetString(3), rd.GetString(4),
+                rd.GetString(5).Trim(), rd.GetString(6), rd.GetString(7), rd.GetString(8), rd.GetDateTime(9)));
+        return lista;
     }
 
     private static async Task<List<AvisoTicketFuente>> GetTicketsAsync(
