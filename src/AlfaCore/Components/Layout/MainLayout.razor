@@ -807,7 +807,7 @@ else
                     @* Las secciones que no entran pasan al menú «Más» (alfa-topbar-nav.js); así el menú nunca queda
                        debajo de los íconos de la derecha, tenga las secciones que tenga. *@
                     <nav class="alfa-app-topbar__nav" aria-label="Navegación principal" data-topnav>
-                        @foreach (var item in PageHeader.Current.TopNavigationItems.Where(TopNavItemVisible))
+                        @foreach (var item in TopNavItemsVigentes.Where(TopNavItemVisible))
                         {
                             @RenderTopNavItem(item, false)
                         }
@@ -815,10 +815,10 @@ else
                     <div class="alfa-app-topbar__more" data-topnav-more hidden>
                         <button type="button" class="alfa-app-topbar__nav-item alfa-app-topbar__more-toggle" aria-haspopup="menu" aria-expanded="false" data-topnav-more-toggle>
                             @* En celular el botón muestra la sección actual y abre todas (ver alfa-topbar-nav.js). *@
-                            <span class="alfa-app-topbar__more-label">Más</span><span class="alfa-app-topbar__more-current">@(PageHeader.Current.TopNavigationItems.Where(TopNavItemVisible).FirstOrDefault(i => i.Active)?.Label ?? "Secciones")</span><i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            <span class="alfa-app-topbar__more-label">Más</span><span class="alfa-app-topbar__more-current">@(TopNavItemsVigentes.Where(TopNavItemVisible).FirstOrDefault(i => i.Active)?.Label ?? "Secciones")</span><i class="bi bi-chevron-down" aria-hidden="true"></i>
                         </button>
                         <div class="alfa-app-topbar__more-menu" role="menu" aria-label="Más secciones" hidden data-topnav-more-menu>
-                            @foreach (var item in PageHeader.Current.TopNavigationItems.Where(TopNavItemVisible))
+                            @foreach (var item in TopNavItemsVigentes.Where(TopNavItemVisible))
                             {
                                 @RenderTopNavItem(item, true)
                             }
@@ -1427,6 +1427,16 @@ else
     // del sidebar (Instalar, Tareas, Ayuda) pasó al menú de usuario de la barra superior.
     // Incluye las páginas de módulo (/shell/{clave}, ShellWorkspacePage): son el "Ver el módulo
     // completo" del panel de cada mosaico y comparten el mismo shell que Inicio.
+    // Secciones de la barra superior: solo las del header de la pantalla actual. Inicio y las páginas de
+    // módulo (/shell/...) no tienen secciones. Una página puede volver a setear su header después de que
+    // se navegó a otra (una carga que termina tarde, después del Clear() de OnLocationChanged): sin este
+    // filtro, Inicio u otro módulo quedaban con la barra del módulo anterior (ej. Tickets).
+    private IReadOnlyList<PageHeaderTopNavItem> TopNavItemsVigentes
+        => IsAlfaDesignShellActive
+           && (string.IsNullOrEmpty(PageHeader.Current.ModuleKey)
+               || string.Equals(PageHeader.Current.ModuleKey, _currentModule, StringComparison.OrdinalIgnoreCase))
+            ? PageHeader.Current.TopNavigationItems
+            : [];
     private bool IsAlfaHomeActive => (IsLauncherRoute || IsWorkspaceRoute) && !IsDirectMode && AppUserSession.IsAuthenticated && IsActiveSessionAuthorized;
     private bool ShowAlfaTopbar => IsAlfaDesignShellActive || IsAlfaHomeActive;
     // OJO: esto NO es "!IsAlfaDesignShellActive". Esa versión suprimía el header en TODA página en

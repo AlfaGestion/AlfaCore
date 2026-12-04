@@ -3,34 +3,55 @@
 @inject AlfaCore.Services.IPortalClienteRecuperarClaveService RecuperarClaveSvc
 @inject NavigationManager Nav
 
-<div class="auth-page">
+@* Ingreso de clientes (Portal Cliente, carrito y catálogos) en AlfaDesign v1: mismo armado que el login interno
+   (auth-page--ad), con el logo y el nombre de la empresa. Estilos propios en auth-alfadesign.css (.auth-page--portal). *@
+<div class="auth-page auth-page--ad auth-page--portal">
+    <AuthThemeToggle />
     <LoginShell RootClass="auth-shell auth-shell--carrito">
         <HeroContent>
-            <div class="auth-hero__brand">
-                <img class="central-brand-logo central-login-logo" src="@BrandLogoUrl" alt="@BrandName" loading="eager" decoding="async" />
-            </div>
+            @if (MostrarLogo)
+            {
+                <div class="auth-hero__brand auth-portal__logo">
+                    <img src="@BrandLogoUrl" alt="@BrandName" loading="eager" decoding="async" @onerror="LogoFallo" />
+                </div>
+            }
 
             <div class="auth-hero__copy">
-                <p class="auth-card__eyebrow">@BrandName</p>
+                <p class="auth-portal__empresa">@BrandName</p>
                 <h2 class="auth-hero__title">Compras y pedidos online</h2>
-                <p class="auth-hero__text">Accedé a tu cuenta para consultar productos, hacer pedidos y revisar tus movimientos.</p>
+                <p class="auth-hero__text">Ingresá a tu cuenta de cliente.</p>
             </div>
+
+            <ul class="auth-hero__features">
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-cart3"></i></span>
+                    <span><strong>Hacé tus pedidos</strong> Con los precios de tu lista, cuando quieras.</span>
+                </li>
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+                    <span><strong>Tu cuenta corriente</strong> Saldo, facturas y pagos al día.</span>
+                </li>
+                <li>
+                    <span class="auth-hero__feature-icon" aria-hidden="true"><i class="bi bi-receipt"></i></span>
+                    <span><strong>Tus comprobantes</strong> Descargalos en PDF cuando los necesites.</span>
+                </li>
+            </ul>
         </HeroContent>
 
         <FormContent>
-            <div class="auth-form-panel__glow auth-form-panel__glow--one" aria-hidden="true"></div>
-            <div class="auth-form-panel__glow auth-form-panel__glow--two" aria-hidden="true"></div>
-
             <div class="auth-form-panel__surface">
-                <div class="auth-mobile-brand" aria-hidden="true">
-                    <img class="central-brand-logo central-login-logo" src="@BrandLogoUrl" alt="@BrandName" loading="eager" decoding="async" />
-                </div>
+                @if (MostrarLogo)
+                {
+                    <div class="auth-mobile-brand auth-portal__logo" aria-hidden="true">
+                        <img src="@BrandLogoUrl" alt="" loading="eager" decoding="async" @onerror="LogoFallo" />
+                    </div>
+                }
 
                 @if (!_recuperarAbierto)
                 {
                     <header class="auth-form-panel__header">
-                        <h1 class="auth-card__title">Acceso clientes</h1>
-                        <p class="auth-card__subtitle">Usá tu código de cliente o email y tu contraseña.</p>
+                        <h1 class="auth-card__title">Ingresar</h1>
+                        <p class="auth-card__subtitle">Con tu código de cliente o tu email, y tu contraseña.</p>
                     </header>
 
                     @if (Feedback is not null)
@@ -144,6 +165,11 @@
 
 @code {
     private AuthInputField? _codigoField;
+    private bool _logoFallo;
+
+    /// <summary>Si el logo de la empresa no carga, se oculta en vez de mostrar una imagen rota.</summary>
+    private bool MostrarLogo => !_logoFallo && !string.IsNullOrWhiteSpace(BrandLogoUrl);
+    private void LogoFallo() => _logoFallo = true;
     private bool _recuperarAbierto;
     private bool _recuperarBusy;
     private string _recuperarIdentificador = string.Empty;

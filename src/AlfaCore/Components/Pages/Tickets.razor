@@ -1227,8 +1227,12 @@
         StateHasChanged();
     });
 
+    private bool _disposed;
+
     private void UpdatePageHeader()
     {
+        // Una carga que termina después de salir de Tickets no debe volver a poner su barra en otra pantalla.
+        if (_disposed) return;
         var actions = new List<PageHeaderAction>();
         if (_showEditor)
         {
@@ -1352,6 +1356,7 @@
             Title = title,
             Breadcrumb = ["Soporte", "Tickets"],
             ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+            ModuleKey = "tickets",
             TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildTickets(RouteContext, Nav, "mesadeayuda"),
             State = _saving
                 ? PageHeaderState.Loading
@@ -1461,6 +1466,7 @@
 
     public void Dispose()
     {
+        _disposed = true;
         AppUserSession.StateChanged -= OnAppUserSessionChanged;
         Nav.LocationChanged -= OnLocationChanged;
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
