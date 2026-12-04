@@ -9,6 +9,7 @@
 @inject ICotizacionDocumentService CotizDocumentSvc
 @inject IFacturaDocumentService FacturaDocumentSvc
 @inject IOrdenPagoDocumentService OrdenPagoDocumentSvc
+@inject IAppEventService AppEvents
 @inject IInformeTrabajoDocumentService InformeDocumentSvc
 @inject IAppUserSessionService AppUserSession
 @inject IJSRuntime JS
@@ -511,14 +512,21 @@
         _informesRecientes = [];
         _previewInformeId = 0;
         await LoadTemplatesAsync();
-        if (TiposDocumentoCore.LetraDe(_tipoDocumento) is { } letra)
-            _facturasRecientes = EsOrdenPago ? await OrdenPagoDocumentSvc.SearchRecientesAsync(_tipoDocumento) : await FacturaDocumentSvc.SearchRecientesAsync(_tipoDocumento);
-        else if (EsNotaPedido)
-            _notasPedido = await CotizDocumentSvc.SearchNotasPedidoRecientesAsync();
-        else if (EsInformeTrabajo)
+        try
         {
-            try { _informesRecientes = await InformeDocumentSvc.RecientesAsync(); }
-            catch (Exception) { _informesRecientes = []; }
+            if (TiposDocumentoCore.LetraDe(_tipoDocumento) is not null)
+                _facturasRecientes = EsOrdenPago ? await OrdenPagoDocumentSvc.SearchRecientesAsync(_tipoDocumento) : await FacturaDocumentSvc.SearchRecientesAsync(_tipoDocumento);
+            else if (EsNotaPedido)
+                _notasPedido = await CotizDocumentSvc.SearchNotasPedidoRecientesAsync();
+            else if (EsInformeTrabajo)
+                _informesRecientes = await InformeDocumentSvc.RecientesAsync();
+        }
+        catch (Exception ex)
+        {
+            // Sin comprobantes de prueba la plantilla se puede configurar igual.
+            var incidente = await AppEvents.LogErrorAsync("Documentos", "ComprobantesDePrueba", ex,
+                "No se pudieron cargar los comprobantes de prueba.", new { _tipoDocumento });
+            _error = $"No se pudieron cargar los comprobantes de prueba (incidente {incidente}). La plantilla se puede configurar igual.";
         }
     }
 

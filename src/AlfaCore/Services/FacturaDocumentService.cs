@@ -176,13 +176,15 @@ public sealed class FacturaDocumentService(
                 _ => string.Empty
             };
             if (tc.Length == 0) return [];
+            // Sin funciones sobre TC/LETRA: V_MV_Cpte puede tener millones de filas y así usa sus índices
+            // (la comparación ya ignora mayúsculas y los espacios finales).
             var otros = await cn.QueryAsync<FacturaResumenDto>(new CommandDefinition("""
                 SELECT TOP (@Top) LTRIM(RTRIM(TC)) AS Tc, LTRIM(RTRIM(IDCOMPROBANTE)) AS IdComprobante,
                     LTRIM(RTRIM(SUCURSAL)) + '-' + LTRIM(RTRIM(NUMERO)) AS Numero,
                     FECHA AS Fecha, ISNULL(LTRIM(RTRIM(NOMBRE)), '') AS Cliente
                 FROM dbo.V_MV_Cpte
-                WHERE UPPER(LTRIM(RTRIM(TC))) = @Tc
-                  AND (@Tc = 'CBCT' OR UPPER(LTRIM(RTRIM(LETRA))) = @Letra)
+                WHERE TC = @Tc
+                  AND (@Tc = 'CBCT' OR LETRA = @Letra)
                 ORDER BY FECHA DESC, ID DESC;
                 """, new { Top = Math.Clamp(top, 1, 200), Tc = tc, Letra = TiposDocumentoCore.LetraDe(tipoDocumento) }, cancellationToken: ct));
             return otros.AsList();

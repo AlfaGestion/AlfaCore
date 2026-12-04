@@ -151,7 +151,10 @@ public sealed class DocumentPdfService(IServiceScopeFactory scopeFactory, ILogge
             if (height > 5000) throw new Error('El ticket supera el largo máximo de 5 metros. Utilizá A4.');
             let style = document.getElementById('ticket-page-size');
             if (!style) { style = document.createElement('style'); style.id = 'ticket-page-size'; document.head.append(style); }
-            style.textContent = '@page ticket{size:80mm ' + Math.max(20, height) + 'mm;margin:0}';
+            // La página sin nombre repite la medida: el diálogo de impresión del navegador la toma de ahí
+            // y, solo con la página «ticket», puede proponer A4.
+            const size = '{size:80mm ' + Math.max(20, height) + 'mm;margin:0}';
+            style.textContent = '@page ' + size + '@page ticket' + size;
             return true;
         }
         """);

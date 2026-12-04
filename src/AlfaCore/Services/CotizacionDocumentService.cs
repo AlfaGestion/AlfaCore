@@ -80,7 +80,7 @@ public sealed class CotizacionDocumentService(
             SELECT TOP (@Top) ID AS IdComprobante, ISNULL(LTRIM(RTRIM(IDCOMPROBANTE)), '') AS IdComprobanteTexto,
                    FECHA AS Fecha, ISNULL(LTRIM(RTRIM(NOMBRE)), '') AS Cliente
             FROM dbo.V_MV_Cpte
-            WHERE UPPER(LTRIM(RTRIM(TC))) = N'NP'
+            WHERE TC = N'NP'
             ORDER BY FECHA DESC, ID DESC;
             """, new { Top = Math.Clamp(top, 1, 100) }, cancellationToken: ct));
         return rows.AsList();
