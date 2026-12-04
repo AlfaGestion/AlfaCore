@@ -117,6 +117,10 @@ public sealed class ControlArcaImportacionFila
     /// <summary>Proveedor encontrado por CUIT (vacío = no existe).</summary>
     public string Proveedor { get; set; } = string.Empty;
     public string ProveedorNombre { get; set; } = string.Empty;
+    /// <summary>Compras: cuenta del proveedor (imputación o la de su motivo de compra). Vacío = la «Cuenta de compras» elegida en la importación.</summary>
+    public string CuentaCompras { get; set; } = string.Empty;
+    /// <summary>De dónde sale <see cref="CuentaCompras"/> (imputación del proveedor o motivo de compra).</summary>
+    public string CuentaComprasOrigen { get; set; } = string.Empty;
     /// <summary>Motivo por el que no se puede importar (vacío = se puede).</summary>
     public string Bloqueo { get; set; } = string.Empty;
     /// <summary>Resultado después de importar.</summary>

@@ -928,6 +928,11 @@ else
                                     <AlfaInput Label="Cuenta principal" MaxLength="15" Value="@_form.CuentaPrincipal" ValueChanged="@(v => _form.CuentaPrincipal = v ?? string.Empty)" ErrorText="@ClienteFieldError("cuenta-principal")" Disabled="@_saving" />
                                     <AlfaInput Label="Código imputación" MaxLength="15" Value="@_form.CodigoImputacion" ValueChanged="@(v => _form.CodigoImputacion = v ?? string.Empty)" ErrorText="@ClienteFieldError("codigo-imputacion")" Disabled="@_saving" />
                                     <AlfaInput Label="Código opcional" MaxLength="15" Value="@_form.CodigoOpcional" ValueChanged="@(v => _form.CodigoOpcional = v ?? string.Empty)" ErrorText="@ClienteFieldError("codigo-opcional")" Disabled="@_saving" />
+                                    @if (Tipo == CuentaComercialTipo.Proveedor)
+                                    {
+                                        <AlfaSelect Label="Motivo de compra" Placeholder="Sin motivo (usa el 1)"
+                                                    Options="@ToClienteOptions(_lookups.MotivosCompra, withCode: true)" Value="@_form.MotivoCompraCodigo" ValueChanged="@(v => _form.MotivoCompraCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("motivo-compra")" Disabled="@_saving" />
+                                    }
                                 </div>
                             </section>
 

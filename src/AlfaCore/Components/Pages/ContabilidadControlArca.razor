@@ -186,7 +186,7 @@
     {
         <div class="ca-imp">
             <div class="ca-imp__grid">
-                <AlfaSelect Label="@(ctx.Ventas ? "Cuenta de ventas" : "Cuenta de compras")" Value="@_solicitud.CuentaCompras" ValueChanged="v => _solicitud.CuentaCompras = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
+                <AlfaSelect Label="@(ctx.Ventas ? "Cuenta de ventas" : "Cuenta de compras (proveedores nuevos o sin imputación)")" Value="@_solicitud.CuentaCompras" ValueChanged="v => _solicitud.CuentaCompras = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="@(ctx.Ventas ? "IVA débito fiscal" : "IVA crédito fiscal")" Value="@_solicitud.CuentaIva" ValueChanged="v => _solicitud.CuentaIva = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="Otros tributos (percepciones)" Value="@_solicitud.CuentaOtrosTributos" ValueChanged="v => _solicitud.CuentaOtrosTributos = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="Unidad de negocio" Value="@_solicitud.Unidad" ValueChanged="v => _solicitud.Unidad = v ?? string.Empty" Options="@_opcionesUnidades" Disabled="@(_impHecho || _impBusy)" />
@@ -200,7 +200,7 @@
             </div>
             <div class="ca-tabla__marco"><div class="ca-tabla__scroll ca-imp__scroll">
                 <table class="ca-tabla">
-                    <thead><tr><th>Comprobante</th><th>Fecha</th><th>@(ctx.Ventas ? "Receptor" : "Emisor")</th><th>@(ctx.Ventas ? "Cliente" : "Proveedor")</th><th class="n">Total</th><th>@(_impHecho ? "Resultado" : "Estado")</th></tr></thead>
+                    <thead><tr><th>Comprobante</th><th>Fecha</th><th>@(ctx.Ventas ? "Receptor" : "Emisor")</th><th>@(ctx.Ventas ? "Cliente" : "Proveedor")</th>@if (!ctx.Ventas) { <th>Cuenta de compras</th> }<th class="n">Total</th><th>@(_impHecho ? "Resultado" : "Estado")</th></tr></thead>
                     <tbody>
                     @foreach (var f in ctx.Filas)
                     {
@@ -212,6 +212,13 @@
                                 @if (f.Proveedor.Length > 0) { <span>@f.Proveedor · @f.ProveedorNombre</span> }
                                 else { <span class="ca-imp__nuevo">@ProveedorNuevoTexto()</span> }
                             </td>
+                            @if (!ctx.Ventas)
+                            {
+                                <td>
+                                    @if (f.CuentaCompras.Length > 0) { @CuentaTexto(ctx, f.CuentaCompras)<small>@f.CuentaComprasOrigen</small> }
+                                    else { @CuentaTexto(ctx, _solicitud.CuentaCompras)<small>De la importación</small> }
+                                </td>
+                            }
                             <td class="n">@f.Total.ToString("N2", Culture)</td>
                             <td class="ca-obs">
                                 @if (_impHecho) { <span class="@(f.Importado ? "ca-ok" : "ca-mal")">@f.Resultado</span> }
@@ -533,6 +540,8 @@
         UpdateHeader();
     }
     private int CantidadImportable => _imp?.Filas.Count(f => f.Bloqueo.Length == 0) ?? 0;
+    private static string CuentaTexto(ControlArcaImportacionContexto c, string cuenta)
+        => c.Cuentas.FirstOrDefault(x => x.Codigo.Trim() == cuenta.Trim()) is { } x ? $"{x.Codigo} · {x.Descripcion}" : cuenta;
     private string ProveedorNuevoTexto() => _solicitud.ProveedoresNuevos switch
     {
         ControlArcaProveedorModo.Alta => "Nuevo: se da de alta con los datos de ARCA",

@@ -395,6 +395,12 @@ public sealed partial class CuentasComercialesService(
 
             if (tipo == CuentaComercialTipo.Cliente)
                 await LoadFacturacionAutomaticaLookupsAsync(cn, data, token);
+            else
+                data.MotivosCompra = (await cn.QueryAsync<CuentaComercialLookupOptionDto>(new CommandDefinition("""
+                    SELECT LTRIM(RTRIM(IdMotivoCpra)) AS Codigo, ISNULL(LTRIM(RTRIM(Descripcion)), '') AS Descripcion
+                    FROM dbo.V_TA_MotivoCpra WHERE ISNULL(LTRIM(RTRIM(IdMotivoCpra)), '') <> ''
+                    ORDER BY TRY_CONVERT(int, LTRIM(RTRIM(IdMotivoCpra))), IdMotivoCpra;
+                    """, cancellationToken: token))).ToList();
 
             return data;
         }, $"No se pudieron cargar las referencias de {GetPluralLabel(tipo).ToLowerInvariant()}.", ct);

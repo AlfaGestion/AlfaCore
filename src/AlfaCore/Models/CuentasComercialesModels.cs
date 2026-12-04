@@ -304,6 +304,9 @@ public sealed class CuentaComercialLookupDataDto
     public List<CuentaComercialLookupOptionDto> ListasPrecio { get; set; } = [];
     public List<CuentaComercialLookupOptionDto> Monedas { get; set; } = [];
     public List<CuentaComercialLookupOptionDto> Clasificaciones { get; set; } = [];
+    /// <summary>Solo proveedores: motivos de compra (V_TA_MotivoCpra). Si el proveedor no tiene código de imputación, la cuenta de
+    /// compras sale de V_TA_Input_Compras por motivo y condición de IVA, como en el legacy.</summary>
+    public List<CuentaComercialLookupOptionDto> MotivosCompra { get; set; } = [];
     /// <summary>Solo clientes: comprobantes admitidos por la facturación automática (FC, FP, RM, NP).</summary>
     public List<CuentaComercialLookupOptionDto> TiposComprobanteAutomatico { get; set; } = [];
     /// <summary>Solo clientes: unidades de negocio para la facturación automática.</summary>
