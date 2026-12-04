@@ -20,13 +20,50 @@
     {
         <AlfaEmptyState Loading="true" Title="Cargando" Message="Preparando las consultas con IA de esta base." />
     }
-    else if (!_ctx.Disponible && _ctx.Modulo is { Habilitado: false } mod)
+    else if (!_ctx.Disponible && _ctx.OfrecerPrueba)
     {
-        <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData"
-                        Title="@(mod.Solicitado ? "Pedido de prueba enviado" : "Consultas con IA no está contratado")"
-                        Message="@mod.Motivo"
-                        ActionLabel="@(mod.PuedeSolicitar && _ctx.PuedeConfigurar && !_solicitando ? "Pedir una prueba sin cargo" : null)"
-                        ActionIcon="bi-gift" OnAction="SolicitarPruebaAsync" />
+        @* Sin contratar / sin habilitar: invitación a probarlo (2026-12-04), con ejemplos de su rubro y el pedido a ALFA NET. *@
+        <section class="cia-oferta" aria-labelledby="cia-oferta-titulo">
+            <div class="cia-oferta__icono" aria-hidden="true"><i class="bi bi-stars"></i></div>
+            <h2 id="cia-oferta-titulo" class="cia-oferta__titulo">Preguntale a la IA por tu negocio</h2>
+            <p class="cia-oferta__bajada">Consultas con IA te contesta en segundos con los datos de tu empresa: ventas, compras, clientes, deudas y stock. Sin armar reportes.</p>
+
+            <div class="cia-oferta__beneficios">
+                <div class="cia-oferta__beneficio"><i class="bi bi-chat-dots" aria-hidden="true"></i><strong>Preguntá como hablás</strong><span>Escribís la pregunta y te responde con un resumen y la tabla con el detalle.</span></div>
+                <div class="cia-oferta__beneficio"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i><strong>Excel y email</strong><span>Bajás cualquier respuesta en Excel o la mandás por mail con un toque.</span></div>
+                <div class="cia-oferta__beneficio"><i class="bi bi-question-circle" aria-hidden="true"></i><strong>Cómo se usa el sistema</strong><span>«¿Cómo cargo un cheque?»: te explica los pasos y dónde está cada opción.</span></div>
+            </div>
+
+            @if (_ctx.Sugerencias.Count > 0)
+            {
+                <div class="cia-oferta__ejemplos">
+                    <span class="cia-oferta__ejemplos-titulo">Por ejemplo, podrías preguntarle:</span>
+                    @foreach (var ej in _ctx.Sugerencias)
+                    {
+                        <span class="cia-oferta__ejemplo">«@ej»</span>
+                    }
+                </div>
+            }
+
+            @if (_ctx.PruebaPedida is DateTime pedida)
+            {
+                <div class="cia-oferta__pedido" role="status">
+                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                    <span>@(_ctx.PruebaUsada ? "Ya pediste contratarlo" : "Ya pediste la prueba sin cargo") el @pedida.ToString("dd/MM/yyyy")@(string.IsNullOrWhiteSpace(_ctx.PruebaPedidaPor) ? "" : $" ({_ctx.PruebaPedidaPor})"). ALFA NET se va a comunicar para activarlo.</span>
+                </div>
+            }
+            else
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-gift" Loading="@_solicitando" OnClick="_ => SolicitarPruebaAsync()">
+                    @(_ctx.PruebaUsada ? "Quiero contratarlo" : "Quiero probarlo sin cargo")
+                </AlfaButton>
+                <p class="cia-oferta__letra-chica">@(_ctx.PruebaUsada ? "Te contactamos para darte de alta el plan." : "Te contactamos para activarlo. Sin costo ni compromiso.")</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(_ctx.Motivo))
+            {
+                <p class="cia-oferta__motivo">@_ctx.Motivo</p>
+            }
+        </section>
     }
     else if (!_ctx.Disponible)
     {

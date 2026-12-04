@@ -1193,7 +1193,7 @@
                     ? $"¿Habilitar la base {item.Nombre} para consultarla desde Claude o ChatGPT?"
                     : $"¿Deshabilitar la base {item.Nombre}? Quienes la estén consultando pierden el acceso en menos de un minuto.",
                 habilitar ? "Habilitar" : "Deshabilitar",
-                habilitar ? $"Se crea (o renueva) en su SQL Server un usuario de solo lectura propio de esta base, con el usuario {item.DbUser} registrado. Solo puede leer las vistas de consulta, nunca las tablas." : null))
+                habilitar ? $"Se crea (o renueva) en su SQL Server un usuario de solo lectura propio de esta base, con el usuario {item.DbUser} registrado. Solo puede leer las vistas de consulta, nunca las tablas. Si a la base le faltan actualizaciones de AlfaCore se aplican antes (puede tardar unos minutos)." : null))
             return;
         _guardandoMcp = true;
         _error = string.Empty;

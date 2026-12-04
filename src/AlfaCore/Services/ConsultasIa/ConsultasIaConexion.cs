@@ -19,6 +19,9 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
 {
     /// <summary>Cuánto se recuerda la conexión resuelta: dar de baja la base corta las consultas en menos de este tiempo.</summary>
     public static readonly TimeSpan Vigencia = TimeSpan.FromSeconds(30);
+
+    /// <summary>La base no está habilitada en MCP_BASE: la pantalla ofrece pedir la prueba en lugar de mostrar un error.</summary>
+    public const string NoHabilitada = "Esta base no está habilitada para consultas con IA. Consultá con ALFA NET.";
     private static readonly ConcurrentDictionary<int, (DateTime Hasta, string? Conexion, string? Error)> Cache = new();
 
     public async Task<string> GetConnectionStringAsync(CancellationToken ct)
@@ -77,7 +80,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
     internal static (string? Conexion, string? Error) Armar(int idBase, BaseMcp? b, ILogger? log = null)
     {
         if (b is not { Habilitada: true })
-            return (null, "Esta base no está habilitada para consultas con IA. Consultá con ALFA NET.");
+            return (null, NoHabilitada);
 
         // Solo el login propio de solo lectura de esta base: cualquier otro usuario registrado se rechaza.
         var login = ClaveBaseMcp.NombreLogin(idBase);

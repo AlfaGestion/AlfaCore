@@ -77,7 +77,11 @@ Consultas con IA se vende aparte, como módulo de ALFA_CENTRAL con código `CONS
 - Si el módulo `CONSULTAS_IA` no está cargado en `Modulos`, o la central no responde, **no se bloquea** (se deja usar como hasta ahora).
 - Contratado o en prueba vigente: se usa. En prueba, la pantalla muestra "Demo sin cargo · Te quedan N días (hasta el dd/MM/aaaa)".
 - Sin contrato, solicitado, suspendido o con la prueba vencida: la pantalla explica el motivo y quien administra la base ve "Pedir una prueba sin cargo". El pedido entra en `Administrar → Solicitudes` (estado `Solicitado`).
-- ALFA NET (SuperAdmin) entra igual, con un aviso "Acceso ALFA NET".
+- Invitación a probarlo (en lugar del error): si el módulo no está contratado (o la prueba venció) **o la base no está habilitada en `MCP_BASE`**, la pantalla muestra beneficios, preguntas de ejemplo del rubro y el botón "Quiero probarlo sin cargo" ("Quiero contratarlo" si ya usó la prueba). Lo puede tocar cualquier usuario. El pedido:
+  - manda un mail a `administracion@alfagestion.com.ar` (o a `ConsultasIa:EmailPedidos` del appsettings) con la cuenta de ALFA NET (`RegistroPublico:Email*`): empresa, cliente, base, usuario, rubro y los pasos para activarlo;
+  - si el módulo `CONSULTAS_IA` está cargado, además deja la solicitud en Administrar → Solicitudes;
+  - queda en `TA_CONFIGURACION` `CONSULTAS_IA_PEDIDO_PRUEBA` ("aaaa-MM-dd HH:mm|usuario") y no se repite por 7 días.
+- ALFA NET (SuperAdmin) entra igual, con un aviso "Acceso ALFA NET". Si la base no está habilitada, ve el error con el camino para habilitarla.
 - El control está en el servicio (`ControlarModuloAsync`): preguntar, ejecutar frecuentes y mandar emails.
 - Días de prueba y aviso antes de vencer: se toman del plan (`Planes.DiasPrueba`) y de `ModuloPruebaRecordatorioHostedService`. El recordatorio dice el precio del plan (moneda y si es por mes o por año). Al vencer pasa a `Suspendido`.
 

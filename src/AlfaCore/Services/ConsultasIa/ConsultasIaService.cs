@@ -47,7 +47,10 @@ public interface IConsultasIaService
     /// <summary>Descarta el email que preparó la IA (no se manda).</summary>
     Task DescartarEmailAsync(int idMensaje, CancellationToken ct = default);
 
-    /// <summary>Pide el módulo (prueba sin cargo) a ALFA NET: queda en Administrar → Solicitudes.</summary>
+    /// <summary>
+    /// Pide la prueba sin cargo (o contratarlo) a ALFA NET: mail a administración y, si el módulo está cargado en la
+    /// central, la solicitud en Administrar → Solicitudes. No se repite durante unos días.
+    /// </summary>
     Task SolicitarModuloAsync(CancellationToken ct = default);
 }
 
@@ -102,15 +105,23 @@ public sealed partial class ConsultasIaService(
         var puedeConfigurar = await config.PuedeConfigurarAsync(ct);
         var modulo = await LeerModuloAsync(ct);
         var esAlfaNet = usuario.CurrentUser?.SuperAdmin == true;
+        var conexion = await conexionDatos.ResolverAsync(ct);
         string? motivo = null;
+        var ofrecer = false;
+        // Sin contratar o sin habilitar: en lugar de un error, la pantalla invita a probarlo (ALFA NET ve el motivo real).
         if (modulo is { Habilitado: false } && !esAlfaNet)
-            motivo = modulo.Motivo;
+            (motivo, ofrecer) = (modulo.Motivo, true);
+        else if (conexion.Error == ConsultasIaConexionResolver.NoHabilitada && !esAlfaNet)
+            (motivo, ofrecer) = ("Consultas con IA todavía no está activo para tu empresa.", true);
         else if (!permisos.PuedeUsar)
             motivo = "Tu usuario no tiene habilitadas las consultas con IA. Pedíselo a quien administra el sistema (Consultas IA > Configuración).";
-        else if ((await conexionDatos.ResolverAsync(ct)).Error is { } error)
-            motivo = error;
+        else if (conexion.Error is { } error)
+            motivo = esAlfaNet && error == ConsultasIaConexionResolver.NoHabilitada
+                ? error + " Habilitala en Administrar → (cliente) → Bases → Consultas IA."
+                : error;
         else if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
             motivo = "Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.";
+        var pedido = ofrecer ? await LeerPedidoPruebaAsync(ct) : null;
 
         return new ConsultasIaContextoDto
         {
@@ -118,12 +129,19 @@ public sealed partial class ConsultasIaService(
             Motivo = motivo,
             Modulo = modulo,
             AccesoAlfaNet = esAlfaNet && modulo is { Habilitado: false },
+            OfrecerPrueba = ofrecer,
+            PruebaUsada = ofrecer && modulo is { Habilitado: false, PruebaVence: not null },
+            PruebaPedida = pedido?.Fecha,
+            PruebaPedidaPor = pedido?.Usuario,
             Permisos = permisos,
             PuedeConfigurar = puedeConfigurar,
             Modelo = await config.GetModeloAsync(ct),
             Creditos = permisos.VeCreditos ? await config.GetCreditosAsync(permisos, ct) : null,
             EmailModo = await config.GetEmailModoAsync(ct),
-            Sugerencias = motivo is null ? await rubros.GetSugerenciasAsync(session.GetActiveSession()?.BaseId ?? 0, permisos.VeCostos, 4, ct) : []
+            // Con la invitación a probarlo también: las preguntas de ejemplo de su rubro son el mejor argumento.
+            Sugerencias = motivo is null || ofrecer
+                ? await rubros.GetSugerenciasAsync(session.GetActiveSession()?.BaseId ?? 0, permisos.VeCostos || ofrecer, 4, ct)
+                : []
         };
     }
 
@@ -356,12 +374,130 @@ public sealed partial class ConsultasIaService(
 
     public async Task SolicitarModuloAsync(CancellationToken ct = default)
     {
-        if (!await config.PuedeConfigurarAsync(ct))
-            throw new InvalidOperationException("Pedíselo a quien administra el sistema en tu empresa.");
-        var m = await LeerModuloAsync(ct) ?? throw new InvalidOperationException("Consultas con IA todavía no se puede pedir desde acá. Consultá con ALFA NET.");
-        if (!m.PuedeSolicitar) return;
-        await central.SolicitarModuloAsync(new SolicitarModuloRequest { IdCliente = m.IdCliente, IdModulo = m.IdModulo, SolicitadoPor = Usuario }, ct);
-        await events.LogAuditAsync(Modulo, "SolicitarModulo", "ClienteModulos", m.IdCliente, "Pidió Consultas con IA desde la pantalla.", new { m.IdModulo, m.Estado }, ct);
+        var ctx = await GetContextoAsync(ct);
+        if (!ctx.OfrecerPrueba || ctx.PruebaPedida is not null) return;   // ya lo tiene, o ya lo pidieron hace poco
+
+        // 1) La solicitud en la central (Administrar → Solicitudes), si el módulo está cargado.
+        var registrada = false;
+        if (ctx.Modulo is { PuedeSolicitar: true } m)
+        {
+            try
+            {
+                await central.SolicitarModuloAsync(new SolicitarModuloRequest { IdCliente = m.IdCliente, IdModulo = m.IdModulo, SolicitadoPor = Usuario }, ct);
+                registrada = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await events.LogErrorAsync(Modulo, "SolicitarModulo", ex, "No se pudo registrar la solicitud de Consultas con IA en la central.", ct: CancellationToken.None);
+            }
+        }
+
+        // 2) El mail a administración de ALFA NET (siempre: es el aviso para llamar al cliente).
+        var avisado = await AvisarPedidoAsync(ctx, registrada, ct);
+        if (!registrada && !avisado)
+            throw new InvalidOperationException("No pudimos mandar el pedido. Probá de nuevo en un rato o escribinos por el chat de soporte.");
+
+        await GuardarPedidoPruebaAsync(ct);
+        await events.LogAuditAsync(Modulo, "PedirPrueba", "ConsultasIA", ctx.Modulo?.IdCliente ?? usuario.CurrentUser?.IdCliente ?? "",
+            ctx.PruebaUsada ? "Pidió contratar Consultas con IA." : "Pidió la prueba sin cargo de Consultas con IA.",
+            new { registrada, avisado, ctx.Modulo?.Estado }, ct);
+    }
+
+    internal sealed record PedidoPrueba(DateTime Fecha, string Usuario);
+
+    private async Task<PedidoPrueba?> LeerPedidoPruebaAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var cn = await AbrirAsync(ct);
+            var valor = await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+                "SELECT TOP (1) CAST(VALOR AS nvarchar(200)) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;",
+                new { Clave = ConsultasIaClaves.PedidoPrueba }, cancellationToken: ct));
+            return LeerPedido(valor, DateTime.Now);
+        }
+        catch (SqlException) { return null; }
+    }
+
+    internal static PedidoPrueba? LeerPedido(string? valor, DateTime ahora)
+    {
+        var partes = (valor ?? string.Empty).Split('|', 2);
+        if (!DateTime.TryParseExact(partes[0].Trim(), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)) return null;
+        if ((ahora - fecha).TotalDays > ConsultasIaClaves.DiasEntrePedidos) return null;
+        return new PedidoPrueba(fecha, partes.Length > 1 ? partes[1].Trim() : string.Empty);
+    }
+
+    private async Task GuardarPedidoPruebaAsync(CancellationToken ct)
+    {
+        await using var cn = await AbrirAsync(ct);
+        await cn.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.TA_CONFIGURACION SET VALOR = @Valor, FechaHora_Modificacion = GETDATE() WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
+            IF @@ROWCOUNT = 0 INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR, FechaHora_Grabacion) VALUES (N'CONSULTAS_IA', @Clave, @Valor, GETDATE());
+            """, new { Clave = ConsultasIaClaves.PedidoPrueba, Valor = $"{DateTime.Now:yyyy-MM-dd HH:mm}|{Recortar(Usuario, 100)}" }, cancellationToken: ct));
+    }
+
+    /// <summary>Mail a administración con quién lo pide, de qué empresa y qué hay que hacer para activarlo. False si no salió.</summary>
+    private async Task<bool> AvisarPedidoAsync(ConsultasIaContextoDto ctx, bool registrada, CancellationToken ct)
+    {
+        var destino = (configuration["ConsultasIa:EmailPedidos"] ?? string.Empty).Trim();
+        if (!CorreoSalienteService.EsMailValido(destino)) destino = ConsultasIaClaves.EmailPedidosPorDefecto;
+        var cuenta = correo.CuentaAlfaNet("AlfaCore");
+        if (cuenta is null)
+        {
+            await events.LogErrorAsync(Modulo, "PedirPruebaEmail", new InvalidOperationException("Falta configurar RegistroPublico:Email* en el servidor."),
+                "No se pudo avisar por mail el pedido de Consultas con IA.", ct: CancellationToken.None);
+            return false;
+        }
+        var u = usuario.CurrentUser;
+        var sesion = session.GetActiveSession();
+        var datos = new PedidoPruebaMail(
+            Empresa: u?.RazonSocial ?? string.Empty,
+            IdCliente: ctx.Modulo?.IdCliente ?? u?.IdCliente ?? string.Empty,
+            IdBase: sesion?.BaseId ?? 0,
+            Base: sesion?.Nombre ?? string.Empty,
+            Usuario: Usuario,
+            EmailUsuario: u?.Email ?? string.Empty,
+            Situacion: ctx.Motivo ?? string.Empty,
+            Contratar: ctx.PruebaUsada,
+            SolicitudRegistrada: registrada,
+            Negocio: await rubros.GetContextoIaAsync(sesion?.BaseId ?? 0, ct));
+        try
+        {
+            await using var cn = await AbrirAsync(ct);
+            await correo.EnviarAsync(cn, cuenta, [destino], AsuntoPedido(datos), CuerpoPedido(datos), [], ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await events.LogErrorAsync(Modulo, "PedirPruebaEmail", ex, "No se pudo avisar por mail el pedido de Consultas con IA.", new { destino }, ct: CancellationToken.None);
+            return false;
+        }
+    }
+
+    internal sealed record PedidoPruebaMail(string Empresa, string IdCliente, int IdBase, string Base, string Usuario, string EmailUsuario,
+        string Situacion, bool Contratar, bool SolicitudRegistrada, string? Negocio);
+
+    internal static string AsuntoPedido(PedidoPruebaMail d) =>
+        $"[Consultas IA] {(d.Contratar ? "Quiere contratarlo" : "Pide la prueba sin cargo")}: {(string.IsNullOrWhiteSpace(d.Empresa) ? "cliente " + d.IdCliente : d.Empresa.Trim())}";
+
+    internal static string CuerpoPedido(PedidoPruebaMail d)
+    {
+        static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+        static string Fila(string k, string? v) => string.IsNullOrWhiteSpace(v) ? "" : $"<tr><td style=\"padding:4px 12px 4px 0;color:#555\">{H(k)}</td><td style=\"padding:4px 0\"><strong>{H(v)}</strong></td></tr>";
+        var sb = new StringBuilder();
+        sb.Append($"<p>{(d.Contratar ? "Un cliente que ya usó la prueba <strong>quiere contratar Consultas con IA</strong>." : "Un cliente <strong>pidió la prueba sin cargo de Consultas con IA</strong>.")} Contactalo para activarlo.</p>");
+        sb.Append("<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\">");
+        sb.Append(Fila("Empresa", d.Empresa)).Append(Fila("Cliente", d.IdCliente))
+          .Append(Fila("Base", d.IdBase > 0 ? $"{d.IdBase} · {d.Base}" : d.Base))
+          .Append(Fila("Usuario", d.Usuario)).Append(Fila("Email del usuario", d.EmailUsuario))
+          .Append(Fila("Situación", d.Situacion)).Append(Fila("Rubro", d.Negocio))
+          .Append(Fila("Fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm")));
+        sb.Append("</table>");
+        sb.Append("<p><strong>Para activarlo:</strong></p><ol>");
+        sb.Append("<li>Administrar → el cliente → Bases → columna <em>Consultas IA</em> → <strong>Habilitar</strong> (desde el servidor de producción).</li>");
+        sb.Append("<li>Administrar → Módulos: asignarle <strong>CONSULTAS_IA</strong> con el plan (arranca en prueba con los días del plan).</li>");
+        sb.Append("<li>En la base, Consultas IA → Configuración: habilitar a los usuarios.</li></ol>");
+        if (d.SolicitudRegistrada) sb.Append("<p>La solicitud también quedó en <strong>Administrar → Solicitudes</strong>.</p>");
+        return sb.ToString();
     }
 
     private async Task ControlarTopesAsync(ConsultasIaPermisos permisos, CancellationToken ct)

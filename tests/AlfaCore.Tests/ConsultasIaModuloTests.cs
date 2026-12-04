@@ -1,5 +1,6 @@
 using AlfaCore.Models;
 using AlfaCore.Services;
+using AlfaCore.Services.ConsultasIa;
 using Xunit;
 
 namespace AlfaCore.Tests;
@@ -72,4 +73,30 @@ public sealed class ConsultasIaModuloTests
     public void ElRecordatorioDiceElPrecioDelPlan(decimal precio, string moneda, string? plan, string? tipo, string esperado) =>
         Assert.Equal(esperado, ModuloPruebaRecordatorioHostedService.PrecioTexto(
             new PruebaModuloRecordatorioDto { Precio = precio, Moneda = moneda, PlanNombre = plan, TipoFacturacion = tipo }));
+
+    [Fact]
+    public void ElPedidoDePruebaSeRecuerdaUnaSemana()
+    {
+        var hoy = new DateTime(2026, 12, 4, 10, 0, 0);
+        var p = ConsultasIaService.LeerPedido("2026-12-01 09:30|Administrador", hoy)!;
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 30, 0), p.Fecha);
+        Assert.Equal("Administrador", p.Usuario);
+        Assert.Null(ConsultasIaService.LeerPedido("2026-11-20 09:30|Administrador", hoy));
+        Assert.Null(ConsultasIaService.LeerPedido("", hoy));
+        Assert.Null(ConsultasIaService.LeerPedido("cualquier cosa", hoy));
+    }
+
+    [Fact]
+    public void ElMailDelPedidoTraeLosDatosYLosPasosParaActivarlo()
+    {
+        var d = new ConsultasIaService.PedidoPruebaMail("Kiosco <Lo de Ana>", "112012807", 4271, "ALFANET EN VB6", "Administrador", "ana@x.com",
+            "Consultas con IA todavía no está activo para tu empresa.", Contratar: false, SolicitudRegistrada: true, Negocio: "Rubro del negocio: Kioscos.");
+        Assert.Equal("[Consultas IA] Pide la prueba sin cargo: Kiosco <Lo de Ana>", ConsultasIaService.AsuntoPedido(d));
+        var html = ConsultasIaService.CuerpoPedido(d);
+        Assert.Contains("Kiosco &lt;Lo de Ana&gt;", html);
+        Assert.Contains("4271 &#183; ALFANET EN VB6", html);
+        Assert.Contains("CONSULTAS_IA", html);
+        Assert.Contains("Administrar → Solicitudes", html);
+        Assert.StartsWith("[Consultas IA] Quiere contratarlo", ConsultasIaService.AsuntoPedido(d with { Contratar = true }));
+    }
 }

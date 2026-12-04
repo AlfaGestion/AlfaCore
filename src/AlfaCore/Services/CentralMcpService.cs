@@ -21,7 +21,8 @@ public interface ICentralMcpService
     Task<McpAccesosGuardadosDto> GuardarAccesosAsync(string usuario, string idCliente, IReadOnlyCollection<int> idBases, bool invitar, CancellationToken ct = default);
 }
 
-public sealed class CentralMcpService(IConfiguration configuration, IAppUserSessionService user, IAppEventService events) : ICentralMcpService
+public sealed class CentralMcpService(IConfiguration configuration, IAppUserSessionService user, IAppEventService events,
+    IServiceScopeFactory scopeFactory) : ICentralMcpService
 {
     private const string Modulo = "ConsultasIaMcp";
     private const string UrlMcpPorDefecto = "https://alfacore-mcp.ddns.net/mcp";
@@ -80,8 +81,17 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                     "SELECT CASE WHEN OBJECT_ID(N'dir.vw_Config', N'V') IS NOT NULL AND OBJECT_ID(N'dbo.IA_LOG_CONSULTAS', N'U') IS NOT NULL THEN 1 ELSE 0 END;",
                     cancellationToken: ct));
                 if (listo != 1)
-                    throw new InvalidOperationException("Esta base todavía no tiene el esquema de consultas con IA. Entrá a esa base con AlfaCore para que se aplique " +
-                                                        "la actualización 2026-11-27-040__ia_mcp_esquema_dir.sql y volvé a intentar.");
+                {
+                    // Sin esquema: se le aplican las actualizaciones pendientes de AlfaCore (lo mismo que pasa al entrar a la base),
+                    // así no hay que salir del admin y entrar a cada base.
+                    await AplicarActualizacionesAsync(b, ct);
+                    listo = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                        "SELECT CASE WHEN OBJECT_ID(N'dir.vw_Config', N'V') IS NOT NULL AND OBJECT_ID(N'dbo.IA_LOG_CONSULTAS', N'U') IS NOT NULL THEN 1 ELSE 0 END;",
+                        cancellationToken: ct));
+                    if (listo != 1)
+                        throw new InvalidOperationException("Se aplicaron las actualizaciones pendientes pero la base sigue sin el esquema de consultas con IA. " +
+                                                            "Entrá a esa base, en Actualizaciones revisá si 2026-11-27-040__ia_mcp_esquema_dir.sql quedó salteado o con error, y volvé a intentar.");
+                }
                 try
                 {
                     await cn.ExecuteAsync(new CommandDefinition(SqlCrearLogin, new { Login = login, Clave = clave }, cancellationToken: ct));
@@ -132,7 +142,47 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
     /// (la clave ademas solo usa caracteres sin comillas ni corchetes). Si el login ya existe se le cambia la clave y se reactiva:
     /// es propio de esta base (mcp_ro_&lt;idbase&gt;), no lo usa nadie mas.
     /// </summary>
-    private static bool EsFaltaDePermiso(SqlException ex) => ex.Number is 15247 or 15151 or 229 or 262 or 300 or 916;
+    /// <summary>
+    /// Aplica a la base las actualizaciones pendientes de AlfaCore en un contexto aparte apuntado a ella (como la demo,
+    /// ver VentaDemoAdminService): no toca la sesión de quien está en el admin.
+    /// </summary>
+    private async Task AplicarActualizacionesAsync(BaseRow b, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var session = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        session.SetWebhookOverride(new SessionDto
+        {
+            Id = SessionDto.BuildGuidFromBaseId(b.IdBase),
+            BaseId = b.IdBase,
+            Nombre = b.Nombre,
+            Servidor = b.DbServer,
+            BaseDatos = b.DbName,
+            Usuario = b.DbUser,
+            Password = b.DbPassword,
+            TrustServerCertificate = true
+        });
+        try
+        {
+            var r = await scope.ServiceProvider.GetRequiredService<IActualizacionesService>().ExecutePendingAsync(new ActualizacionesRunRequest
+            {
+                UsuarioAccion = $"admin-ia:{user.GetCurrentUserName("ADMIN")}",
+                PcAccion = Environment.MachineName,
+                EsEjecucionAutomatica = true
+            }, ct);
+            await events.LogAuditAsync("Central", "McpActualizarBase", "bases", b.IdBase.ToString(),
+                "Actualizaciones aplicadas al habilitar consultas con IA.", new { b.Nombre, r.CantidadAplicada, r.VersionFinal }, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException($"La base no tenía el esquema de consultas con IA y no se le pudieron aplicar las actualizaciones: {ex.Message}", ex);
+        }
+        finally
+        {
+            session.ClearWebhookOverride();
+        }
+    }
+
+    private static bool EsFaltaDePermiso(SqlException ex) =>ex.Number is 15247 or 15151 or 229 or 262 or 300 or 916;
 
     private async Task CrearLoginComoAdministradorAsync(string servidor, string db, string usuarioBase, string login, string clave, CancellationToken ct)
     {

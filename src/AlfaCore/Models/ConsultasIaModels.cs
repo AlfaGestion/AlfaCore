@@ -12,6 +12,15 @@ public static class ConsultasIaClaves
     /// explícita también para los clientes legacy. Mientras no exista en Modulos, Consultas con IA no se bloquea.
     /// </summary>
     public const string CodigoModuloCentral = "CONSULTAS_IA";
+
+    /// <summary>TA_CONFIGURACION de la base: cuándo y quién pidió la prueba ("aaaa-MM-dd HH:mm|usuario").</summary>
+    public const string PedidoPrueba = "CONSULTAS_IA_PEDIDO_PRUEBA";
+
+    /// <summary>A dónde llegan los pedidos de prueba si el servidor no configura ConsultasIa:EmailPedidos.</summary>
+    public const string EmailPedidosPorDefecto = "administracion@alfagestion.com.ar";
+
+    /// <summary>Un pedido de prueba no se repite durante estos días (no se manda otro mail).</summary>
+    public const int DiasEntrePedidos = 7;
 }
 
 /// <summary>Estado del módulo Consultas con IA para el cliente de la base activa (contrato, prueba sin cargo, solicitud).</summary>
@@ -103,6 +112,13 @@ public sealed class ConsultasIaContextoDto
     public ConsultasIaModuloDto? Modulo { get; init; }
     /// <summary>Entra aunque el módulo no esté habilitado, porque es de ALFA NET.</summary>
     public bool AccesoAlfaNet { get; init; }
+    /// <summary>La empresa no lo tiene (sin contratar, prueba vencida o base sin habilitar): la pantalla ofrece pedir la prueba.</summary>
+    public bool OfrecerPrueba { get; init; }
+    /// <summary>Ya usó la prueba sin cargo: se ofrece contratarlo en lugar de probarlo.</summary>
+    public bool PruebaUsada { get; init; }
+    /// <summary>Último pedido de prueba hecho desde esta base (null si nunca o hace más de <see cref="ConsultasIaClaves.DiasEntrePedidos"/> días).</summary>
+    public DateTime? PruebaPedida { get; init; }
+    public string? PruebaPedidaPor { get; init; }
     /// <summary>Preguntas sugeridas según el rubro de la base (Administrar → Rubros). Vacía: las de siempre.</summary>
     public IReadOnlyList<string> Sugerencias { get; init; } = [];
     /// <summary>Modo de la base (<see cref="ConsultasIaEmailModo"/>).</summary>
