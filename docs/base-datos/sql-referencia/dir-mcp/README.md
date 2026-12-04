@@ -28,6 +28,11 @@ La contrasena **no esta en ningun script**: se pasa por `-v` y despues va a la v
 - **Signo**: `V_TA_Cpte.DEBEHABER='H'` resta (notas de credito). No hay tipos de comprobante hardcodeados.
 - **Neto sin IVA de la linea** = `CANTIDAD * IMPORTE_S_IVA * (1 - PorcDto/100)`. Cuadra al centavo con la cabecera y con
   `Libro_VentasConFP` (octubre 2026: FC 210.885.203,59; FP 33.032.343,39; NC -365.522,51; NCFP -101.744,27).
+  **Excepcion (2026-12-04-099):** en facturas C y proformas el VB6 graba en la linea `IMPORTE_S_IVA` = precio sin la
+  alicuota del articulo (4.500 -> 3.719,01) aunque el comprobante no discrimina IVA; la cabecera y el libro dicen 4.500.
+  Por eso el neto de cada linea se multiplica por `|V_MV_Cpte.IMPORTE_S_IVA| / |suma de netos de las lineas|` (1 si no
+  hay dato). En A/B el factor da ~1 (FERNANDEZF2 nov-2026: cambia $ 2,40 sobre 242 M); en LAVERTIENTE nov-2026 la IA
+  pasa de 17.450.098,79 a 21.011.500,00, igual que el Reporte de Ventas.
 - **Costo**: `V_MV_CpteInsumos.COSTO` es un snapshot del momento de la venta (difiere del costo actual en el 96 % de las
   lineas de hace un ano). Margen historico = neto - cantidad * costo registrado. `SinCosto=1` marca las pocas lineas sin costo.
 - **Proformas**: FC y FP son independientes (ninguna FC nace de una FP), no se duplican. `EsProforma` permite separarlas.
