@@ -11,6 +11,12 @@
     <p class="pos-boton-dlg__estado">Valen para todas las terminales de este punto de venta.</p>
 
     <div class="pos-boton-dlg__campos">
+        <label for="pos-vista-navegacion">Navegación del catálogo</label>
+        <select id="pos-vista-navegacion" @bind="_porGrupos">
+            <option value="false">Solo rubros</option>
+            <option value="true">Grupos y rubros</option>
+        </select>
+
         <label for="pos-vista-presentacion">Botones de artículos</label>
         <select id="pos-vista-presentacion" @bind="_presentacion">
             <option value="@PosPresentacion.Actual">Como siempre</option>
@@ -38,6 +44,13 @@
             <option value="">Como siempre (Top si existe)</option>
             <option value="@PuntoVentaCatalogoKeys.Top">Top</option>
             <option value="@PosVistaConfig.InicialTodos">Todos</option>
+            @if (_porGrupos)
+            {
+                @foreach (var grupo in Grupos)
+                {
+                    <option value="@PosGrupos.Clave(grupo.Id)">Grupo: @grupo.Nombre</option>
+                }
+            }
             @foreach (var rubro in Rubros)
             {
                 <option value="@rubro.IdRubro.Trim()">@rubro.Descripcion</option>
@@ -77,6 +90,7 @@
     [Parameter] public int IdPuntoVenta { get; set; }
     [Parameter] public PosVistaConfig Vista { get; set; } = new();
     [Parameter] public IReadOnlyList<PuntoVentaRubroDto> Rubros { get; set; } = [];
+    [Parameter] public IReadOnlyList<PosGrupo> Grupos { get; set; } = [];
     /// <summary>Artículos del Top general tal como los ve el puesto: con eso arranca su lista propia.</summary>
     [Parameter] public Func<Task<IReadOnlyList<string>>> TopInicial { get; set; } = default!;
     /// <summary>true = se guardaron cambios.</summary>
@@ -85,6 +99,7 @@
     private string _presentacion = PosPresentacion.Actual;
     private bool _fotos;
     private bool _buscarEnTodo;
+    private bool _porGrupos;
     private bool _topPropio;
     private int _capacidad;
     private string _inicial = string.Empty;
@@ -98,6 +113,7 @@
         _presentacion = Vista.Presentacion;
         _fotos = Vista.MostrarFotos;
         _buscarEnTodo = Vista.BuscarEnTodo;
+        _porGrupos = Vista.NavegarPorGrupos;
         _topPropio = Vista.TopPropio;
         _capacidad = Vista.TopCapacidad;
         _inicial = Vista.PantallaInicial;
@@ -116,6 +132,7 @@
                 Presentacion = _presentacion,
                 MostrarFotos = _fotos,
                 BuscarEnTodo = _buscarEnTodo,
+                NavegarPorGrupos = _porGrupos,
                 TopPropio = _topPropio,
                 TopCapacidad = _capacidad,
                 PantallaInicial = _inicial,

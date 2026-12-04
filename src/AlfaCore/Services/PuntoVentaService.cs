@@ -1548,7 +1548,11 @@ public sealed partial class PuntoVentaService(
                 : "CAST(0 AS decimal(18,4))";
             // Rubros del punto de venta (sin configurar = todos).
             var codigos = filters.Codigos;
-            var rubrosPvFilter = puntoVenta.Rubros.Count > 0 && codigos is null && !filters.IgnorarRubrosPuntoVenta
+            var idRubros = codigos is null ? filters.IdRubros : null;
+            var rubrosGrupoFilter = idRubros is null
+                ? string.Empty
+                : idRubros.Count == 0 ? "AND 1 = 0" : "AND LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @IdRubros";
+            var rubrosPvFilter = puntoVenta.Rubros.Count > 0 && codigos is null && idRubros is null && !filters.IgnorarRubrosPuntoVenta
                 ? "AND LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @RubrosPv"
                 : string.Empty;
             var familyFilter = filters.IdFamilia.Trim();
@@ -1612,6 +1616,8 @@ public sealed partial class PuntoVentaService(
                 parameters.Add("RubrosPv", puntoVenta.Rubros);
             if (codigos is { Count: > 0 })
                 parameters.Add("Codigos", codigos);
+            if (idRubros is { Count: > 0 })
+                parameters.Add("IdRubros", idRubros);
             for (var i = 0; i < palabras.Length; i++)
                 parameters.Add($"Like{i}", $"%{palabras[i]}%");
 
@@ -1666,6 +1672,7 @@ public sealed partial class PuntoVentaService(
                   {rubrosPvFilter}
                   {topFilter}
                   {codigosFilter}
+                  {rubrosGrupoFilter}
                   {wordFilters}
                 ORDER BY {orderBy}
                 OFFSET @Skip ROWS

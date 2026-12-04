@@ -6512,6 +6512,18 @@
 
     .pos-boton-dlg__campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .45rem .75rem; overflow-y: auto; min-height: 0; font-size: .85rem; }
     .pos-boton-dlg__campos input[type="checkbox"] { flex: none; justify-self: start; width: 1.35rem; min-height: 1.35rem; }
+    .pos-catalog__grupos { display: grid; flex: 0 0 auto; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: .35rem; padding: .35rem .7rem; border-bottom: 2px solid var(--color-border); max-height: 8rem; overflow-y: auto; }
+    .pos-catalog__grupos .pos-catalog__rubro { min-height: 2.5rem; font-size: .78rem; }
+    .pos-catalog__grupos .pos-catalog__rubro.is-active { box-shadow: inset 0 0 0 3px var(--color-text); }
+    .pos-boton-dlg.pos-boton-dlg--ancho { width: min(62rem, calc(100vw - 1.5rem)); height: min(46rem, calc(100dvh - 2rem)); }
+    .pos-grupos { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }
+    .pos-grupos__lista, .pos-grupos__rubros { display: flex; flex-direction: column; gap: .4rem; min-height: 0; overflow-y: auto; }
+    .pos-grupos__grupo { display: flex; align-items: center; gap: .5rem; }
+    .pos-grupos__grupo small { min-width: 4.5rem; color: var(--color-muted); }
+    .pos-boton-dlg .pos-grupos__grupo input[type="color"] { flex: none; width: 3.25rem; padding: .15rem; }
+    .pos-grupos__rubros label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .5rem; margin: 0; font-size: .85rem; }
+    @@media (max-width: 700px) { .pos-grupos { grid-template-columns: 1fr; overflow-y: auto; } }
+
     .pos-boton-dlg__color { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .85rem; }
     .pos-boton-dlg .pos-boton-dlg__color input { flex: none; width: 4rem; padding: .15rem; }
 
@@ -7263,13 +7275,13 @@
                         <div class="pos-catalog__rubros pos-catalog__rubros--mobile" aria-label="Rubros">
                             @if (HayBotonTop)
                             {
-                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
                             }
                             @foreach (var rubro in _rubros)
                             {
-                                <button type="button" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty)" style="@RubroStyle(rubro)" @onclick="() => SeleccionarRubroAsync(rubro.IdRubro)">@rubro.Descripcion</button>
+                                <button type="button" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty)" style="@RubroStyle(rubro)" @onclick="() => SeleccionarAsync(null, rubro.IdRubro)">@rubro.Descripcion</button>
                             }
-                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
+                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty && _grupoActual is null ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, string.Empty)">Todos</button>
                         </div>
 
                         @if (_catalogLoading)
@@ -7618,6 +7630,10 @@
                             @(_botonElegido is null
                                 ? "Arrastrá para mover · Clic derecho o mantener apretado: cambiar."
                                 : "Tocá el lugar de destino.")
+                            @if (GrupoSeleccionado is not null && _filters.IdRubro == string.Empty)
+                            {
+                                <text> El orden de «Todos» sale de los rubros: entrá a uno para ordenar sus artículos.</text>
+                            }
                             @if (_filters.IdRubro == PuntoVentaCatalogoKeys.Top)
                             {
                                 <text> @(_vista.TopPropio ? $"Top propio: {CantidadTop} de {_vista.TopCapacidad}." : "El Top se ordena sin tocar los rubros.")</text>
@@ -7632,6 +7648,10 @@
                         {
                             <button type="button" class="btn btn--ghost btn--sm" @onclick="SugerirTopAsync" title="Completa los lugares libres con lo que más aparece en los tickets">Sugerir por frecuencia</button>
                         }
+                        @if (_vista.NavegarPorGrupos)
+                        {
+                            <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarGrupos = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de cambiar los grupos">Grupos…</button>
+                        }
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarVista = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de cambiar las opciones">Opciones…</button>
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarCopiaBotonera = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de copiar">Copiar…</button>
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="SalirEdicionBotoneraAsync" disabled="@_guardandoBotonera">Cancelar</button>
@@ -7639,36 +7659,76 @@
                     </div>
                 }
 
-                <div class="pos-catalog__body">
-                    <div class="pos-catalog__rubros @(_vista.ColumnasRubros > 0 ? "pos-rubros--fijas" : null)" style="@(_vista.ColumnasRubros > 0 ? $"--pos-col-rubros: {_vista.ColumnasRubros};" : null)" aria-label="Rubros">
+                @if (PorGrupos)
+                {
+                    <div class="pos-catalog__grupos" aria-label="Grupos">
                         @if (HayBotonTop)
                         {
-                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
                         }
-                        @foreach (var celda in CeldasRubros())
+                        @foreach (var celda in CeldasGrupos())
                         {
                             var posicion = celda.Posicion;
-                            if (celda.Item is { } rubro)
+                            if (celda.Item is { } grupo)
                             {
-                                <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty) @ClaseBoton("R", posicion)" style="@RubroStyle(rubro)"
-                                        draggable="@(_edicion is null ? "false" : "true")" data-boton-tipo="@(_edicion is null ? null : "R")" data-boton-pos="@(_edicion is null ? null : posicion.ToString())"
-                                        @onclick="() => TocarRubroAsync(rubro, posicion)">@rubro.Descripcion</button>
+                                <button type="button" @key="@($"G{posicion}")" class="pos-catalog__rubro @(GrupoSeleccionado?.Id == grupo.Id ? "is-active" : string.Empty) @ClaseBoton("G", posicion)" style="@GrupoStyle(grupo)"
+                                        draggable="@(_edicion is null ? "false" : "true")" data-boton-tipo="@(_edicion is null ? null : "G")" data-boton-pos="@(_edicion is null ? null : posicion.ToString())"
+                                        @onclick="() => TocarGrupoAsync(grupo, posicion)">@grupo.Nombre</button>
                             }
                             else if (_edicion is not null)
                             {
-                                <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro pos-boton-libre" data-boton-tipo="R" data-boton-pos="@posicion"
-                                        aria-label="Lugar libre" @onclick="() => TocarRubroAsync(null, posicion)">+</button>
+                                <button type="button" @key="@($"G{posicion}")" class="pos-catalog__rubro pos-boton-libre" data-boton-tipo="G" data-boton-pos="@posicion"
+                                        aria-label="Lugar libre" @onclick="() => TocarGrupoAsync(null, posicion)">+</button>
                             }
                             else
                             {
-                                <span @key="@($"R{posicion}")" class="pos-boton-hueco" aria-hidden="true"></span>
+                                <span @key="@($"G{posicion}")" class="pos-boton-hueco" aria-hidden="true"></span>
                             }
                         }
-                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" disabled="@(_edicion is not null)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
+                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty && GrupoSeleccionado is null ? "is-active" : string.Empty)" disabled="@(_edicion is not null)" @onclick="() => SeleccionarAsync(null, string.Empty)">Todo</button>
                     </div>
+                }
 
-                    <div class="pos-split pos-split--rubros" data-pos-split="rubros" role="separator"
-                         title="Arrastrá para dar más o menos lugar a los rubros · Doble clic: medida original"></div>
+                <div class="pos-catalog__body">
+                    @if (FilaRubrosVisible)
+                    {
+                        <div class="pos-catalog__rubros @(_vista.ColumnasRubros > 0 ? "pos-rubros--fijas" : null)" style="@(_vista.ColumnasRubros > 0 ? $"--pos-col-rubros: {_vista.ColumnasRubros};" : null)" aria-label="Rubros">
+                            @if (PorGrupos)
+                            {
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
+                            }
+                            else if (HayBotonTop)
+                            {
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                            }
+                            @foreach (var celda in CeldasRubros())
+                            {
+                                var posicion = celda.Posicion;
+                                if (celda.Item is { } rubro)
+                                {
+                                    <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty) @ClaseBoton("R", posicion)" style="@RubroStyle(rubro)"
+                                            draggable="@(_edicion is null ? "false" : "true")" data-boton-tipo="@(_edicion is null ? null : "R")" data-boton-pos="@(_edicion is null ? null : posicion.ToString())"
+                                            @onclick="() => TocarRubroAsync(rubro, posicion)">@rubro.Descripcion</button>
+                                }
+                                else if (_edicion is not null)
+                                {
+                                    <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro pos-boton-libre" data-boton-tipo="R" data-boton-pos="@posicion"
+                                            aria-label="Lugar libre" @onclick="() => TocarRubroAsync(null, posicion)">+</button>
+                                }
+                                else
+                                {
+                                    <span @key="@($"R{posicion}")" class="pos-boton-hueco" aria-hidden="true"></span>
+                                }
+                            }
+                            @if (!PorGrupos)
+                            {
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" disabled="@(_edicion is not null)" @onclick="() => SeleccionarAsync(null, string.Empty)">Todos</button>
+                            }
+                        </div>
+
+                        <div class="pos-split pos-split--rubros" data-pos-split="rubros" role="separator"
+                             title="Arrastrá para dar más o menos lugar a los rubros · Doble clic: medida original"></div>
+                    }
 
                 <div class="pos-catalog__articles">
                     <section class="pos-catalog__meta">
@@ -7787,9 +7847,13 @@
                             ColorPropio="@(botonOpciones.Codigo is { } propio && TieneColorPropio(botonOpciones.Tipo, propio))"
                             OnColor="CambiarColorBoton" />
 }
+@if (_mostrarGrupos)
+{
+    <PosGruposDialog IdPuntoVenta="_idPuntoVentaActual" Grupos="_gruposConfigurados" Rubros="_rubrosBase" Proponer="ProponerGruposDesdeFamiliasAsync" OnCerrar="CerrarGruposAsync" />
+}
 @if (_mostrarVista)
 {
-    <PosVistaDialog IdPuntoVenta="_idPuntoVentaActual" Vista="_vista" Rubros="_rubrosBase" TopInicial="IdsTopGeneralAsync" OnCerrar="CerrarVistaAsync" />
+    <PosVistaDialog IdPuntoVenta="_idPuntoVentaActual" Vista="_vista" Rubros="_rubrosBase" Grupos="_gruposConfigurados" TopInicial="IdsTopGeneralAsync" OnCerrar="CerrarVistaAsync" />
 }
 @if (_mostrarCopiaBotonera)
 {
@@ -11178,7 +11242,7 @@
             _catalogLoading = true;
             _imageFallbacks.Clear();
             await LeerBotoneraAsync();
-            if (!await CargarGrillaArticulosAsync())
+            if (!await CargarTodosDelGrupoAsync() && !await CargarGrillaArticulosAsync())
                 _catalog = await PuntoVentaSvc.SearchArticulosAsync(BuildCatalogFilters(1), _cuentaCliente);
         }
         catch (Exception ex)
@@ -11246,6 +11310,7 @@
         // Con la opción del puesto, escribir en el buscador sale del rubro abierto.
         var enTodo = _vista.BuscarEnTodo && !string.IsNullOrWhiteSpace(_filters.Texto);
         var idRubro = enTodo ? string.Empty : _filters.IdRubro;
+        var grupo = !enTodo && string.IsNullOrWhiteSpace(idRubro) ? GrupoSeleccionado : null;
         return new()
         {
             Texto = _filters.Texto,
@@ -11256,6 +11321,7 @@
                 && idRubro != PuntoVentaCatalogoKeys.Top && RubroEnBotonera(idRubro),
             // Buscar dentro del Top propio se limita a sus artículos, no a la lista general.
             Codigos = !enTodo && EnTopPropio ? IdsTopPropio() : null,
+            IdRubros = grupo?.Rubros,
             TamanioPagina = _filters.TamanioPagina,
             Pagina = pagina
         };

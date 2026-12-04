@@ -4,7 +4,8 @@ using Microsoft.Data.SqlClient;
 
 namespace AlfaCore.Services;
 
-public sealed record PosDiseno(Dictionary<string, List<PosBoton>> Grupos, PosVistaConfig Vista, Dictionary<string, int> Colores);
+public sealed record PosDiseno(Dictionary<string, List<PosBoton>> Grupos, PosVistaConfig Vista, Dictionary<string, int> Colores,
+    IReadOnlyList<PosGrupo> GruposRubros);
 
 /// <summary>
 /// Distribución gráfica, vista y colores de la botonera táctil por punto de venta (tablas POS_PUNTOVENTA_BOTON,
@@ -37,7 +38,8 @@ public sealed class PosBotoneraService(
             return new PosDiseno(
                 await LeerAsync(cn, null, idPuntoVenta, ct),
                 await LeerVistaAsync(cn, null, idPuntoVenta, ct) ?? new PosVistaConfig(),
-                await LeerColoresAsync(cn, null, idPuntoVenta, ct));
+                await LeerColoresAsync(cn, null, idPuntoVenta, ct),
+                await LeerGruposAsync(cn, null, idPuntoVenta, ct));
         }, "No se pudo leer la distribución de la botonera.", ct);
 
     /// <summary>
@@ -119,7 +121,7 @@ public sealed class PosBotoneraService(
     public async Task<bool> TieneConfiguracionAsync(int idPuntoVenta, CancellationToken ct = default)
     {
         var diseno = await GetDisenoAsync(idPuntoVenta, ct);
-        return diseno.Grupos.Count > 0 || diseno.Colores.Count > 0 || diseno.Vista != new PosVistaConfig();
+        return diseno.Grupos.Count > 0 || diseno.Colores.Count > 0 || diseno.GruposRubros.Count > 0 || diseno.Vista != new PosVistaConfig();
     }
 
     /// <summary>
@@ -161,6 +163,7 @@ public sealed class PosBotoneraService(
                 var partes = clave.Split('|', 2);
                 await InsertarColorAsync(cn, tx, destino, partes[0], partes[1], color, ct);
             }
+            await ReemplazarGruposAsync(cn, tx, destino, await LeerGruposAsync(cn, tx, origen, ct), ct);
             await tx.CommitAsync(ct);
 
             await appEvents.LogAuditAsync(ModuleName, "Copiar", "POS_PUNTOVENTA_BOTON", destino.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -174,6 +177,69 @@ public sealed class PosBotoneraService(
             throw new InvalidOperationException("No tenés permiso para editar la botonera táctil.");
     }
 
+    /// <summary>Reemplaza los grupos del punto de venta y sus rubros; borra la distribución de los grupos que ya no están.</summary>
+    public Task GuardarGruposAsync(int idPuntoVenta, IReadOnlyList<PosGrupo> grupos, CancellationToken ct = default)
+        => EjecutarAsync("GuardarGrupos", async () =>
+        {
+            await ExigirPermisoAsync(ct);
+            if (idPuntoVenta <= 0)
+                throw new InvalidOperationException("Elegí un punto de venta para guardar los grupos.");
+
+            var limpios = PosGrupos.Normalizar(grupos);
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(ct);
+            await ExigirTablaAsync(cn, ct);
+            await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+            var anteriores = await LeerGruposAsync(cn, tx, idPuntoVenta, ct);
+            await ReemplazarGruposAsync(cn, tx, idPuntoVenta, limpios, ct);
+            var quitados = anteriores.Where(a => !limpios.Any(x => x.Id.Equals(a.Id, StringComparison.OrdinalIgnoreCase)))
+                .Select(a => PosGrupos.Clave(a.Id)).ToList();
+            if (quitados.Count > 0)
+                await cn.ExecuteAsync(new CommandDefinition(
+                    "DELETE FROM dbo.POS_PUNTOVENTA_BOTON WHERE IDPUNTOVENTA = @Id AND GRUPO IN @Quitados;",
+                    new { Id = idPuntoVenta, Quitados = quitados }, tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
+
+            await appEvents.LogAuditAsync(ModuleName, "GuardarGrupos", "POS_PUNTOVENTA_GRUPO", idPuntoVenta.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                $"Cambió los grupos de la botonera ({limpios.Count}).", new { idPuntoVenta, grupos = limpios.Select(x => x.Nombre).ToArray() }, CancellationToken.None);
+            return true;
+        }, "No se pudieron guardar los grupos de la botonera.", ct);
+
+    private static async Task<List<PosGrupo>> LeerGruposAsync(SqlConnection cn, SqlTransaction? tx, int idPuntoVenta, CancellationToken ct)
+    {
+        if (idPuntoVenta <= 0 || !await ExisteTablaAsync(cn, tx, ct, "POS_PUNTOVENTA_GRUPO_RUBRO"))
+            return [];
+        var grupos = (await cn.QueryAsync<(string Id, string Nombre, int? Color)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(IDGRUPO)), LTRIM(RTRIM(NOMBRE)), COLOR
+            FROM dbo.POS_PUNTOVENTA_GRUPO WHERE IDPUNTOVENTA = @Id ORDER BY ORDEN, IDGRUPO;
+            """, new { Id = idPuntoVenta }, tx, cancellationToken: ct))).ToList();
+        var rubros = (await cn.QueryAsync<(string Grupo, string Rubro)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(IDGRUPO)), LTRIM(RTRIM(IDRUBRO))
+            FROM dbo.POS_PUNTOVENTA_GRUPO_RUBRO WHERE IDPUNTOVENTA = @Id;
+            """, new { Id = idPuntoVenta }, tx, cancellationToken: ct))).ToLookup(x => x.Grupo, x => x.Rubro, StringComparer.OrdinalIgnoreCase);
+        return grupos.Select(g => new PosGrupo(g.Id, g.Nombre, g.Color, rubros[g.Id].ToList())).ToList();
+    }
+
+    private async Task ReemplazarGruposAsync(SqlConnection cn, SqlTransaction tx, int idPuntoVenta, IReadOnlyList<PosGrupo> grupos, CancellationToken ct)
+    {
+        await cn.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM dbo.POS_PUNTOVENTA_GRUPO_RUBRO WHERE IDPUNTOVENTA = @Id;
+            DELETE FROM dbo.POS_PUNTOVENTA_GRUPO WHERE IDPUNTOVENTA = @Id;
+            """, new { Id = idPuntoVenta }, tx, cancellationToken: ct));
+        for (var i = 0; i < grupos.Count; i++)
+        {
+            var grupo = grupos[i];
+            await cn.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.POS_PUNTOVENTA_GRUPO (IDPUNTOVENTA, IDGRUPO, NOMBRE, COLOR, ORDEN, USUARIO)
+                VALUES (@Id, @Grupo, @Nombre, @Color, @Orden, @Usuario);
+                """, new { Id = idPuntoVenta, Grupo = grupo.Id, grupo.Nombre, grupo.Color, Orden = i, Usuario = UsuarioActual }, tx, cancellationToken: ct));
+            foreach (var rubro in grupo.Rubros)
+                await cn.ExecuteAsync(new CommandDefinition(
+                    "INSERT INTO dbo.POS_PUNTOVENTA_GRUPO_RUBRO (IDPUNTOVENTA, IDRUBRO, IDGRUPO) VALUES (@Id, @Rubro, @Grupo);",
+                    new { Id = idPuntoVenta, Rubro = rubro, Grupo = grupo.Id }, tx, cancellationToken: ct));
+        }
+    }
+
     private static async Task<bool> ExisteTablaAsync(SqlConnection cn, SqlTransaction? tx, CancellationToken ct, string tabla = "POS_PUNTOVENTA_BOTON")
         => await cn.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT CASE WHEN OBJECT_ID(@Tabla, N'U') IS NULL THEN 0 ELSE 1 END;", new { Tabla = "dbo." + tabla }, tx, cancellationToken: ct)) == 1;
@@ -185,7 +251,7 @@ public sealed class PosBotoneraService(
             return null;
         var vista = await cn.QuerySingleOrDefaultAsync<PosVistaConfig>(new CommandDefinition("""
             SELECT PRESENTACION AS Presentacion, MOSTRAR_FOTOS AS MostrarFotos, BUSCAR_EN_TODO AS BuscarEnTodo,
-                   TOP_PROPIO AS TopPropio, TOP_CAPACIDAD AS TopCapacidad, PANTALLA_INICIAL AS PantallaInicial,
+                   NAVEGAR_GRUPOS AS NavegarPorGrupos, TOP_PROPIO AS TopPropio, TOP_CAPACIDAD AS TopCapacidad, PANTALLA_INICIAL AS PantallaInicial,
                    COLUMNAS_ARTICULOS AS ColumnasArticulos, COLUMNAS_RUBROS AS ColumnasRubros
             FROM dbo.POS_PUNTOVENTA_VISTA
             WHERE IDPUNTOVENTA = @Id;
@@ -201,12 +267,12 @@ public sealed class PosBotoneraService(
             return;
         await cn.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.POS_PUNTOVENTA_VISTA
-                (IDPUNTOVENTA, PRESENTACION, MOSTRAR_FOTOS, BUSCAR_EN_TODO, TOP_PROPIO, TOP_CAPACIDAD, PANTALLA_INICIAL, COLUMNAS_ARTICULOS, COLUMNAS_RUBROS, USUARIO)
+                (IDPUNTOVENTA, PRESENTACION, MOSTRAR_FOTOS, BUSCAR_EN_TODO, NAVEGAR_GRUPOS, TOP_PROPIO, TOP_CAPACIDAD, PANTALLA_INICIAL, COLUMNAS_ARTICULOS, COLUMNAS_RUBROS, USUARIO)
             VALUES
-                (@Id, @Presentacion, @MostrarFotos, @BuscarEnTodo, @TopPropio, @TopCapacidad, @PantallaInicial, @ColumnasArticulos, @ColumnasRubros, @Usuario);
+                (@Id, @Presentacion, @MostrarFotos, @BuscarEnTodo, @NavegarPorGrupos, @TopPropio, @TopCapacidad, @PantallaInicial, @ColumnasArticulos, @ColumnasRubros, @Usuario);
             """, new
         {
-            Id = idPuntoVenta, vista.Presentacion, vista.MostrarFotos, vista.BuscarEnTodo, vista.TopPropio, vista.TopCapacidad,
+            Id = idPuntoVenta, vista.Presentacion, vista.MostrarFotos, vista.BuscarEnTodo, vista.NavegarPorGrupos, vista.TopPropio, vista.TopCapacidad,
             vista.PantallaInicial, vista.ColumnasArticulos, vista.ColumnasRubros, Usuario = UsuarioActual
         }, tx, cancellationToken: ct));
     }
@@ -232,7 +298,7 @@ public sealed class PosBotoneraService(
     private static async Task ExigirTablaAsync(SqlConnection cn, CancellationToken ct)
     {
         if (!await ExisteTablaAsync(cn, null, ct) || !await ExisteTablaAsync(cn, null, ct, "POS_PUNTOVENTA_VISTA")
-            || !await ExisteTablaAsync(cn, null, ct, "POS_PUNTOVENTA_COLOR"))
+            || !await ExisteTablaAsync(cn, null, ct, "POS_PUNTOVENTA_COLOR") || !await ExisteTablaAsync(cn, null, ct, "POS_PUNTOVENTA_GRUPO_RUBRO"))
             throw new InvalidOperationException("La base activa todavía no tiene la actualización de la botonera táctil.");
     }
 

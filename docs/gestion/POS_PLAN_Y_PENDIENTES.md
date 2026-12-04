@@ -48,11 +48,17 @@ Programada el 04/12 (compila y pasan las pruebas; scripts revisados solo con `PA
 - [ ] Pantalla inicial y columnas fijas en el monitor real; copiar todo a otro puesto.
 - [ ] Vista móvil: respeta orden y colores de rubros; las tarjetas de artículos no usan la presentación por color.
 
-### Etapa 3 (acordada, sin programar): grupos de botonera y rubros
+### Etapa 3: grupos de botonera y rubros
 
-- Grupos propios del POS, con «Armar desde familias». En LANUEVA_PRUEBAS las familias están en uso (02 Panadería, 03 Confitería, 04 Sandwichería, 05 Mostrador, 06 Cafetería, 07 Confit. salada).
-- Decidir: varios rubros se reparten entre familias (Cafetería: 30 en 06, 3 en 03, 2 en 04, 1 en 05; Emparedados en 03, 04 y 02) y hay unos 293 artículos vendibles sin rubro ni familia.
-- Falta la simulación `ALFA_CORE_Simulacion_ventas.html` que menciona el pedido.
+Programada el 04/12 (compila y pasan las pruebas; script `2026-12-04-097` revisado solo con `PARSEONLY`; sin navegador).
+Decisión: grupos propios del punto de venta; «Armar desde familias» manda cada rubro entero a la familia donde tiene más artículos. En LANUEVA_PRUEBAS, puesto PANADERIA (38 rubros): Panadería 11, Confitería 15, Sandwichería 3, Mostrador 3, Cafetería 2 y 4 en «Otros».
+
+- [ ] «Opciones…» > Navegación «Grupos y rubros» > «Armar desde familias», revisar y guardar.
+- [ ] Grupo → «Todos» ordenado por rubro; rubro específico; TOP oculta la fila de rubros; «Todo» muestra el catálogo completo.
+- [ ] Arrastrar grupos y rubros dentro de un grupo, ordenar artículos de un rubro y verlo reflejado en «Todos».
+- [ ] Probar en la pantalla táctil real y copiar a otro puesto.
+- [ ] Vista móvil: sigue con la lista plana de rubros.
+- [ ] Pedir al cliente `ALFA_CORE_Simulacion_ventas.html` y comparar.
 
 ## 2. Pruebas en pantalla (nada de esto se probó en navegador)
 

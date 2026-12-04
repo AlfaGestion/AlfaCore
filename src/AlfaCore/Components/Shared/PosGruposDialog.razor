@@ -1,0 +1,174 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject PosBotoneraService BotoneraSvc
+
+<div class="pos-boton-dlg__backdrop" @onclick="() => OnCerrar.InvokeAsync(false)"></div>
+<section class="pos-boton-dlg pos-boton-dlg--ancho" role="dialog" aria-modal="true" aria-label="Grupos de la botonera">
+    <header>
+        <strong>Grupos de la botonera</strong>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnCerrar.InvokeAsync(false)" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    </header>
+    <p class="pos-boton-dlg__estado">Solo organizan la pantalla de este punto de venta: no cambian familias, rubros ni artículos. El orden se acomoda arrastrando en la pantalla de venta.</p>
+
+    <div class="pos-boton-dlg__acciones">
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="Agregar"><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar grupo</button>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="ProponerAsync" disabled="@_ocupado">
+            @(_confirmarFamilias ? "Sí, reemplazar los grupos" : "Armar desde familias")
+        </button>
+    </div>
+
+    <div class="pos-grupos">
+        <div class="pos-grupos__lista">
+            @if (_grupos.Count == 0)
+            {
+                <p class="pos-boton-dlg__estado">Todavía no hay grupos.</p>
+            }
+            @foreach (var grupo in _grupos)
+            {
+                <div class="pos-grupos__grupo" @key="grupo">
+                    <input type="text" maxlength="60" @bind="grupo.Nombre" @bind:event="oninput" placeholder="Nombre del grupo" aria-label="Nombre del grupo" />
+                    <input type="color" value="@(grupo.Color is { } c ? PosColores.AHtml(c) : "#5c94cf")" @onchange="e => grupo.Color = PosColores.DesdeHtml(e.Value?.ToString())" aria-label="Color del grupo" />
+                    <small>@_asignados.Count(x => x.Value == grupo.Id) rubros</small>
+                    <button type="button" class="btn btn--ghost btn--sm" @onclick="() => Quitar(grupo)" aria-label="Quitar grupo"><i class="bi bi-trash"></i></button>
+                </div>
+            }
+        </div>
+        <div class="pos-grupos__rubros">
+            @foreach (var rubro in Rubros)
+            {
+                var id = rubro.IdRubro.Trim();
+                <label @key="id">
+                    <span>@rubro.Descripcion</span>
+                    <select value="@_asignados.GetValueOrDefault(id, string.Empty)" @onchange="e => Asignar(id, e.Value?.ToString())">
+                        <option value="">Otros (sin grupo)</option>
+                        @foreach (var grupo in _grupos)
+                        {
+                            <option value="@grupo.Id">@(grupo.Nombre.Length > 0 ? grupo.Nombre : grupo.Id)</option>
+                        }
+                    </select>
+                </label>
+            }
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <p class="pos-boton-dlg__estado">@_error</p>
+    }
+    <div class="pos-boton-dlg__acciones">
+        <button type="button" class="btn btn--primary btn--sm" @onclick="GuardarAsync" disabled="@_ocupado">Guardar</button>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnCerrar.InvokeAsync(false)">Cancelar</button>
+    </div>
+</section>
+
+@code {
+    [Parameter] public int IdPuntoVenta { get; set; }
+    [Parameter] public IReadOnlyList<PosGrupo> Grupos { get; set; } = [];
+    [Parameter] public IReadOnlyList<PuntoVentaRubroDto> Rubros { get; set; } = [];
+    [Parameter] public Func<Task<IReadOnlyList<PosGrupo>>> Proponer { get; set; } = default!;
+    /// <summary>true = se guardaron cambios.</summary>
+    [Parameter] public EventCallback<bool> OnCerrar { get; set; }
+
+    private sealed class Fila
+    {
+        public string Id { get; init; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public int? Color { get; set; }
+    }
+
+    private readonly List<Fila> _grupos = [];
+    private readonly Dictionary<string, string> _asignados = new(StringComparer.OrdinalIgnoreCase);
+    private bool _confirmarFamilias;
+    private bool _ocupado;
+    private string? _error;
+
+    protected override void OnInitialized() => Cargar(Grupos);
+
+    private void Cargar(IReadOnlyList<PosGrupo> grupos)
+    {
+        _grupos.Clear();
+        _asignados.Clear();
+        foreach (var grupo in grupos)
+        {
+            _grupos.Add(new Fila { Id = grupo.Id, Nombre = grupo.Nombre, Color = grupo.Color });
+            foreach (var rubro in grupo.Rubros)
+                _asignados[rubro.Trim()] = grupo.Id;
+        }
+    }
+
+    private void Agregar()
+    {
+        var usados = _grupos.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _grupos.Add(new Fila { Id = PosGrupos.NuevoId(usados) });
+        _confirmarFamilias = false;
+    }
+
+    private void Quitar(Fila grupo)
+    {
+        _grupos.Remove(grupo);
+        foreach (var rubro in _asignados.Where(x => x.Value == grupo.Id).Select(x => x.Key).ToList())
+            _asignados.Remove(rubro);
+    }
+
+    private void Asignar(string rubro, string? idGrupo)
+    {
+        if (string.IsNullOrEmpty(idGrupo))
+            _asignados.Remove(rubro);
+        else
+            _asignados[rubro] = idGrupo;
+    }
+
+    private async Task ProponerAsync()
+    {
+        if (_grupos.Count > 0 && !_confirmarFamilias)
+        {
+            _confirmarFamilias = true;
+            return;
+        }
+        try
+        {
+            _ocupado = true;
+            _error = null;
+            var propuesta = await Proponer();
+            if (propuesta.Count == 0)
+                _error = "Los artículos de estos rubros no tienen familia cargada.";
+            else
+                Cargar(propuesta);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _confirmarFamilias = false;
+            _ocupado = false;
+        }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_grupos.Any(x => string.IsNullOrWhiteSpace(x.Nombre)))
+        {
+            _error = "Todos los grupos necesitan un nombre.";
+            return;
+        }
+        try
+        {
+            _ocupado = true;
+            _error = null;
+            var grupos = _grupos.Select(g => new PosGrupo(g.Id, g.Nombre, g.Color,
+                _asignados.Where(x => x.Value == g.Id).Select(x => x.Key).ToList())).ToList();
+            await BotoneraSvc.GuardarGruposAsync(IdPuntoVenta, grupos);
+            await OnCerrar.InvokeAsync(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+}

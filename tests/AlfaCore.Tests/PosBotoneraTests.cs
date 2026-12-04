@@ -108,4 +108,45 @@ public sealed class PosBotoneraTests
         Assert.Equal(new PosVistaConfig(), vista);
         Assert.Equal(PosPresentacion.Actual, new PosVistaConfig { Presentacion = "otra", ColumnasArticulos = 40 }.Normalizada().Presentacion);
     }
+
+    [Fact]
+    public void CadaRubroVaALaFamiliaDondeTieneMasArticulos()
+    {
+        var grupos = PosGrupos.DesdeFamilias(["CAFE", "PAN", "SUELTO"],
+        [
+            ("CAFE", "06", "Cafeteria"), ("CAFE", "06", "Cafeteria"), ("CAFE", "02", "Panaderia"),
+            ("PAN", "02", "Panaderia"), ("PAN", "", ""), ("PAN", "", ""), ("SUELTO", "", "")
+        ]);
+        Assert.Equal(["Panaderia", "Cafeteria"], grupos.Select(x => x.Nombre));
+        Assert.Equal(["PAN"], grupos[0].Rubros);
+        Assert.Equal(["CAFE"], grupos[1].Rubros);
+    }
+
+    [Fact]
+    public void LosRubrosSinGrupoQuedanEnOtrosYLosGruposVaciosNoSeMuestran()
+    {
+        var grupos = PosGrupos.Efectivos(
+            [new("1", "Uno", null, ["B"]), new("2", "Vacío", null, ["NOESTA"])], ["A", "B", "C"]);
+        Assert.Equal(["Uno", PosGrupos.NombreOtros], grupos.Select(x => x.Nombre));
+        Assert.Equal(["A", "C"], grupos[1].Rubros);
+        Assert.Empty(PosGrupos.Efectivos([], ["A"]));
+    }
+
+    [Fact]
+    public void TodosDelGrupoRespetaElOrdenDeRubrosYDeSusArticulosSinHuecos()
+    {
+        var porRubro = new Dictionary<string, List<string>> { ["R1"] = ["a", "b"], ["R2"] = ["c", "d"] };
+        var orden = PosGrupos.Todos(["R2", null, "R1"], porRubro, r => r == "R2" ? ["d", null, "c"] : null);
+        Assert.Equal(["d", "c", "a", "b"], orden);
+    }
+
+    [Fact]
+    public void AlGrabarCadaRubroQuedaEnUnSoloGrupoConCodigoUnico()
+    {
+        var grupos = PosGrupos.Normalizar([new("G1", " Uno ", null, ["A"]), new("G1", "Dos", null, ["a", "B"]), new("G3", " ", null, ["C"])]);
+        Assert.Equal(["G1", "G2"], grupos.Select(x => x.Id));
+        Assert.Equal(["B"], grupos[1].Rubros);
+        Assert.True(PosGrupos.Clave(new string('x', PosGrupos.LargoId)).Length <= 20);
+    }
 }
+

@@ -62,6 +62,8 @@ public sealed class PuntoVentaCatalogFiltersDto
     public bool IgnorarRubrosPuntoVenta { get; set; }
     /// <summary>Si se informa, trae exactamente esos artículos (ignora rubro y rubros del punto de venta).</summary>
     public IReadOnlyList<string>? Codigos { get; set; }
+    /// <summary>Si se informa, limita a estos rubros (grupo de la botonera).</summary>
+    public IReadOnlyList<string>? IdRubros { get; set; }
     public int TamanioPagina { get; set; } = 24;
     public int Pagina { get; set; } = 1;
 }

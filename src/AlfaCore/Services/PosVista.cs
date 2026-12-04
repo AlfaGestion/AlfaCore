@@ -18,6 +18,8 @@ public sealed record PosVistaConfig
     public string Presentacion { get; init; } = PosPresentacion.Actual;
     public bool MostrarFotos { get; init; } = true;
     public bool BuscarEnTodo { get; init; }
+    /// <summary>Fila de grupos y, debajo, los rubros del grupo; si no, solo rubros.</summary>
+    public bool NavegarPorGrupos { get; init; }
     /// <summary>El punto de venta tiene su lista Top; si no, usa la general (compartida con Alfa Gestión).</summary>
     public bool TopPropio { get; init; }
     public int TopCapacidad { get; init; } = 40;

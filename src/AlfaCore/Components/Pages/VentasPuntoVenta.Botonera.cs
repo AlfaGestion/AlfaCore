@@ -81,15 +81,22 @@ public partial class VentasPuntoVenta
     /// <summary>Qué se abre al entrar: lo elegido para el punto de venta o, si no, el Top cuando existe.</summary>
     private void AplicarPantallaInicial()
     {
-        if (!string.IsNullOrWhiteSpace(_filters.IdRubro))
+        if (!string.IsNullOrWhiteSpace(_filters.IdRubro) || _grupoActual is not null)
             return;
         var inicial = _vista.PantallaInicial;
         if (inicial == PosVistaConfig.InicialTodos)
             return;
-        if (inicial.Length > 0 && _rubrosPorId.ContainsKey(inicial))
+        if (PorGrupos && _grupos.FirstOrDefault(x => PosGrupos.Clave(x.Id).Equals(inicial, StringComparison.OrdinalIgnoreCase)) is { } grupo)
+            _grupoActual = grupo.Id;
+        else if (inicial.Length > 0 && _rubrosPorId.ContainsKey(inicial))
+        {
             _filters.IdRubro = inicial;
+            _grupoActual = _grupos.FirstOrDefault(x => x.Rubros.Contains(inicial, StringComparer.OrdinalIgnoreCase))?.Id;
+        }
         else if (CantidadTop > 0)
             _filters.IdRubro = PuntoVentaCatalogoKeys.Top;
+        else if (PorGrupos)
+            _grupoActual = GrillaGrupos().FirstOrDefault(x => x is not null);
     }
 
     /// <summary>Se relee en cada cambio de grupo para tomar lo que haya guardado otra terminal.</summary>
@@ -103,6 +110,8 @@ public partial class VentasPuntoVenta
             _botonera = diseno.Grupos;
             _vista = diseno.Vista;
             _coloresGuardados = diseno.Colores;
+            _gruposConfigurados = diseno.GruposRubros;
+            RecalcularGrupos();
             RecalcularColores();
         }
         catch (Exception ex)
@@ -110,15 +119,12 @@ public partial class VentasPuntoVenta
             // Sin la distribución se vende igual, con el orden automático.
             Logger.LogWarning(ex, "No se pudo leer la distribución de la botonera.");
         }
-        _rubros = GrillaRubros().Where(x => x is not null && _rubrosPorId.ContainsKey(x)).Select(x => _rubrosPorId[x!]).ToList();
+        _rubros = GrillaRubrosPlana().Where(x => x is not null && _rubrosPorId.ContainsKey(x)).Select(x => _rubrosPorId[x!]).ToList();
     }
 
+    /// <summary>Fila de rubros que se está viendo: la del grupo abierto o la general.</summary>
     private List<string?> GrillaRubros()
-    {
-        if (_edicion?.Grillas.TryGetValue(PosBotonera.GrupoRubros, out var editada) == true)
-            return editada;
-        return PosBotonera.Armar(_rubrosBase.Select(x => x.IdRubro).ToList(), _botonera.GetValueOrDefault(PosBotonera.GrupoRubros));
-    }
+        => GrillaDe(ClaveBarraRubros(), GrupoSeleccionado?.Rubros ?? IdsRubrosBase());
 
     private IEnumerable<Celda<PuntoVentaRubroDto>> CeldasRubros()
     {
@@ -248,14 +254,16 @@ public partial class VentasPuntoVenta
         _avisoBotonera = null;
         _filters.Texto = string.Empty;
         _filters.IdFamilia = string.Empty;
-        var edicion = new EdicionBotonera();
-        edicion.Grillas[PosBotonera.GrupoRubros] = GrillaRubros();
-        edicion.Bases[PosBotonera.GrupoRubros] = _rubrosBase.Select(x => x.IdRubro.Trim()).ToList();
-        _edicion = edicion;
-        if (string.IsNullOrWhiteSpace(_filters.IdRubro))
-            _filters.IdRubro = HayBotonTop
-                ? PuntoVentaCatalogoKeys.Top
-                : edicion.Grillas[PosBotonera.GrupoRubros].FirstOrDefault(x => x is not null) ?? string.Empty;
+        _edicion = new EdicionBotonera();
+        if (string.IsNullOrWhiteSpace(_filters.IdRubro) && GrupoSeleccionado is null)
+        {
+            if (HayBotonTop)
+                _filters.IdRubro = PuntoVentaCatalogoKeys.Top;
+            else if (PorGrupos)
+                _grupoActual = GrillaGrupos().FirstOrDefault(x => x is not null);
+            else
+                _filters.IdRubro = GrillaRubros().FirstOrDefault(x => x is not null) ?? string.Empty;
+        }
 
         _botoneraRef ??= DotNetObjectReference.Create(this);
         await Js.InvokeVoidAsync("alfaPosBotonera.activar", _botoneraRef);
@@ -269,6 +277,7 @@ public partial class VentasPuntoVenta
         _botonOpciones = null;
         _mostrarCopiaBotonera = false;
         _mostrarVista = false;
+        _mostrarGrupos = false;
         RecalcularColores();
         try { await Js.InvokeVoidAsync("alfaPosBotonera.desactivar"); } catch (JSDisconnectedException) { }
         await LoadCatalogAsync();
@@ -307,14 +316,14 @@ public partial class VentasPuntoVenta
         await SalirEdicionBotoneraAsync();
     }
 
-    private static string GrupoDe(string tipo, string? grupoArticulos)
-        => tipo == "R" ? PosBotonera.GrupoRubros : grupoArticulos ?? string.Empty;
+    private string GrupoDe(string tipo)
+        => tipo switch { "R" => ClaveBarraRubros(), "G" => PosGrupos.Barra, _ => GrupoArticulosActual() ?? string.Empty };
 
     private async Task CambiarGrillaAsync(string tipo, Func<List<string?>, List<string?>> cambio)
     {
         if (_edicion is not { } edicion)
             return;
-        var grupo = GrupoDe(tipo, GrupoArticulosActual());
+        var grupo = GrupoDe(tipo);
         if (!edicion.Grillas.TryGetValue(grupo, out var actual))
             return;
 
@@ -391,6 +400,13 @@ public partial class VentasPuntoVenta
     {
         if (_edicion is null || (tipo == "A" && _grillaArticulos is null))
             return;
+        if (tipo == "G")
+        {
+            // Los grupos se mueven; su nombre, color y rubros se cambian con «Grupos…».
+            var grupos = GrillaGrupos();
+            _botonElegido = posicion < grupos.Count && grupos[posicion] is not null ? ("G", posicion) : null;
+            return;
+        }
         var grilla = tipo == "R" ? GrillaRubros() : _grillaArticulos!;
         _botonElegido = null;
         _botonOpciones = (tipo, posicion, posicion < grilla.Count ? grilla[posicion] : null);
@@ -482,6 +498,9 @@ public partial class VentasPuntoVenta
         // No había cambios sin guardar: se reabre la edición para ver las opciones nuevas.
         await SalirEdicionBotoneraAsync();
         await EntrarEdicionBotoneraAsync();
+        // Recién activada la navegación por grupos, lo que sigue es armarlos.
+        if (_vista.NavegarPorGrupos && _gruposConfigurados.Count == 0)
+            _mostrarGrupos = true;
     }
 
     // ------------------------------------------------------------ colores y presentación

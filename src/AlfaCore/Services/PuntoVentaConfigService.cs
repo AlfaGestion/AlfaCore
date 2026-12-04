@@ -786,6 +786,8 @@ public sealed class PuntoVentaConfigService(
         ("POS_PUNTOVENTA_BOTON", "IDPUNTOVENTA = @Id"),
         ("POS_PUNTOVENTA_VISTA", "IDPUNTOVENTA = @Id"),
         ("POS_PUNTOVENTA_COLOR", "IDPUNTOVENTA = @Id"),
+        ("POS_PUNTOVENTA_GRUPO_RUBRO", "IDPUNTOVENTA = @Id"),
+        ("POS_PUNTOVENTA_GRUPO", "IDPUNTOVENTA = @Id"),
         ("POS_MESA", "IDSECTOR IN (SELECT ID FROM dbo.POS_SECTOR WHERE IDPUNTOVENTA = @Id)"),
         ("POS_SECTOR", "IDPUNTOVENTA = @Id")
     ];

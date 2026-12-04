@@ -1,5 +1,5 @@
 // Gestos del modo edición de la botonera táctil del Punto de Venta: arrastrar y soltar, clic derecho y
-// pulsación prolongada. Los botones editables llevan data-boton-tipo ("R" rubro, "A" artículo) y data-boton-pos.
+// pulsación prolongada. Los botones editables llevan data-boton-tipo ("G" grupo, "R" rubro, "A" artículo) y data-boton-pos.
 // Solo está activo mientras Blazor lo pide (modo edición); al servidor se avisa recién al soltar o abrir opciones.
 window.alfaPosBotonera = (function () {
     var ref = null, origen = null, espera = null, inicio = null, ultimaApertura = 0, anularClic = false;
