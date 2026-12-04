@@ -2,7 +2,10 @@
 -- Solo adapta las dos definiciones legacy relevadas; conserva su tratamiento de PR/RM.
 SET XACT_ABORT ON;
 IF OBJECT_ID(N'dbo.VT_V_MV_INSUMOS_APLICACION',N'V') IS NULL
-    THROW 50000,N'Falta la vista oficial de aplicaciones de artículos. Revisar antes de habilitar consolidaciones.',1;
+    BEGIN
+        RAISERROR(N'Falta la vista oficial de aplicaciones de artículos. Revisar antes de habilitar consolidaciones.', 16, 1);
+        RETURN;
+    END;
 DECLARE @Actual nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.VT_V_MV_INSUMOS_APLICACION'));
 IF CHARINDEX(N'ALFACORE_VENTAS_CARGA_ORIGEN_LINEA',UPPER(@Actual))>0 RETURN;
 DECLARE @Esperada nvarchar(max)=N'CREATE VIEW [dbo].[VT_V_MV_INSUMOS_APLICACION]
@@ -25,7 +28,10 @@ SELECT @Actual=LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@Ac
        @Esperada=LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@Esperada,N'[',N''),N']',N''),CHAR(13),N''),CHAR(10),N''),CHAR(9),N''),N' ',N'')),
        @EsperadaSinFiltro=LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@EsperadaSinFiltro,N'[',N''),N']',N''),CHAR(13),N''),CHAR(10),N''),CHAR(9),N''),N' ',N''));
 IF @Actual IS NULL OR (@Actual<>@Esperada AND @Actual<>@EsperadaSinFiltro)
-    THROW 50000,N'La vista de aplicaciones de artículos tiene una variante no relevada. No se modificó: adaptar y verificar la trazabilidad para esta base.',1;
+    BEGIN
+        RAISERROR(N'La vista de aplicaciones de artículos tiene una variante no relevada. No se modificó: adaptar y verificar la trazabilidad para esta base.', 16, 1);
+        RETURN;
+    END;
 DECLARE @ExcluirPrRm bit=CASE WHEN @Actual=@Esperada THEN 1 ELSE 0 END;
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -70,6 +76,7 @@ BEGIN TRY
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
+    DECLARE @ErrorOriginal nvarchar(2048)=ERROR_MESSAGE();
     IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;
-    THROW;
+    RAISERROR(N'%s',16,1,@ErrorOriginal);
 END CATCH;

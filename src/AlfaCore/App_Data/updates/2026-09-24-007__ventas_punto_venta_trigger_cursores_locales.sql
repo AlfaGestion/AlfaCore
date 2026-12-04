@@ -14,7 +14,10 @@ IF @Definicion IS NULL
 DECLARE @PrimeraCursor int = CHARINDEX(N'DECLARE CRS_MV', @Definicion);
 DECLARE @SegundaCursor int = CHARINDEX(N'DECLARE CRS_MV', @Definicion, @PrimeraCursor + 1);
 IF @PrimeraCursor = 0 OR @SegundaCursor = 0
-    THROW 51000, 'No se encontraron las dos declaraciones de cursor de MV_Asientos_ValidaFechas.', 1;
+    BEGIN
+        RAISERROR('No se encontraron las dos declaraciones de cursor de MV_Asientos_ValidaFechas.', 16, 1);
+        RETURN;
+    END;
 
 DECLARE @BloqueDeleted nvarchar(max) = LEFT(@Definicion, @SegundaCursor - 1);
 DECLARE @BloqueInserted nvarchar(max) = SUBSTRING(@Definicion, @SegundaCursor, LEN(@Definicion));

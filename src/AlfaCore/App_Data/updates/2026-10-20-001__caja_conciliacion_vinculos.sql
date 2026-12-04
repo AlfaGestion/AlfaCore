@@ -1,7 +1,10 @@
 SET XACT_ABORT ON;
 GO
 IF OBJECT_ID(N'dbo.BK_ExtractoMovimiento',N'U') IS NULL
-    THROW 50001,'Instalá primero la actualización de conciliación bancaria.',1;
+    BEGIN
+        RAISERROR('Instalá primero la actualización de conciliación bancaria.', 16, 1);
+        RETURN;
+    END;
 GO
 BEGIN TRANSACTION;
 IF OBJECT_ID(N'dbo.BK_Conciliacion',N'U') IS NULL
