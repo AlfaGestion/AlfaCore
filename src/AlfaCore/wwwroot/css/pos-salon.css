@@ -252,7 +252,8 @@
     background: var(--alfa-bg-surface-raised);
     border-left: 1px solid var(--alfa-border-default);
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.3);
-    z-index: 40;
+    /* Por encima de la barra de acciones fija (860): si no, tapa el titulo y el boton de cerrar. */
+    z-index: 870;
 }
 
 .salon-panel__header {
@@ -1366,9 +1367,17 @@
     flex-direction: column;
     padding: 0.35rem;
     border-radius: 0.6rem;
-    border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
-    background: var(--surface, #111827);
+    border: 1px solid var(--alfa-border-default);
+    background: var(--alfa-bg-surface-raised);
+    color: var(--alfa-text-primary);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* El desenfoque de la barra de acciones la convierte en el marco de referencia de sus hijos fijos:
+   corria el menu Caja y su fondo (para cerrar tocando afuera) solo cubria la barra. */
+.page-grid.salon-page > .page-intro {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
 }
 
 .salon-caja-menu__panel button,

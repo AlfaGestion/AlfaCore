@@ -142,7 +142,7 @@
                     <span>Arrastrá, redimensioná o tocá una mesa para modificarla. También podés agregar mesas.</span>
                 </div>
             }
-            <div class="salon-plano-scroll">
+            <div class="salon-plano-scroll" @onclick="OnPlanoVacioClick">
                 <div id="@CanvasId" @key="_planoVersion" class="salon-plano @(_editandoPlano ? "salon-plano--editando" : string.Empty)">
                     @{ var indice = 0; }
                     @foreach (var mesa in SectorActual.Mesas)
@@ -152,7 +152,8 @@
                                 data-mesa-id="@mesa.Id"
                                 class="salon-mesa salon-mesa--@GetMesaFormatoCss(mesa) @GetMesaCss(mesa) @(!mesa.Activo ? "salon-mesa--inactiva" : string.Empty) @(mesa.IdPedido == _detalle?.IdPedido && _detalle is not null ? "salon-mesa--seleccionada" : string.Empty)"
                                 style="@pos"
-                                @onclick="() => OnMesaClickAsync(mesa)">
+                                @onclick="() => OnMesaClickAsync(mesa)"
+                                @onclick:stopPropagation>
                             <span class="salon-mesa__nombre">@mesa.Nombre</span>
                             @if (mesa.EstaLibre)
                             {
@@ -1192,6 +1193,13 @@
     }
 
     private void CerrarDetalle() => _detalle = null;
+
+    // Tocar un lugar libre del plano cierra el detalle; las mesas frenan la propagacion.
+    private void OnPlanoVacioClick()
+    {
+        if (!_editandoPlano)
+            CerrarDetalle();
+    }
 
     private int CountMesas(Func<PuntoVentaSalonMesaDto, bool> filtro) => TodasLasMesas.Count(filtro);
 
