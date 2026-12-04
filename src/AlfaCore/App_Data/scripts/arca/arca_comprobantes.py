@@ -64,7 +64,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-VERSION = "1.1.01"
+VERSION = "1.1.02"
 URL_ARCA = "https://www.arca.gob.ar/landing/default.asp"
 TIMEOUT_MS = 30_000
 NAVIGATION_TIMEOUT_MS = 60_000
@@ -309,9 +309,15 @@ def abrir_mis_comprobantes(page: Page, context: BrowserContext, log: Logger) -> 
     except Exception as exc:
         raise BotError(f"No se pudo abrir Mis Comprobantes: {exc}", 4) from exc
 
+    # ARCA a veces tarda bastante en abrir el servicio (pasa por el SSO hacia
+    # fes.afip.gob.ar): con 5 x 2 s fallo en produccion. Se espera hasta ~45 s
+    # y, si a mitad de camino no se abrio ninguna pestania nueva, se repite el
+    # click una vez (el primero puede haber caido mientras el buscador todavia
+    # estaba armando la lista de resultados).
     destino = page
-    for intento in range(5):
-        page.wait_for_timeout(2_000)
+    reclick_hecho = False
+    for intento in range(15):
+        page.wait_for_timeout(3_000)
         for candidata in context.pages:
             if candidata not in paginas_antes:
                 destino = candidata
@@ -319,6 +325,13 @@ def abrir_mis_comprobantes(page: Page, context: BrowserContext, log: Logger) -> 
         if "mcmp" in destino.url.lower() or "fes.afip" in destino.url.lower():
             break
         log.write(f"Intento {intento + 1}: todavia no se ve Mis Comprobantes (URL actual: {destino.url}).")
+        if intento == 5 and destino is page and not reclick_hecho:
+            reclick_hecho = True
+            log.write("No se abrio ninguna pestania nueva; se repite el click en 'Mis Comprobantes'.")
+            try:
+                click_first(page, selectores_mis_comprobantes, "Mis Comprobantes")
+            except Exception as exc:
+                log.write(f"No se pudo repetir el click: {exc}")
 
     if "mcmp" not in destino.url.lower() and "fes.afip" not in destino.url.lower():
         raise BotError(
