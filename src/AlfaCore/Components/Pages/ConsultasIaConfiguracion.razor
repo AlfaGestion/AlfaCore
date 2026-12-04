@@ -54,6 +54,13 @@
                 }
                 <p class="ciac-nota">Se suman a los demás usos de IA del cliente (bot, informes). Las consultas frecuentes que se actualizan no gastan créditos.</p>
             </section>
+
+            <section class="ciac-tarjeta">
+                <h2>Envío de emails</h2>
+                <AlfaSelect Label="Desde Consultas con IA" Value="@_config.EmailModo" ValueChanged="x => { _config.EmailModo = x ?? ConsultasIaEmailModo.PorDefecto; }"
+                            Options="OpcionesEmail" />
+                <p class="ciac-nota">@AyudaEmail Solo pueden enviar los usuarios con "Envía emails". Sale con la cuenta de correo del usuario o la de la empresa, y queda en el historial de emails.</p>
+            </section>
         </div>
 
         <section class="ciac-tarjeta ciac-tarjeta--tabla">
@@ -69,6 +76,7 @@
                             <th scope="col">Puede usar</th>
                             <th scope="col">Ve los créditos</th>
                             <th scope="col">Ve costos y márgenes</th>
+                            <th scope="col">Envía emails</th>
                             <th scope="col">Tope propio por mes</th>
                             <th scope="col" class="ciac-num">Usado en @DateTime.Today.ToString("MMMM", Ar)</th>
                         </tr>
@@ -81,6 +89,7 @@
                                 <td><AlfaCheckbox Value="@u.PuedeUsar" ValueChanged="x => { u.PuedeUsar = x == true; }" AriaLabel="@($"{u.Usuario} puede usar Consultas con IA")" /></td>
                                 <td><AlfaCheckbox Value="@u.VeCreditos" ValueChanged="x => { u.VeCreditos = x == true; }" AriaLabel="@($"{u.Usuario} ve los créditos")" /></td>
                                 <td><AlfaCheckbox Value="@u.VeCostos" ValueChanged="x => { u.VeCostos = x == true; }" AriaLabel="@($"{u.Usuario} ve costos y márgenes")" /></td>
+                                <td><AlfaCheckbox Value="@u.EnviaEmails" ValueChanged="x => { u.EnviaEmails = x == true; }" Disabled="@(_config.EmailModo == ConsultasIaEmailModo.No)" AriaLabel="@($"{u.Usuario} envía emails desde Consultas con IA")" /></td>
                                 <td>
                                     <label class="visually-hidden" for="@($"tope-{u.Usuario}")">Tope mensual de créditos de @u.Usuario</label>
                                     <input id="@($"tope-{u.Usuario}")" class="ciac-tope" type="number" min="0" step="1" placeholder="Sin tope"
@@ -110,6 +119,20 @@
 
     private IReadOnlyList<AlfaSelectOption> OpcionesCliente =>
         [new("", $"Estándar del sistema ({ConsultasIaConfigService.ModeloPorDefecto})"), .. ConsultasIaConfigService.Modelos.Select(m => new AlfaSelectOption(m.Modelo, $"{m.Nombre} · {m.Modelo}"))];
+
+    private static readonly IReadOnlyList<AlfaSelectOption> OpcionesEmail =
+    [
+        new(ConsultasIaEmailModo.No, "No se mandan emails"),
+        new(ConsultasIaEmailModo.Boton, "Solo con el botón \"Enviar por email\""),
+        new(ConsultasIaEmailModo.Ia, "El botón y, además, la IA prepara el email (con confirmación)")
+    ];
+
+    private string AyudaEmail => _config?.EmailModo switch
+    {
+        ConsultasIaEmailModo.No => "Nadie puede mandar emails desde las consultas; igual pueden bajar las tablas en Excel.",
+        ConsultasIaEmailModo.Ia => "Si el usuario le pide a la IA que mande algo por email, la IA lo deja preparado en pantalla. No sale hasta que el usuario lo revisa y toca Enviar.",
+        _ => "Debajo de cada tabla aparece \"Enviar por email\": el usuario escribe a quién, el asunto y el mensaje, y la tabla va adjunta en Excel."
+    };
 
     private IReadOnlyList<AlfaSelectOption> OpcionesBase =>
         [new("", "Usar el del cliente"), .. ConsultasIaConfigService.Modelos.Select(m => new AlfaSelectOption(m.Modelo, $"{m.Nombre} · {m.Modelo}"))];

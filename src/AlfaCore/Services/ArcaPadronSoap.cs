@@ -133,8 +133,31 @@ public static class ArcaPadronSoap
             Calle = Address("direccion"),
             Localidad = Address("localidad"),
             Provincia = Address("descripcionProvincia"),
-            CodigoPostal = Address("codPostal")
+            CodigoPostal = Address("codPostal"),
+            Actividades = Actividades(doc)
         };
+    }
+
+    /// <summary>
+    /// Actividades de la constancia: "actividad" (régimen general) y "actividadMonotributista", con idActividad,
+    /// descripcionActividad y orden (1 = principal). Sin repetidos, ordenadas por orden.
+    /// </summary>
+    internal static List<ArcaActividadDto> Actividades(XDocument doc)
+    {
+        static string Hijo(XElement e, string nombre) => e.Elements().FirstOrDefault(x => x.Name.LocalName.Equals(nombre, StringComparison.OrdinalIgnoreCase))?.Value?.Trim() ?? string.Empty;
+        return doc.Descendants()
+            .Where(x => x.Name.LocalName.Equals("actividad", StringComparison.OrdinalIgnoreCase)
+                     || x.Name.LocalName.Equals("actividadMonotributista", StringComparison.OrdinalIgnoreCase))
+            .Select(x => new ArcaActividadDto
+            {
+                Codigo = SoloDigitos(Hijo(x, "idActividad")),
+                Descripcion = Hijo(x, "descripcionActividad"),
+                Orden = int.TryParse(Hijo(x, "orden"), out var o) && o > 0 ? o : 99
+            })
+            .Where(a => a.Codigo.Length > 0)
+            .GroupBy(a => a.Codigo).Select(g => g.OrderBy(a => a.Orden).First())
+            .OrderBy(a => a.Orden).ThenBy(a => a.Codigo, StringComparer.Ordinal)
+            .ToList();
     }
 
     private static string FindValue(XDocument doc, params string[] names)

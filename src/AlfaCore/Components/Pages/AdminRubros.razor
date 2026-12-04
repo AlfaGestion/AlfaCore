@@ -1,0 +1,503 @@
+@page "/admin/rubros"
+@page "/{idweb}/{idbase:int}/admin/rubros"
+@layout AlfaCore.Components.Layout.MainLayout
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using AlfaCore.Services.Rubros
+@implements IDisposable
+@inject IAppUserSessionService AppUserSession
+@inject IRubrosService Rubros
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+
+<PageTitle>Rubros | AlfaNet</PageTitle>
+
+@* Administrar → Rubros (solo ALFA NET): catálogo central de rubros de negocio (grupos, rubros, contexto para la IA,
+   códigos de actividad de ARCA y preguntas sugeridas de Consultas con IA) y los rubros de cada cliente o base.
+   Ver docs/modulos/rubros.md. *@
+
+<AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+<div class="adm-page">
+    <div class="adm">
+        @if (!EsAlfaNet)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Acceso restringido" Message="Los rubros los administra ALFA NET." />
+        }
+        else if (_error is not null)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se pudieron cargar los rubros" Message="@_error" ActionLabel="Reintentar" ActionIcon="bi bi-arrow-clockwise" OnAction="_ => CargarAsync()" />
+        }
+        else if (_catalogo is null)
+        {
+            <AlfaEmptyState Loading="true" Title="Cargando rubros" Message="Leyendo el catálogo de la central." />
+        }
+        else
+        {
+            <AlfaTabs Items="Pestanas" ActiveKey="@_pestana" ActiveKeyChanged="CambiarPestanaAsync" AriaLabel="Secciones de rubros" />
+
+            @if (_pestana == PestanaCatalogo)
+            {
+                <div class="rub-catalogo">
+                    <nav class="adm-card rub-lista" aria-label="Rubros del catálogo">
+                        <button type="button" class="rub-item @(_editando?.EsGenerales == true ? "rub-item--activo" : "")" @onclick="EditarGenerales">
+                            <i class="bi bi-globe2" aria-hidden="true"></i><span>Preguntas para todos los rubros</span>
+                        </button>
+                        @foreach (var g in Grupos.Where(g => Coincide(g) || Hijos(g).Any(Coincide)))
+                        {
+                            <button type="button" class="rub-item rub-item--grupo @(EsEditado(g) ? "rub-item--activo" : "")" @onclick="() => Editar(g)">
+                                <span>@g.Nombre</span>
+                                @if (!g.Activo) { <AlfaTag>Inactivo</AlfaTag> }
+                            </button>
+                            @foreach (var r in Hijos(g).Where(r => Coincide(r) || Coincide(g)))
+                            {
+                                <button type="button" class="rub-item rub-item--rubro @(EsEditado(r) ? "rub-item--activo" : "")" @onclick="() => Editar(r)">
+                                    <span>@r.Nombre</span>
+                                    <span class="rub-item__meta">@r.Preguntas.Count(q => q.Activa) preg.</span>
+                                    @if (!r.Activo) { <AlfaTag>Inactivo</AlfaTag> }
+                                </button>
+                            }
+                        }
+                    </nav>
+
+                    <section class="adm-card rub-editor" aria-label="Edición del rubro">
+                        @if (_editando is null)
+                        {
+                            <AlfaEmptyState Title="Elegí un rubro" Message="Tocá un rubro o grupo de la lista para ver y cambiar sus preguntas sugeridas, su contexto para la IA y sus códigos de ARCA." />
+                        }
+                        else
+                        {
+                            <h2 class="rub-titulo">@TituloEditor</h2>
+                            @if (!_editando.EsGenerales)
+                            {
+                                var r = _editando.Rubro;
+                                <div class="adm-grid">
+                                    <AlfaInput Label="Nombre" Value="@r.Nombre" ValueChanged="x => { r.Nombre = x ?? string.Empty; Ensuciar(); }" MaxLength="100" Required="true" />
+                                    <AlfaSelect Label="Grupo" Value="@(r.IdPadre?.ToString() ?? string.Empty)" ValueChanged="x => { r.IdPadre = int.TryParse(x, out var p) ? p : null; Ensuciar(); }"
+                                                Options="OpcionesGrupo" />
+                                    <AlfaInput Label="Clave" Value="@r.Clave" ValueChanged="x => { r.Clave = x ?? string.Empty; Ensuciar(); }" MaxLength="60"
+                                               HelpText="Sin espacios. Vacía: se arma con el nombre." />
+                                    @if (!r.EsGrupo)
+                                    {
+                                        <AlfaInput Label="Códigos de actividad de ARCA" Value="@r.ActividadesArca" ValueChanged="x => { r.ActividadesArca = x ?? string.Empty; Ensuciar(); }"
+                                                   MaxLength="500" Placeholder="ej.: 4663, 475290" HelpText="Separados por coma. Alcanza con los primeros dígitos: 4752 abarca 475210, 475230…" />
+                                    }
+                                </div>
+                                <div class="adm-textarea">
+                                    <label for="rub-contexto">Contexto para la IA</label>
+                                    <textarea id="rub-contexto" rows="3" maxlength="1000" @bind="r.ContextoIa" @bind:after="Ensuciar"
+                                              placeholder="Qué tipo de negocio es, cómo vende y qué le importa. Ej.: se vende por bolsa y m³, a constructores con cuenta corriente."></textarea>
+                                </div>
+                                <AlfaCheckbox Value="@r.Activo" ValueChanged="x => { r.Activo = x == true; Ensuciar(); }">Activo (inactivo: no se ofrece para asignar ni se usan sus preguntas)</AlfaCheckbox>
+                            }
+
+                            <div class="rub-preguntas">
+                                <div class="rub-preguntas__titulo">
+                                    <h3>Preguntas sugeridas</h3>
+                                    <p class="adm-hint">Las ve el usuario al abrir Consultas con IA. Tienen que poder responderse con ventas, compras, stock, rankings o deudas.</p>
+                                </div>
+                                @for (var i = 0; i < _editando.Preguntas.Count; i++)
+                                {
+                                    var q = _editando.Preguntas[i];
+                                    var n = i;
+                                    <div class="rub-pregunta" @key="q">
+                                        <label class="visually-hidden" for="@($"rub-q-{n}")">Pregunta @(n + 1)</label>
+                                        <input id="@($"rub-q-{n}")" class="rub-pregunta__texto" maxlength="200" value="@q.Texto"
+                                               @onchange="e => { q.Texto = e.Value?.ToString() ?? string.Empty; Ensuciar(); }" />
+                                        <AlfaCheckbox Value="@q.RequiereCostos" ValueChanged="x => { q.RequiereCostos = x == true; Ensuciar(); }">Habla de costos</AlfaCheckbox>
+                                        <AlfaCheckbox Value="@q.Activa" ValueChanged="x => { q.Activa = x == true; Ensuciar(); }">Activa</AlfaCheckbox>
+                                        <AlfaIconButton Icon="bi bi-arrow-up" Label="Subir" Disabled="@(n == 0)" OnClick="() => Mover(n, -1)" />
+                                        <AlfaIconButton Icon="bi bi-x-lg" Label="Quitar" OnClick="() => Quitar(n)" />
+                                    </div>
+                                }
+                                <div>
+                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-plus-lg" OnClick="_ => AgregarPregunta()">Agregar pregunta</AlfaButton>
+                                </div>
+                                <p class="adm-hint">"Habla de costos": no se le sugiere a quien no tiene permiso para ver costos y márgenes.</p>
+                            </div>
+                        }
+                    </section>
+                </div>
+            }
+            else
+            {
+                <section class="adm-card" aria-label="Rubros de cada cliente">
+                    <div class="adm-table-wrap">
+                        <table class="adm-table">
+                            <thead>
+                                <tr>
+                                    <th>Cliente</th>
+                                    <th>Rubro principal</th>
+                                    <th>Secundarios</th>
+                                    <th>Bases</th>
+                                    <th class="adm-actions-col"><span class="visually-hidden">Acciones</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in _clientes)
+                                {
+                                    <tr @key="c.IdCliente">
+                                        <td><strong>@c.Nombre</strong><small>@c.IdCliente</small></td>
+                                        <td>@(c.Principal.Length > 0 ? c.Principal : "—")</td>
+                                        <td>@(c.Secundarios.Length > 0 ? c.Secundarios : "—")</td>
+                                        <td class="is-nowrap">@c.Bases@(c.BasesPropias > 0 ? $" · {c.BasesPropias} con rubros propios" : "")</td>
+                                        <td class="adm-actions-col">
+                                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-pencil" OnClick="_ => AbrirClienteAsync(c)">Rubros</AlfaButton>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (_clientes.Count == 0)
+                    {
+                        <AlfaEmptyState Title="Sin clientes" Message="@(string.IsNullOrWhiteSpace(_buscar) ? "No hay clientes en la central." : "Ningún cliente coincide con la búsqueda.")" />
+                    }
+                    else if (_clientes.Count >= 200)
+                    {
+                        <p class="adm-hint">Se muestran los primeros 200. Buscá por nombre, código o rubro para encontrar otro.</p>
+                    }
+                </section>
+            }
+        }
+    </div>
+</div>
+
+<AlfaDialog Open="@(_cliente is not null)" Title="@($"Rubros de {_cliente?.Nombre}")" Size="AlfaDialogSize.Lg" Loading="@_ocupado" ErrorMessage="@_errorDialogo" OnClose="CerrarCliente">
+    <ChildContent>
+        @if (_cliente is not null)
+        {
+            <div class="adm-section">
+                <h4>Cliente (todas sus bases)</h4>
+                @Asignacion(_cliente.Cliente, "cli")
+            </div>
+            @foreach (var b in _cliente.Bases)
+            {
+                <div class="adm-section" @key="b.IdBase">
+                    <div class="rub-base">
+                        <h4>Base @b.Nombre <small>#@b.IdBase</small></h4>
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-magic" Loading="@(_proponiendo == b.IdBase)" Disabled="@_ocupado"
+                                    OnClick="_ => ProponerAsync(b)">Proponer desde ARCA</AlfaButton>
+                    </div>
+                    <AlfaCheckbox Value="@b.Propios" ValueChanged="x => { b.Propios = x == true; }">Rubros propios para esta base (si no, usa los del cliente)</AlfaCheckbox>
+                    @if (b.Propios)
+                    {
+                        @Asignacion(b.Asignacion, $"b{b.IdBase}")
+                    }
+                    @if (_propuestas.TryGetValue(b.IdBase, out var p))
+                    {
+                        <div class="rub-propuesta" role="note">
+                            <strong>ARCA · CUIT @p.Cuit @p.RazonSocial</strong>
+                            @foreach (var a in p.Actividades)
+                            {
+                                <span>@(a.Orden == 1 ? "Principal" : "Actividad") @a.Codigo · @a.Descripcion</span>
+                            }
+                            <span class="adm-hint">@p.Mensaje</span>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_ocupado" OnClick="_ => CerrarCliente()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check-lg" Loading="@_ocupado" OnClick="_ => GrabarClienteAsync()">Grabar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private const string PestanaCatalogo = "catalogo";
+    private const string PestanaClientes = "clientes";
+
+    /// <summary>Lo que se está editando: una copia del rubro (o las preguntas generales), para poder cancelar.</summary>
+    private sealed class Edicion
+    {
+        public bool EsGenerales { get; init; }
+        public RubroDto Rubro { get; init; } = new();
+        public List<RubroPreguntaDto> Preguntas { get; init; } = [];
+    }
+
+    private RubrosCatalogoDto? _catalogo;
+    private List<RubrosClienteFilaDto> _clientes = [];
+    private string _pestana = PestanaCatalogo;
+    private string _buscar = string.Empty;
+    private string? _error;
+    private AppUiMessage? _feedback;
+    private Edicion? _editando;
+    private bool _sucio, _ocupado;
+    private RubrosClienteDto? _cliente;
+    private string? _errorDialogo;
+    private int? _proponiendo;
+    private readonly Dictionary<int, RubroPropuestaDto> _propuestas = [];
+    private PageHeaderConfig? _header;
+
+    private bool EsAlfaNet => AppUserSession.CurrentUser?.SuperAdmin == true;
+
+    private static readonly IReadOnlyList<AlfaTabItem> Pestanas = [new(PestanaCatalogo, "Catálogo"), new(PestanaClientes, "Clientes")];
+
+    private IEnumerable<RubroDto> Grupos => _catalogo?.Rubros.Where(r => r.EsGrupo) ?? [];
+    private IEnumerable<RubroDto> Hijos(RubroDto g) => _catalogo?.Rubros.Where(r => r.IdPadre == g.IdRubro) ?? [];
+    private bool Coincide(RubroDto r) => _buscar.Length == 0 || r.Nombre.Contains(_buscar, StringComparison.OrdinalIgnoreCase)
+                                         || r.Clave.Contains(_buscar, StringComparison.OrdinalIgnoreCase) || r.ActividadesArca.Contains(_buscar, StringComparison.Ordinal);
+    private bool EsEditado(RubroDto r) => _editando is { EsGenerales: false } e && e.Rubro.IdRubro == r.IdRubro && r.IdRubro > 0;
+
+    private string TituloEditor => _editando switch
+    {
+        { EsGenerales: true } => "Preguntas para todos los rubros",
+        { Rubro.IdRubro: 0, Rubro.IdPadre: null } => "Nuevo grupo",
+        { Rubro.IdRubro: 0 } => "Nuevo rubro",
+        { Rubro: var r } => r.EsGrupo ? $"Grupo {r.Nombre}" : r.Nombre,
+        _ => ""
+    };
+
+    private IReadOnlyList<AlfaSelectOption> OpcionesGrupo =>
+        [new("", "Ninguno: es un grupo"), .. Grupos.Where(g => g.IdRubro != _editando?.Rubro.IdRubro).Select(g => new AlfaSelectOption(g.IdRubro.ToString(), g.Nombre))];
+
+    /// <summary>Rubros asignables (no grupos), agrupados, para los combos del diálogo.</summary>
+    private IReadOnlyList<AlfaSelectOption> OpcionesRubro =>
+        [new("", "Sin rubro"), .. Grupos.SelectMany(g => Hijos(g).Where(r => r.Activo).Select(r => new AlfaSelectOption(r.IdRubro.ToString(), r.Nombre, Group: g.Nombre)))];
+
+    protected override void OnInitialized() => ActualizarHeader();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EsAlfaNet) await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _error = null;
+        try
+        {
+            _catalogo = await Rubros.GetCatalogoAsync();
+            if (_pestana == PestanaClientes) _clientes = (await Rubros.GetClientesAsync(_buscar)).ToList();
+        }
+        catch (Exception ex) { _error = Mensaje(ex); }
+        ActualizarHeader();
+    }
+
+    private async Task CambiarPestanaAsync(string? clave)
+    {
+        if (_sucio && clave != _pestana)
+        {
+            _feedback = AppUiMessage.Error("Hay cambios sin grabar", "Grabá o cancelá el rubro antes de cambiar de pestaña.");
+            return;
+        }
+        _pestana = clave ?? PestanaCatalogo;
+        _editando = null;
+        if (_pestana == PestanaClientes)
+        {
+            try { _clientes = (await Rubros.GetClientesAsync(_buscar)).ToList(); }
+            catch (Exception ex) { _feedback = AppUiMessage.Error("No se pudieron leer los clientes", Mensaje(ex)); }
+        }
+        ActualizarHeader();
+    }
+
+    private async Task CambiarBusquedaAsync(string texto)
+    {
+        _buscar = (texto ?? string.Empty).Trim();
+        if (_pestana == PestanaClientes)
+        {
+            try { _clientes = (await Rubros.GetClientesAsync(_buscar)).ToList(); }
+            catch (Exception ex) { _feedback = AppUiMessage.Error("No se pudo buscar", Mensaje(ex)); }
+        }
+        ActualizarHeader();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ---- catálogo --------------------------------------------------------------------------------------------------
+    private static List<RubroPreguntaDto> Copiar(IEnumerable<RubroPreguntaDto> preguntas) =>
+        preguntas.Select(q => new RubroPreguntaDto { IdPregunta = q.IdPregunta, Texto = q.Texto, RequiereCostos = q.RequiereCostos, Orden = q.Orden, Activa = q.Activa }).ToList();
+
+    private bool PuedeCambiarDeRubro()
+    {
+        if (!_sucio) return true;
+        _feedback = AppUiMessage.Error("Hay cambios sin grabar", "Grabá o cancelá antes de abrir otro rubro.");
+        return false;
+    }
+
+    private void Editar(RubroDto r)
+    {
+        if (!PuedeCambiarDeRubro()) return;
+        _editando = new Edicion
+        {
+            Rubro = new RubroDto
+            {
+                IdRubro = r.IdRubro, Clave = r.Clave, IdPadre = r.IdPadre, Nombre = r.Nombre, ContextoIa = r.ContextoIa,
+                ActividadesArca = r.ActividadesArca, Orden = r.Orden, Activo = r.Activo
+            },
+            Preguntas = Copiar(r.Preguntas)
+        };
+        ActualizarHeader();
+    }
+
+    private void EditarGenerales()
+    {
+        if (!PuedeCambiarDeRubro() || _catalogo is null) return;
+        _editando = new Edicion { EsGenerales = true, Preguntas = Copiar(_catalogo.Generales) };
+        ActualizarHeader();
+    }
+
+    private Task NuevoAsync(bool grupo)
+    {
+        if (!PuedeCambiarDeRubro()) return Task.CompletedTask;
+        var padre = grupo ? null : (_editando is { EsGenerales: false } e ? e.Rubro.IdPadre ?? (e.Rubro.IdRubro > 0 ? e.Rubro.IdRubro : null) : null)
+                                   ?? Grupos.FirstOrDefault()?.IdRubro;
+        var hermanos = _catalogo?.Rubros.Where(r => r.IdPadre == padre).ToList() ?? [];
+        _editando = new Edicion { Rubro = new RubroDto { IdPadre = padre, Activo = true, Orden = (hermanos.Count == 0 ? 0 : hermanos.Max(r => r.Orden)) + 10 } };
+        _sucio = true;
+        ActualizarHeader();
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void Ensuciar() { if (!_sucio) { _sucio = true; ActualizarHeader(); } }
+
+    private void AgregarPregunta() { _editando?.Preguntas.Add(new RubroPreguntaDto { Activa = true }); Ensuciar(); }
+
+    private void Quitar(int i) { _editando?.Preguntas.RemoveAt(i); Ensuciar(); }
+
+    private void Mover(int i, int delta)
+    {
+        if (_editando is null || i + delta < 0 || i + delta >= _editando.Preguntas.Count) return;
+        (_editando.Preguntas[i], _editando.Preguntas[i + delta]) = (_editando.Preguntas[i + delta], _editando.Preguntas[i]);
+        Ensuciar();
+    }
+
+    private async Task GrabarRubroAsync()
+    {
+        if (_editando is null || _ocupado) return;
+        _ocupado = true; ActualizarHeader();
+        try
+        {
+            int? id = null;
+            if (_editando.EsGenerales) await Rubros.GuardarGeneralesAsync(_editando.Preguntas);
+            else
+            {
+                _editando.Rubro.Preguntas = _editando.Preguntas;
+                id = await Rubros.GuardarRubroAsync(_editando.Rubro);
+            }
+            _sucio = false;
+            _catalogo = await Rubros.GetCatalogoAsync();
+            var nombre = _editando.EsGenerales ? "Las preguntas generales" : _editando.Rubro.Nombre;
+            _feedback = AppUiMessage.Success("Grabado", $"{nombre} quedó grabado. Las preguntas se ven desde la próxima vez que se abra Consultas con IA.");
+            if (id is int nuevo && _catalogo.Rubros.FirstOrDefault(r => r.IdRubro == nuevo) is { } r) Editar(r);
+            else if (_editando.EsGenerales) EditarGenerales();
+        }
+        catch (Exception ex) { _feedback = AppUiMessage.Error("No se pudo grabar", Mensaje(ex)); }
+        finally { _ocupado = false; ActualizarHeader(); await InvokeAsync(StateHasChanged); }
+    }
+
+    private Task CancelarRubroAsync()
+    {
+        var era = _editando;
+        _sucio = false; _editando = null;
+        if (era is { EsGenerales: true }) EditarGenerales();
+        else if (era is { Rubro.IdRubro: > 0 } && _catalogo?.Rubros.FirstOrDefault(r => r.IdRubro == era.Rubro.IdRubro) is { } r) Editar(r);
+        ActualizarHeader();
+        return InvokeAsync(StateHasChanged);
+    }
+
+    // ---- clientes --------------------------------------------------------------------------------------------------
+    private async Task AbrirClienteAsync(RubrosClienteFilaDto c)
+    {
+        _errorDialogo = null; _propuestas.Clear();
+        try { _cliente = await Rubros.GetClienteAsync(c.IdCliente); }
+        catch (Exception ex) { _feedback = AppUiMessage.Error("No se pudo abrir el cliente", Mensaje(ex)); }
+    }
+
+    private void CerrarCliente() { if (!_ocupado) { _cliente = null; _propuestas.Clear(); } }
+
+    private async Task ProponerAsync(RubrosBaseDto b)
+    {
+        if (_cliente is null) return;
+        _proponiendo = b.IdBase; _errorDialogo = null;
+        try
+        {
+            var p = await Rubros.ProponerDesdeArcaAsync(b.IdBase);
+            _propuestas[b.IdBase] = p;
+            if (!p.Asignacion.Vacia)
+            {
+                // Sin rubros propios, la propuesta va al cliente (vale para todas sus bases).
+                var destino = b.Propios ? b.Asignacion : _cliente.Cliente;
+                destino.IdPrincipal = p.Asignacion.IdPrincipal;
+                destino.Secundarios = p.Asignacion.Secundarios.ToList();
+            }
+        }
+        catch (Exception ex) { _errorDialogo = Mensaje(ex); }
+        finally { _proponiendo = null; }
+    }
+
+    private async Task GrabarClienteAsync()
+    {
+        if (_cliente is null || _ocupado) return;
+        _ocupado = true; _errorDialogo = null;
+        try
+        {
+            await Rubros.GuardarClienteAsync(_cliente);
+            _feedback = AppUiMessage.Success("Rubros grabados", $"Los rubros de {_cliente.Nombre} quedaron grabados.");
+            _cliente = null; _propuestas.Clear();
+            _clientes = (await Rubros.GetClientesAsync(_buscar)).ToList();
+        }
+        catch (Exception ex) { _errorDialogo = Mensaje(ex); }
+        finally { _ocupado = false; }
+    }
+
+    private RenderFragment Asignacion(RubroAsignacionDto a, string prefijo) => __builder =>
+    {
+        <div class="rub-asignacion">
+            <AlfaSelect Label="Rubro principal" Value="@(a.IdPrincipal?.ToString() ?? string.Empty)" Options="OpcionesRubro"
+                        ValueChanged="x => { a.IdPrincipal = int.TryParse(x, out var v) ? v : null; a.Secundarios.Remove(a.IdPrincipal ?? 0); }" />
+            <fieldset class="rub-secundarios" disabled="@(a.IdPrincipal is null)">
+                <legend>Rubros secundarios</legend>
+                @foreach (var g in Grupos)
+                {
+                    var hijos = Hijos(g).Where(r => r.Activo && r.IdRubro != a.IdPrincipal).ToList();
+                    if (hijos.Count == 0) continue;
+                    <div class="rub-secundarios__grupo">
+                        <span>@g.Nombre</span>
+                        @foreach (var r in hijos)
+                        {
+                            <AlfaCheckbox Value="@a.Secundarios.Contains(r.IdRubro)" Disabled="@(a.IdPrincipal is null)"
+                                          ValueChanged="x => { if (x == true) { if (!a.Secundarios.Contains(r.IdRubro)) a.Secundarios.Add(r.IdRubro); } else a.Secundarios.Remove(r.IdRubro); }">@r.Nombre</AlfaCheckbox>
+                        }
+                    </div>
+                }
+            </fieldset>
+        </div>
+    };
+
+    // ---- cabecera --------------------------------------------------------------------------------------------------
+    private void ActualizarHeader() => PageHeader.Set(_header = new PageHeaderConfig
+    {
+        Title = "Rubros",
+        Breadcrumb = ["Administrar", "Rubros"],
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "admin",
+        TopNavigationItems = ModuleTopNavPresets.BuildAdministrar(RouteContext, Nav, "rubros"),
+        State = _ocupado ? PageHeaderState.Loading : _sucio ? PageHeaderState.Editing : PageHeaderState.List,
+        Search = EsAlfaNet && _catalogo is not null
+            ? new PageHeaderSearchConfig
+            {
+                Text = _buscar,
+                Placeholder = _pestana == PestanaClientes ? "Buscar cliente por nombre, código o rubro" : "Buscar rubro por nombre, clave o código de ARCA",
+                OnTextChanged = CambiarBusquedaAsync
+            }
+            : null,
+        Actions = !EsAlfaNet || _catalogo is null || _pestana != PestanaCatalogo ? [] : _sucio
+            ?
+            [
+                new() { Key = "cancelar", Label = "Cancelar", Icon = "bi-x-lg", Style = PageHeaderActionStyle.Secondary, Disabled = _ocupado, OnClick = () => InvokeAsync(CancelarRubroAsync) },
+                new() { Key = "grabar", Label = "Grabar", Icon = "bi-check-lg", Style = PageHeaderActionStyle.Primary, Disabled = _ocupado, OnClick = () => InvokeAsync(GrabarRubroAsync) }
+            ]
+            :
+            [
+                new() { Key = "grupo", Label = "Nuevo grupo", Icon = "bi-folder-plus", Style = PageHeaderActionStyle.Secondary, OnClick = () => InvokeAsync(() => NuevoAsync(true)) },
+                new() { Key = "rubro", Label = "Nuevo rubro", Icon = "bi-plus-lg", Style = PageHeaderActionStyle.Primary, OnClick = () => InvokeAsync(() => NuevoAsync(false)) }
+            ]
+    });
+
+    private static string Mensaje(Exception ex) => ex is AppUserFacingException u ? u.UserMessage : ex.Message;
+
+    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+}

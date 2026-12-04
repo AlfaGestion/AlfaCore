@@ -25,12 +25,14 @@ public sealed class ArcaPadronCentralService(IArcaConfigService arcaConfig, IWsa
 
     public bool Disponible => ConnectionString.Length > 0;
 
-    public async Task<ArcaPadronPersonaDto> ConsultarCuitAsync(string cuit, string origen, string usuario, CancellationToken ct = default)
+    /// <param name="conActividades">Si lo guardado no trae actividades (consultas viejas), se vuelve a pedir a ARCA.</param>
+    public async Task<ArcaPadronPersonaDto> ConsultarCuitAsync(string cuit, string origen, string usuario, CancellationToken ct = default,
+        bool conActividades = false)
     {
         var digitos = ArcaPadronSoap.SoloDigitos(cuit);
         if (digitos.Length != 11) throw new InvalidOperationException("Ingresá un CUIT válido de 11 dígitos para consultar ARCA.");
         await using var cn = await AbrirAsync(ct);
-        return await ConsultarCuitAsync(cn, digitos, Origen(origen), Usuario(usuario), ct);
+        return await ConsultarCuitAsync(cn, digitos, Origen(origen), Usuario(usuario), ct, conActividades);
     }
 
     /// <summary>Busca en ARCA los CUIT de un DNI (7 u 8 dígitos) y devuelve los datos de cada uno.</summary>
@@ -64,10 +66,11 @@ public sealed class ArcaPadronCentralService(IArcaConfigService arcaConfig, IWsa
         return personas;
     }
 
-    private async Task<ArcaPadronPersonaDto> ConsultarCuitAsync(SqlConnection cn, string cuit, string origen, string usuario, CancellationToken ct)
+    private async Task<ArcaPadronPersonaDto> ConsultarCuitAsync(SqlConnection cn, string cuit, string origen, string usuario, CancellationToken ct,
+        bool conActividades = false)
     {
         var guardada = await LeerCacheAsync<ArcaPadronPersonaDto>(cn, "CUIT", cuit, ct);
-        if (guardada is not null)
+        if (guardada is not null && !(conActividades && guardada.Actividades.Count == 0))
         {
             await RegistrarAsync(cn, origen, usuario, "CUIT", cuit, "CACHE", null);
             return guardada;

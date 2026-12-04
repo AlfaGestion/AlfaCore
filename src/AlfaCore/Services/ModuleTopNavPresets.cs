@@ -313,6 +313,7 @@ public static class ModuleTopNavPresets
             ("cargos", "Cargos", "/admin/cargos"),
             ("pagos", "Pagos", "/admin/pagos"),
             ("consumo-ia", "Consumo IA", "/admin/consumo-ia"),
+            ("rubros", "Rubros", "/admin/rubros"),
             ("solicitudes", "Solicitudes", "/admin/solicitudes"),
             ("bajas", "Bajas", "/admin/bajas"),
             ("demos", "Demos", "/admin/demos"),

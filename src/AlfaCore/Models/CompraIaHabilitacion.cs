@@ -11,7 +11,8 @@ public static class CompraIaHabilitacion
     private static readonly HashSet<string> CodigosConActivacionExplicita = new(StringComparer.OrdinalIgnoreCase)
     {
         CodigoModulo,
-        ConversacionesHabilitacion.CodigoModulo
+        ConversacionesHabilitacion.CodigoModulo,
+        ConsultasIaClaves.CodigoModuloCentral
     };
 
     public static bool RequiereActivacionExplicita(string? codigo)

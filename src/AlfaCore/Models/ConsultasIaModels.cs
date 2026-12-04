@@ -7,13 +7,86 @@ public static class ConsultasIaClaves
     public const string Configurar = "D-WEB-CONSULTAS-IA-CONFIG";
     /// <summary>Función de ALFA_CENTRAL.IA_USO para el consumo de esta pantalla.</summary>
     public const string FuncionIaUso = "CONSULTAS_DATOS";
+    /// <summary>
+    /// Código del módulo en ALFA_CENTRAL.Modulos. Se vende aparte, con planes y días de prueba, y requiere activación
+    /// explícita también para los clientes legacy. Mientras no exista en Modulos, Consultas con IA no se bloquea.
+    /// </summary>
+    public const string CodigoModuloCentral = "CONSULTAS_IA";
+}
+
+/// <summary>Estado del módulo Consultas con IA para el cliente de la base activa (contrato, prueba sin cargo, solicitud).</summary>
+public sealed class ConsultasIaModuloDto
+{
+    public int IdModulo { get; init; }
+    public string IdCliente { get; init; } = string.Empty;
+    public string Estado { get; init; } = string.Empty;
+    /// <summary>Contratado o en prueba vigente.</summary>
+    public bool Habilitado { get; init; }
+    public bool EnPrueba { get; init; }
+    /// <summary>Último día de la prueba (hora local).</summary>
+    public DateTime? PruebaVence { get; init; }
+    public int DiasRestantes { get; init; }
+    public bool Solicitado { get; init; }
+    public bool PuedeSolicitar => !Habilitado && !Solicitado;
+    public string? PlanNombre { get; init; }
+    /// <summary>Por qué no se puede usar (null si está habilitado).</summary>
+    public string? Motivo { get; init; }
+
+    public static ConsultasIaModuloDto Desde(string idCliente, ClienteModuloDto m, DateTime ahoraUtc)
+    {
+        var estado = (m.Estado ?? string.Empty).Trim();
+        var esPrueba = estado.Equals(ClienteModuloEstados.Prueba, StringComparison.OrdinalIgnoreCase);
+        var enPrueba = m.EstaActivo && esPrueba && m.PruebaVenceUtc > ahoraUtc;
+        var solicitado = estado.Equals(ClienteModuloEstados.Solicitado, StringComparison.OrdinalIgnoreCase);
+        var vence = m.PruebaVenceUtc is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc).ToLocalTime() : (DateTime?)null;
+        string? motivo = null;
+        if (!m.EstaActivo)
+            motivo = solicitado ? "Ya está pedido Consultas con IA para tu empresa. ALFA NET se va a comunicar para activarlo."
+                : vence is DateTime fin && (esPrueba || estado.Equals(ClienteModuloEstados.Suspendido, StringComparison.OrdinalIgnoreCase))
+                    ? $"La prueba sin cargo de Consultas con IA terminó el {fin:dd/MM/yyyy}. Para seguir usándolo, contratalo con ALFA NET."
+                : estado.Equals(ClienteModuloEstados.Suspendido, StringComparison.OrdinalIgnoreCase)
+                    ? "Consultas con IA está suspendido para tu empresa. Consultá con ALFA NET."
+                : "Consultas con IA no está contratado para tu empresa. Podés pedir una prueba sin cargo.";
+        return new ConsultasIaModuloDto
+        {
+            IdModulo = m.IdModulo, IdCliente = idCliente, Estado = estado, Habilitado = m.EstaActivo, EnPrueba = enPrueba,
+            PruebaVence = vence, Solicitado = solicitado, PlanNombre = m.PlanNombre, Motivo = motivo,
+            DiasRestantes = enPrueba ? Math.Max(1, (int)Math.Ceiling((m.PruebaVenceUtc!.Value - ahoraUtc).TotalDays)) : 0
+        };
+    }
 }
 
 /// <summary>Lo que puede hacer el usuario actual (CONSULTAS_IA_USUARIO, o los valores por defecto si no tiene fila).</summary>
-public sealed record ConsultasIaPermisos(bool PuedeUsar, bool VeCreditos, bool VeCostos, int? TopeCreditosMes)
+public sealed record ConsultasIaPermisos(bool PuedeUsar, bool VeCreditos, bool VeCostos, int? TopeCreditosMes, bool EnviaEmails = false)
 {
     public static readonly ConsultasIaPermisos Ninguno = new(false, false, false, null);
-    public static readonly ConsultasIaPermisos Todos = new(true, true, true, null);
+    public static readonly ConsultasIaPermisos Todos = new(true, true, true, null, true);
+}
+
+/// <summary>
+/// Cómo se mandan emails desde Consultas con IA en la base (TA_CONFIGURACION CONSULTAS_IA_EMAIL). Lo elige el cliente en la
+/// configuración; además el usuario necesita el permiso "Envía emails".
+/// </summary>
+public static class ConsultasIaEmailModo
+{
+    public const string Clave = "CONSULTAS_IA_EMAIL";
+    /// <summary>No se mandan emails.</summary>
+    public const string No = "NO";
+    /// <summary>Solo con el botón "Enviar por email" de cada tabla (el usuario escribe destinatario y mensaje).</summary>
+    public const string Boton = "BOTON";
+    /// <summary>El botón y, además, la IA puede preparar el email; sale recién cuando el usuario lo confirma.</summary>
+    public const string Ia = "IA";
+
+    /// <summary>Sin configurar: solo el botón.</summary>
+    public const string PorDefecto = Boton;
+
+    public static string Normalizar(string? valor) => (valor ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        No => No,
+        Ia => Ia,
+        Boton => Boton,
+        _ => PorDefecto
+    };
 }
 
 /// <summary>Estado de la pantalla al entrar: si se puede usar y, si no, por qué.</summary>
@@ -26,6 +99,16 @@ public sealed class ConsultasIaContextoDto
     public bool PuedeConfigurar { get; init; }
     public string Modelo { get; init; } = string.Empty;
     public ConsultasIaCreditosDto? Creditos { get; init; }
+    /// <summary>Módulo contratado / en prueba (null: el módulo no está definido en la central o no se pudo leer).</summary>
+    public ConsultasIaModuloDto? Modulo { get; init; }
+    /// <summary>Entra aunque el módulo no esté habilitado, porque es de ALFA NET.</summary>
+    public bool AccesoAlfaNet { get; init; }
+    /// <summary>Preguntas sugeridas según el rubro de la base (Administrar → Rubros). Vacía: las de siempre.</summary>
+    public IReadOnlyList<string> Sugerencias { get; init; } = [];
+    /// <summary>Modo de la base (<see cref="ConsultasIaEmailModo"/>).</summary>
+    public string EmailModo { get; init; } = ConsultasIaEmailModo.PorDefecto;
+    /// <summary>El usuario ve el botón "Enviar por email" (la base lo permite y tiene el permiso).</summary>
+    public bool PuedeEnviarEmail => EmailModo != ConsultasIaEmailModo.No && Permisos.EnviaEmails;
 }
 
 public sealed class ConsultasIaCreditosDto
@@ -66,7 +149,42 @@ public sealed class ConsultasIaMensajeDto
     public int? DuracionMs { get; set; }
     public string? Error { get; set; }
     public DateTime FechaHora { get; set; }
+    /// <summary>Email que preparó la IA en esta respuesta (se manda solo si el usuario lo confirma).</summary>
+    public ConsultasIaEmailDto? Email { get; set; }
 }
+
+/// <summary>Email preparado por la IA, pendiente de que el usuario lo revise y lo confirme (CONSULTAS_IA_MENSAJE.EmailJson).</summary>
+public sealed class ConsultasIaEmailDto
+{
+    public const string Pendiente = "PENDIENTE";
+    public const string Enviado = "ENVIADO";
+    public const string Descartado = "DESCARTADO";
+
+    public string Para { get; set; } = string.Empty;
+    public string Asunto { get; set; } = string.Empty;
+    public string Mensaje { get; set; } = string.Empty;
+    /// <summary>Adjuntar en Excel las tablas de la respuesta (o, si no tiene, las de la respuesta anterior).</summary>
+    public bool AdjuntarTablas { get; set; }
+    /// <summary>Mensaje cuyas tablas se adjuntan; null = las de este mismo mensaje.</summary>
+    public int? AdjuntoDeMensaje { get; set; }
+    /// <summary>Nombres de los archivos que se adjuntan (para mostrarlos antes de enviar).</summary>
+    public List<string> Adjuntos { get; set; } = [];
+    public string Estado { get; set; } = Pendiente;
+    /// <summary>Resultado del último intento ("Enviado a ...", o el motivo del error).</summary>
+    public string? Resultado { get; set; }
+    public DateTime? FechaEnvio { get; set; }
+}
+
+/// <summary>Lo que el usuario confirma o escribe para mandar un email (botón o email preparado por la IA).</summary>
+public sealed class ConsultasIaEnvioEmailDto
+{
+    public string Para { get; set; } = string.Empty;
+    public string Asunto { get; set; } = string.Empty;
+    public string Mensaje { get; set; } = string.Empty;
+}
+
+/// <summary>Resultado de un envío: nunca lanza por un problema de correo, lo informa acá.</summary>
+public sealed record ConsultasIaEmailResultado(bool Enviado, string Mensaje);
 
 /// <summary>Una herramienta ejecutada: qué se pidió y qué devolvió (se muestra como tabla).</summary>
 public sealed class ConsultasIaLlamadaDto
@@ -117,6 +235,8 @@ public sealed class ConsultasIaConfigDto
     public string ModeloCliente { get; set; } = string.Empty;
     /// <summary>Modelo propio de esta base; vacío = usar el del cliente.</summary>
     public string ModeloBase { get; set; } = string.Empty;
+    /// <summary>Envío de emails en esta base (<see cref="ConsultasIaEmailModo"/>); lo decide el cliente.</summary>
+    public string EmailModo { get; set; } = ConsultasIaEmailModo.PorDefecto;
     public string? Plan { get; set; }
     public long CreditosIncluidos { get; set; }
     public long CreditosUsadosCliente { get; set; }
@@ -131,6 +251,7 @@ public sealed class ConsultasIaUsuarioConfigDto
     public bool PuedeUsar { get; set; }
     public bool VeCreditos { get; set; }
     public bool VeCostos { get; set; }
+    public bool EnviaEmails { get; set; }
     public int? TopeCreditosMes { get; set; }
     public decimal UsadoMes { get; set; }
 }

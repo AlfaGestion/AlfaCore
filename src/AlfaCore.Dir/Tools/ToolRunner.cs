@@ -28,6 +28,12 @@ public sealed class ToolRunnerOptions
     /// ahi la habilitacion es la base en MCP_BASE y el permiso del usuario.
     /// </summary>
     public bool ExigirMcpHabilitado { get; init; } = true;
+
+    /// <summary>
+    /// Piso para el máximo de filas (IA_MCP_TOP_MAXIMO e IA_MCP_MAX_FILAS de la base). En AlfaCore la tabla completa la ve y la
+    /// exporta el usuario (a la IA le llega recortada), así que puede ser más alto que para el conector MCP. Null: lo de la base.
+    /// </summary>
+    public int? FilasMinimas { get; init; }
 }
 
 /// <summary>
@@ -37,6 +43,7 @@ public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpU
     ToolRunnerOptions? opciones = null)
 {
     private readonly bool _exigirHabilitado = opciones?.ExigirMcpHabilitado ?? true;
+    private readonly int? _filasMinimas = opciones?.FilasMinimas;
 
     private static readonly JsonSerializerOptions JsonLog = new() { WriteIndented = false };
 
@@ -50,6 +57,8 @@ public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpU
         try
         {
             cfg = await config.GetAsync(ct);
+            if (_filasMinimas is int piso)
+                cfg = cfg with { TopMaximo = Math.Max(cfg.TopMaximo, piso), MaxFilas = Math.Max(cfg.MaxFilas, piso) };
             if (_exigirHabilitado && !cfg.Habilitado)
                 throw new ToolUserException("El servidor MCP está deshabilitado (clave IA_MCP_HABILITADO).");
 

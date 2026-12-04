@@ -15,9 +15,21 @@ Para usarlo hace falta que ALFA NET haya habilitado la base para consultas con I
 
 Consejos: nombrá el período ("en octubre", "este año", "del 1 al 15 de noviembre"); para un cliente, proveedor o artículo puntual, decí su nombre o código. Si hay varios parecidos, la IA te pregunta cuál es.
 
+Las preguntas de ejemplo que aparecen al empezar dependen del rubro de tu negocio (por ejemplo, un corralón y un kiosco ven ejemplos distintos). El rubro lo configura ALFA NET.
+
+### Preguntar cómo se usa el sistema
+
+También podés preguntar cómo se hace algo: «¿cómo cargo un cheque?», «¿dónde anulo una factura?». La IA te explica los pasos y en qué menú está, según los manuales de AlfaCore. Si tu empresa usa también el programa **Alfa Gestión**, busca además en la base de conocimientos de Alfa Gestión: si la tarea se puede hacer en los dos, primero te explica cómo es en AlfaCore y al final cómo es en Alfa Gestión. Al final de la respuesta dice de dónde sacó la información. Si no hay documentación de esa tarea, te lo dice en lugar de inventar pasos.
+
 ### Copiar o exportar una respuesta
 
 **Copiar** deja la respuesta y sus tablas en el portapapeles, listas para pegar en una planilla o un mail. **Exportar a Excel** (arriba de cada tabla) baja la tabla en un archivo de Excel, con los números como números.
+
+### Enviar por email
+
+Si la base lo tiene habilitado y tu usuario tiene el permiso, debajo de cada tabla aparece **Enviar por email**. Escribís a quién se lo mandás (varios, separados por «;»), el asunto y el mensaje, y la tabla va adjunta en Excel. Sale con la cuenta de correo de tu usuario o, si no tenés una, con la de la empresa, y queda en el historial de emails.
+
+Si además la base eligió que **la IA prepare el email**, podés pedírselo directamente: por ejemplo, «mandale a contador@estudio.com el listado de deudores». La IA arma el email y lo deja en pantalla, debajo de la respuesta, con el destinatario, el asunto, el mensaje y los adjuntos. **No sale hasta que lo revisás y tocás Enviar.** Podés corregir cualquier dato antes, o tocar **Descartar** para que no se mande.
 
 ### Créditos
 
@@ -54,9 +66,20 @@ Para cada usuario se tilda:
 - **Puede usar:** puede hacer consultas. Los usuarios que todavía no se configuraron no pueden, salvo el administrador del sistema.
 - **Ve los créditos:** ve el consumo del mes y lo que gastó cada respuesta.
 - **Ve costos y márgenes:** ve las columnas de costo, margen y ganancia. Sin este permiso esos datos no le llegan ni a la IA.
+- **Envía emails:** puede mandar tablas por email desde las consultas (ver más abajo).
 - **Tope propio por mes:** créditos que puede gastar ese usuario en el mes (vacío = sin tope propio; igual rige el tope del cliente).
 
 Tocá **Grabar** (arriba) para guardar.
+
+### Envío de emails
+
+Quien configura elige cómo se mandan los emails desde las consultas en esta base:
+
+- **No se mandan emails:** nadie puede mandar emails desde las consultas. Las tablas igual se pueden bajar en Excel.
+- **Solo con el botón "Enviar por email":** es lo que viene configurado. El usuario escribe el destinatario y el mensaje.
+- **El botón y, además, la IA prepara el email:** si el usuario se lo pide, la IA deja el email preparado. Siempre lo tiene que confirmar el usuario.
+
+En cualquier caso, solo mandan emails los usuarios que tienen tildado **Envía emails**.
 
 ### Modelo y créditos
 

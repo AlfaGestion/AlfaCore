@@ -56,6 +56,15 @@ public interface ICentralAdminService
     Task<IReadOnlyList<ClienteModuloDto>> GetClienteModulosAsync(string idCliente, CancellationToken ct = default);
 
     /// <summary>
+    /// Estado de un módulo para el cliente de la base activa (mismo criterio que <see cref="GetClienteModulosAsync"/>).
+    /// Null si no hay cliente o el módulo no está definido (o está dado de baja) en el catálogo.
+    /// </summary>
+    Task<(string IdCliente, ClienteModuloDto Modulo)?> GetModuloClienteActualAsync(string codigoModulo, CancellationToken ct = default);
+
+    /// <summary>El cliente de la base activa es legacy (usa Alfa Gestión, el programa de escritorio). False si no hay cliente.</summary>
+    Task<bool> EsClienteLegacyActualAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Activa un módulo para un cliente, y en cascada todos los módulos de los que depende que
     /// todavía no estén activos (las dependencias se activan sin cargo).
     /// </summary>

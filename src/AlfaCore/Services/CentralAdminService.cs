@@ -1479,10 +1479,15 @@ public sealed class CentralAdminService(
                 cm.IdModulo,
                 m.Codigo,
                 m.Nombre,
-                m.Precio,
+                -- El precio del plan contratado (snapshot) si lo hay; si no, el de lista del módulo.
+                COALESCE(cm.PrecioContratado, m.Precio) AS Precio,
+                COALESCE(NULLIF(LTRIM(RTRIM(cm.MonedaContratada)), ''), N'USD') AS Moneda,
+                p.Nombre AS PlanNombre,
+                p.TipoFacturacion,
                 cm.PruebaVenceUtc
             FROM dbo.ClienteModulos cm
             JOIN dbo.Modulos m ON m.Id = cm.IdModulo
+            LEFT JOIN dbo.Planes p ON p.Id = cm.IdPlan
             JOIN dbo.Clientes c ON c.idcliente = cm.IdCliente
             LEFT JOIN dbo.users u ON u.idcliente = cm.IdCliente
             WHERE cm.Estado = N'Prueba'
@@ -1632,6 +1637,24 @@ public sealed class CentralAdminService(
         }, cancellationToken: ct)).ConfigureAwait(false);
     }
 
+    public async Task<(string IdCliente, ClienteModuloDto Modulo)?> GetModuloClienteActualAsync(string codigoModulo, CancellationToken ct = default)
+    {
+        var cliente = await ResolveIdClienteDeBaseActivaAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(cliente)) return null;
+        var modulo = (await GetClienteModulosAsync(cliente, ct).ConfigureAwait(false))
+            .FirstOrDefault(m => string.Equals(m.Codigo?.Trim(), codigoModulo.Trim(), StringComparison.OrdinalIgnoreCase));
+        return modulo is null ? null : (cliente.Trim(), modulo);
+    }
+
+    public async Task<bool> EsClienteLegacyActualAsync(CancellationToken ct = default)
+    {
+        var cliente = await ResolveIdClienteDeBaseActivaAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(cliente)) return false;
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct).ConfigureAwait(false);
+        return await IsClienteLegacyAsync(cn, cliente, ct).ConfigureAwait(false);
+    }
+
     public async Task<bool> IsModuloActivoParaClienteActualAsync(string codigoModulo, CancellationToken ct = default)
     {
         if (CompraIaHabilitacion.RequiereActivacionExplicita(codigoModulo))
@@ -1640,8 +1663,9 @@ public sealed class CentralAdminService(
             {
                 var cliente = await ResolveIdClienteDeBaseActivaAsync(ct);
                 if (string.IsNullOrWhiteSpace(cliente)) return false;
+                // El módulo pedido: antes alcanzaba con que estuviera activo cualquier módulo de activación explícita.
                 return (await GetClienteModulosAsync(cliente, ct)).Any(m =>
-                    CompraIaHabilitacion.RequiereActivacionExplicita(m.Codigo) && m.EstaActivo);
+                    string.Equals(m.Codigo?.Trim(), codigoModulo.Trim(), StringComparison.OrdinalIgnoreCase) && m.EstaActivo);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)

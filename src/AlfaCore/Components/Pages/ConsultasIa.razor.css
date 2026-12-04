@@ -219,6 +219,39 @@
 }
 .cia-nota--error { border-color: var(--alfa-danger); background: color-mix(in srgb, var(--alfa-danger) 12%, transparent); }
 
+.cia-tabla__acciones { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* ---- emails ---- */
+.cia-email__label { display: block; margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--alfa-text-primary); }
+.cia-email__texto {
+    width: 100%;
+    resize: vertical;
+    min-height: 90px;
+    padding: 8px 10px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-sm);
+    background: var(--alfa-bg-input);
+    color: var(--alfa-text-primary);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.cia-email__texto:focus-visible { outline: 2px solid var(--alfa-accent); outline-offset: 1px; }
+.cia-email {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+    background: var(--alfa-bg-surface-raised);
+}
+.cia-email--pendiente { border-color: var(--alfa-accent); }
+.cia-email h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; color: var(--alfa-text-primary); }
+.cia-email__ayuda, .cia-email__adjuntos { margin: 0; font-size: 12px; color: var(--alfa-text-secondary); }
+.cia-email__acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.cia-email--cerrado { flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; color: var(--alfa-text-secondary); }
+
 .cia-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cia-creditos-msg { margin-left: auto; font-size: 11px; color: var(--alfa-text-secondary); }
 
@@ -295,3 +328,9 @@
     .cia-pregunta { max-width: 90%; }
     .cia-icono--oculto { opacity: 1; }
 }
+
+/* Módulo en prueba sin cargo / acceso de ALFA NET */
+.cia-plan { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--alfa-success); border-radius: var(--alfa-radius-sm); background: var(--alfa-bg-surface); font-size: 12px; color: var(--alfa-text-secondary); }
+.cia-plan strong { color: var(--alfa-success); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.cia-plan--alfanet { border-color: var(--alfa-warning); }
+.cia-plan--alfanet strong { color: var(--alfa-warning); }

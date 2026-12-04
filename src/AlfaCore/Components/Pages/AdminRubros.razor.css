@@ -1,0 +1,66 @@
+/* Administrar → Rubros (2026-12-04). */
+.rub-catalogo { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 900px) { .rub-catalogo { grid-template-columns: minmax(0, 1fr); } }
+
+.rub-lista { display: flex; flex-direction: column; gap: 2px; padding: 8px; max-height: calc(100vh - 220px); overflow: auto; }
+.rub-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: var(--alfa-radius-sm);
+    background: transparent;
+    color: var(--alfa-text-primary);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+.rub-item:hover { background: var(--alfa-state-hover); }
+.rub-item:focus-visible { outline: 2px solid var(--alfa-accent); outline-offset: -2px; }
+.rub-item--activo { background: var(--alfa-state-selected); }
+.rub-item--grupo { margin-top: 8px; font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; color: var(--alfa-text-secondary); }
+.rub-item--rubro { padding-left: 22px; }
+.rub-item span:first-of-type { flex: 1; min-width: 0; }
+.rub-item__meta { flex: none !important; font-size: 11px; color: var(--alfa-text-secondary); }
+
+.rub-editor { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; }
+.rub-titulo { margin: 0; font-size: 18px; font-weight: 600; color: var(--alfa-text-primary); }
+
+.rub-preguntas { display: flex; flex-direction: column; gap: 8px; }
+.rub-preguntas__titulo h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--alfa-text-primary); }
+.rub-preguntas__titulo p { margin: 2px 0 0; }
+.rub-pregunta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rub-pregunta__texto {
+    flex: 1 1 320px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-sm);
+    background: var(--alfa-bg-input);
+    color: var(--alfa-text-primary);
+    font: inherit;
+    font-size: 13px;
+}
+.rub-pregunta__texto:focus-visible { outline: 2px solid var(--alfa-accent); outline-offset: 1px; }
+
+.rub-base { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rub-base h4 small { font-weight: 400; color: var(--alfa-text-secondary); }
+.rub-asignacion { display: grid; gap: 10px; }
+.rub-secundarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; margin: 0; padding: 0; border: none; }
+.rub-secundarios legend { margin-bottom: 6px; font-size: 12px; color: var(--alfa-text-secondary); }
+.rub-secundarios__grupo { display: flex; flex-direction: column; gap: 4px; }
+.rub-secundarios__grupo > span { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--alfa-text-secondary); }
+.rub-propuesta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-sm);
+    background: var(--alfa-bg-surface-raised);
+    font-size: 12px;
+    color: var(--alfa-text-primary);
+}

@@ -1,0 +1,75 @@
+using AlfaCore.Models;
+using AlfaCore.Services;
+using Xunit;
+
+namespace AlfaCore.Tests;
+
+public sealed class ConsultasIaModuloTests
+{
+    private static readonly DateTime Ahora = new(2026, 12, 4, 15, 0, 0, DateTimeKind.Utc);
+
+    private static ClienteModuloDto M(string estado, bool activo, DateTime? vence = null) =>
+        new() { IdModulo = 7, Codigo = ConsultasIaClaves.CodigoModuloCentral, Estado = estado, EstaActivo = activo, PruebaVenceUtc = vence, PlanNombre = "Consultas" };
+
+    [Fact]
+    public void EnPruebaMuestraLosDiasRestantesRedondeandoParaArriba()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(ClienteModuloEstados.Prueba, true, Ahora.AddDays(4).AddHours(2)), Ahora);
+        Assert.True(m.Habilitado);
+        Assert.True(m.EnPrueba);
+        Assert.Equal(5, m.DiasRestantes);
+        Assert.Null(m.Motivo);
+        Assert.False(m.PuedeSolicitar);
+    }
+
+    [Fact]
+    public void ElUltimoDiaDeLaPruebaCuentaComoUno()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(ClienteModuloEstados.Prueba, true, Ahora.AddMinutes(30)), Ahora);
+        Assert.Equal(1, m.DiasRestantes);
+    }
+
+    [Fact]
+    public void ContratadoNoEsPrueba()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(ClienteModuloEstados.Activo, true), Ahora);
+        Assert.True(m.Habilitado);
+        Assert.False(m.EnPrueba);
+        Assert.Equal(0, m.DiasRestantes);
+    }
+
+    [Fact]
+    public void PruebaVencidaBloqueaYDiceCuandoTermino()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(ClienteModuloEstados.Suspendido, false, Ahora.AddDays(-2)), Ahora);
+        Assert.False(m.Habilitado);
+        Assert.Contains("prueba sin cargo", m.Motivo);
+        Assert.True(m.PuedeSolicitar);
+    }
+
+    [Fact]
+    public void SolicitadoNoSePuedeVolverAPedir()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(ClienteModuloEstados.Solicitado, false), Ahora);
+        Assert.True(m.Solicitado);
+        Assert.False(m.PuedeSolicitar);
+        Assert.Contains("ALFA NET", m.Motivo);
+    }
+
+    [Fact]
+    public void SinContratoOfrecePrueba()
+    {
+        var m = ConsultasIaModuloDto.Desde("112", M(string.Empty, false), Ahora);
+        Assert.True(m.PuedeSolicitar);
+        Assert.Contains("prueba sin cargo", m.Motivo);
+    }
+
+    [Theory]
+    [InlineData(2000000, "ARS", "Conversaciones", "ANUAL", "plan Conversaciones: ARS 2.000.000 por año")]
+    [InlineData(15, "USD", null, null, "USD 15 por mes")]
+    [InlineData(0, "ARS", "Gratis", "MENSUAL", "sin costo")]
+    [InlineData(500, "ARS", "Packs", "CREDITOS", "plan Packs: ARS 500")]
+    public void ElRecordatorioDiceElPrecioDelPlan(decimal precio, string moneda, string? plan, string? tipo, string esperado) =>
+        Assert.Equal(esperado, ModuloPruebaRecordatorioHostedService.PrecioTexto(
+            new PruebaModuloRecordatorioDto { Precio = precio, Moneda = moneda, PlanNombre = plan, TipoFacturacion = tipo }));
+}

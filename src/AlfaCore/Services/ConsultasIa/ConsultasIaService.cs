@@ -39,6 +39,16 @@ public interface IConsultasIaService
     /// <summary>Vuelve a ejecutar las herramientas de la frecuente, sin pasar por la IA (no gasta créditos).</summary>
     Task<ConsultasIaFrecuenteResultadoDto> EjecutarFrecuenteAsync(int idFrecuente, CancellationToken ct = default);
     Task BorrarFrecuenteAsync(int idFrecuente, CancellationToken ct = default);
+
+    /// <summary>Botón "Enviar por email": manda las tablas en Excel a quien escribió el usuario.</summary>
+    Task<ConsultasIaEmailResultado> EnviarEmailAsync(ConsultasIaEnvioEmailDto envio, IReadOnlyList<ConsultasIaLlamadaDto> tablas, CancellationToken ct = default);
+    /// <summary>Manda el email que preparó la IA en ese mensaje, con lo que el usuario revisó o corrigió.</summary>
+    Task<ConsultasIaEmailResultado> ConfirmarEmailAsync(int idMensaje, ConsultasIaEnvioEmailDto envio, CancellationToken ct = default);
+    /// <summary>Descarta el email que preparó la IA (no se manda).</summary>
+    Task DescartarEmailAsync(int idMensaje, CancellationToken ct = default);
+
+    /// <summary>Pide el módulo (prueba sin cargo) a ALFA NET: queda en Administrar → Solicitudes.</summary>
+    Task SolicitarModuloAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -47,7 +57,7 @@ public interface IConsultasIaService
 /// (<see cref="ConsultasIaConexionResolver"/>). El consumo va a ALFA_CENTRAL.IA_USO (función CONSULTAS_DATOS) y antes de cada
 /// pregunta se controla el tope del cliente y el del usuario. El historial queda en la base del cliente (CONSULTAS_IA_*).
 /// </summary>
-public sealed class ConsultasIaService(
+public sealed partial class ConsultasIaService(
     IConfiguration configuration,
     ISessionService session,
     IAppUserSessionService usuario,
@@ -57,6 +67,10 @@ public sealed class ConsultasIaService(
     IHttpClientFactory httpClientFactory,
     IServiceProvider servicios,
     IAppEventService events,
+    CorreoSalienteService correo,
+    Rubros.IRubrosService rubros,
+    ICentralAdminService central,
+    IAyudaSistemaService ayuda,
     IIaUsoRecorder? iaUso = null) : IConsultasIaService
 {
     private const string Modulo = "ConsultasIA";
@@ -86,8 +100,12 @@ public sealed class ConsultasIaService(
     {
         var permisos = await config.GetPermisosAsync(ct);
         var puedeConfigurar = await config.PuedeConfigurarAsync(ct);
+        var modulo = await LeerModuloAsync(ct);
+        var esAlfaNet = usuario.CurrentUser?.SuperAdmin == true;
         string? motivo = null;
-        if (!permisos.PuedeUsar)
+        if (modulo is { Habilitado: false } && !esAlfaNet)
+            motivo = modulo.Motivo;
+        else if (!permisos.PuedeUsar)
             motivo = "Tu usuario no tiene habilitadas las consultas con IA. Pedíselo a quien administra el sistema (Consultas IA > Configuración).";
         else if ((await conexionDatos.ResolverAsync(ct)).Error is { } error)
             motivo = error;
@@ -98,10 +116,14 @@ public sealed class ConsultasIaService(
         {
             Disponible = motivo is null,
             Motivo = motivo,
+            Modulo = modulo,
+            AccesoAlfaNet = esAlfaNet && modulo is { Habilitado: false },
             Permisos = permisos,
             PuedeConfigurar = puedeConfigurar,
             Modelo = await config.GetModeloAsync(ct),
-            Creditos = permisos.VeCreditos ? await config.GetCreditosAsync(permisos, ct) : null
+            Creditos = permisos.VeCreditos ? await config.GetCreditosAsync(permisos, ct) : null,
+            EmailModo = await config.GetEmailModoAsync(ct),
+            Sugerencias = motivo is null ? await rubros.GetSugerenciasAsync(session.GetActiveSession()?.BaseId ?? 0, permisos.VeCostos, 4, ct) : []
         };
     }
 
@@ -163,8 +185,9 @@ public sealed class ConsultasIaService(
     public async Task<IReadOnlyList<ConsultasIaMensajeDto>> GetMensajesAsync(int idConversacion, CancellationToken ct = default)
     {
         await using var cn = await AbrirAsync(ct);
-        var filas = await cn.QueryAsync<FilaMensaje>(new CommandDefinition("""
-            SELECT m.IdMensaje, m.Pregunta, m.Respuesta, m.HerramientasJson, m.Creditos, m.DuracionMs, m.Error, m.FechaHora
+        var filas = await cn.QueryAsync<FilaMensaje>(new CommandDefinition($"""
+            SELECT m.IdMensaje, m.Pregunta, m.Respuesta, m.HerramientasJson, m.Creditos, m.DuracionMs, m.Error, m.FechaHora,
+                   {(await ConsultasIaConfigService.TieneEmailAsync(cn, ct) ? "m.EmailJson" : "CAST(NULL AS nvarchar(max))")} AS EmailJson
             FROM dbo.CONSULTAS_IA_MENSAJE m
             JOIN dbo.CONSULTAS_IA_CONVERSACION c ON c.IdConversacion = m.IdConversacion
             WHERE m.IdConversacion = @Id AND c.Usuario = @Usuario AND c.Baja = 0
@@ -218,6 +241,7 @@ public sealed class ConsultasIaService(
         if (texto.Length == 0) throw new InvalidOperationException("Escribí tu consulta.");
         if (texto.Length > MaxLargoPregunta) throw new InvalidOperationException($"La consulta es muy larga (máximo {MaxLargoPregunta} caracteres).");
 
+        await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar)
             throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
@@ -262,8 +286,13 @@ public sealed class ConsultasIaService(
         }
 
         var modelo = await config.GetModeloAsync(ct);
+        var email = EmailParaLaIa(await config.GetEmailModoAsync(ct), permisos.EnviaEmails);
+        if (email == EmailEnPrompt.Ia)
+            await using (var cn = await AbrirAsync(ct))
+                if (!await ConsultasIaConfigService.TieneEmailAsync(cn, ct)) email = EmailEnPrompt.SoloBoton;
         var sw = Stopwatch.StartNew();
-        var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, $"u:{usuarioActual} c:{idConv}", ct);
+        var negocio = await rubros.GetContextoIaAsync(session.GetActiveSession()?.BaseId ?? 0, ct);
+        var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct);
         sw.Stop();
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
 
@@ -275,24 +304,64 @@ public sealed class ConsultasIaService(
             Creditos = creditos,
             DuracionMs = (int)Math.Min(sw.ElapsedMilliseconds, int.MaxValue),
             Error = resultado.Error,
-            FechaHora = DateTime.Now
+            FechaHora = DateTime.Now,
+            Email = resultado.Error is null ? resultado.Email : null
         };
         await using (var cn = await AbrirAsync(ct))
         {
-            mensaje.IdMensaje = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            if (mensaje.Email is { } preparado) await CompletarAdjuntosAsync(cn, preparado, mensaje.Herramientas, idConv, ct);
+            var conEmail = mensaje.Email is not null;
+            mensaje.IdMensaje = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"""
                 INSERT INTO dbo.CONSULTAS_IA_MENSAJE (IdConversacion, Usuario, Pregunta, Respuesta, HerramientasJson, Modelo, TokensEntrada, TokensSalida,
-                                                      Creditos, DuracionMs, Error, FechaHora)
-                VALUES (@IdConversacion, @Usuario, @Pregunta, @Respuesta, @HerramientasJson, @Modelo, @Entrada, @Salida, @Creditos, @DuracionMs, @Error, @FechaHora);
+                                                      Creditos, DuracionMs, Error, FechaHora{(conEmail ? ", EmailJson" : "")})
+                VALUES (@IdConversacion, @Usuario, @Pregunta, @Respuesta, @HerramientasJson, @Modelo, @Entrada, @Salida, @Creditos, @DuracionMs, @Error, @FechaHora{(conEmail ? ", @EmailJson" : "")});
                 UPDATE dbo.CONSULTAS_IA_CONVERSACION SET FechaUltimo = @FechaHora WHERE IdConversacion = @IdConversacion;
                 SELECT CAST(SCOPE_IDENTITY() AS int);
                 """, new
             {
                 IdConversacion = idConv, Usuario = usuarioActual, mensaje.Pregunta, mensaje.Respuesta,
                 HerramientasJson = JsonSerializer.Serialize(mensaje.Herramientas, Json), Modelo = resultado.ModeloUsado ?? modelo,
-                resultado.Entrada, resultado.Salida, mensaje.Creditos, mensaje.DuracionMs, Error = Recortar(mensaje.Error, 1000), mensaje.FechaHora
+                resultado.Entrada, resultado.Salida, mensaje.Creditos, mensaje.DuracionMs, Error = Recortar(mensaje.Error, 1000), mensaje.FechaHora,
+                EmailJson = conEmail ? JsonSerializer.Serialize(mensaje.Email, Json) : null
             }, cancellationToken: ct));
         }
         return new ConsultasIaRespuestaDto(idConv, mensaje);
+    }
+
+    // ---- módulo (contrato / prueba sin cargo) -----------------------------------------------------------------------
+
+    /// <summary>Estado del módulo para el cliente de la base. Null si el módulo no está definido o la central no responde (no bloquea).</summary>
+    private async Task<ConsultasIaModuloDto?> LeerModuloAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await central.GetModuloClienteActualAsync(ConsultasIaClaves.CodigoModuloCentral, ct) is { } r
+                ? ConsultasIaModuloDto.Desde(r.IdCliente, r.Modulo, DateTime.UtcNow)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await events.LogErrorAsync(Modulo, "LeerModulo", ex, "No se pudo leer el estado del módulo Consultas con IA; se deja usar.", ct: CancellationToken.None);
+            return null;
+        }
+    }
+
+    /// <summary>Sin contrato ni prueba vigente no se consulta (ALFA NET entra igual, para soporte).</summary>
+    private async Task ControlarModuloAsync(CancellationToken ct)
+    {
+        if (usuario.CurrentUser?.SuperAdmin == true) return;
+        if (await LeerModuloAsync(ct) is { Habilitado: false, Motivo: var motivo })
+            throw new InvalidOperationException(motivo ?? "Consultas con IA no está contratado para tu empresa.");
+    }
+
+    public async Task SolicitarModuloAsync(CancellationToken ct = default)
+    {
+        if (!await config.PuedeConfigurarAsync(ct))
+            throw new InvalidOperationException("Pedíselo a quien administra el sistema en tu empresa.");
+        var m = await LeerModuloAsync(ct) ?? throw new InvalidOperationException("Consultas con IA todavía no se puede pedir desde acá. Consultá con ALFA NET.");
+        if (!m.PuedeSolicitar) return;
+        await central.SolicitarModuloAsync(new SolicitarModuloRequest { IdCliente = m.IdCliente, IdModulo = m.IdModulo, SolicitadoPor = Usuario }, ct);
+        await events.LogAuditAsync(Modulo, "SolicitarModulo", "ClienteModulos", m.IdCliente, "Pidió Consultas con IA desde la pantalla.", new { m.IdModulo, m.Estado }, ct);
     }
 
     private async Task ControlarTopesAsync(ConsultasIaPermisos permisos, CancellationToken ct)
@@ -309,12 +378,18 @@ public sealed class ConsultasIaService(
         }
     }
 
-    internal sealed record ResultadoChat(string? Respuesta, List<ConsultasIaLlamadaDto> Llamadas, int Entrada, int Cacheada, int Salida, string? ModeloUsado, string? Error);
+    internal sealed record ResultadoChat(string? Respuesta, List<ConsultasIaLlamadaDto> Llamadas, int Entrada, int Cacheada, int Salida, string? ModeloUsado, string? Error)
+    {
+        /// <summary>Email que preparó la IA (si lo pidió el usuario y la base lo permite).</summary>
+        public ConsultasIaEmailDto? Email { get; set; }
+    }
 
     private async Task<ResultadoChat> ConversarAsync(string apiKey, string modelo, string pregunta, IReadOnlyList<(string Pregunta, string? Respuesta)> historial,
-        bool veCostos, string referencia, CancellationToken ct)
+        bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct)
     {
-        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial) } };
+        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio) } };
+        ConsultasIaEmailDto? preparado = null;
+        ResultadoChat Fin(ResultadoChat r) { r.Email = preparado; return r; }
         foreach (var (p, r) in historial)
         {
             mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
@@ -337,7 +412,7 @@ public sealed class ConsultasIaService(
                 {
                     ["model"] = modelo,
                     ["messages"] = mensajes.DeepClone(),
-                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(),
+                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia),
                     // En la última ronda tiene que contestar con lo que ya tiene.
                     ["tool_choice"] = ronda == MaxRondas ? "none" : "auto"
                 };
@@ -367,8 +442,8 @@ public sealed class ConsultasIaService(
                 if (toolCalls is null || ronda == MaxRondas)
                 {
                     var texto = mensaje.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-                    return new ResultadoChat(string.IsNullOrWhiteSpace(texto) ? "No obtuve una respuesta. Probá reformular la consulta." : texto.Trim(),
-                        llamadas, entrada, cacheada, salida, modeloUsado, null);
+                    return Fin(new ResultadoChat(string.IsNullOrWhiteSpace(texto) ? "No obtuve una respuesta. Probá reformular la consulta." : texto.Trim(),
+                        llamadas, entrada, cacheada, salida, modeloUsado, null));
                 }
 
                 mensajes.Add(JsonNode.Parse(mensaje.GetRawText()));
@@ -378,13 +453,27 @@ public sealed class ConsultasIaService(
                     var fn = call.GetProperty("function");
                     var nombre = fn.GetProperty("name").GetString();
                     var argsTexto = fn.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? "{}" : "{}";
+                    if (nombre == ConsultasIaHerramientas.PrepararEmail && email == EmailEnPrompt.Ia)
+                    {
+                        // No se manda nada: queda preparado para que el usuario lo revise y lo confirme en pantalla.
+                        var (respuestaEmail, dto) = PrepararEmail(argsTexto);
+                        preparado = dto ?? preparado;
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = respuestaEmail });
+                        continue;
+                    }
+                    if (nombre == ConsultasIaHerramientas.BuscarAyuda)
+                    {
+                        // Documentación, no datos: no se muestra como tabla.
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = await AyudaParaLaIaAsync(argsTexto, ct) });
+                        continue;
+                    }
                     var (paraModelo, llamada) = await EjecutarAsync(nombre, argsTexto, veCostos, ct);
                     llamadas.Add(llamada);
                     mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModelo });
                 }
             }
-            return new ResultadoChat("No llegué a una respuesta con las consultas disponibles. Probá con una pregunta más concreta.",
-                llamadas, entrada, cacheada, salida, modeloUsado, null);
+            return Fin(new ResultadoChat("No llegué a una respuesta con las consultas disponibles. Probá con una pregunta más concreta.",
+                llamadas, entrada, cacheada, salida, modeloUsado, null));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -396,6 +485,23 @@ public sealed class ConsultasIaService(
             return new ResultadoChat(null, llamadas, entrada, cacheada, salida, modeloUsado, $"No se pudo completar la consulta (código {codigo}).");
         }
     }
+
+    private async Task<string> AyudaParaLaIaAsync(string argsTexto, CancellationToken ct)
+    {
+        string consulta;
+        try { consulta = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsTexto) ? "{}" : argsTexto).RootElement.TryGetProperty("consulta", out var c) ? c.GetString() ?? "" : ""; }
+        catch (JsonException) { consulta = ""; }
+        if (string.IsNullOrWhiteSpace(consulta)) return JsonSerializer.Serialize(new { error = "Falta 'consulta'." });
+        return AyudaParaElModelo(await ayuda.BuscarAsync(consulta, ct));
+    }
+
+    internal static string AyudaParaElModelo(AyudaSistemaResultado r) => JsonSerializer.Serialize(new
+    {
+        usa_alfa_gestion = r.UsaAlfaGestion,
+        opciones_menu = r.Opciones.Select(o => new { sistema = o.Sistema, camino = o.Camino }),
+        documentos = r.Fragmentos.Select(f => new { sistema = f.Sistema, fuente = f.Fuente, titulo = f.Titulo, como_llegar = f.ComoLlegar, texto = f.Texto }),
+        avisos = r.Avisos
+    });
 
     /// <summary>
     /// Ejecuta una herramienta pedida por el modelo. Devuelve lo que se le manda al modelo y lo que se guarda para la pantalla.
@@ -431,15 +537,17 @@ public sealed class ConsultasIaService(
         }
     }
 
-    internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa)
+    internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa, EmailEnPrompt email = EmailEnPrompt.NoHabilitado, string? negocio = null)
     {
         var es = CultureInfo.GetCultureInfo("es-AR");
         var sb = new StringBuilder();
         sb.AppendLine($"Sos el asistente de consultas de datos de AlfaCore{(string.IsNullOrWhiteSpace(empresa) ? "" : " para " + empresa.Trim())}. " +
                       "Respondés preguntas sobre ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock de ESTA base de datos, " +
-                      "usando las herramientas disponibles, que son de solo lectura.");
+                      "usando las herramientas disponibles, que son de solo lectura. También explicás cómo se usa el sistema.");
         sb.AppendLine($"Hoy es {hoy.ToString("dddd d 'de' MMMM 'de' yyyy", es)} ({hoy:yyyy-MM-dd}). Para fechas relativas ('este mes', 'el mes pasado', " +
                       "'este año') calculá primero el rango AAAA-MM-DD.");
+        if (!string.IsNullOrWhiteSpace(negocio))
+            sb.AppendLine(negocio.Trim() + " Tenelo en cuenta para entender las preguntas y lo que conviene destacar, pero los datos salen siempre de las herramientas.");
         sb.AppendLine("Reglas:");
         sb.AppendLine("- Todo número sale de una herramienta. Nunca inventes ni estimes datos; si no alcanza con las herramientas, decilo.");
         sb.AppendLine("- Para un cliente, proveedor o artículo puntual, buscá primero su código con buscar_clientes / buscar_proveedores / buscar_articulos. " +
@@ -448,12 +556,41 @@ public sealed class ConsultasIaService(
         sb.AppendLine("- Si una herramienta devuelve 'Advertencias', mencionalas: pueden afectar la confiabilidad del resultado.");
         sb.AppendLine("- El usuario ve debajo de tu respuesta la tabla completa de cada herramienta. No la copies entera: resumí lo importante " +
                       "(totales, los mayores, variaciones) en 2 a 5 oraciones.");
+        sb.AppendLine("- Cada tabla tiene debajo el botón 'Exportar a Excel', que baja todas sus filas. Si el usuario pide un Excel, una planilla, " +
+                      "un archivo o el listado completo, traé los datos con la herramienta que corresponda (para listados completos usá top = 1000) " +
+                      "y decile que lo baje con 'Exportar a Excel' debajo de la tabla. Nunca digas que no podés dar un Excel.");
+        sb.AppendLine("- Si una herramienta te manda menos filas que las que tiene la tabla, es solo para tu resumen: el usuario ve y exporta todas.");
         sb.AppendLine("- Escribí en castellano rioplatense, claro y sin tecnicismos (no nombres de herramientas, vistas ni campos). " +
                       "Importes con formato argentino: $ 1.234.567,89.");
-        sb.AppendLine("- Si la pregunta no es sobre los datos de la empresa, explicá brevemente qué tipo de consultas podés responder.");
+        sb.AppendLine("- Si la pregunta no es sobre los datos de la empresa ni sobre cómo usar el sistema, explicá brevemente qué tipo de consultas podés responder.");
+        sb.AppendLine("- Si preguntan cómo se hace algo en el sistema (cómo cargo, dónde está, cómo anulo, para qué sirve una pantalla), usá buscar_ayuda_sistema " +
+                      "(podés llamarla de nuevo con otras palabras si no encontrás nada). Respondé con pasos breves SOLO según lo que devuelve: " +
+                      "no inventes menús, botones ni procedimientos. Cada opción y documento dice su sistema: 'AlfaCore' (la web, donde está el usuario) " +
+                      "o 'Alfa Gestión' (el programa de escritorio). Si la tarea está en los dos, explicá primero cómo se hace en AlfaCore y al final " +
+                      "agregá una nota corta de cómo es en Alfa Gestión. Si solo está en Alfa Gestión, decí que se hace desde el programa Alfa Gestión " +
+                      "y en qué menú. Usá 'como_llegar' o el camino de menú para decir dónde está. Al final nombrá la fuente (el manual o la base de conocimientos). " +
+                      "Si no hay documentación de esa tarea, decilo y sugerí consultar a soporte de ALFA NET; no la armes con partes de otros temas.");
         if (!veCostos)
             sb.AppendLine("- El usuario NO tiene permiso para ver costos, márgenes ni ganancias: no los menciones, no los calcules ni los estimes. " +
                           "Si los pide, explicale que su usuario no tiene ese permiso.");
+        sb.AppendLine(email switch
+        {
+            EmailEnPrompt.Ia =>
+                "- Si el usuario pide mandar o enviar algo por email (o correo), traé primero los datos y después usá preparar_email. " +
+                "Vos NO mandás el email: queda preparado en pantalla y sale recién cuando el usuario lo revisa y toca 'Enviar'. " +
+                "Nunca digas que ya se envió; decile que lo revise y lo confirme. Si no te dio la dirección y es de un cliente o proveedor, " +
+                "buscala en su ficha; si no la encontrás, dejá 'para' vacío y pedile que la complete. El mensaje va en texto simple, corto y cordial, " +
+                "sin inventar datos: el detalle va en el Excel adjunto.",
+            EmailEnPrompt.SoloBoton =>
+                "- Vos no podés mandar emails. Si el usuario lo pide, traé los datos y decile que use el botón 'Enviar por email' debajo de la tabla: " +
+                "ahí escribe el destinatario y el mensaje, y la tabla va adjunta en Excel.",
+            EmailEnPrompt.SinPermiso =>
+                "- Si el usuario pide mandar algo por email, explicale que su usuario no tiene permiso para enviar emails desde Consultas con IA " +
+                "(lo habilita quien administra el sistema) y que puede bajar la tabla con 'Exportar a Excel'.",
+            _ =>
+                "- En esta base no está habilitado el envío de emails desde Consultas con IA. Si el usuario lo pide, decile que puede bajar la tabla " +
+                "con 'Exportar a Excel' y que el envío lo habilita quien administra el sistema en la configuración."
+        });
         return sb.ToString();
     }
 
@@ -543,6 +680,7 @@ public sealed class ConsultasIaService(
 
     public async Task<ConsultasIaFrecuenteResultadoDto> EjecutarFrecuenteAsync(int idFrecuente, CancellationToken ct = default)
     {
+        await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar) throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
         if ((await conexionDatos.ResolverAsync(ct)).Error is { } errorBase) throw new InvalidOperationException(errorBase);
@@ -634,11 +772,12 @@ public sealed class ConsultasIaService(
         public int? DuracionMs { get; set; }
         public string? Error { get; set; }
         public DateTime FechaHora { get; set; }
+        public string? EmailJson { get; set; }
 
         public ConsultasIaMensajeDto ToDto() => new()
         {
             IdMensaje = IdMensaje, Pregunta = Pregunta, Respuesta = Respuesta, Herramientas = Leer(HerramientasJson),
-            Creditos = Creditos, DuracionMs = DuracionMs, Error = Error, FechaHora = FechaHora
+            Creditos = Creditos, DuracionMs = DuracionMs, Error = Error, FechaHora = FechaHora, Email = LeerEmail(EmailJson)
         };
     }
 

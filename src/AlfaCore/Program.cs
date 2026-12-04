@@ -476,6 +476,7 @@ public class Program
         builder.Services.AddScoped<ProveedorAltaRapidaService>();
         builder.Services.AddScoped<IConciliacionIaModelo, ConciliacionIaModelo>();
         builder.Services.AddScoped<IAyudaIaService, AyudaIaService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IAyudaSistemaService, AlfaCore.Services.ConsultasIa.AyudaSistemaService>();
         builder.Services.AddScoped<IAyudaHistorialService, AyudaHistorialService>();
         builder.Services.AddScoped<CobranzasService>();
         builder.Services.AddScoped<IPuntoVentaAnticiposService, PuntoVentaAnticiposService>();
@@ -610,12 +611,13 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IMcpConfigProvider, AlfaCore.Dir.Infra.McpConfigProvider>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IAuditLog, AlfaCore.Dir.Infra.SqlAuditLog>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.SqlExecutor>();
-        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false });
+        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false, FilasMinimas = 1000 });
         builder.Services.AddScoped<AlfaCore.Dir.Tools.ToolRunner>();
         foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposNegocio)
             builder.Services.AddScoped(tipo);
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaConfigService, AlfaCore.Services.ConsultasIa.ConsultasIaConfigService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();
+        builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();
         if (!builder.Configuration.GetValue("ProcesosSegundoPlano:Deshabilitados", false))
             builder.Services.AddHostedService<DatabaseUpdatesHostedService>();

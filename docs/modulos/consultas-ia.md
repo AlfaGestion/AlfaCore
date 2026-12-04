@@ -48,6 +48,41 @@ El historial se lee y se graba con la conexión de la sesión. El login `mcp_ro`
 - Si el usuario no tiene fila en `CONSULTAS_IA_USUARIO`: el Administrador del sistema tiene todos los permisos y el resto no puede usarlo. El SuperAdmin siempre tiene todos.
 - La pantalla de configuración la ven el SuperAdmin, el `TA_USUARIOS.Administrador` y quien tenga el permiso explícito `D-WEB-CONSULTAS-IA-CONFIG`.
 
+## Rubro del negocio
+
+Las preguntas sugeridas y un párrafo de contexto para la IA salen del rubro de la base (Administrar → Rubros, ver `docs/modulos/rubros.md`). Sin rubro, o si la central no responde, se muestran las sugerencias fijas.
+
+## Emails
+
+- Modo por base en `TA_CONFIGURACION.CONSULTAS_IA_EMAIL`: `NO`, `BOTON` (valor sin configurar) o `IA`. Lo graba la pantalla de configuración. Permiso por usuario en `CONSULTAS_IA_USUARIO.EnviaEmails`; sin fila, lo tiene el administrador del sistema. Actualización `2026-12-04-071__consultas_ia_email.sql`.
+- **Botón:** `EnviarEmailAsync` manda las tablas en Excel (`ExportarExcel`) con `CorreoSalienteService`, es decir la cuenta del usuario, la de la base o la de respaldo de Alfa con su tope mensual. En una base demo no se manda nada.
+- **IA:** con el modo `IA` y el permiso, se le ofrece al modelo la herramienta propia `preparar_email`. No es del MCP y no queda en las frecuentes. **No envía:** guarda el email en `CONSULTAS_IA_MENSAJE.EmailJson` con estado `PENDIENTE`. El usuario lo ve debajo de la respuesta, lo puede corregir y lo manda con `ConfirmarEmailAsync`, o lo descarta. Los adjuntos son las tablas de esa respuesta o, si no consultó datos, las de la última respuesta anterior con tablas (`AdjuntoDeMensaje`).
+- Cada envío, OK o con error, queda en `V_MA_EMAILMOV` (el mismo historial de mails del VB6) y en la auditoría (`ConsultasIA / EnviarEmail`).
+
+## Preguntas de uso del sistema ("¿cómo cargo un cheque?")
+
+Herramienta `buscar_ayuda_sistema` (`AyudaSistemaService`), siempre disponible. No lee datos ni se muestra como tabla.
+
+- **AlfaCore**: manuales de `src/AlfaCore/Docs` (`AyudaIaService.Recuperar`, con el camino de menú de cada pantalla) y las opciones web del menú del usuario.
+- **Alfa Gestión**: solo si el cliente es legacy (`Clientes.EsClienteLegacy` en ALFA_CENTRAL). Opciones habilitadas de `TA_MENU` con `Proceso` `Shell:...` (se guardan 10 min por base; no se filtran por permisos del usuario en el VB6) y la base de conocimientos de ALFA NET (AlfaKnowledge).
+- La conexión a AlfaKnowledge es **una sola, la de ALFA NET**: `CONV_ALFAKNOWLEDGE_*` de `TA_CONFIGURACION` en ALFANET2007 (conexión `AlfaGestion`). No se usa la configuración de Conversaciones de cada base.
+- Llama a `POST /api/external/search` de AlfaKnowledge (sin IA, excluye "uso interno únicamente"). Si el AlfaKnowledge publicado todavía no lo tiene (404), usa las citas de `suggest-reply`, que es más lento.
+- Se decide por tema, no por cliente: la IA recibe todo con el sistema de cada opción y documento, responde primero con AlfaCore y agrega una nota de Alfa Gestión. Un cliente SaaS nunca ve Alfa Gestión.
+
+## Módulo contratable y prueba sin cargo
+
+Consultas con IA se vende aparte, como módulo de ALFA_CENTRAL con código `CONSULTAS_IA`.
+
+- Activación explícita: está en `CompraIaHabilitacion.CodigosConActivacionExplicita`, así que también los clientes legacy necesitan tenerlo en `ClienteModulos` (no alcanza con el menú `D`).
+- Si el módulo `CONSULTAS_IA` no está cargado en `Modulos`, o la central no responde, **no se bloquea** (se deja usar como hasta ahora).
+- Contratado o en prueba vigente: se usa. En prueba, la pantalla muestra "Demo sin cargo · Te quedan N días (hasta el dd/MM/aaaa)".
+- Sin contrato, solicitado, suspendido o con la prueba vencida: la pantalla explica el motivo y quien administra la base ve "Pedir una prueba sin cargo". El pedido entra en `Administrar → Solicitudes` (estado `Solicitado`).
+- ALFA NET (SuperAdmin) entra igual, con un aviso "Acceso ALFA NET".
+- El control está en el servicio (`ControlarModuloAsync`): preguntar, ejecutar frecuentes y mandar emails.
+- Días de prueba y aviso antes de vencer: se toman del plan (`Planes.DiasPrueba`) y de `ModuloPruebaRecordatorioHostedService`. El recordatorio dice el precio del plan (moneda y si es por mes o por año). Al vencer pasa a `Suspendido`.
+
+Para ofrecerlo: en `Administrar → Módulos` crear el módulo `CONSULTAS_IA` (raíz de menú `D-WEB-CONSULTAS-IA`), cargarle un plan con días de prueba y asignarlo al cliente (arranca en `Prueba`).
+
 ## Habilitar una base
 
 La base tiene que tener fila en `MCP_BASE`, con `Habilitada=1`, el login `mcp_ro_<idbase>` y la clave cifrada con DPAPI. Se habilita desde `/admin` (`CentralMcpService.HabilitarBaseAsync`) **en el servidor donde corre AlfaCore**. Una clave cifrada en otra máquina no se puede descifrar, y la pantalla muestra un aviso para volver a habilitarla.

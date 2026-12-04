@@ -24,7 +24,9 @@ public sealed class ConsultasIaTests
         Assert.Equal(nombres.Count, nombres.Distinct().Count());
 
         var herramientas = ConsultasIaHerramientas.ParaOpenAi();
-        Assert.Equal(nombres.Count, herramientas.Count);
+        // Las de datos más la de ayuda del sistema (documentación, no datos).
+        Assert.Equal(nombres.Count + 1, herramientas.Count);
+        Assert.Contains(ConsultasIaHerramientas.BuscarAyuda, herramientas.Select(h => h!["function"]!["name"]!.GetValue<string>()));
         Assert.All(herramientas, h => Assert.Equal("function", h!["type"]!.GetValue<string>()));
     }
 
@@ -157,4 +159,102 @@ public sealed class ConsultasIaTests
         Assert.DoesNotContain("NO tiene permiso", ConsultasIaService.PromptSistema(true, hoy, null));
         Assert.Contains("2026-12-03", ConsultasIaService.PromptSistema(true, hoy, null));
     }
+
+    private sealed class CfgFija : AlfaCore.Dir.Infra.IMcpConfigProvider
+    {
+        public Task<AlfaCore.Dir.Infra.McpRuntimeSettings> GetAsync(CancellationToken ct) =>
+            Task.FromResult(new AlfaCore.Dir.Infra.McpRuntimeSettings(true, 500, 100, 120, true, false, true, 5m));
+    }
+
+    private sealed class SinAuditoria : AlfaCore.Dir.Infra.IAuditLog
+    {
+        public Task WriteAsync(AlfaCore.Dir.Infra.AuditEntry e, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData(null, 100, 500)]
+    [InlineData(1000, 1000, 1000)]
+    public async Task ConsultasIaPuedeTraerMasFilasQueElConectorMcp(int? piso, int top, int filas)
+    {
+        var runner = new ToolRunner(new CfgFija(), new SinAuditoria(), new AlfaCore.Dir.Infra.UsuarioFijoContext("t"),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolRunner>.Instance, new ToolRunnerOptions { FilasMinimas = piso });
+        AlfaCore.Dir.Infra.McpRuntimeSettings? visto = null;
+        await runner.RunAsync("x", null, cfg => { visto = cfg; return Task.FromResult(new ToolResponse()); }, default);
+        Assert.Equal(top, visto!.TopMaximo);
+        Assert.Equal(filas, visto.MaxFilas);
+    }
+
+    [Fact]
+    public void ElPromptMandaAExportarAExcel()
+    {
+        var p = ConsultasIaService.PromptSistema(true, new DateTime(2026, 12, 3), null);
+        Assert.Contains("Exportar a Excel", p);
+        Assert.Contains("top = 1000", p);
+    }
+
+    [Fact]
+    public void LaHerramientaDeEmailSoloSeOfreceSiLaBaseDejaQueLaIaLoPrepare()
+    {
+        static IEnumerable<string> Nombres(System.Text.Json.Nodes.JsonArray a) => a.Select(h => h!["function"]!["name"]!.GetValue<string>());
+        Assert.DoesNotContain(ConsultasIaHerramientas.PrepararEmail, Nombres(ConsultasIaHerramientas.ParaOpenAi()));
+        Assert.Contains(ConsultasIaHerramientas.PrepararEmail, Nombres(ConsultasIaHerramientas.ParaOpenAi(true)));
+        // No es una herramienta del MCP: no se puede guardar en una frecuente ni ejecutar como consulta.
+        Assert.Null(ConsultasIaHerramientas.Buscar(ConsultasIaHerramientas.PrepararEmail));
+    }
+
+    [Theory]
+    [InlineData("NO", true, "NoHabilitado")]
+    [InlineData("NO", false, "NoHabilitado")]
+    [InlineData("BOTON", false, "SinPermiso")]
+    [InlineData("IA", false, "SinPermiso")]
+    [InlineData("BOTON", true, "SoloBoton")]
+    [InlineData("", true, "SoloBoton")]
+    [InlineData("cualquiera", true, "SoloBoton")]
+    [InlineData("ia", true, "Ia")]
+    public void QueSabeLaIaDelEmail(string modo, bool permiso, string esperado) =>
+        Assert.Equal(esperado, ConsultasIaService.EmailParaLaIa(modo, permiso).ToString());
+
+    [Fact]
+    public void ElEmailDeLaIaQuedaPreparadoSinEnviar()
+    {
+        var (paraModelo, email) = ConsultasIaService.PrepararEmail(
+            """{"para":"juan@empresa.com; no-es-mail, ana@x.com.ar","asunto":"Deudores","mensaje":"Hola Juan","adjuntar_tablas":true}""");
+        Assert.NotNull(email);
+        Assert.Equal("juan@empresa.com; ana@x.com.ar", email!.Para);
+        Assert.Equal("Deudores", email.Asunto);
+        Assert.True(email.AdjuntarTablas);
+        Assert.Equal(ConsultasIaEmailDto.Pendiente, email.Estado);
+        Assert.Contains("preparado_sin_enviar", paraModelo);
+        Assert.Contains("no-es-mail", paraModelo);
+
+        var (_, sinPara) = ConsultasIaService.PrepararEmail("""{"para":"","asunto":"x","mensaje":"y","adjuntar_tablas":false}""");
+        Assert.Equal("", sinPara!.Para);
+        Assert.Null(ConsultasIaService.PrepararEmail("no es json").Email);
+    }
+
+    [Fact]
+    public void ElPromptDiceQueLaIaNoMandaElEmail()
+    {
+        var hoy = new DateTime(2026, 12, 4);
+        Assert.Contains("Vos NO mandás el email", ConsultasIaService.PromptSistema(true, hoy, null, EmailEnPrompt.Ia));
+        Assert.Contains("'Enviar por email'", ConsultasIaService.PromptSistema(true, hoy, null, EmailEnPrompt.SoloBoton));
+        Assert.DoesNotContain("preparar_email", ConsultasIaService.PromptSistema(true, hoy, null, EmailEnPrompt.SoloBoton));
+        Assert.Contains("no tiene permiso para enviar emails", ConsultasIaService.PromptSistema(true, hoy, null, EmailEnPrompt.SinPermiso));
+    }
+
+    [Fact]
+    public void LosAdjuntosTienenNombresDistintos()
+    {
+        var t = new ConsultasIaLlamadaDto { Herramienta = "deuda_clientes", Titulo = "Deuda de clientes", Columnas = ["A"] };
+        var nombres = ConsultasIaService.NombresAdjuntos([t, t], new DateTime(2026, 12, 4, 10, 5, 0));
+        Assert.Equal(["Deuda-de-clientes-20261204-1005.xlsx", "Deuda-de-clientes-20261204-1005-2.xlsx"], nombres);
+    }
+
+    [Theory]
+    [InlineData(null, "BOTON")]
+    [InlineData(" ia ", "IA")]
+    [InlineData("no", "NO")]
+    [InlineData("SI", "BOTON")]
+    public void ModoDeEmailSinConfigurarEsElBoton(string? valor, string esperado) =>
+        Assert.Equal(esperado, ConsultasIaEmailModo.Normalizar(valor));
 }

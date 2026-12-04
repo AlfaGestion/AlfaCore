@@ -20,6 +20,14 @@
     {
         <AlfaEmptyState Loading="true" Title="Cargando" Message="Preparando las consultas con IA de esta base." />
     }
+    else if (!_ctx.Disponible && _ctx.Modulo is { Habilitado: false } mod)
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData"
+                        Title="@(mod.Solicitado ? "Pedido de prueba enviado" : "Consultas con IA no está contratado")"
+                        Message="@mod.Motivo"
+                        ActionLabel="@(mod.PuedeSolicitar && _ctx.PuedeConfigurar && !_solicitando ? "Pedir una prueba sin cargo" : null)"
+                        ActionIcon="bi-gift" OnAction="SolicitarPruebaAsync" />
+    }
     else if (!_ctx.Disponible)
     {
         <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Las consultas con IA no están disponibles" Message="@_ctx.Motivo"
@@ -29,6 +37,20 @@
     {
         <div class="cia-layout">
             <aside class="cia-side" aria-label="Historial de consultas">
+                @if (_ctx.AccesoAlfaNet)
+                {
+                    <section class="cia-plan cia-plan--alfanet" role="note">
+                        <strong><i class="bi bi-shield-lock" aria-hidden="true"></i> Acceso ALFA NET</strong>
+                        <span>El cliente no tiene el módulo habilitado: @_ctx.Modulo?.Motivo</span>
+                    </section>
+                }
+                else if (_ctx.Modulo is { EnPrueba: true } prueba)
+                {
+                    <section class="cia-plan" role="note">
+                        <strong><i class="bi bi-gift" aria-hidden="true"></i> Demo sin cargo</strong>
+                        <span>@(prueba.DiasRestantes == 1 ? "Te queda 1 día" : $"Te quedan {prueba.DiasRestantes} días")@(prueba.PruebaVence is DateTime v ? $" (hasta el {v:dd/MM/yyyy})" : "")</span>
+                    </section>
+                }
                 @if (_ctx.Creditos is { } cr)
                 {
                     <section class="cia-creditos">
@@ -200,6 +222,10 @@
                                             {
                                                 @Tabla(l)
                                             }
+                                            @if (m.Email is { } em)
+                                            {
+                                                @EmailPreparado(m, em)
+                                            }
                                             <div class="cia-acciones">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-clipboard" OnClick="_ => CopiarAsync(m)">Copiar</AlfaButton>
                                                 @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda))
@@ -280,6 +306,24 @@
     </Footer>
 </AlfaDialog>
 
+<AlfaDialog Open="@(_emailTabla is not null)" Title="Enviar por email" Size="AlfaDialogSize.Md" Loading="@_enviando" ErrorMessage="@_errorEmail" OnClose="CerrarEnviarEmail">
+    <ChildContent>
+        <AlfaInput Label="Para" Value="@_envio.Para" ValueChanged="x => _envio.Para = x ?? string.Empty" MaxLength="1000"
+                   Placeholder="nombre@empresa.com; otro@empresa.com" />
+        <AlfaInput Label="Asunto" Value="@_envio.Asunto" ValueChanged="x => _envio.Asunto = x ?? string.Empty" MaxLength="200" />
+        <label for="cia-email-mensaje" class="cia-email__label">Mensaje</label>
+        <textarea id="cia-email-mensaje" class="cia-email__texto" rows="5" maxlength="5000" @bind="_envio.Mensaje" @bind:event="oninput"></textarea>
+        @if (_emailTabla is { } t)
+        {
+            <p class="gd-hint"><i class="bi bi-paperclip" aria-hidden="true"></i> Adjunto: @ConsultasIaService.NombresAdjuntos([t], DateTime.Now)[0] (@t.Filas.Count.ToString("N0") @(t.Filas.Count == 1 ? "fila" : "filas")). Sale con la cuenta de correo de tu usuario o la de la empresa.</p>
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_enviando" OnClick="_ => CerrarEnviarEmail()">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-send" Loading="@_enviando" OnClick="_ => EnviarEmailAsync()">Enviar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
 <AlfaConfirmDialog Open="@(_borrarConversacion || _borrarProyecto is not null || _borrarFrecuente is not null)" Title="@TituloBorrar" Message="@MensajeBorrar"
                    ConfirmLabel="Borrar" Icon="bi-trash" Loading="@_ocupado" OnConfirm="BorrarConfirmadoAsync" OnCancel="CancelarBorrar" />
 
@@ -309,6 +353,12 @@
     private bool _borrarConversacion;
     private ConsultasIaProyectoDto? _borrarProyecto;
     private ConsultasIaFrecuenteDto? _borrarFrecuente;
+    private ConsultasIaLlamadaDto? _emailTabla;
+    private ConsultasIaEnvioEmailDto _envio = new();
+    private string? _errorEmail;
+    private bool _enviando;
+    /// <summary>Lo que el usuario va corrigiendo de cada email preparado por la IA (por IdMensaje), hasta que lo manda.</summary>
+    private readonly Dictionary<int, ConsultasIaEnvioEmailDto> _borradores = [];
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
     private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
@@ -316,7 +366,8 @@
     private IEnumerable<ConsultasIaConversacionDto> Visibles => _conversaciones.Where(c => _filtroProyecto is null || c.IdProyecto == _filtroProyecto);
     private string MesActual => DateTime.Today.ToString("MMMM", Ar);
 
-    private IEnumerable<string> Sugerencias => _ctx?.Permisos.VeCostos == true
+    private IEnumerable<string> Sugerencias => _ctx?.Sugerencias is { Count: > 0 } propias ? propias
+        : _ctx?.Permisos.VeCostos == true
         ? ["Ventas de este mes por vendedor", "¿Qué artículo me dejó más ganancia este mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"]
         : ["Ventas de este mes por vendedor", "¿Cuáles son los 10 artículos más vendidos del mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"];
 
@@ -470,6 +521,116 @@
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre);
     }
 
+    // ---- emails --------------------------------------------------------------------------------------------------
+    private void AbrirEnviarEmail(ConsultasIaLlamadaDto l)
+    {
+        _emailTabla = l; _errorEmail = null;
+        var titulo = _frecuente?.Nombre ?? _actual?.Titulo ?? l.Titulo;
+        _envio = new ConsultasIaEnvioEmailDto
+        {
+            Asunto = $"{l.Titulo} al {DateTime.Today:dd/MM/yyyy}",
+            Mensaje = $"Hola, te envío adjunto el detalle de {titulo.TrimEnd('?', '.', ' ').TrimStart('¿')}.\n\nSaludos."
+        };
+    }
+
+    private void CerrarEnviarEmail() { if (_enviando) return; _emailTabla = null; _errorEmail = null; }
+
+    private async Task EnviarEmailAsync()
+    {
+        if (_emailTabla is null || _enviando) return;
+        _enviando = true; _errorEmail = null;
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.EnviarEmailAsync(_envio, [_emailTabla]), "No se pudo enviar el email");
+            if (!r.Success) { _errorEmail = r.Feedback?.Message ?? "No se pudo enviar el email."; return; }
+            if (!r.Value!.Enviado) { _errorEmail = r.Value.Mensaje; return; }
+            _feedback = AppUiMessage.Success("Email enviado", r.Value.Mensaje);
+            _emailTabla = null;
+        }
+        finally { _enviando = false; }
+    }
+
+    private ConsultasIaEnvioEmailDto Borrador(ConsultasIaMensajeDto m, ConsultasIaEmailDto e)
+    {
+        if (!_borradores.TryGetValue(m.IdMensaje, out var b))
+            _borradores[m.IdMensaje] = b = new ConsultasIaEnvioEmailDto { Para = e.Para, Asunto = e.Asunto, Mensaje = e.Mensaje };
+        return b;
+    }
+
+    private async Task ConfirmarEmailAsync(ConsultasIaMensajeDto m)
+    {
+        if (m.Email is null || _enviando) return;
+        _enviando = true;
+        try
+        {
+            var b = Borrador(m, m.Email);
+            var r = await UiOps.RunAsync(() => Service.ConfirmarEmailAsync(m.IdMensaje, b), "No se pudo enviar el email");
+            if (!r.Success) { m.Email.Resultado = r.Feedback?.Message ?? "No se pudo enviar el email."; return; }
+            m.Email.Resultado = r.Value!.Mensaje;
+            if (r.Value.Enviado)
+            {
+                m.Email.Estado = ConsultasIaEmailDto.Enviado; m.Email.FechaEnvio = DateTime.Now;
+                m.Email.Para = b.Para; m.Email.Asunto = b.Asunto; m.Email.Mensaje = b.Mensaje;
+                _borradores.Remove(m.IdMensaje);
+                _feedback = AppUiMessage.Success("Email enviado", r.Value.Mensaje);
+            }
+        }
+        finally { _enviando = false; }
+    }
+
+    private async Task DescartarEmailAsync(ConsultasIaMensajeDto m)
+    {
+        if (m.Email is null || _enviando) return;
+        var r = await UiOps.RunAsync(() => Service.DescartarEmailAsync(m.IdMensaje), "No se pudo descartar el email");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        m.Email.Estado = ConsultasIaEmailDto.Descartado;
+        _borradores.Remove(m.IdMensaje);
+    }
+
+    private RenderFragment EmailPreparado(ConsultasIaMensajeDto m, ConsultasIaEmailDto e) => __builder =>
+    {
+        var id = $"cia-email-{m.IdMensaje}";
+        if (e.Estado == ConsultasIaEmailDto.Pendiente)
+        {
+            var b = Borrador(m, e);
+            <section class="cia-email cia-email--pendiente" aria-labelledby="@($"{id}-titulo")">
+                <h3 id="@($"{id}-titulo")"><i class="bi bi-envelope-exclamation" aria-hidden="true"></i> Email preparado: todavía no se envió</h3>
+                <p class="cia-email__ayuda">Revisalo y corregí lo que haga falta. Sale recién cuando tocás Enviar.</p>
+                <AlfaInput Label="Para" Value="@b.Para" ValueChanged="x => b.Para = x ?? string.Empty" MaxLength="1000" Placeholder="nombre@empresa.com" />
+                <AlfaInput Label="Asunto" Value="@b.Asunto" ValueChanged="x => b.Asunto = x ?? string.Empty" MaxLength="200" />
+                <label for="@($"{id}-mensaje")" class="cia-email__label">Mensaje</label>
+                <textarea id="@($"{id}-mensaje")" class="cia-email__texto" rows="5" maxlength="5000" @bind="b.Mensaje" @bind:event="oninput"></textarea>
+                @if (e.Adjuntos.Count > 0)
+                {
+                    <p class="cia-email__adjuntos"><i class="bi bi-paperclip" aria-hidden="true"></i> @string.Join(", ", e.Adjuntos)</p>
+                }
+                @if (!string.IsNullOrEmpty(e.Resultado))
+                {
+                    <div class="cia-nota cia-nota--error" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>@e.Resultado</span></div>
+                }
+                <div class="cia-email__acciones">
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_enviando" OnClick="_ => DescartarEmailAsync(m)">Descartar</AlfaButton>
+                    <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi-send" Loading="@_enviando" Disabled="@(!_ctx!.PuedeEnviarEmail)" OnClick="_ => ConfirmarEmailAsync(m)">Enviar</AlfaButton>
+                </div>
+            </section>
+        }
+        else
+        {
+            <div class="cia-email cia-email--cerrado" role="note">
+                @if (e.Estado == ConsultasIaEmailDto.Enviado)
+                {
+                    <i class="bi bi-envelope-check" aria-hidden="true"></i>
+                    <span>Email enviado a @e.Para@(e.FechaEnvio is DateTime f ? " el " + f.ToString("dd/MM/yyyy HH:mm") : "") · @e.Asunto</span>
+                }
+                else
+                {
+                    <i class="bi bi-envelope-x" aria-hidden="true"></i>
+                    <span>Email descartado (no se envió) · @e.Asunto</span>
+                }
+            </div>
+        }
+    };
+
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch
     {
@@ -559,11 +720,7 @@
     }
 
     // ---- tablas --------------------------------------------------------------------------------------------------
-    private static IEnumerable<ConsultasIaLlamadaDto> TablasDe(ConsultasIaMensajeDto m)
-    {
-        var ok = m.Herramientas.Where(h => h.Error is null && h.Columnas.Count > 0).ToList();
-        return ok.Any(h => !h.EsBusqueda) ? ok.Where(h => !h.EsBusqueda) : ok;
-    }
+    private static IEnumerable<ConsultasIaLlamadaDto> TablasDe(ConsultasIaMensajeDto m) => ConsultasIaService.TablasDe(m.Herramientas);
 
     private const int FilasIniciales = 50;
 
@@ -575,7 +732,13 @@
         <div class="cia-tabla">
             <div class="cia-tabla__cabecera">
                 <span>@l.Titulo · @l.Filas.Count.ToString("N0") @(l.Filas.Count == 1 ? "fila" : "filas")</span>
-                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-file-earmark-excel" OnClick="_ => ExportarAsync(l)">Exportar a Excel</AlfaButton>
+                <div class="cia-tabla__acciones">
+                    @if (_ctx?.PuedeEnviarEmail == true)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-envelope" OnClick="_ => AbrirEnviarEmail(l)">Enviar por email</AlfaButton>
+                    }
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-file-earmark-excel" OnClick="_ => ExportarAsync(l)">Exportar a Excel</AlfaButton>
+                </div>
             </div>
             <div class="table-scroll cia-tabla__scroll">
                 <table class="data-table">
@@ -644,6 +807,19 @@
     private static string FechaHoraCorta(DateTime d) => d.Date == DateTime.Today ? "hoy " + d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "ayer " + d.ToString("HH:mm") : d.ToString("dd/MM HH:mm");
     private string ColorProyecto(int? id) => _proyectos.FirstOrDefault(p => p.IdProyecto == id)?.Color is { Length: > 0 } c ? c : "var(--alfa-border-strong)";
     private string NombreProyecto(int? id) => _proyectos.FirstOrDefault(p => p.IdProyecto == id)?.Nombre ?? "Sin proyecto";
+
+    private bool _solicitando;
+
+    private async Task SolicitarPruebaAsync()
+    {
+        _solicitando = true;
+        var r = await UiOps.RunAsync(() => Service.SolicitarModuloAsync(), "Consultas con IA");
+        _solicitando = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        var c = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        if (c.Success) _ctx = c.Value;
+        UpdateHeader();
+    }
 
     private Task IrAConfiguracion() { Nav.NavigateTo(RouteContext.BuildRoute("/consultas-ia/configuracion")); return Task.CompletedTask; }
 

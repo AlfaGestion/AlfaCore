@@ -124,13 +124,25 @@ public sealed class ModuloPruebaRecordatorioHostedService(
     private string ResolveServerConfig(string primaryKey, string fallbackKey)
         => configuration[primaryKey]?.Trim() ?? configuration[fallbackKey]?.Trim() ?? string.Empty;
 
+    /// <summary>"Plan Anual: ARS 2.000.000 por año" con el plan contratado; sin plan, el precio de lista del módulo por mes.</summary>
+    internal static string PrecioTexto(PruebaModuloRecordatorioDto p)
+    {
+        if (p.Precio <= 0) return "sin costo";
+        var importe = $"{p.Moneda} {p.Precio.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}";
+        var periodo = (p.TipoFacturacion ?? (p.PlanNombre is null ? "MENSUAL" : string.Empty)).Trim().ToUpperInvariant() switch
+        {
+            "MENSUAL" => " por mes",
+            "ANUAL" => " por año",
+            _ => string.Empty
+        };
+        return (string.IsNullOrWhiteSpace(p.PlanNombre) ? "" : $"plan {p.PlanNombre.Trim()}: ") + importe + periodo;
+    }
+
     private static string BuildRecordatorioHtml(PruebaModuloRecordatorioDto pendiente, int diasRestantes)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
-        var precioTexto = pendiente.Precio > 0
-            ? $"USD {pendiente.Precio:0.##}/mes"
-            : "sin costo";
+        var precioTexto = PrecioTexto(pendiente);
 
         return $"""
             <!DOCTYPE html>

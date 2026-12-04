@@ -145,6 +145,8 @@ public sealed class ArcaPadronPersonaDto
     public string Localidad { get; init; } = string.Empty;
     public string Provincia { get; init; } = string.Empty;
     public string CodigoPostal { get; init; } = string.Empty;
+    /// <summary>Actividades declaradas (régimen general o monotributo), la principal primero. Vacía en consultas guardadas antes de 2026-12.</summary>
+    public List<ArcaActividadDto> Actividades { get; init; } = [];
 }
 
 /// <summary>Numeración a usar para el próximo comprobante, resuelta contra AFIP ANTES de crear el

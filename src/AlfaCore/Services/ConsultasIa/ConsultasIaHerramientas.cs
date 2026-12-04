@@ -22,10 +22,66 @@ internal static class ConsultasIaHerramientas
     public static DefinicionHerramienta? Buscar(string? nombre) =>
         nombre is not null && PorNombre.TryGetValue(nombre, out var d) ? d : null;
 
-    /// <summary>Herramientas en el formato "tools" de chat/completions.</summary>
-    public static JsonArray ParaOpenAi()
+    /// <summary>
+    /// Herramienta propia de AlfaCore (no del MCP): la IA deja preparado un email. No manda nada; el usuario lo revisa y lo
+    /// confirma en pantalla. Solo se ofrece si la base eligió "La IA prepara el email" y el usuario tiene el permiso.
+    /// </summary>
+    public const string PrepararEmail = "preparar_email";
+
+    /// <summary>Cómo se hace algo en el sistema (manuales de AlfaCore y, si el cliente lo usa, Alfa Gestión). No lee datos.</summary>
+    public const string BuscarAyuda = "buscar_ayuda_sistema";
+
+    private static JsonObject DefinicionAyuda() => new()
     {
-        var arr = new JsonArray();
+        ["type"] = "function",
+        ["function"] = new JsonObject
+        {
+            ["name"] = BuscarAyuda,
+            ["description"] = "Busca cómo se hace una tarea en el sistema (cargar un cheque, anular una factura, dar de alta un artículo...): " +
+                              "devuelve las opciones de menú donde se hace y la documentación de AlfaCore y de Alfa Gestión. " +
+                              "Usar para preguntas de 'cómo hago', 'dónde está', 'para qué sirve'. No trae datos de la empresa.",
+            ["parameters"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["consulta"] = new JsonObject { ["type"] = "string", ["description"] = "La tarea en pocas palabras, con los términos del sistema (ej.: 'cobranza con cheque de tercero')." }
+                },
+                ["required"] = new JsonArray("consulta"),
+                ["additionalProperties"] = false
+            }
+        }
+    };
+
+    private static JsonObject DefinicionEmail() => new()
+    {
+        ["type"] = "function",
+        ["function"] = new JsonObject
+        {
+            ["name"] = PrepararEmail,
+            ["description"] = "Deja preparado un email para que el usuario lo revise, lo corrija si hace falta y lo confirme con el botón Enviar. " +
+                              "NO lo envía. Usar solo cuando el usuario pide mandar algo por email o correo.",
+            ["parameters"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["para"] = new JsonObject { ["type"] = "string", ["description"] = "Direcciones de email separadas por ';'. Vacío si no se conoce." },
+                    ["asunto"] = new JsonObject { ["type"] = "string", ["description"] = "Asunto corto." },
+                    ["mensaje"] = new JsonObject { ["type"] = "string", ["description"] = "Cuerpo en texto simple, en castellano, sin inventar datos." },
+                    ["adjuntar_tablas"] = new JsonObject { ["type"] = "boolean", ["description"] = "Adjuntar en Excel las tablas consultadas (las de esta respuesta o, si no hay, las de la anterior)." }
+                },
+                ["required"] = new JsonArray("para", "asunto", "mensaje", "adjuntar_tablas"),
+                ["additionalProperties"] = false
+            }
+        }
+    };
+
+    /// <summary>Herramientas en el formato "tools" de chat/completions.</summary>
+    public static JsonArray ParaOpenAi(bool conEmail = false)
+    {
+        var arr = new JsonArray { DefinicionAyuda() };
+        if (conEmail) arr.Add(DefinicionEmail());
         foreach (var d in Definiciones)
             arr.Add(new JsonObject
             {

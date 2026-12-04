@@ -138,6 +138,9 @@ public sealed class PruebaModuloRecordatorioDto
     public string Codigo { get; init; } = string.Empty;
     public string Nombre { get; init; } = string.Empty;
     public decimal Precio { get; init; }
+    public string Moneda { get; init; } = "USD";
+    public string? PlanNombre { get; init; }
+    public string? TipoFacturacion { get; init; }
     public DateTime PruebaVenceUtc { get; init; }
 }
 
