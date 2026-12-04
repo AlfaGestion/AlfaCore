@@ -100,6 +100,71 @@ La aplicación contable de la nota de crédito **todavía no está hecha**: no l
 
 Antes del 7.1 confirmá que la base de pruebas apunte a **homologación**.
 
+## 8. Botonera táctil: edición en pantalla (PANADERIA)
+
+Antes: confirmar que corrieron los scripts `2026-12-04-094`, `095` y `097`, y tildar **Editar botonera táctil**
+(Autorización de tareas) al usuario que configura. Se edita desde una pantalla ancha: en la vista móvil no aparece.
+
+Mientras se edita: se arrastra para mover; clic derecho o mantener apretado abre las opciones del botón.
+En pantalla táctil, un artículo se mueve tocando origen y destino; un rubro, con mantener apretado → **Mover** →
+tocar el destino.
+
+| # | Qué hacer | Resultado esperado | OK / Falla |
+|---|---|---|---|
+| 8.1 | Entrar con un usuario sin el permiso | No aparece **Editar botones** | |
+| 8.2 | **Editar botones** y tocar varios artículos | No se agrega nada a la venta | |
+| 8.3 | Arrastrar un rubro sobre otro; arrastrar otro a un lugar libre "+" | El primero intercambia; el segundo se traslada y deja el hueco | |
+| 8.4 | En TOP, intercambiar dos artículos y **Guardar** | Quedan en el lugar nuevo; los rubros originales no cambian | |
+| 8.5 | Clic derecho en un artículo, buscar otro por código y elegirlo | Ocupa la misma posición con su descripción | |
+| 8.6 | Quitar un botón, usar **Deshacer**; mover varios y **Cancelar** | Deshacer repone; Cancelar deja todo como estaba | |
+| 8.7 | Recargar con F5 y abrir el mismo puesto desde otra PC | Se ve la distribución guardada | |
+| 8.8 | **Copiar…** hacia CONFITERIA | Pide confirmación si ya tenía botonera; queda igual al origen | |
+| 8.9 | Modificar la copia en CONFITERIA | PANADERIA no cambia | |
+
+## 9. Presentación por puesto (Editar botones → Opciones…)
+
+| # | Qué hacer | Resultado esperado | OK / Falla |
+|---|---|---|---|
+| 9.1 | Botones de artículos: **Color completo**, sin fotos | Cada artículo toma el color de su rubro; descripción y precio legibles | |
+| 9.2 | Cambiar a **Franja de color**, con fotos | Banda lateral del color; fondo normal | |
+| 9.3 | Clic derecho en un artículo → elegir **Color** → Guardar | Solo ese artículo cambia, también dentro del TOP | |
+| 9.4 | Activar **Lista Top propia** (capacidad 40) | Arranca con los mismos artículos del Top general | |
+| 9.5 | En TOP, **Sugerir por frecuencia** | Completa hasta 40 sin mover los que ya estaban | |
+| 9.6 | Guardar y mirar CONFITERIA | Su Top no cambió | |
+| 9.7 | Activar **Buscar en todo el catálogo**; con TOP abierto, buscar un artículo que no esté en el Top | Aparece | |
+| 9.8 | Fijar **Pantalla inicial** y **Columnas**; salir y volver a entrar | Abre donde se indicó y con esa cantidad de columnas | |
+| 9.9 | Cambiar entre tema claro y oscuro | Todo se lee en los dos | |
+
+## 10. Grupos y rubros
+
+En **Opciones…** elegir Navegación: **Grupos y rubros**. Se abre **Grupos**: **Armar desde familias**, revisar y
+guardar. Con la base del 04/12, PANADERIA (38 rubros) debería proponer cerca de: Panadería 11, Confitería 15,
+Sandwichería 3, Mostrador 3, Cafetería 2 y 4 en "Otros".
+
+| # | Qué hacer | Resultado esperado | OK / Falla |
+|---|---|---|---|
+| 10.1 | Tocar un grupo | Muestra sus rubros debajo y abre **Todos** | |
+| 10.2 | Mirar **Todos** del grupo | Artículos seguidos rubro por rubro, sin títulos ni huecos | |
+| 10.3 | Tocar un rubro del grupo | Solo sus artículos; la fila de grupos sigue visible | |
+| 10.4 | Tocar **TOP** | Desaparece la fila de rubros y los artículos ganan ese espacio | |
+| 10.5 | Tocar **Todo** (fila de grupos) | Catálogo completo del puesto | |
+| 10.6 | Ordenar los artículos de un rubro, guardar y volver a **Todos** del grupo | Respeta ese orden | |
+| 10.7 | Mover un grupo y un rubro dentro del grupo, guardar y recargar | Se mantienen las posiciones | |
+| 10.8 | **Grupos…**: cambiar nombre y color, pasar un rubro a otro grupo | La pantalla lo refleja; la ficha del artículo no cambia | |
+| 10.9 | **Copiar…** a otro puesto | Copia también los grupos | |
+| 10.10 | Medir en el monitor real cuánto ocupan las dos filas | El cliente queda conforme con el lugar para artículos | |
+
+Para volver atrás: **Opciones…** → Navegación **Solo rubros** y botones **Como siempre**.
+
+## 11. Configuración y comprobantes
+
+| # | Qué hacer | Resultado esperado | OK / Falla |
+|---|---|---|---|
+| 11.1 | Editar PANADERIA en Puntos de venta, recorrer las pestañas y guardar | Conserva datos, rubros y orden | |
+| 11.2 | **Rubros y destacados → Editar destacados** | Ventana a pantalla completa y listas legibles | |
+| 11.3 | Diseñador de comprobantes → **Factura proforma (letra X)** | Carga sin error y permite editar la plantilla | |
+| 11.4 | Reimprimir una proforma en la térmica | Sale en 80 mm. Si propone A4, revisar el tamaño de papel de la impresora y sacar captura del diálogo | |
+
 ## Delivery
 
 LANUEVA_PRUEBAS no tiene un punto de venta de delivery. Los pedidos DEMO están en la base de pruebas
