@@ -10,7 +10,7 @@
 --   sqlcmd -S 10.8.0.31 -d ALFA_CENTRAL -f i:65001 -i 2026-11-27-042__alfa_central_mcp_multibase.sql -v MCP_AUTH_LOGIN="mcp_auth_rw"
 -- En SSMS: Consulta > Modo SQLCMD y completar el :setvar.
 --
--- :setvar MCP_AUTH_LOGIN "mcp_auth_rw"
+:setvar MCP_AUTH_LOGIN "mcp_auth_rw"
 SET NOCOUNT ON;
 GO
 IF LEFT(N'$(MCP_AUTH_LOGIN)', 2) = N'$' + N'('
