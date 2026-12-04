@@ -1646,6 +1646,30 @@ public sealed class CentralAdminService(
         return modulo is null ? null : (cliente.Trim(), modulo);
     }
 
+    /// <summary>Días de prueba sin cargo del módulo: el mayor de sus planes activos (0 = no tiene prueba).</summary>
+    public async Task<int> GetDiasPruebaModuloAsync(int idModulo, CancellationToken ct = default)
+    {
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct).ConfigureAwait(false);
+        return await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT ISNULL(MAX(DiasPrueba), 0) FROM dbo.Planes WHERE IdModulo = @IdModulo AND Activo = 1;",
+            new { IdModulo = idModulo }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Prueba sin cargo de un módulo que activa el propio cliente (hoy Consultas con IA): queda en <c>Prueba</c> por
+    /// <paramref name="dias"/> días. Igual que <see cref="IniciarPruebaModulosAsync"/>, nunca retrocede un módulo ya <c>Activo</c>.
+    /// </summary>
+    public async Task IniciarPruebaModuloAsync(string idCliente, int idModulo, int dias, string activadoPor, CancellationToken ct = default)
+    {
+        var cliente = NormalizeKey(idCliente);
+        if (string.IsNullOrWhiteSpace(cliente))
+            throw new AppUserFacingException("El cliente es obligatorio.", "ADMIN_CLIENTEMODULO_CLIENTE");
+        if (dias <= 0)
+            throw new AppUserFacingException("El módulo no tiene días de prueba configurados.", "ADMIN_PRUEBA_SIN_DIAS");
+        await ActivarConEstadoAsync(cliente, idModulo, ClienteModuloEstados.Prueba, activadoPor, DateTime.UtcNow.AddDays(dias), ct).ConfigureAwait(false);
+    }
+
     public async Task<bool> EsClienteLegacyActualAsync(CancellationToken ct = default)
     {
         var cliente = await ResolveIdClienteDeBaseActivaAsync(ct).ConfigureAwait(false);

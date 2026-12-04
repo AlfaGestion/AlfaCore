@@ -23,6 +23,8 @@ public interface IConsultasIaConfigService
     Task<ConsultasIaCreditosDto?> GetCreditosAsync(ConsultasIaPermisos permisos, CancellationToken ct = default);
 
     Task<ConsultasIaConfigDto> GetConfigAsync(CancellationToken ct = default);
+    /// <summary>¿El usuario de la sesión tiene la marca de administrador en TA_USUARIOS?</summary>
+    Task<bool> EsAdministradorAsync(CancellationToken ct = default);
     Task GuardarConfigAsync(ConsultasIaConfigDto config, CancellationToken ct = default);
 }
 
@@ -89,6 +91,14 @@ public sealed class ConsultasIaConfigService(
                  WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Usuario) AND UPPER(LTRIM(RTRIM(Sistema))) = UPPER(@Sistema)
                    AND UPPER(LTRIM(RTRIM(Clave))) = @Clave;
             """, new { Usuario = UsuarioActual, Sistema = (u.SystemCode ?? string.Empty).Trim(), Clave = ConsultasIaClaves.Configurar }, cancellationToken: ct)) > 0;
+    }
+
+    public async Task<bool> EsAdministradorAsync(CancellationToken ct = default)
+    {
+        if (usuario.CurrentUser is null || UsuarioActual.Length == 0) return false;
+        await using var cn = new SqlConnection(ConexionBase);
+        await cn.OpenAsync(ct);
+        return await EsAdministradorAsync(cn, ct);
     }
 
     private async Task<bool> EsAdministradorAsync(SqlConnection cn, CancellationToken ct) =>

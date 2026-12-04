@@ -81,6 +81,12 @@ Consultas con IA se vende aparte, como módulo de ALFA_CENTRAL con código `CONS
   - manda un mail a `administracion@alfagestion.com.ar` (o a `ConsultasIa:EmailPedidos` del appsettings) con la cuenta de ALFA NET (`RegistroPublico:Email*`): empresa, cliente, base, usuario, rubro y los pasos para activarlo;
   - si el módulo `CONSULTAS_IA` está cargado, además deja la solicitud en Administrar → Solicitudes;
   - queda en `TA_CONFIGURACION` `CONSULTAS_IA_PEDIDO_PRUEBA` ("aaaa-MM-dd HH:mm|usuario") y no se repite por 7 días.
+- Prueba automática (decisión 04-12-2026): un **administrador** de la base (`TA_USUARIOS.Administrador`) ve "Activar la prueba sin cargo (N días)" en lugar del pedido, si el módulo está cargado, no usó la prueba, no está suspendido y el plan tiene `DiasPrueba` (el mayor de los planes activos). Al tocarlo, sin intervención de ALFA NET:
+  - habilita la base como el Habilitar de /admin (`CentralMcpService.HabilitarBaseAutoservicioAsync`: aplica actualizaciones si falta el esquema, crea `mcp_ro_<id>`, audita `McpHabilitarBaseAutoservicio`);
+  - deja `CONSULTAS_IA` en `Prueba` por esos días (`CentralAdminService.IniciarPruebaModuloAsync`, `ActivadoPor = prueba-auto:<usuario>`);
+  - los administradores ya consultan (sin fila en `CONSULTAS_IA_USUARIO` tienen todo); al resto lo habilitan en Configuración;
+  - manda a administración un mail informativo ("Activó la prueba sin cargo"). Si algo falla, queda el pedido de siempre con el motivo en el mail.
+  - Los demás usuarios siguen viendo "Quiero probarlo sin cargo" (pedido). Con la prueba ya usada, siempre es pedido ("Quiero contratarlo").
 - ALFA NET (SuperAdmin) entra igual, con un aviso "Acceso ALFA NET". Si la base no está habilitada, ve el error con el camino para habilitarla.
 - El control está en el servicio (`ControlarModuloAsync`): preguntar, ejecutar frecuentes y mandar emails.
 - Días de prueba y aviso antes de vencer: se toman del plan (`Planes.DiasPrueba`) y de `ModuloPruebaRecordatorioHostedService`. El recordatorio dice el precio del plan (moneda y si es por mes o por año). Al vencer pasa a `Suspendido`.

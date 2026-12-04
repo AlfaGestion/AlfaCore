@@ -17,6 +17,7 @@ public interface ICentralMcpService
 {
     Task<McpEstadoClienteDto> GetEstadoClienteAsync(string idCliente, CancellationToken ct = default);
     Task<McpHabilitacionResultadoDto> HabilitarBaseAsync(int idBase, CancellationToken ct = default);
+    Task<McpHabilitacionResultadoDto> HabilitarBaseAutoservicioAsync(int idBase, string usuario, CancellationToken ct = default);
     Task DeshabilitarBaseAsync(int idBase, CancellationToken ct = default);
     Task<McpAccesosGuardadosDto> GuardarAccesosAsync(string usuario, string idCliente, IReadOnlyCollection<int> idBases, bool invitar, CancellationToken ct = default);
 }
@@ -55,9 +56,22 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
 
     // ---- habilitar / deshabilitar una base -------------------------------------------------------------------------
     public Task<McpHabilitacionResultadoDto> HabilitarBaseAsync(int idBase, CancellationToken ct = default)
-        => LoggedAsync("HabilitarBase", async () =>
+        => LoggedAsync("HabilitarBase", () =>
         {
             EnsureAdmin();
+            return HabilitarAsync(idBase, null, ct);
+        }, ct);
+
+    /// <summary>
+    /// La prueba sin cargo que activa sola un administrador del cliente (Consultas IA → "Activar la prueba"): el mismo
+    /// alta que hace ALFA NET desde /admin, para la base de su sesión. Quien llama ya controló que sea administrador de esa
+    /// base y que corresponda la prueba (ConsultasIaService).
+    /// </summary>
+    public Task<McpHabilitacionResultadoDto> HabilitarBaseAutoservicioAsync(int idBase, string usuario, CancellationToken ct = default)
+        => LoggedAsync("HabilitarBaseAutoservicio", () => HabilitarAsync(idBase, usuario, ct), ct);
+
+    private async Task<McpHabilitacionResultadoDto> HabilitarAsync(int idBase, string? autoservicio, CancellationToken ct)
+        {
             await using var central = new SqlConnection(CentralCs);
             await RequireEsquemaAsync(central, ct);
             var b = await central.QuerySingleOrDefaultAsync<BaseRow>(new CommandDefinition("""
@@ -131,11 +145,13 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                     INSERT INTO dbo.MCP_BASE (IdBase, UsuarioSql, ClaveCifrada) VALUES (@idBase, @login, @cifrada);
                 """, new { idBase, login, cifrada = ClaveBaseMcp.Cifrar(clave) }, cancellationToken: ct));
 
-            await events.LogAuditAsync("Central", "McpHabilitarBase", "bases", idBase.ToString(),
-                "Base habilitada para consultas con IA (login de solo lectura creado o renovado).",
-                new { b.IdCliente, b.Nombre, Login = login, VistasConError = vistasConError }, ct);
+            await events.LogAuditAsync("Central", autoservicio is null ? "McpHabilitarBase" : "McpHabilitarBaseAutoservicio", "bases", idBase.ToString(),
+                autoservicio is null
+                    ? "Base habilitada para consultas con IA (login de solo lectura creado o renovado)."
+                    : $"Base habilitada para consultas con IA por la prueba sin cargo que activó {autoservicio}.",
+                new { b.IdCliente, b.Nombre, Login = login, VistasConError = vistasConError, Autoservicio = autoservicio }, ct);
             return new McpHabilitacionResultadoDto(login, vistasConError);
-        }, ct);
+        }
 
     /// <summary>
     /// T-SQL que corre con el usuario registrado para la base. Nombre y clave van como PARAMETROS y se escapan con QUOTENAME

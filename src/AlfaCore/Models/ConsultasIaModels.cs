@@ -119,6 +119,10 @@ public sealed class ConsultasIaContextoDto
     /// <summary>Último pedido de prueba hecho desde esta base (null si nunca o hace más de <see cref="ConsultasIaClaves.DiasEntrePedidos"/> días).</summary>
     public DateTime? PruebaPedida { get; init; }
     public string? PruebaPedidaPor { get; init; }
+    /// <summary>Un administrador de la base puede activar él mismo la prueba sin cargo (sin esperar a ALFA NET).</summary>
+    public bool PuedeActivarPrueba { get; init; }
+    /// <summary>Días de la prueba sin cargo (los del plan del módulo).</summary>
+    public int DiasPrueba { get; init; }
     /// <summary>Preguntas sugeridas según el rubro de la base (Administrar → Rubros). Vacía: las de siempre.</summary>
     public IReadOnlyList<string> Sugerencias { get; init; } = [];
     /// <summary>Modo de la base (<see cref="ConsultasIaEmailModo"/>).</summary>

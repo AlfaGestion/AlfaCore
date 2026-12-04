@@ -45,7 +45,16 @@
                 </div>
             }
 
-            @if (_ctx.PruebaPedida is DateTime pedida)
+            @if (_ctx.PuedeActivarPrueba)
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-rocket-takeoff" Loading="@_solicitando" OnClick="_ => SolicitarPruebaAsync()">
+                    @(_ctx.DiasPrueba > 0 ? $"Activar la prueba sin cargo ({_ctx.DiasPrueba} días)" : "Activar Consultas con IA")
+                </AlfaButton>
+                <p class="cia-oferta__letra-chica">@(_ctx.DiasPrueba > 0
+                    ? "Se activa ahora mismo para tu empresa. Sin costo ni compromiso: los administradores ya pueden consultar y al resto lo habilitás en Configuración."
+                    : "Se activa ahora mismo para tu empresa.")</p>
+            }
+            else if (_ctx.PruebaPedida is DateTime pedida)
             {
                 <div class="cia-oferta__pedido" role="status">
                     <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
@@ -59,7 +68,7 @@
                 </AlfaButton>
                 <p class="cia-oferta__letra-chica">@(_ctx.PruebaUsada ? "Te contactamos para darte de alta el plan." : "Te contactamos para activarlo. Sin costo ni compromiso.")</p>
             }
-            @if (!string.IsNullOrWhiteSpace(_ctx.Motivo))
+            @if (!string.IsNullOrWhiteSpace(_ctx.Motivo) && _ctx.PruebaPedida is null && _ctx.Modulo?.Solicitado != true)
             {
                 <p class="cia-oferta__motivo">@_ctx.Motivo</p>
             }
@@ -854,6 +863,12 @@
         _solicitando = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
         var c = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        if (c.Success && c.Value.Disponible)
+        {
+            // Se activó la prueba: se recarga para traer el historial, las frecuentes y el resto de la pantalla.
+            Nav.NavigateTo(Nav.Uri, forceLoad: true);
+            return;
+        }
         if (c.Success) _ctx = c.Value;
         UpdateHeader();
     }

@@ -99,4 +99,26 @@ public sealed class ConsultasIaModuloTests
         Assert.Contains("Administrar → Solicitudes", html);
         Assert.StartsWith("[Consultas IA] Quiere contratarlo", ConsultasIaService.AsuntoPedido(d with { Contratar = true }));
     }
+
+    [Fact]
+    public void ElMailDeLaPruebaActivadaSolaAvisaQueNoHayQueHacerNada()
+    {
+        var d = new ConsultasIaService.PedidoPruebaMail("Cintas", "112000001", 4271, "LEXIS", "SISTEMAS", "", "", Contratar: false,
+            SolicitudRegistrada: false, Negocio: null, AutoActivada: true, DiasPrueba: 7);
+        Assert.Equal("[Consultas IA] Activó la prueba sin cargo: Cintas", ConsultasIaService.AsuntoPedido(d));
+        var html = ConsultasIaService.CuerpoPedido(d);
+        Assert.Contains("(7 días)", html);
+        Assert.Contains("No hay que hacer nada", html);
+        Assert.DoesNotContain("Para activarlo", html);
+    }
+
+    [Fact]
+    public void SiLaActivacionSolaFallaElPedidoTraeElMotivo()
+    {
+        var d = new ConsultasIaService.PedidoPruebaMail("Cintas", "112000001", 4271, "LEXIS", "SISTEMAS", "", "", Contratar: false,
+            SolicitudRegistrada: true, Negocio: null, ErrorAuto: "No se pudo conectar <SQL>");
+        var html = ConsultasIaService.CuerpoPedido(d);
+        Assert.Contains("No se pudo conectar &lt;SQL&gt;", html);
+        Assert.Contains("Para activarlo", html);
+    }
 }

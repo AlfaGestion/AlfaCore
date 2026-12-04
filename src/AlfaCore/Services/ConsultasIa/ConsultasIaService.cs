@@ -122,6 +122,8 @@ public sealed partial class ConsultasIaService(
         else if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
             motivo = "Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.";
         var pedido = ofrecer ? await LeerPedidoPruebaAsync(ct) : null;
+        var pruebaUsada = ofrecer && modulo is { Habilitado: false, PruebaVence: not null };
+        var (puedeActivar, dias) = ofrecer && !pruebaUsada ? await PruebaAutomaticaAsync(modulo, ct) : (false, 0);
 
         return new ConsultasIaContextoDto
         {
@@ -130,7 +132,9 @@ public sealed partial class ConsultasIaService(
             Modulo = modulo,
             AccesoAlfaNet = esAlfaNet && modulo is { Habilitado: false },
             OfrecerPrueba = ofrecer,
-            PruebaUsada = ofrecer && modulo is { Habilitado: false, PruebaVence: not null },
+            PruebaUsada = pruebaUsada,
+            PuedeActivarPrueba = puedeActivar,
+            DiasPrueba = dias,
             PruebaPedida = pedido?.Fecha,
             PruebaPedidaPor = pedido?.Usuario,
             Permisos = permisos,
@@ -372,10 +376,75 @@ public sealed partial class ConsultasIaService(
             throw new InvalidOperationException(motivo ?? "Consultas con IA no está contratado para tu empresa.");
     }
 
+    /// <summary>
+    /// ¿Puede el usuario activar la prueba él mismo? Solo un administrador de la base (TA_USUARIOS), con el módulo cargado en la
+    /// central, sin haber usado ya la prueba ni estar suspendido, y con días de prueba en el plan. Si algo no se puede leer, no.
+    /// </summary>
+    private async Task<(bool Puede, int Dias)> PruebaAutomaticaAsync(ConsultasIaModuloDto? modulo, CancellationToken ct)
+    {
+        if (modulo is null || modulo.Estado.Equals(ClienteModuloEstados.Suspendido, StringComparison.OrdinalIgnoreCase)) return (false, 0);
+        try
+        {
+            if (!await config.EsAdministradorAsync(ct)) return (false, 0);
+            if (modulo.Habilitado) return (true, 0);   // ya tiene el módulo: solo falta habilitar la base
+            var dias = await central.GetDiasPruebaModuloAsync(modulo.IdModulo, ct);
+            return (dias > 0, dias);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await events.LogErrorAsync(Modulo, "PruebaAutomatica", ex, "No se pudo ver si la prueba de Consultas con IA se puede activar sola.", ct: CancellationToken.None);
+            return (false, 0);
+        }
+    }
+
+    /// <summary>
+    /// Activa la prueba sin esperar a ALFA NET: habilita la base (usuario SQL de solo lectura, como el Habilitar de /admin) y
+    /// deja el módulo en prueba por los días del plan. Los administradores de la base ya pueden consultar sin configurar nada
+    /// (ver ConsultasIaConfigService.GetPermisosAsync); al resto lo habilitan ellos en Configuración.
+    /// </summary>
+    private async Task ActivarPruebaAsync(ConsultasIaContextoDto ctx, CancellationToken ct)
+    {
+        var idBase = session.GetActiveSession()?.BaseId ?? 0;
+        if (idBase <= 0) throw new InvalidOperationException("No hay una base activa en la sesión.");
+        var quien = Usuario;
+        var baseHabilitada = false;
+        if ((await conexionDatos.ResolverAsync(ct)).Error == ConsultasIaConexionResolver.NoHabilitada)
+        {
+            await servicios.GetRequiredService<ICentralMcpService>().HabilitarBaseAutoservicioAsync(idBase, quien, ct);
+            ConsultasIaConexionResolver.Olvidar(idBase);
+            baseHabilitada = true;
+        }
+        if (ctx.Modulo is { Habilitado: false } m)
+            await central.IniciarPruebaModuloAsync(m.IdCliente, m.IdModulo, ctx.DiasPrueba, $"prueba-auto:{quien}", ct);
+
+        await events.LogAuditAsync(Modulo, "ActivarPrueba", "ConsultasIA", ctx.Modulo?.IdCliente ?? "",
+            $"Activó la prueba sin cargo de Consultas con IA ({ctx.DiasPrueba} días).", new { idBase, baseHabilitada, ctx.DiasPrueba }, ct);
+        await AvisarPedidoAsync(ctx, false, ct, autoActivada: true);   // aviso informativo: si no sale, la prueba igual quedó
+    }
+
     public async Task SolicitarModuloAsync(CancellationToken ct = default)
     {
         var ctx = await GetContextoAsync(ct);
-        if (!ctx.OfrecerPrueba || ctx.PruebaPedida is not null) return;   // ya lo tiene, o ya lo pidieron hace poco
+        if (!ctx.OfrecerPrueba) return;   // ya lo tiene
+
+        // Un administrador la activa en el momento; si algo falla, queda el pedido a ALFA NET con el motivo.
+        string? errorAuto = null;
+        if (ctx.PuedeActivarPrueba)
+        {
+            try
+            {
+                await ActivarPruebaAsync(ctx, ct);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errorAuto = ex.Message;
+                await events.LogErrorAsync(Modulo, "ActivarPrueba", ex, "No se pudo activar sola la prueba de Consultas con IA; queda como pedido.", ct: CancellationToken.None);
+                if (ctx.PruebaPedida is not null)
+                    throw new InvalidOperationException("No se pudo activar la prueba: " + errorAuto + " Ya le avisamos a ALFA NET, se van a comunicar.");
+            }
+        }
+        if (ctx.PruebaPedida is not null) return;   // ya lo pidieron hace poco
 
         // 1) La solicitud en la central (Administrar → Solicitudes), si el módulo está cargado.
         var registrada = false;
@@ -393,7 +462,7 @@ public sealed partial class ConsultasIaService(
         }
 
         // 2) El mail a administración de ALFA NET (siempre: es el aviso para llamar al cliente).
-        var avisado = await AvisarPedidoAsync(ctx, registrada, ct);
+        var avisado = await AvisarPedidoAsync(ctx, registrada, ct, errorAuto: errorAuto);
         if (!registrada && !avisado)
             throw new InvalidOperationException("No pudimos mandar el pedido. Probá de nuevo en un rato o escribinos por el chat de soporte.");
 
@@ -436,7 +505,7 @@ public sealed partial class ConsultasIaService(
     }
 
     /// <summary>Mail a administración con quién lo pide, de qué empresa y qué hay que hacer para activarlo. False si no salió.</summary>
-    private async Task<bool> AvisarPedidoAsync(ConsultasIaContextoDto ctx, bool registrada, CancellationToken ct)
+    private async Task<bool> AvisarPedidoAsync(ConsultasIaContextoDto ctx, bool registrada, CancellationToken ct, bool autoActivada = false, string? errorAuto = null)
     {
         var destino = (configuration["ConsultasIa:EmailPedidos"] ?? string.Empty).Trim();
         if (!CorreoSalienteService.EsMailValido(destino)) destino = ConsultasIaClaves.EmailPedidosPorDefecto;
@@ -459,7 +528,10 @@ public sealed partial class ConsultasIaService(
             Situacion: ctx.Motivo ?? string.Empty,
             Contratar: ctx.PruebaUsada,
             SolicitudRegistrada: registrada,
-            Negocio: await rubros.GetContextoIaAsync(sesion?.BaseId ?? 0, ct));
+            Negocio: await rubros.GetContextoIaAsync(sesion?.BaseId ?? 0, ct),
+            AutoActivada: autoActivada,
+            DiasPrueba: ctx.DiasPrueba,
+            ErrorAuto: errorAuto);
         try
         {
             await using var cn = await AbrirAsync(ct);
@@ -474,16 +546,30 @@ public sealed partial class ConsultasIaService(
     }
 
     internal sealed record PedidoPruebaMail(string Empresa, string IdCliente, int IdBase, string Base, string Usuario, string EmailUsuario,
-        string Situacion, bool Contratar, bool SolicitudRegistrada, string? Negocio);
+        string Situacion, bool Contratar, bool SolicitudRegistrada, string? Negocio, bool AutoActivada = false, int DiasPrueba = 0, string? ErrorAuto = null);
 
     internal static string AsuntoPedido(PedidoPruebaMail d) =>
-        $"[Consultas IA] {(d.Contratar ? "Quiere contratarlo" : "Pide la prueba sin cargo")}: {(string.IsNullOrWhiteSpace(d.Empresa) ? "cliente " + d.IdCliente : d.Empresa.Trim())}";
+        $"[Consultas IA] {(d.AutoActivada ? "Activó la prueba sin cargo" : d.Contratar ? "Quiere contratarlo" : "Pide la prueba sin cargo")}: {(string.IsNullOrWhiteSpace(d.Empresa) ? "cliente " + d.IdCliente : d.Empresa.Trim())}";
 
     internal static string CuerpoPedido(PedidoPruebaMail d)
     {
         static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
         static string Fila(string k, string? v) => string.IsNullOrWhiteSpace(v) ? "" : $"<tr><td style=\"padding:4px 12px 4px 0;color:#555\">{H(k)}</td><td style=\"padding:4px 0\"><strong>{H(v)}</strong></td></tr>";
         var sb = new StringBuilder();
+        if (d.AutoActivada)
+        {
+            sb.Append($"<p>Un administrador del cliente <strong>activó solo la prueba sin cargo de Consultas con IA</strong> ({d.DiasPrueba} días). ");
+            sb.Append("No hay que hacer nada: la base ya quedó habilitada. Es un buen momento para llamarlo y acompañarlo en la prueba.</p>");
+            sb.Append("<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\">");
+            sb.Append(Fila("Empresa", d.Empresa)).Append(Fila("Cliente", d.IdCliente))
+              .Append(Fila("Base", d.IdBase > 0 ? $"{d.IdBase} · {d.Base}" : d.Base))
+              .Append(Fila("Usuario", d.Usuario)).Append(Fila("Email del usuario", d.EmailUsuario))
+              .Append(Fila("Rubro", d.Negocio)).Append(Fila("Fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm")));
+            sb.Append("</table>");
+            return sb.ToString();
+        }
+        if (!string.IsNullOrWhiteSpace(d.ErrorAuto))
+            sb.Append($"<p style=\"color:#b00020\">Intentó activar la prueba solo pero falló: <strong>{H(d.ErrorAuto)}</strong>. Hay que activarlo a mano.</p>");
         sb.Append($"<p>{(d.Contratar ? "Un cliente que ya usó la prueba <strong>quiere contratar Consultas con IA</strong>." : "Un cliente <strong>pidió la prueba sin cargo de Consultas con IA</strong>.")} Contactalo para activarlo.</p>");
         sb.Append("<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\">");
         sb.Append(Fila("Empresa", d.Empresa)).Append(Fila("Cliente", d.IdCliente))

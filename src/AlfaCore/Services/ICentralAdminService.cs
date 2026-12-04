@@ -60,6 +60,8 @@ public interface ICentralAdminService
     /// Null si no hay cliente o el módulo no está definido (o está dado de baja) en el catálogo.
     /// </summary>
     Task<(string IdCliente, ClienteModuloDto Modulo)?> GetModuloClienteActualAsync(string codigoModulo, CancellationToken ct = default);
+    Task<int> GetDiasPruebaModuloAsync(int idModulo, CancellationToken ct = default);
+    Task IniciarPruebaModuloAsync(string idCliente, int idModulo, int dias, string activadoPor, CancellationToken ct = default);
 
     /// <summary>El cliente de la base activa es legacy (usa Alfa Gestión, el programa de escritorio). False si no hay cliente.</summary>
     Task<bool> EsClienteLegacyActualAsync(CancellationToken ct = default);
