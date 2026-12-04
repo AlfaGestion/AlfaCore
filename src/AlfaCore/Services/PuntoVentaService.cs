@@ -1547,7 +1547,8 @@ public sealed partial class PuntoVentaService(
                     : $"CASE WHEN p.FhOfertaDesde IS NOT NULL AND GETDATE() >= p.FhOfertaDesde AND (p.FhOfertaHasta IS NULL OR GETDATE() <= p.FhOfertaHasta) THEN ISNULL(p.Precio{clasePrecioOferta}, 0) ELSE 0 END"
                 : "CAST(0 AS decimal(18,4))";
             // Rubros del punto de venta (sin configurar = todos).
-            var rubrosPvFilter = puntoVenta.Rubros.Count > 0
+            var codigos = filters.Codigos;
+            var rubrosPvFilter = puntoVenta.Rubros.Count > 0 && codigos is null && !filters.IgnorarRubrosPuntoVenta
                 ? "AND LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @RubrosPv"
                 : string.Empty;
             var familyFilter = filters.IdFamilia.Trim();
@@ -1561,8 +1562,11 @@ public sealed partial class PuntoVentaService(
                 : rubroFilter.Equals(PuntoVentaCatalogoKeys.Top, StringComparison.OrdinalIgnoreCase)
                     ? "AND 1 = 0"
                     : string.Empty;
-            if (esFiltroTop)
+            if (esFiltroTop || codigos is not null)
                 rubroFilter = string.Empty;
+            var codigosFilter = codigos is null
+                ? string.Empty
+                : codigos.Count == 0 ? "AND 1 = 0" : "AND LTRIM(RTRIM(a.IDARTICULO)) IN @Codigos";
             var orderBy = esFiltroTop
                 ? "CHARINDEX('|' + LTRIM(RTRIM(a.IDARTICULO)) + '|', @TopOrder)"
                 : "a.DESCRIPCION, a.IDARTICULO";
@@ -1606,6 +1610,8 @@ public sealed partial class PuntoVentaService(
                 parameters.Add("TopArticuloIds", topArticuloIds);
             if (puntoVenta.Rubros.Count > 0)
                 parameters.Add("RubrosPv", puntoVenta.Rubros);
+            if (codigos is { Count: > 0 })
+                parameters.Add("Codigos", codigos);
             for (var i = 0; i < palabras.Length; i++)
                 parameters.Add($"Like{i}", $"%{palabras[i]}%");
 
@@ -1619,6 +1625,7 @@ public sealed partial class PuntoVentaService(
                     ISNULL(LTRIM(RTRIM(a.Procedencia)), '') AS Procedencia,
                     ISNULL(LTRIM(RTRIM(a.IdFamilia)), '') AS IdFamilia,
                     ISNULL(LTRIM(RTRIM(f.Descripcion)), '') AS Familia,
+                    ISNULL(LTRIM(RTRIM(a.IDRUBRO)), '') AS IdRubro,
                     ISNULL(LTRIM(RTRIM(a.IDUNIDAD)), '') AS IdUnidad,
                     ISNULL(a.TasaIVA, 0) AS TasaIva,
                     ISNULL(a.EXENTO, 0) AS Exento,
@@ -1658,6 +1665,7 @@ public sealed partial class PuntoVentaService(
                   AND (@IdRubro = '' OR LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = @IdRubro)
                   {rubrosPvFilter}
                   {topFilter}
+                  {codigosFilter}
                   {wordFilters}
                 ORDER BY {orderBy}
                 OFFSET @Skip ROWS
@@ -1684,6 +1692,7 @@ public sealed partial class PuntoVentaService(
                     Procedencia = row.Procedencia,
                     IdFamilia = row.IdFamilia,
                     Familia = row.Familia,
+                    IdRubro = row.IdRubro,
                     IdUnidad = row.IdUnidad,
                     PrecioUnitario = price.Effective,
                     PrecioOriginal = price.Original,
@@ -4172,6 +4181,7 @@ public sealed partial class PuntoVentaService(
         public string Procedencia { get; init; } = string.Empty;
         public string IdFamilia { get; init; } = string.Empty;
         public string Familia { get; init; } = string.Empty;
+        public string IdRubro { get; init; } = string.Empty;
         public string IdUnidad { get; init; } = string.Empty;
         public decimal TasaIva { get; init; }
         public bool Exento { get; init; }

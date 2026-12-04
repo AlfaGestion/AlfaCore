@@ -1,0 +1,103 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IPuntoVentaConfigService ConfigSvc
+@inject PosBotoneraService BotoneraSvc
+
+<div class="pos-boton-dlg__backdrop" @onclick="OnCerrar"></div>
+<section class="pos-boton-dlg" role="dialog" aria-modal="true" aria-label="Copiar botonera">
+    <header>
+        <strong>Copiar botonera</strong>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="OnCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    </header>
+    <p class="pos-boton-dlg__estado">Copia rubros, artículos, posiciones, colores y opciones de vista. No cambia ningún otro dato del punto de venta de destino.</p>
+
+    <label class="pos-boton-dlg__label" for="pos-copia-origen">Desde</label>
+    <select id="pos-copia-origen" value="@_origen" @onchange="e => Elegir(ref _origen, e)">
+        <option value="0">Elegir punto de venta…</option>
+        @foreach (var pv in _puntos)
+        {
+            <option value="@pv.Id">@pv.Codigo · @pv.Nombre</option>
+        }
+    </select>
+
+    <label class="pos-boton-dlg__label" for="pos-copia-destino">Hacia</label>
+    <select id="pos-copia-destino" value="@_destino" @onchange="e => Elegir(ref _destino, e)">
+        <option value="0">Elegir punto de venta…</option>
+        @foreach (var pv in _puntos)
+        {
+            <option value="@pv.Id">@pv.Codigo · @pv.Nombre</option>
+        }
+    </select>
+
+    @if (_mensaje is not null)
+    {
+        <p class="pos-boton-dlg__estado">@_mensaje</p>
+    }
+    <div class="pos-boton-dlg__acciones">
+        <button type="button" class="btn btn--primary btn--sm" @onclick="CopiarAsync" disabled="@(_ocupado || _origen <= 0 || _destino <= 0 || _origen == _destino)">
+            @(_confirmar ? "Sí, reemplazar" : "Copiar")
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="OnCerrar">Cerrar</button>
+    </div>
+</section>
+
+@code {
+    [Parameter] public int IdPuntoVentaActual { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    /// <summary>Punto de venta que recibió una copia.</summary>
+    [Parameter] public EventCallback<int> OnCopiado { get; set; }
+
+    private IReadOnlyList<PuntoVentaEntidadDto> _puntos = [];
+    private int _origen;
+    private int _destino;
+    private bool _confirmar;
+    private bool _ocupado;
+    private string? _mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _origen = IdPuntoVentaActual;
+        try
+        {
+            _puntos = await ConfigSvc.GetPuntosVentaAsync(soloActivos: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _mensaje = ex.Message;
+        }
+    }
+
+    private void Elegir(ref int campo, ChangeEventArgs e)
+    {
+        campo = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        _confirmar = false;
+        _mensaje = null;
+    }
+
+    private async Task CopiarAsync()
+    {
+        try
+        {
+            _ocupado = true;
+            if (!_confirmar && await BotoneraSvc.TieneConfiguracionAsync(_destino))
+            {
+                _confirmar = true;
+                _mensaje = "El destino ya tiene una botonera propia. ¿La reemplazo?";
+                return;
+            }
+            await BotoneraSvc.CopiarAsync(_origen, _destino);
+            _confirmar = false;
+            _mensaje = "Botonera copiada.";
+            await OnCopiado.InvokeAsync(_destino);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _confirmar = false;
+            _mensaje = ex.Message;
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+}

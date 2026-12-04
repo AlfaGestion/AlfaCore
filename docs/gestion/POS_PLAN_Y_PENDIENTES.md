@@ -29,7 +29,35 @@ en las cargas de ventas y compras.
 - [ ] Verificar que corrieron los scripts de actualización en la base del cliente.
 - [ ] Aprobar la plantilla de WhatsApp en Meta.
 
+## Edición gráfica de la botonera táctil (requerimiento del 03/12)
+
+Programado el 03/12 (compila y pasan las pruebas; no probado contra SQL ni en navegador). Script `2026-12-04-094`.
+
+- [ ] Verificar que corrió el script y tildar «Editar botonera táctil» a los usuarios autorizados.
+- [ ] Probar: mover rubros, intercambiar en el Top, cambiar un código, guardar, reiniciar, cancelar, que editar no venda.
+- [ ] Probar en la pantalla táctil real: tocar origen y destino, mantener apretado.
+- [ ] Copiar entre dos puntos de venta, ver desde otra terminal y editar la copia sin afectar el origen.
+
+### Etapa 2 del pedido de La Nueva «Optimización de la pantalla táctil» (04/12)
+
+Programada el 04/12 (compila y pasan las pruebas; scripts revisados solo con `PARSEONLY`, no ejecutados; sin navegador). Script `2026-12-04-095`. Todo se activa en «Editar botones» > «Opciones…»; apagado, el POS queda como antes.
+
+- [ ] Probar color completo y franja, con y sin fotos, en tema claro y oscuro; excepción de color en un artículo y en un rubro.
+- [ ] Top propio: activarlo (arranca con el general), «Sugerir por frecuencia», capacidad 40, quitar y agregar, guardar y cancelar.
+- [ ] Buscar con TOP abierto, con la opción activada y sin ella.
+- [ ] Pantalla inicial y columnas fijas en el monitor real; copiar todo a otro puesto.
+- [ ] Vista móvil: respeta orden y colores de rubros; las tarjetas de artículos no usan la presentación por color.
+
+### Etapa 3 (acordada, sin programar): grupos de botonera y rubros
+
+- Grupos propios del POS, con «Armar desde familias». En LANUEVA_PRUEBAS las familias están en uso (02 Panadería, 03 Confitería, 04 Sandwichería, 05 Mostrador, 06 Cafetería, 07 Confit. salada).
+- Decidir: varios rubros se reparten entre familias (Cafetería: 30 en 06, 3 en 03, 2 en 04, 1 en 05; Emparedados en 03, 04 y 02) y hay unos 293 artículos vendibles sin rubro ni familia.
+- Falta la simulación `ALFA_CORE_Simulacion_ventas.html` que menciona el pedido.
+
 ## 2. Pruebas en pantalla (nada de esto se probó en navegador)
+
+Guía paso a paso con datos y resultados esperados: [POS_GUIA_DE_PRUEBAS.md](POS_GUIA_DE_PRUEBAS.md).
+Verificado el 03/12 en la base: las ventas FP de hoy ya graban stock y PE con las mismas cantidades que Alfa Gestión.
 
 - [ ] NP: alta con seña, que la seña no se duplique; "Editar NP" sin ítems perdidos.
 - [ ] NP: caso $36.000 con anticipo $1.000, modificar a $108.000, saldo $107.000, mismo número.
@@ -43,6 +71,8 @@ en las cargas de ventas y compras.
 
 - [ ] Nota de crédito: aplicación contable en `MV_APLICACION` (falta decidir modelo; recomendado: como los datos reales, 2 filas).
 - [ ] E2: ajustes de saldos viejos, cuenta "AJUSTES DE SALDOS", con vista previa y validación del contador.
+- [ ] PE del POS: en `V_MV_STOCK` graba `IdUnidadBase` = unidad del insumo y `EQUIV_UDBASE` = 1; Alfa Gestión graba `1` y 0.
+      Las cantidades coinciden; igualar el formato.
 - [ ] Regla única para `NO_CONTROLA_STOCK` (recomendado: no registrar stock en ningún circuito).
 - [ ] Activar `STOCK_INSUMOS_CARGA_VENTAS` / `_COMPRAS` tras probar una factura real.
 - [ ] Salón: recuperación automática de un cierre interrumpido (CAE, asiento, cobranza). Según reporte del 01/12.

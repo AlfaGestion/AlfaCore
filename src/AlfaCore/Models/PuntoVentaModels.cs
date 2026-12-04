@@ -58,6 +58,10 @@ public sealed class PuntoVentaCatalogFiltersDto
     public string IdRubro { get; set; } = string.Empty;
     /// <summary>Punto de venta: aplica su lista/clase de precio y sus rubros (0 = sin punto de venta).</summary>
     public int IdPuntoVenta { get; set; }
+    /// <summary>No limita a los rubros del punto de venta (tecla de la botonera con un rubro o artículo de otro).</summary>
+    public bool IgnorarRubrosPuntoVenta { get; set; }
+    /// <summary>Si se informa, trae exactamente esos artículos (ignora rubro y rubros del punto de venta).</summary>
+    public IReadOnlyList<string>? Codigos { get; set; }
     public int TamanioPagina { get; set; } = 24;
     public int Pagina { get; set; } = 1;
 }
@@ -94,6 +98,7 @@ public sealed class PuntoVentaArticleDto
     public string Procedencia { get; init; } = string.Empty;
     public string IdFamilia { get; init; } = string.Empty;
     public string Familia { get; init; } = string.Empty;
+    public string IdRubro { get; init; } = string.Empty;
     public string IdUnidad { get; init; } = string.Empty;
     public decimal PrecioUnitario { get; init; }
     public decimal PrecioOriginal { get; init; }

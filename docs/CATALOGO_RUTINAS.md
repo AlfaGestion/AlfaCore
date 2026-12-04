@@ -633,6 +633,14 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS`, `V_TA_FAMILIAS`, `V_TA_Rubros`, `VT_DETALLEIVAPROFORMA` (o `V_MV_CPTEINSUMOS`/`V_MV_CPTE` si la vista no existe), `TA_CONFIGURACION` (`GOUR_TOPVTAS`, `PV_TOP_CRITERIO`).
 - Observaciones: la lista sigue guardándose en `GOUR_TOPVTAS` (global, la usa también Alfa Gestión). El reordenamiento por arrastre usa `AlfaSortable` (`wwwroot/js/alfa-sortable.js`), sin viajes al servidor mientras se arrastra. Tests en `PuntoVentaTopCatalogoTests`.
 
+### PosBotonera y PosBotoneraService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PosBotonera.cs` (reglas puras), `src/AlfaCore/Services/PosBotoneraService.cs`, `src/AlfaCore/Components/Pages/VentasPuntoVenta.Botonera.cs`, `src/AlfaCore/Components/Shared/PosBotonOpcionesDialog.razor`, `src/AlfaCore/Components/Shared/PosBotoneraCopiarDialog.razor`, `src/AlfaCore/wwwroot/js/pos-botonera.js`, `src/AlfaCore/Services/PosVista.cs` (`PosVistaConfig`, `PosColores`), `src/AlfaCore/Components/Shared/PosVistaDialog.razor`
+- Propósito: distribución gráfica de los botones de rubros y artículos (incluido el Top) por punto de venta, editada sobre la misma pantalla de venta: mover o intercambiar, cambiar, quitar, deshacer, guardar o cancelar, y copiar entre puntos de venta. Además, opciones de vista por puesto (presentación por color completo o franja, fotos, buscar en todo, Top propio con capacidad y sugerencia por frecuencia, pantalla inicial, columnas fijas) y colores propios de rubro o artículo. Lo que sigue en un grupo conserva su lugar; lo nuevo ocupa los lugares liberados o va al final.
+- Datos que usa: `POS_PUNTOVENTA_BOTON` (script `2026-12-04-094`), `POS_PUNTOVENTA_VISTA` y `POS_PUNTOVENTA_COLOR` (script `2026-12-04-095`), permiso explícito `D6054-WEB-BOTONERA`. No modifica artículos, rubros, `POS_PUNTOVENTA_RUBRO` ni `GOUR_TOPVTAS`.
+- Observaciones: la posición es el número de lugar en la grilla; las columnas dependen del ancho de pantalla y del tamaño de botón de cada PC. La edición es solo de escritorio/táctil ancho; en la vista móvil se respeta el orden sin huecos. Grupos de más de 500 artículos y la vista «Todos» no se distribuyen. El color se resuelve con `PosColores.DeArticulo` (excepción del artículo, del rubro, maestro). Sin filas de vista el POS se ve como siempre. Tests en `PosBotoneraTests`.
+
 ### PuntoVentaPedidoAgrupado y PosPedidoExistente
 
 - Tipo: Service

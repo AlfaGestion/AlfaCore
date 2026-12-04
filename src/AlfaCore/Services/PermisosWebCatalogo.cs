@@ -58,11 +58,15 @@ public static class PermisosWebCatalogo
     public const string PuntoVentaComprobanteNotaPedido = PuntoVentaComprobantePermissionKeys.NotaPedido;
     public const string PuntoVentaComprobanteRemito = PuntoVentaComprobantePermissionKeys.Remito;
     public const string PuntoVentaComprobantes = "D6054-COMPROBANTES";
+    public const string PuntoVentaBotonera = "D6054-WEB-BOTONERA";
     public const string ArticulosEtiquetas = "D010115-WEB-ETIQUETAS";
     public const string ArticulosEtiquetasConfigurar = "D010115-WEB-ETIQUETAS-CONFIG";
 
     public static IReadOnlyList<PermisoWebAccion> Acciones { get; } =
     [
+        new(PuntoVentaBotonera, "D6054", "Editar botonera táctil",
+            "Permite mover, cambiar y copiar los botones de rubros y artículos del Punto de Venta. Se da solo si se tilda (o si el usuario es administrador del sistema).",
+            Explicito: true, PermisoWebAlmacen.Explicitos),
         new(ArticulosEtiquetasConfigurar, ArticulosEtiquetas, "Configurar modelos de etiquetas",
             "Permite modificar y guardar los modelos de etiquetas de artículos y góndolas de la empresa.",
             Explicito: true, PermisoWebAlmacen.Explicitos),

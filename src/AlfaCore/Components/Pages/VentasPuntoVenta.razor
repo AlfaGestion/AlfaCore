@@ -6463,7 +6463,8 @@
        Sin valores guardados, todo queda igual que el layout definitivo de arriba. */
     .pos-catalog { position: relative; }
 
-    .pos-catalog__search { grid-template-columns: minmax(0, 1fr) auto auto; }
+    /* Buscador, distribución y «Editar botones» en una sola línea. */
+    .pos-catalog__search { grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; }
 
     .pos-catalog__body {
         display: flex;
@@ -6495,6 +6496,104 @@
     .pos-split.is-dragging { background: var(--color-primary); }
 
     .pos-split--rubros { height: 6px; cursor: row-resize; }
+
+    .pos-boton-editar {
+        display: flex;
+        align-items: center;
+        gap: .35rem;
+        padding: 0 .75rem;
+        min-height: 2.5rem;
+        white-space: nowrap;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: var(--color-panel);
+        color: inherit;
+    }
+
+    .pos-boton-dlg__campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .45rem .75rem; overflow-y: auto; min-height: 0; font-size: .85rem; }
+    .pos-boton-dlg__campos input[type="checkbox"] { flex: none; justify-self: start; width: 1.35rem; min-height: 1.35rem; }
+    .pos-boton-dlg__color { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .85rem; }
+    .pos-boton-dlg .pos-boton-dlg__color input { flex: none; width: 4rem; padding: .15rem; }
+
+    html body .pos-catalog__articles .pos-product.pos-product--color {
+        background: var(--rubro-color) !important;
+        border-color: var(--rubro-color) !important;
+        color: var(--rubro-text) !important;
+    }
+
+    html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__text,
+    html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__image-wrap:not(:has(img)),
+    html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__fallback { background: transparent !important; }
+
+    html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__text strong,
+    html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__fallback { color: var(--rubro-text) !important; }
+
+    html body .pos-catalog__articles .pos-product.pos-product--franja { border-left: 9px solid var(--rubro-color) !important; }
+
+    html body .pos-catalog__articles .pos-product.pos-product--sin-foto {
+        box-sizing: border-box;
+        grid-template-rows: minmax(0, 1fr) !important;
+        align-content: stretch;
+        padding-top: 1.45rem;
+        height: calc(88px * var(--pos-tile-scale, 1)) !important;
+        min-height: calc(88px * var(--pos-tile-scale, 1)) !important;
+        max-height: calc(88px * var(--pos-tile-scale, 1)) !important;
+    }
+
+    @@media (min-width: 961px) {
+        html body .pos-catalog__articles .pos-grid.pos-grid--fija { grid-template-columns: repeat(var(--pos-col-articulos), minmax(0, 1fr)) !important; }
+        html:not([data-pos-rubros="costado"]) body .pos-catalog__body > .pos-catalog__rubros.pos-rubros--fijas { grid-template-columns: repeat(var(--pos-col-rubros), minmax(0, 1fr)) !important; }
+    }
+
+    .pos-boton-barra {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        padding: .45rem .7rem;
+        border: 2px dashed var(--color-primary);
+        font-size: .8rem;
+    }
+
+    .pos-boton-barra > span:first-child { flex: 1 1 14rem; }
+    .pos-boton-barra__aviso { color: #e5534b; font-weight: 600; }
+    .pos-boton-hueco { display: block; }
+
+    .pos-boton-dlg__backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(0, 0, 0, .45); }
+
+    .pos-boton-dlg {
+        position: fixed;
+        z-index: 1201;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        flex-direction: column;
+        gap: .55rem;
+        width: min(32rem, calc(100vw - 1.5rem));
+        max-height: calc(100dvh - 2rem);
+        padding: .9rem;
+        border: 1px solid var(--color-border);
+        border-radius: 12px;
+        background: var(--color-panel);
+        color: var(--color-text);
+    }
+
+    .pos-boton-dlg header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .pos-boton-dlg__acciones { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .pos-boton-dlg__label { font-size: .8rem; font-weight: 600; }
+    .pos-boton-dlg__buscar { display: flex; gap: .5rem; }
+    .pos-boton-dlg input,
+    .pos-boton-dlg select { flex: 1; min-height: 2.5rem; padding: 0 .6rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-panel); color: inherit; }
+    .pos-boton-dlg__estado { margin: 0; font-size: .82rem; color: var(--color-muted); }
+    .pos-boton-dlg__lista { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; }
+    .pos-boton-dlg__lista button { display: flex; justify-content: space-between; gap: .75rem; width: 100%; min-height: 2.75rem; padding: .4rem .5rem; border: 0; border-bottom: 1px solid var(--color-border); background: transparent; color: inherit; text-align: left; align-items: center; }
+    .pos-boton-libre { opacity: .55; border: 1px dashed var(--color-border) !important; font-size: 1.1rem; }
+    article.pos-boton-libre { display: flex !important; align-items: center; justify-content: center; }
+    [data-boton-pos] { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    [data-boton-pos] img { pointer-events: none; }
+    [data-boton-pos].is-elegido,
+    [data-boton-pos].is-destino { outline: 3px solid var(--color-primary) !important; outline-offset: -3px; }
 
     .pos-split--carrito {
         position: absolute;
@@ -7162,9 +7261,9 @@
                         </div>
 
                         <div class="pos-catalog__rubros pos-catalog__rubros--mobile" aria-label="Rubros">
-                            @if (_topConfiguradoCount > 0)
+                            @if (HayBotonTop)
                             {
-                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @_topConfiguradoCount</button>
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
                             }
                             @foreach (var rubro in _rubros)
                             {
@@ -7465,10 +7564,11 @@
                         <input @bind="_filters.Texto"
                                @bind:event="oninput"
                                @onkeydown="HandleDesktopSearchKeyDown"
+                               disabled="@(_edicion is not null)"
                                class="pos-search-input"
                                placeholder="Buscar articulos..."
                                aria-label="Buscar artículos" />
-                        <button type="button" class="pos-search-btn" @onclick="BuscarArticulosAsync" disabled="@_catalogLoading">
+                        <button type="button" class="pos-search-btn" @onclick="BuscarArticulosAsync" disabled="@(_catalogLoading || _edicion is not null)">
                             @( _catalogLoading ? "Buscando..." : "Buscar" )
                         </button>
                         <div class="pos-layout">
@@ -7501,20 +7601,70 @@
                                 </section>
                             }
                         </div>
+                        @if (_puedeEditarBotonera && _edicion is null)
+                        {
+                            <button type="button" class="pos-boton-editar" @onclick="EntrarEdicionBotoneraAsync" title="Editar la distribución de rubros y artículos">
+                                <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Editar botones
+                            </button>
+                        }
                     </div>
                 </section>
 
+                @if (_edicion is not null)
+                {
+                    <div class="pos-boton-barra" role="status">
+                        <span>
+                            <strong>Editando botones</strong> (no se vende).
+                            @(_botonElegido is null
+                                ? "Arrastrá para mover · Clic derecho o mantener apretado: cambiar."
+                                : "Tocá el lugar de destino.")
+                            @if (_filters.IdRubro == PuntoVentaCatalogoKeys.Top)
+                            {
+                                <text> @(_vista.TopPropio ? $"Top propio: {CantidadTop} de {_vista.TopCapacidad}." : "El Top se ordena sin tocar los rubros.")</text>
+                            }
+                        </span>
+                        @if (_avisoBotonera is not null)
+                        {
+                            <span class="pos-boton-barra__aviso">@_avisoBotonera</span>
+                        }
+                        <button type="button" class="btn btn--ghost btn--sm" @onclick="DeshacerBotoneraAsync" disabled="@(_edicion.Historial.Count == 0)">Deshacer</button>
+                        @if (EnTopPropio)
+                        {
+                            <button type="button" class="btn btn--ghost btn--sm" @onclick="SugerirTopAsync" title="Completa los lugares libres con lo que más aparece en los tickets">Sugerir por frecuencia</button>
+                        }
+                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarVista = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de cambiar las opciones">Opciones…</button>
+                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarCopiaBotonera = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de copiar">Copiar…</button>
+                        <button type="button" class="btn btn--ghost btn--sm" @onclick="SalirEdicionBotoneraAsync" disabled="@_guardandoBotonera">Cancelar</button>
+                        <button type="button" class="btn btn--primary btn--sm" @onclick="GuardarBotoneraAsync" disabled="@_guardandoBotonera">Guardar</button>
+                    </div>
+                }
+
                 <div class="pos-catalog__body">
-                    <div class="pos-catalog__rubros" aria-label="Rubros">
-                        @if (_topConfiguradoCount > 0)
+                    <div class="pos-catalog__rubros @(_vista.ColumnasRubros > 0 ? "pos-rubros--fijas" : null)" style="@(_vista.ColumnasRubros > 0 ? $"--pos-col-rubros: {_vista.ColumnasRubros};" : null)" aria-label="Rubros">
+                        @if (HayBotonTop)
                         {
-                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @_topConfiguradoCount</button>
+                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
                         }
-                        @foreach (var rubro in _rubros)
+                        @foreach (var celda in CeldasRubros())
                         {
-                            <button type="button" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty)" style="@RubroStyle(rubro)" @onclick="() => SeleccionarRubroAsync(rubro.IdRubro)">@rubro.Descripcion</button>
+                            var posicion = celda.Posicion;
+                            if (celda.Item is { } rubro)
+                            {
+                                <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro @(EsRubroSeleccionado(rubro) ? "is-active" : string.Empty) @ClaseBoton("R", posicion)" style="@RubroStyle(rubro)"
+                                        draggable="@(_edicion is null ? "false" : "true")" data-boton-tipo="@(_edicion is null ? null : "R")" data-boton-pos="@(_edicion is null ? null : posicion.ToString())"
+                                        @onclick="() => TocarRubroAsync(rubro, posicion)">@rubro.Descripcion</button>
+                            }
+                            else if (_edicion is not null)
+                            {
+                                <button type="button" @key="@($"R{posicion}")" class="pos-catalog__rubro pos-boton-libre" data-boton-tipo="R" data-boton-pos="@posicion"
+                                        aria-label="Lugar libre" @onclick="() => TocarRubroAsync(null, posicion)">+</button>
+                            }
+                            else
+                            {
+                                <span @key="@($"R{posicion}")" class="pos-boton-hueco" aria-hidden="true"></span>
+                            }
                         }
-                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
+                        <button type="button" class="pos-catalog__rubro pos-catalog__rubro--todos @(_filters.IdRubro == string.Empty ? "is-active" : string.Empty)" disabled="@(_edicion is not null)" @onclick="() => SeleccionarRubroAsync(string.Empty)">Todos</button>
                     </div>
 
                     <div class="pos-split pos-split--rubros" data-pos-split="rubros" role="separator"
@@ -7534,16 +7684,33 @@
                     {
                         <div class="pos-grid-status">Buscando articulos...</div>
                     }
-                    else if (!_catalog.Articulos.Any())
+                    else if (!_catalog.Articulos.Any() && _grillaArticulos is not { Count: > 0 } && (_edicion is null || _grillaArticulos is null))
                     {
                         <div class="pos-grid-status">No hay articulos para mostrar con los filtros actuales.</div>
                     }
                     else
                     {
-                        <section class="pos-grid" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
-                        @foreach (var article in _catalog.Articulos)
+                        <section class="pos-grid @(_vista.ColumnasArticulos > 0 ? "pos-grid--fija" : null)" style="@(_vista.ColumnasArticulos > 0 ? $"--pos-col-articulos: {_vista.ColumnasArticulos};" : null)" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
+                        @foreach (var celda in CeldasArticulos())
                         {
-                            <article class="pos-product" @onclick="() => AddToCart(article)">
+                            var posicion = celda.Posicion;
+                            if (celda.Item is not { } article)
+                            {
+                                if (_edicion is null)
+                                {
+                                    <span @key="@($"A{posicion}")" class="pos-boton-hueco" aria-hidden="true"></span>
+                                }
+                                else
+                                {
+                                    <article @key="@($"A{posicion}")" class="pos-product pos-boton-libre" data-boton-tipo="A" data-boton-pos="@posicion"
+                                             aria-label="Lugar libre" @onclick="() => TocarArticuloAsync(null, posicion)">+</article>
+                                }
+                                continue;
+                            }
+                            var editable = _edicion is not null && _grillaArticulos is not null;
+                            <article @key="@($"A{posicion}")" class="pos-product @ClaseArticulo(article) @ClaseBoton("A", posicion)" style="@ArticuloStyle(article)" draggable="@(editable ? "true" : "false")"
+                                     data-boton-tipo="@(editable ? "A" : null)" data-boton-pos="@(editable ? posicion.ToString() : null)"
+                                     @onclick="() => TocarArticuloAsync(article, posicion)">
                                 <div class="pos-product__price">
                                     @if (article.EsPrecioOferta && _settings.MostrarBadgeOferta)
                                     {
@@ -7556,20 +7723,23 @@
                                     }
                                 </div>
 
-                                <div class="pos-product__image-wrap">
-                                    @if (ShouldShowImage(article))
-                                    {
-                                        <img class="pos-product__image"
-                                             src="@GetProductThumbUrl(article)"
-                                             alt="@article.Descripcion"
-                                             loading="lazy"
-                                             @onerror="@EventCallback.Factory.Create(this, () => HandleImageError(article.IdArticulo))" />
-                                    }
-                                    else
-                                    {
-                                        <div class="pos-product__fallback">@ProductInitials(article.Descripcion)</div>
-                                    }
-                                </div>
+                                @if (_vista.MostrarFotos)
+                                {
+                                    <div class="pos-product__image-wrap">
+                                        @if (ShouldShowImage(article))
+                                        {
+                                            <img class="pos-product__image"
+                                                 src="@GetProductThumbUrl(article)"
+                                                 alt="@article.Descripcion"
+                                                 loading="lazy"
+                                                 @onerror="@EventCallback.Factory.Create(this, () => HandleImageError(article.IdArticulo))" />
+                                        }
+                                        else
+                                        {
+                                            <div class="pos-product__fallback">@ProductInitials(article.Descripcion)</div>
+                                        }
+                                    </div>
+                                }
 
                                 <div class="pos-product__text">
                                     <strong>@article.Descripcion</strong>
@@ -7607,6 +7777,25 @@
         </section>
     }
 </section>
+
+@if (_botonOpciones is { } botonOpciones)
+{
+    <PosBotonOpcionesDialog @key="botonOpciones" EsRubro="@(botonOpciones.Tipo == "R")" Posicion="botonOpciones.Posicion" CodigoActual="@botonOpciones.Codigo"
+                            IdPuntoVenta="_idPuntoVentaActual" OnElegir="ReemplazarBotonAsync" OnMover="ElegirBotonParaMover"
+                            OnQuitar="QuitarBotonAsync" OnCerrar="() => _botonOpciones = null"
+                            Color="@(botonOpciones.Codigo is { } conColor ? ColorDelBoton(botonOpciones.Tipo, conColor) : null)"
+                            ColorPropio="@(botonOpciones.Codigo is { } propio && TieneColorPropio(botonOpciones.Tipo, propio))"
+                            OnColor="CambiarColorBoton" />
+}
+@if (_mostrarVista)
+{
+    <PosVistaDialog IdPuntoVenta="_idPuntoVentaActual" Vista="_vista" Rubros="_rubrosBase" TopInicial="IdsTopGeneralAsync" OnCerrar="CerrarVistaAsync" />
+}
+@if (_mostrarCopiaBotonera)
+{
+    <PosBotoneraCopiarDialog IdPuntoVentaActual="_idPuntoVentaActual" OnCerrar="CerrarCopiaBotoneraAsync"
+                             OnCopiado="id => _copiaSobreActual |= id == _idPuntoVentaActual" />
+}
 
 @if (SelectedCartItem is not null)
 {
@@ -10288,6 +10477,7 @@
             await ActualizarPendientesPosAsync();
             _familias = await PuntoVentaSvc.GetFamiliasAsync();
             _rubros = await PuntoVentaSvc.GetRubrosAsync(_idPuntoVentaActual);
+            await IniciarBotoneraAsync();
             // Igual que el catálogo gráfico de VB6: si existe una lista Top configurada,
             // se muestra al entrar al POS sin obligar al vendedor a volver a elegir el filtro.
             // La lista es global legacy (GOUR_TOPVTAS), por eso solo se usa como valor inicial;
@@ -10296,13 +10486,12 @@
             {
                 _topConfigurado = await PosConfigSvc.GetTopArticulosAsync();
                 _topConfiguradoCount = await PosConfigSvc.GetTopArticulosConfiguradosCountAsync();
-                if (_topConfiguradoCount > 0 && string.IsNullOrWhiteSpace(_filters.IdRubro))
-                    _filters.IdRubro = PuntoVentaCatalogoKeys.Top;
             }
             catch (Exception ex)
             {
                 Logger.LogDebug(ex, "No se pudo leer GOUR_TOPVTAS para el filtro inicial del catálogo.");
             }
+            AplicarPantallaInicial();
             await LoadCatalogAsync();
 
             _idCajaActual = _context?.CajaActual ?? string.Empty;
@@ -10988,7 +11177,9 @@
         {
             _catalogLoading = true;
             _imageFallbacks.Clear();
-            _catalog = await PuntoVentaSvc.SearchArticulosAsync(BuildCatalogFilters(1), _cuentaCliente);
+            await LeerBotoneraAsync();
+            if (!await CargarGrillaArticulosAsync())
+                _catalog = await PuntoVentaSvc.SearchArticulosAsync(BuildCatalogFilters(1), _cuentaCliente);
         }
         catch (Exception ex)
         {
@@ -11051,15 +11242,24 @@
     }
 
     private PuntoVentaCatalogFiltersDto BuildCatalogFilters(int pagina)
-        => new()
+    {
+        // Con la opción del puesto, escribir en el buscador sale del rubro abierto.
+        var enTodo = _vista.BuscarEnTodo && !string.IsNullOrWhiteSpace(_filters.Texto);
+        var idRubro = enTodo ? string.Empty : _filters.IdRubro;
+        return new()
         {
             Texto = _filters.Texto,
-            IdFamilia = _filters.IdFamilia,
-            IdRubro = _filters.IdRubro,
+            IdFamilia = enTodo ? string.Empty : _filters.IdFamilia,
+            IdRubro = idRubro,
             IdPuntoVenta = _idPuntoVentaActual,
+            IgnorarRubrosPuntoVenta = !string.IsNullOrWhiteSpace(idRubro)
+                && idRubro != PuntoVentaCatalogoKeys.Top && RubroEnBotonera(idRubro),
+            // Buscar dentro del Top propio se limita a sus artículos, no a la lista general.
+            Codigos = !enTodo && EnTopPropio ? IdsTopPropio() : null,
             TamanioPagina = _filters.TamanioPagina,
             Pagina = pagina
         };
+    }
 
     private PuntoVentaArticleDto? _articuloAdicionales;
     private IReadOnlyList<PuntoVentaGrupoAdicional> _gruposAdicionales = [];
@@ -11068,7 +11268,7 @@
 
     private async Task AddToCart(PuntoVentaArticleDto article, decimal? cantidad = null)
     {
-        if (_articuloAdicionales is not null || _cargandoAdicionales)
+        if (_edicion is not null || _articuloAdicionales is not null || _cargandoAdicionales)
             return;
         if (EsPedidoSalon && !EsCierrePedido && !EsArticuloManual(article.IdArticulo))
         {
@@ -11136,6 +11336,8 @@
 
     private void AgregarArticuloSinSelector(PuntoVentaArticleDto article, decimal? cantidad)
     {
+        if (_edicion is not null)
+            return;
         var ingresoRapidoAplicado = false;
         var cantidadFinal = cantidad ?? 1m;
         if (!cantidad.HasValue && _ingresoRapidoPendiente is not null && _settings.ConfirmarCantidadPrecio)
@@ -14657,6 +14859,8 @@
     {
         StopNpMonitorRefresh();
         try { await Js.InvokeVoidAsync("alfaPosUnregisterShortcuts"); } catch { }
+        try { await Js.InvokeVoidAsync("alfaPosBotonera.desactivar"); } catch { }
+        _botoneraRef?.Dispose();
     }
 
     private async Task PrintReceiptAsync()
@@ -14847,20 +15051,6 @@
 
     private bool EsRubroSeleccionado(PuntoVentaRubroDto rubro)
         => string.Equals(_filters.IdRubro, rubro.IdRubro.Trim(), StringComparison.OrdinalIgnoreCase);
-
-    private static string RubroStyle(PuntoVentaRubroDto rubro)
-    {
-        if (rubro.Color is not > 0)
-            return string.Empty;
-
-        var color = rubro.Color.Value;
-        var red = color & 0xFF;
-        var green = (color >> 8) & 0xFF;
-        var blue = (color >> 16) & 0xFF;
-        var luminancia = (red * 299 + green * 587 + blue * 114) / 1000;
-        var texto = luminancia >= 150 ? "#172033" : "#ffffff";
-        return $"--rubro-color: rgb({red}, {green}, {blue}); --rubro-text: {texto};";
-    }
 
     private IReadOnlyList<ComprobanteAccesoRapido> ComprobantesRapidosDisponibles()
     {

@@ -1,0 +1,140 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IPuntoVentaService PuntoVentaSvc
+
+<div class="pos-boton-dlg__backdrop" @onclick="OnCerrar"></div>
+<section class="pos-boton-dlg" role="dialog" aria-modal="true" aria-label="Opciones del botón">
+    <header>
+        <strong>@(EsRubro ? "Botón de rubro" : "Botón de artículo") · posición @(Posicion + 1)</strong>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="OnCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    </header>
+
+    @if (CodigoActual is not null)
+    {
+        <div class="pos-boton-dlg__acciones">
+            <button type="button" class="btn btn--ghost btn--sm" @onclick="OnMover"><i class="bi bi-arrows-move" aria-hidden="true"></i> Mover</button>
+            <button type="button" class="btn btn--ghost btn--sm" @onclick="OnQuitar"><i class="bi bi-eraser" aria-hidden="true"></i> Quitar botón</button>
+        </div>
+        <div class="pos-boton-dlg__color">
+            <label for="pos-boton-color">Color</label>
+            <input id="pos-boton-color" type="color" value="@(Color is { } c ? PosColores.AHtml(c) : "#5c94cf")" @onchange="ElegirColorAsync" />
+            @if (ColorPropio)
+            {
+                <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnColor.InvokeAsync(null)">@(EsRubro ? "Volver al color del rubro" : "Usar el color de su rubro")</button>
+            }
+            @if (!EsRubro)
+            {
+                <small>Se ve con la presentación «Color completo» o «Franja».</small>
+            }
+        </div>
+    }
+
+    <label class="pos-boton-dlg__label">@(CodigoActual is null ? "Agregar" : "Cambiar por")</label>
+    <form class="pos-boton-dlg__buscar" @onsubmit="BuscarAsync">
+        <input type="search" @bind="_texto" @bind:event="oninput" placeholder="Código o descripción" aria-label="Código o descripción" />
+        <button type="submit" class="btn btn--primary btn--sm" disabled="@_buscando">Buscar</button>
+    </form>
+
+    @if (_error is not null)
+    {
+        <p class="pos-boton-dlg__estado">@_error</p>
+    }
+    else if (_buscando)
+    {
+        <p class="pos-boton-dlg__estado">Buscando…</p>
+    }
+    else if (_resultados is { Count: 0 })
+    {
+        <p class="pos-boton-dlg__estado">No hay coincidencias.</p>
+    }
+    else if (_resultados is not null)
+    {
+        <ul class="pos-boton-dlg__lista">
+            @foreach (var item in _resultados)
+            {
+                <li>
+                    <button type="button" @onclick="() => OnElegir.InvokeAsync(item.Codigo)">
+                        <span>@item.Descripcion</span>
+                        <small>@item.Codigo</small>
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter] public bool EsRubro { get; set; }
+    [Parameter] public int Posicion { get; set; }
+    /// <summary>Código que ocupa la tecla; null si está libre.</summary>
+    [Parameter] public string? CodigoActual { get; set; }
+    [Parameter] public int IdPuntoVenta { get; set; }
+    [Parameter] public EventCallback<string> OnElegir { get; set; }
+    [Parameter] public EventCallback OnMover { get; set; }
+    [Parameter] public EventCallback OnQuitar { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    /// <summary>Color con el que se ve hoy el botón.</summary>
+    [Parameter] public int? Color { get; set; }
+    /// <summary>El botón tiene un color propio del punto de venta.</summary>
+    [Parameter] public bool ColorPropio { get; set; }
+    /// <summary>Color nuevo, o null para volver al heredado.</summary>
+    [Parameter] public EventCallback<int?> OnColor { get; set; }
+
+    private sealed record Resultado(string Codigo, string Descripcion);
+
+    private string _texto = string.Empty;
+    private bool _buscando;
+    private string? _error;
+    private List<Resultado>? _resultados;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Los rubros son pocos: se muestran de entrada.
+        if (EsRubro)
+            await BuscarAsync();
+    }
+
+    private async Task ElegirColorAsync(ChangeEventArgs e)
+    {
+        if (PosColores.DesdeHtml(e.Value?.ToString()) is { } color)
+            await OnColor.InvokeAsync(color);
+    }
+
+    private async Task BuscarAsync()
+    {
+        var texto = _texto.Trim();
+        if (!EsRubro && texto.Length == 0)
+        {
+            _resultados = null;
+            return;
+        }
+
+        try
+        {
+            _buscando = true;
+            _error = null;
+            if (EsRubro)
+            {
+                _resultados = (await PuntoVentaSvc.GetRubrosAsync(0))
+                    .Where(x => x.IdRubro.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                        || x.Descripcion.Contains(texto, StringComparison.OrdinalIgnoreCase))
+                    .Select(x => new Resultado(x.IdRubro.Trim(), x.Descripcion))
+                    .ToList();
+            }
+            else
+            {
+                var catalogo = await PuntoVentaSvc.SearchArticulosAsync(
+                    new PuntoVentaCatalogFiltersDto { Texto = texto, IdPuntoVenta = IdPuntoVenta, IgnorarRubrosPuntoVenta = true, TamanioPagina = 40 });
+                _resultados = catalogo.Articulos.Select(x => new Resultado(x.IdArticulo.Trim(), x.Descripcion)).ToList();
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _buscando = false;
+        }
+    }
+}

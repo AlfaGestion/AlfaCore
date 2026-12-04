@@ -1,0 +1,138 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject PosBotoneraService BotoneraSvc
+
+<div class="pos-boton-dlg__backdrop" @onclick="() => OnCerrar.InvokeAsync(false)"></div>
+<section class="pos-boton-dlg" role="dialog" aria-modal="true" aria-label="Opciones del puesto">
+    <header>
+        <strong>Opciones del puesto</strong>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnCerrar.InvokeAsync(false)" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    </header>
+    <p class="pos-boton-dlg__estado">Valen para todas las terminales de este punto de venta.</p>
+
+    <div class="pos-boton-dlg__campos">
+        <label for="pos-vista-presentacion">Botones de artículos</label>
+        <select id="pos-vista-presentacion" @bind="_presentacion">
+            <option value="@PosPresentacion.Actual">Como siempre</option>
+            <option value="@PosPresentacion.Color">Color completo del rubro</option>
+            <option value="@PosPresentacion.Franja">Franja de color</option>
+        </select>
+
+        <label for="pos-vista-fotos">Mostrar fotos</label>
+        <input id="pos-vista-fotos" type="checkbox" @bind="_fotos" />
+
+        <label for="pos-vista-buscar">Buscar en todo el catálogo del puesto (no solo en el rubro abierto)</label>
+        <input id="pos-vista-buscar" type="checkbox" @bind="_buscarEnTodo" />
+
+        <label for="pos-vista-top">Lista Top propia de este puesto</label>
+        <input id="pos-vista-top" type="checkbox" @bind="_topPropio" />
+
+        @if (_topPropio)
+        {
+            <label for="pos-vista-capacidad">Capacidad del Top</label>
+            <input id="pos-vista-capacidad" type="number" min="1" max="200" @bind="_capacidad" />
+        }
+
+        <label for="pos-vista-inicial">Pantalla inicial</label>
+        <select id="pos-vista-inicial" @bind="_inicial">
+            <option value="">Como siempre (Top si existe)</option>
+            <option value="@PuntoVentaCatalogoKeys.Top">Top</option>
+            <option value="@PosVistaConfig.InicialTodos">Todos</option>
+            @foreach (var rubro in Rubros)
+            {
+                <option value="@rubro.IdRubro.Trim()">@rubro.Descripcion</option>
+            }
+        </select>
+
+        <label for="pos-vista-columnas">Columnas de artículos</label>
+        <select id="pos-vista-columnas" @bind="_columnasArticulos">
+            <option value="0">Según la pantalla</option>
+            @for (var n = 2; n <= 12; n++)
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+
+        <label for="pos-vista-columnas-rubros">Columnas de rubros</label>
+        <select id="pos-vista-columnas-rubros" @bind="_columnasRubros">
+            <option value="0">Según la pantalla</option>
+            @for (var n = 2; n <= 12; n++)
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+    </div>
+
+    @if (_error is not null)
+    {
+        <p class="pos-boton-dlg__estado">@_error</p>
+    }
+    <div class="pos-boton-dlg__acciones">
+        <button type="button" class="btn btn--primary btn--sm" @onclick="GuardarAsync" disabled="@_guardando">Guardar</button>
+        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnCerrar.InvokeAsync(false)">Cancelar</button>
+    </div>
+</section>
+
+@code {
+    [Parameter] public int IdPuntoVenta { get; set; }
+    [Parameter] public PosVistaConfig Vista { get; set; } = new();
+    [Parameter] public IReadOnlyList<PuntoVentaRubroDto> Rubros { get; set; } = [];
+    /// <summary>Artículos del Top general tal como los ve el puesto: con eso arranca su lista propia.</summary>
+    [Parameter] public Func<Task<IReadOnlyList<string>>> TopInicial { get; set; } = default!;
+    /// <summary>true = se guardaron cambios.</summary>
+    [Parameter] public EventCallback<bool> OnCerrar { get; set; }
+
+    private string _presentacion = PosPresentacion.Actual;
+    private bool _fotos;
+    private bool _buscarEnTodo;
+    private bool _topPropio;
+    private int _capacidad;
+    private string _inicial = string.Empty;
+    private int _columnasArticulos;
+    private int _columnasRubros;
+    private bool _guardando;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _presentacion = Vista.Presentacion;
+        _fotos = Vista.MostrarFotos;
+        _buscarEnTodo = Vista.BuscarEnTodo;
+        _topPropio = Vista.TopPropio;
+        _capacidad = Vista.TopCapacidad;
+        _inicial = Vista.PantallaInicial;
+        _columnasArticulos = Vista.ColumnasArticulos;
+        _columnasRubros = Vista.ColumnasRubros;
+    }
+
+    private async Task GuardarAsync()
+    {
+        try
+        {
+            _guardando = true;
+            _error = null;
+            var vista = new PosVistaConfig
+            {
+                Presentacion = _presentacion,
+                MostrarFotos = _fotos,
+                BuscarEnTodo = _buscarEnTodo,
+                TopPropio = _topPropio,
+                TopCapacidad = _capacidad,
+                PantallaInicial = _inicial,
+                ColumnasArticulos = _columnasArticulos,
+                ColumnasRubros = _columnasRubros
+            };
+            var topInicial = _topPropio && !Vista.TopPropio ? await TopInicial() : [];
+            await BotoneraSvc.GuardarVistaAsync(IdPuntoVenta, vista, topInicial);
+            await OnCerrar.InvokeAsync(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _guardando = false;
+        }
+    }
+}

@@ -507,6 +507,7 @@ public class Program
         builder.Services.AddScoped<IPuntoVentaCartStateService, PuntoVentaCartStateService>();
         builder.Services.AddScoped<IPuntoVentaConfigService, PuntoVentaConfigService>();
         builder.Services.AddScoped<PuntoVentaAdicionalesService>();
+        builder.Services.AddScoped<PosBotoneraService>();
         builder.Services.AddScoped<ConfiguracionAdicionalesService>();
         builder.Services.AddScoped<IPuntoVentaConfigValidator, PuntoVentaConfigValidator>();
         builder.Services.AddScoped<IPuntoVentaPedidoService, PuntoVentaPedidoService>();
