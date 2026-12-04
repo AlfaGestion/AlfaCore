@@ -2668,6 +2668,19 @@
         color: var(--color-muted);
     }
 
+    .pos-charge-modal__comprobante {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+        margin-top: 0.4rem;
+    }
+
+    .pos-charge-modal__comprobante span {
+        color: var(--color-muted);
+        font-size: 0.85rem;
+    }
+
     .pos-charge-modal__close {
         min-width: 2.2rem;
         min-height: 2.2rem;
@@ -8024,6 +8037,20 @@
                     {
                         <p class="pos-charge-modal__sena-vigente">Seña ya cobrada: @FmtMoney(_editandoNpSenaVigente.Value) (no se modifica al editar)</p>
                     }
+                }
+                @if (PuedeCambiarComprobanteEnCobranza)
+                {
+                    <div class="pos-charge-modal__comprobante" role="group" aria-label="Comprobante a generar">
+                        <span>Comprobante:</span>
+                        @foreach (var acceso in ComprobantesDeCobranzaDisponibles())
+                        {
+                            <button type="button" class="pos-topbar__quick-document @(_tipoComprobanteSeleccionado == acceso.Codigo ? "is-active" : string.Empty)"
+                                    title="@acceso.Descripcion"
+                                    aria-pressed="@(_tipoComprobanteSeleccionado == acceso.Codigo ? "true" : "false")"
+                                    disabled="@(_chargeSaving || _mpCobrando)"
+                                    @onclick="() => CambiarComprobanteEnCobranzaAsync(acceso.Codigo)">@acceso.Etiqueta</button>
+                        }
+                    </div>
                 }
             </div>
             <button type="button" class="pos-charge-modal__close" @onclick="CloseChargeModal" disabled="@_chargeSaving"><i class="bi bi-x-lg"></i></button>
@@ -13506,11 +13533,51 @@
                 comprobante = "FC";
         }
 
+        // Con la cobranza abierta (botones o atajos de teclado) el cambio no puede dejar pagos
+        // que el nuevo comprobante no admite.
+        if (_showChargeModal)
+        {
+            if (_chargeSaving || _mpCobrando)
+                return;
+            if (comprobante is "FP" or "NCFP" && _settings.CobranzaPFSoloEfectivo && HayPagosNoEfectivo())
+            {
+                _chargeError = "Las cobranzas de proforma solo pueden ser en efectivo. Quitá los otros medios de pago antes de cambiar el comprobante.";
+                return;
+            }
+        }
+
         _tipoComprobanteSeleccionado = comprobante is "FC" or "NC" or "FP" or "NCFP" or "RM" or "NP"
             ? comprobante
             : "FC";
         if (!PuntoVentaNotaCredito.EsNotaCredito(_tipoComprobanteSeleccionado))
             _ncOrigen = null;
+
+        if (_showChargeModal)
+        {
+            _chargeError = null;
+            _paymentMethodCodeFilter = string.Empty;
+            SelectDefaultPaymentMethod();
+        }
+    }
+
+    private bool HayPagosNoEfectivo()
+        => _paymentLines.Any(linea => !linea.EsAnticipo
+            && _paymentMethods.FirstOrDefault(x => x.Codigo == linea.CodigoMedioPago) is { } medio
+            && !IsCashPaymentMethod(medio));
+
+    /// <summary>En la ventana de cobranza solo se alterna entre factura y proforma: ambas se cobran
+    /// igual. NP, RM y notas de crédito cambian el circuito y se eligen antes de cobrar.</summary>
+    private bool PuedeCambiarComprobanteEnCobranza
+        => _tipoComprobanteSeleccionado is "FC" or "FP" && ComprobantesDeCobranzaDisponibles().Count > 1;
+
+    private IReadOnlyList<ComprobanteAccesoRapido> ComprobantesDeCobranzaDisponibles()
+        => ComprobantesRapidosDisponibles().Where(x => x.Codigo is "FC" or "FP").ToList();
+
+    private async Task CambiarComprobanteEnCobranzaAsync(string tipo)
+    {
+        SeleccionarTipoComprobante(tipo);
+        if (_chargeError is null)
+            await FocusChargeAmountAsync();
     }
 
     private void OnTipoComprobanteChanged(ChangeEventArgs args)

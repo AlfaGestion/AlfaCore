@@ -71,6 +71,7 @@ si la lista del punto tiene otro precio, ajustá los importes).
 | 4.1 | Abrir una mesa, cargar 2 artículos y enviar | Sale la comanda | |
 | 4.2 | Agregar otro artículo a la misma mesa | Se ve "Ya en la mesa" en gris; la comanda trae solo lo nuevo | |
 | 4.3 | Cobrar la mesa | Un comprobante con todo y su stock descontado | |
+| 4.4 | En la ventana de cobranza, cambiar entre **EFC** y **FP** | Cambia sin cerrar la ventana y conserva los pagos cargados. Si la proforma admite solo efectivo y hay otro medio cargado, avisa y no cambia | |
 
 ## 5. Nota de crédito
 
