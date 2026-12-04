@@ -81,6 +81,8 @@ public class CuentaComercialSaveRequest
     public string CuentaPrincipal { get; set; } = string.Empty;
     public string CodigoImputacion { get; set; } = string.Empty;
     public string MotivoCompraCodigo { get; set; } = string.Empty;
+    /// <summary>Solo clientes: IdMotivoVta (V_TA_MotivoVta). Vacío = 1, como el legacy.</summary>
+    public string MotivoVentaCodigo { get; set; } = string.Empty;
     public bool? FacturaCompraSinOc { get; set; }
     public string CodigoOpcional { get; set; } = string.Empty;
     public string MonedaCodigo { get; set; } = string.Empty;
@@ -307,6 +309,8 @@ public sealed class CuentaComercialLookupDataDto
     /// <summary>Solo proveedores: motivos de compra (V_TA_MotivoCpra). Si el proveedor no tiene código de imputación, la cuenta de
     /// compras sale de V_TA_Input_Compras por motivo y condición de IVA, como en el legacy.</summary>
     public List<CuentaComercialLookupOptionDto> MotivosCompra { get; set; } = [];
+    /// <summary>Solo clientes: motivos de venta (V_TA_MotivoVta).</summary>
+    public List<CuentaComercialLookupOptionDto> MotivosVenta { get; set; } = [];
     /// <summary>Solo clientes: comprobantes admitidos por la facturación automática (FC, FP, RM, NP).</summary>
     public List<CuentaComercialLookupOptionDto> TiposComprobanteAutomatico { get; set; } = [];
     /// <summary>Solo clientes: unidades de negocio para la facturación automática.</summary>

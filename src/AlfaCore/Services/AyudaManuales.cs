@@ -138,6 +138,8 @@ public static class AyudaManuales
         ("/archivos/comprobantes","archivos","Tabla de comprobantes"),
         ("/archivos/bancos","archivos","Bancos"),
         ("/archivos/vendedores","archivos","Vendedores"),
+        ("/archivos/motivos-compra","archivos","Motivos de compra y de venta"),
+        ("/archivos/motivos-venta","archivos","Motivos de compra y de venta"),
         ("/auditoria/error","auditoria","Errores del sistema"),
         ("/auditoria/comprobantes","auditoria","Auditoría de comprobantes"),
         ("/auditoria/usuarios","auditoria","Actividad de usuarios"),

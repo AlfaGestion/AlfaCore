@@ -355,6 +355,7 @@ public class Program
         builder.Services.AddScoped<IAsientosService, AsientosService>();
         builder.Services.AddScoped<IChequerasService, ChequerasService>();
         builder.Services.AddScoped<IVendedoresMaestroService, VendedoresMaestroService>();
+        builder.Services.AddScoped<IMotivosImputacionService, MotivosImputacionService>();
         builder.Services.AddScoped<IComprobantesTablaService, ComprobantesTablaService>();
         builder.Services.AddScoped<ArcaServidorService>();
         builder.Services.AddScoped<IPlanCuentasAbmService, PlanCuentasAbmService>();

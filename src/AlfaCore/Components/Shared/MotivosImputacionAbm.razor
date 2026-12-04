@@ -1,0 +1,168 @@
+@* Tabla de Motivos de Compra / de Venta (legacy V_TA_IMPUTCtas): motivo y sus cuentas contables por omisión. *@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IMotivosImputacionService Service
+@inject IAppUiOperationService UiOps
+@inject IPageHeaderService PageHeader
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<div class="gd-page gd">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+    @if (_ctx is null)
+    {
+        <AlfaEmptyState Title="@($"Cargando {Plural}")" Message="Buscando la tabla en la base activa." />
+    }
+    else if (!Filtrados.Any())
+    {
+        <AlfaEmptyState Title="@($"Sin {Plural}")" Message="No hay motivos que coincidan con la búsqueda." />
+    }
+    else
+    {
+        <section class="panel-card">
+            <div class="panel-card__header"><div><h3 class="panel-card__title">@Titulo</h3>
+                <p class="panel-card__subtitle">Cada motivo define las cuentas contables por omisión de @(EsCompras ? "las compras y los pagos" : "las ventas y las cobranzas").</p></div></div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Código</th><th>Descripción</th><th>@(EsCompras ? "Cuenta de compras" : "Cuenta de ventas")</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var m in Filtrados)
+                    {
+                        <tr @onclick="() => EditarAsync(m)">
+                            <td><strong>@m.Codigo</strong></td><td>@m.Descripcion</td><td>@CuentaTexto(m.CuentaPrincipal)</td>
+                            <td><AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" OnClick="_ => EditarAsync(m)">Editar</AlfaButton></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+<AlfaDialog Open="@(_edit is not null)" Title="@(_nuevo ? $"Nuevo {Singular}" : $"{Mayuscula(Singular)} {_edit?.Codigo}")" Size="AlfaDialogSize.Lg" Loading="@_busy"
+            ErrorMessage="@_error" CloseOnBackdrop="false" OnClose="() => _edit = null">
+    <ChildContent>
+    @if (_edit is { } m && _ctx is { } ctx)
+    {
+        <div class="adm-grid">
+            <AlfaInput Label="Código" Value="@m.Codigo" ValueChanged="x => m.Codigo = x ?? string.Empty" MaxLength="4" Disabled="@(!_nuevo || _busy)" />
+            <AlfaInput Label="Descripción" Value="@m.Descripcion" ValueChanged="x => m.Descripcion = x ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+        </div>
+        @foreach (var grupo in ctx.Campos.GroupBy(c => c.Grupo))
+        {
+            <h4 class="motivos-imp__grupo">@grupo.Key</h4>
+            <div class="adm-grid">
+                @foreach (var c in grupo)
+                {
+                    <AsientoCuentaLookup Label="@c.Etiqueta" Cuentas="ctx.Cuentas" Disabled="@_busy"
+                                         Cuenta="@(m.Cuentas.GetValueOrDefault(c.Columna) ?? string.Empty)" CuentaChanged="v => m.Cuentas[c.Columna] = v ?? string.Empty" />
+                }
+            </div>
+        }
+        <p class="gd-hint">Las cuentas se aplican a todas las condiciones de IVA, igual que en el Alfa Gestión.</p>
+    }
+    </ChildContent>
+    <Footer>
+        @if (!_nuevo) { <AlfaButton Variant="AlfaButtonVariant.Danger" Disabled="@_busy" OnClick="_ => EliminarAsync()">Borrar</AlfaButton> }
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_busy" OnClick="_ => _edit = null">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@_busy" OnClick="_ => GuardarAsync()">Grabar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+<style>
+    .motivos-imp__grupo { margin: 1.25rem 0 .5rem; font-size: .95rem; font-weight: 600; }
+</style>
+
+@code {
+    [Parameter] public MotivoImputacionTipo Tipo { get; set; }
+
+    private MotivoImputacionContexto? _ctx;
+    private MotivoImputacion? _edit;
+    private bool _nuevo, _busy;
+    private string _texto = string.Empty;
+    private string? _error;
+    private AppUiMessage? _feedback;
+    private PageHeaderConfig? _header;
+
+    private bool EsCompras => Tipo == MotivoImputacionTipo.Compras;
+    private string Titulo => EsCompras ? "Motivos de compra" : "Motivos de venta";
+    private string Plural => EsCompras ? "motivos de compra" : "motivos de venta";
+    private string Singular => EsCompras ? "motivo de compra" : "motivo de venta";
+    private static string Mayuscula(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+    private IEnumerable<MotivoImputacionItem> Filtrados => (_ctx?.Motivos ?? []).Where(m => string.IsNullOrWhiteSpace(_texto)
+        || $"{m.Codigo} {m.Descripcion} {m.CuentaPrincipal}".Contains(_texto.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnParametersSetAsync() { UpdateHeader(); await CargarAsync(); }
+
+    private async Task CargarAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.ContextoAsync(Tipo), Titulo);
+        if (r.Success) _ctx = r.Value!; else { _feedback = r.Feedback; _ctx ??= new(); }
+        UpdateHeader();
+    }
+
+    private string CuentaTexto(string codigo)
+        => _ctx?.Cuentas.FirstOrDefault(c => c.Codigo == codigo) is { } c ? $"{c.Codigo} · {c.Descripcion}" : codigo;
+
+    private Task Nuevo()
+    {
+        _nuevo = true; _error = null;
+        _edit = new MotivoImputacion { Codigo = _ctx?.CodigoSugerido ?? string.Empty };
+        return Task.CompletedTask;
+    }
+
+    private async Task EditarAsync(MotivoImputacionItem item)
+    {
+        if (_busy) return;
+        _busy = true; UpdateHeader();
+        try { _edit = await Service.ObtenerAsync(Tipo, item.Codigo); _nuevo = false; _error = null; }
+        catch (Exception ex) { _feedback = AppUiMessage.Error($"No se pudo abrir el {Singular}", ex is AppUserFacingException or InvalidOperationException ? ex.Message : "Volvé a intentar."); }
+        finally { _busy = false; UpdateHeader(); }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_edit is null || _busy) return;
+        _busy = true; _error = null;
+        try
+        {
+            var nuevo = _nuevo;
+            await Service.GuardarAsync(Tipo, _edit, nuevo);
+            _feedback = AppUiMessage.Success(nuevo ? $"{Mayuscula(Singular)} agregado" : $"{Mayuscula(Singular)} grabado", $"{_edit.Codigo.Trim()} · {_edit.Descripcion.Trim()}.");
+            _edit = null;
+            await CargarAsync();
+        }
+        catch (Exception ex) { _error = ex is AppUserFacingException or InvalidOperationException ? ex.Message : $"No se pudo grabar el {Singular}."; }
+        finally { _busy = false; UpdateHeader(); }
+    }
+
+    private async Task EliminarAsync()
+    {
+        if (_edit is null || _busy) return;
+        _busy = true; _error = null;
+        try
+        {
+            await Service.EliminarAsync(Tipo, _edit.Codigo);
+            _feedback = AppUiMessage.Success($"{Mayuscula(Singular)} borrado", $"Se eliminó el {Singular} {_edit.Codigo}.");
+            _edit = null;
+            await CargarAsync();
+        }
+        catch (Exception ex) { _error = ex is AppUserFacingException or InvalidOperationException ? ex.Message : $"No se pudo borrar el {Singular}."; }
+        finally { _busy = false; UpdateHeader(); }
+    }
+
+    private Task CambiarTexto(string texto) { _texto = texto; StateHasChanged(); return Task.CompletedTask; }
+
+    private void UpdateHeader() => PageHeader.Set(_header = new PageHeaderConfig
+    {
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "archivos", Title = Titulo, Breadcrumb = ["Archivos", "Tablas", Titulo],
+        TopNavigationItems = ModuleTopNavPresets.BuildArchivos(RouteContext, Nav, EsCompras ? "motivos-compra" : "motivos-venta"),
+        State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+        Search = new PageHeaderSearchConfig { Text = _texto, Placeholder = "Buscar por código, descripción o cuenta", OnTextChanged = CambiarTexto },
+        Actions = [new() { Key = "nuevo", Label = $"Nuevo {Singular}", Icon = "bi-plus-lg", Style = PageHeaderActionStyle.Primary, Disabled = _busy || _ctx is null, OnClick = Nuevo }]
+    });
+
+    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+}

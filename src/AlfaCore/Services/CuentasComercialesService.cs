@@ -244,7 +244,7 @@ public sealed partial class CuentasComercialesService(
                     base.FechaHora_Grabacion,
                     base.FechaHora_Modificacion,
                     ISNULL(LTRIM(RTRIM(adic.CLAVE)), ''),
-                    {(tipo == CuentaComercialTipo.Proveedor ? "ISNULL(LTRIM(RTRIM(base.IdMotivoCpra)), '')" : "CAST('' AS nvarchar(4))")},
+                    {(tipo == CuentaComercialTipo.Proveedor ? "ISNULL(LTRIM(RTRIM(base.IdMotivoCpra)), '')" : "ISNULL(LTRIM(RTRIM(base.IdMotivoVta)), '')")},
                     {(tipo == CuentaComercialTipo.Proveedor ? "CONVERT(bit,ISNULL(base.FCC_Sin_OC,0))" : "CAST(NULL AS bit)")}
                 FROM dbo.{descriptor.ViewName} base
                 LEFT JOIN dbo.MA_CUENTAS acc
@@ -306,7 +306,8 @@ public sealed partial class CuentasComercialesService(
                 FechaHoraGrabacion = rd.IsDBNull(40) ? null : rd.GetDateTime(40),
                 FechaHoraModificacion = rd.IsDBNull(41) ? null : rd.GetDateTime(41),
                 ClavePortal = GetString(rd, 42),
-                MotivoCompraCodigo = GetString(rd, 43),
+                MotivoCompraCodigo = tipo == CuentaComercialTipo.Proveedor ? GetString(rd, 43) : string.Empty,
+                MotivoVentaCodigo = tipo == CuentaComercialTipo.Cliente ? GetString(rd, 43) : string.Empty,
                 FacturaCompraSinOc = rd.IsDBNull(44) ? null : rd.GetBoolean(44)
             };
 
@@ -395,12 +396,14 @@ public sealed partial class CuentasComercialesService(
 
             if (tipo == CuentaComercialTipo.Cliente)
                 await LoadFacturacionAutomaticaLookupsAsync(cn, data, token);
-            else
-                data.MotivosCompra = (await cn.QueryAsync<CuentaComercialLookupOptionDto>(new CommandDefinition("""
-                    SELECT LTRIM(RTRIM(IdMotivoCpra)) AS Codigo, ISNULL(LTRIM(RTRIM(Descripcion)), '') AS Descripcion
-                    FROM dbo.V_TA_MotivoCpra WHERE ISNULL(LTRIM(RTRIM(IdMotivoCpra)), '') <> ''
-                    ORDER BY TRY_CONVERT(int, LTRIM(RTRIM(IdMotivoCpra))), IdMotivoCpra;
-                    """, cancellationToken: token))).ToList();
+            // Motivo de venta (clientes) o de compra (proveedores): de ahí salen las cuentas contables por omisión.
+            var (tablaMotivo, columnaMotivo) = tipo == CuentaComercialTipo.Cliente ? ("V_TA_MotivoVta", "IdMotivoVta") : ("V_TA_MotivoCpra", "IdMotivoCpra");
+            var motivos = (await cn.QueryAsync<CuentaComercialLookupOptionDto>(new CommandDefinition($"""
+                SELECT LTRIM(RTRIM({columnaMotivo})) AS Codigo, ISNULL(LTRIM(RTRIM(Descripcion)), '') AS Descripcion
+                FROM dbo.{tablaMotivo} WHERE ISNULL(LTRIM(RTRIM({columnaMotivo})), '') <> ''
+                ORDER BY CASE WHEN ISNUMERIC(LTRIM(RTRIM({columnaMotivo})))=1 THEN 0 ELSE 1 END, LEN(LTRIM(RTRIM({columnaMotivo}))), LTRIM(RTRIM({columnaMotivo}));
+                """, cancellationToken: token))).ToList();
+            if (tipo == CuentaComercialTipo.Cliente) data.MotivosVenta = motivos; else data.MotivosCompra = motivos;
 
             return data;
         }, $"No se pudieron cargar las referencias de {GetPluralLabel(tipo).ToLowerInvariant()}.", ct);
@@ -471,8 +474,11 @@ public sealed partial class CuentasComercialesService(
             var defaultClasificacion = string.IsNullOrWhiteSpace(normalized.ClasificacionCodigo) ? string.Empty
                 : await ResolverCodigoTablaAsync(cn, (SqlTransaction)tx, "TA_CLASIFICACIONES", "Codigo", normalized.ClasificacionCodigo, string.Empty, token);
             var defaultClase = normalized.Clase ?? (tipo == CuentaComercialTipo.Cliente ? (short)1 : (short)0);
+            // Antes el motivo de venta de los clientes se pisaba siempre con 1 al grabar: ahora se respeta el elegido.
             var defaultMotivo = tipo==CuentaComercialTipo.Proveedor&&!string.IsNullOrWhiteSpace(normalized.MotivoCompraCodigo)
-                ? await ResolverCodigoTablaAsync(cn,(SqlTransaction)tx,"V_TA_MOTIVOCPRA","IdMotivoCpra",normalized.MotivoCompraCodigo,"",token) : "1";
+                ? await ResolverCodigoTablaAsync(cn,(SqlTransaction)tx,"V_TA_MOTIVOCPRA","IdMotivoCpra",normalized.MotivoCompraCodigo,"",token)
+                : tipo==CuentaComercialTipo.Cliente&&!string.IsNullOrWhiteSpace(normalized.MotivoVentaCodigo)
+                ? await ResolverCodigoTablaAsync(cn,(SqlTransaction)tx,"V_TA_MOTIVOVTA","IdMotivoVta",normalized.MotivoVentaCodigo,"",token) : "1";
 
             var accountExists = await ExistsAsync(cn, (SqlTransaction)tx, "MA_CUENTAS", "CODIGO", normalized.Codigo, token);
             if(sesionEsperada is not null&&accountExists)throw new InvalidOperationException("El código de proveedor ya fue utilizado por otro proceso. Reintentá el alta.");
@@ -1494,6 +1500,7 @@ public sealed partial class CuentasComercialesService(
             CuentaPrincipal = request.CuentaPrincipal?.Trim() ?? string.Empty,
             CodigoImputacion = request.CodigoImputacion?.Trim() ?? string.Empty,
             MotivoCompraCodigo = request.MotivoCompraCodigo?.Trim() ?? string.Empty,
+            MotivoVentaCodigo = request.MotivoVentaCodigo?.Trim() ?? string.Empty,
             FacturaCompraSinOc = request.FacturaCompraSinOc,
             CodigoOpcional = request.CodigoOpcional?.Trim() ?? string.Empty,
             MonedaCodigo = request.MonedaCodigo?.Trim() ?? string.Empty,

@@ -16,6 +16,24 @@ En **Archivos → Maestros → Vendedores** se administra el maestro de vendedor
 
 Desde la ficha tocá **Borrar**. Solo se puede borrar un vendedor que todavía no esté utilizado en movimientos o cuentas.
 
+## Motivos de compra y de venta
+
+En **Archivos → Tablas → Motivos de compra** y **Motivos de venta** se administran los motivos y sus **cuentas contables por omisión**, igual que la «Tabla de Motivos» de Alfa Gestión.
+
+- Cada proveedor tiene un **motivo de compra** y cada cliente un **motivo de venta** (ficha → **Condiciones** → **Imputación contable**).
+- Al cargar o importar una compra, si el proveedor no tiene **Código imputación**, la cuenta de compras sale de su motivo de compra.
+- Las cuentas del motivo se aplican a todas las condiciones de IVA.
+
+### Crear o editar un motivo
+
+1. Tocá [[bi:plus-circle]] **Nuevo motivo de compra** (o de venta) o abrí una fila para editarla.
+2. Completá el **Código** (hasta cuatro letras o números; se propone el siguiente libre), la **Descripción** y las cuentas. La cuenta de compras (o de ventas) a imputar por omisión es obligatoria.
+3. Tocá **Grabar**.
+
+### Borrar un motivo
+
+Desde la ficha tocá **Borrar**. No se puede borrar un motivo que tengan asignado proveedores o clientes, ni uno con comprobantes cargados.
+
 ## Cómo se trabaja en los maestros
 
 Clientes, Proveedores, Artículos, Técnicos y Contactos tienen la misma pantalla.

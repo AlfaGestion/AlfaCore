@@ -933,6 +933,11 @@ else
                                         <AlfaSelect Label="Motivo de compra" Placeholder="Sin motivo (usa el 1)"
                                                     Options="@ToClienteOptions(_lookups.MotivosCompra, withCode: true)" Value="@_form.MotivoCompraCodigo" ValueChanged="@(v => _form.MotivoCompraCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("motivo-compra")" Disabled="@_saving" />
                                     }
+                                    else
+                                    {
+                                        <AlfaSelect Label="Motivo de venta" Placeholder="Sin motivo (usa el 1)"
+                                                    Options="@ToClienteOptions(_lookups.MotivosVenta, withCode: true)" Value="@_form.MotivoVentaCodigo" ValueChanged="@(v => _form.MotivoVentaCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("motivo-venta")" Disabled="@_saving" />
+                                    }
                                 </div>
                             </section>
 

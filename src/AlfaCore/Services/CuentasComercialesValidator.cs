@@ -248,6 +248,9 @@ public sealed class CuentasComercialesValidator(
                 result.Add("motivo-compra","El motivo de compra seleccionado no existe.");
             await ValidateCondicionesProveedorAsync(cn, request.DescuentosCondicion ?? [], result, ct);
         }
+        else if(!string.IsNullOrWhiteSpace(request.MotivoVentaCodigo)&&
+            (request.MotivoVentaCodigo.Trim().Length>4||!await ExistsInTableAsync(cn,"V_TA_MOTIVOVTA","IdMotivoVta",request.MotivoVentaCodigo.Trim(),ct)))
+            result.Add("motivo-venta","El motivo de venta seleccionado no existe.");
 
         return result;
     }

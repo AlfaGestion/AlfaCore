@@ -38,6 +38,7 @@ public static class CuentaComercialFormulario
         CuentaPrincipal = detail.CuentaPrincipal,
         CodigoImputacion = detail.CodigoImputacion,
         MotivoCompraCodigo = detail.MotivoCompraCodigo,
+        MotivoVentaCodigo = detail.MotivoVentaCodigo,
         FacturaCompraSinOc = detail.FacturaCompraSinOc,
         CodigoOpcional = detail.CodigoOpcional,
         MonedaCodigo = detail.MonedaCodigo,
