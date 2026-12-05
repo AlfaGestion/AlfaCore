@@ -476,6 +476,8 @@ public sealed class CotizacionDocumentData
     /// <summary>Tilde por versión de la cotización (COT_VERSION.IncluyePortada) -- independiente de
     /// que la plantilla tenga o no configurado el bloque Portada. Deben darse las dos cosas.</summary>
     public bool IncluyePortada { get; set; } = true;
+    /// <summary>Solo notas de pedido con anticipo: se imprime siempre junto a los totales.</summary>
+    public AlfaCore.Services.NotaPedidoAnticipoResumen? AnticipoPedido { get; set; }
 }
 
 public sealed class EmpresaDocumentData { public string Nombre { get; set; } = string.Empty; public string Cuit { get; set; } = string.Empty; public string Domicilio { get; set; } = string.Empty; public string Telefono { get; set; } = string.Empty; public string Email { get; set; } = string.Empty; public byte[]? Logo { get; set; } }
@@ -517,6 +519,8 @@ public sealed class FacturaDocumentData
     public decimal AnticipoGenerado { get; set; }
     /// <summary>Forma de pago de la unidad de negocio del comprobante (FORMADEPAGO_UN_x); vacío = el bloque no se imprime.</summary>
     public string FormaPago { get; set; } = "";
+    /// <summary>Solo notas de pedido con anticipo: se imprime siempre junto a los totales.</summary>
+    public AlfaCore.Services.NotaPedidoAnticipoResumen? AnticipoPedido { get; set; }
 }
 
 public sealed class FacturaComprobanteDocumentData

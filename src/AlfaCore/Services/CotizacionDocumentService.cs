@@ -124,6 +124,7 @@ public sealed class CotizacionDocumentService(
         var template = previewTemplate ?? await templates.ResolveAsync(TiposDocumentoCore.NotaPedido, uNegocio, ct);
         var definition = templates.DeserializeAndValidate(template.TemplateJson, TiposDocumentoCore.NotaPedido);
         var data = await BuildDataAsync(detail, ct);
+        data.AnticipoPedido = await NotaPedidoAnticipo.LeerAsync(cn, null, (string)header.IdComprobanteTexto, ct);
         var html = renderer.RenderCotizacion(definition, data, template.CssCustom, await templates.GetGeneralThemeAsync(ct), template.Nombre);
         if (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80") html = await pdfService.PrepareHtmlAsync(html, ct);
         return new DocumentRenderResult { Html = html, IdTemplate = template.IdTemplate, TipoDocumento = template.TipoDocumento, UNegocio = template.UNegocio };
@@ -188,7 +189,8 @@ public sealed class CotizacionDocumentService(
                     ELSE ISNULL((SELECT MAX(NUMERO_VERSION) FROM dbo.ALFACORE_NP_VERSIONES WHERE ID_NOTA_PEDIDO = @Id), 0) END;
                 """, new { Id = header.Id }, cancellationToken: ct));
 
-            var html = ConstruirTicketComercial(header, lines, anticipos, version);
+            var anticipoPedido = await NotaPedidoAnticipo.LeerAsync(cn, null, header.IdComprobante, ct);
+            var html = ConstruirTicketComercial(header, lines, anticipos, anticipoPedido, version);
             return new DocumentRenderResult
             {
                 Html = await pdfService.PrepareHtmlAsync(html, ct),
@@ -208,6 +210,7 @@ public sealed class CotizacionDocumentService(
         NotaPedidoComercialHeader header,
         IReadOnlyList<NotaPedidoComercialLine> lines,
         decimal anticipos,
+        NotaPedidoAnticipoResumen? anticipoPedido,
         int version)
     {
         static string E(string value) => WebUtility.HtmlEncode(value ?? string.Empty);
@@ -236,9 +239,17 @@ public sealed class CotizacionDocumentService(
         }
         sb.Append("</div>");
         if (!string.IsNullOrWhiteSpace(header.Observaciones)) sb.Append($"<p><strong>Observaciones:</strong> {E(header.Observaciones)}</p>");
-        sb.Append($"<div class='row total'><span>Total</span><span class='money'>$ {M(header.Total)}</span></div>");
-        sb.Append($"<div class='row'><span>Anticipos</span><span class='money'>$ {M(anticipos)}</span></div>");
-        sb.Append($"<div class='row total'><span>Saldo</span><span class='money'>$ {M(saldo)}</span></div>");
+        if (anticipoPedido is not null)
+        {
+            // Retiro, domicilio y observaciones ya salieron arriba en este ticket.
+            sb.Append(NotaPedidoAnticipo.Html(anticipoPedido, incluirEntrega: false));
+        }
+        else
+        {
+            sb.Append($"<div class='row total'><span>Total</span><span class='money'>$ {M(header.Total)}</span></div>");
+            sb.Append($"<div class='row'><span>Anticipos</span><span class='money'>$ {M(anticipos)}</span></div>");
+            sb.Append($"<div class='row total'><span>Saldo</span><span class='money'>$ {M(saldo)}</span></div>");
+        }
         if (version > 0) sb.Append($"<p class='muted'>MODIFICACIÓN N.º {version}</p>");
         sb.Append("<div class='footer'>Precios finales con IVA incluido · sin IVA discriminado</div></main></body></html>");
         return sb.ToString();

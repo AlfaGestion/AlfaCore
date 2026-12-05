@@ -341,9 +341,13 @@ public sealed class FacturaDocumentService(
 
         var empresa = await BuildEmpresaAsync(cn, tx, header.UNegocio, ct);
         var formaPago = await FormaPagoUnidadAsync(cn, tx, header.UNegocio, ct);
+        var anticipoPedido = header.Tc.Trim().Equals("NP", StringComparison.OrdinalIgnoreCase)
+            ? await NotaPedidoAnticipo.LeerAsync(cn, tx, idTrim, ct)
+            : null;
 
         return new FacturaDocumentData
         {
+            AnticipoPedido = anticipoPedido,
             Empresa = empresa.Empresa,
             FormaPago = formaPago,
             CondicionIvaEmisor = empresa.CondicionIva,

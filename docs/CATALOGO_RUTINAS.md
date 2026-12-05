@@ -617,6 +617,14 @@ Criterio aplicado:
 - Datos que usa: ninguno directo; recibe los datos y la configuración del punto de venta (`POS_PUNTOVENTA.RECIBO_ANTICIPO_*`).
 - Observaciones: la pantalla de Mostrador imprime este recibo a continuación del comprobante de la NP. Tests en `PuntoVentaAnticipoTicketHtmlTests`.
 
+### NotaPedidoAnticipo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/NotaPedidoAnticipo.cs`
+- Propósito: lee los anticipos vigentes de una NP y arma el bloque que sale en el mismo pedido (total, cada anticipo con su medio de pago, saldo, retiro o datos de entrega). Lo usan la plantilla del diseñador, el ticket comercial y el portal.
+- Datos que usa: `V_MV_CPTE` (NP y cobranzas CB/CBCT/CBFP), `MV_ASIENTOS` (líneas al debe) y `MA_CUENTAS`.
+- Observaciones: sin anticipos no agrega nada. Tests en `NotaPedidoAnticipoTests`.
+
 ### ComprobanteWhatsAppDialog
 
 - Tipo: Service

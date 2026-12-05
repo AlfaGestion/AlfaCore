@@ -38,12 +38,19 @@ public sealed class DocumentRenderer : IDocumentRenderer
 
         sb.Append("<div class=\"doc-content\">");
         var closing = false;
+        var anticipoAgregado = data.AnticipoPedido is null;
         foreach (var block in template.Blocks.Where(x => x.Visible && !x.Type.Equals(TiposBloqueDocumento.Portada, StringComparison.OrdinalIgnoreCase)))
         {
             if (template.TotalesAlPiePagina && !closing && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             { sb.Append("<div class=\"document-closing\">"); closing = true; }
             AppendBlock(sb, block, data, hasCompanyBlock, combinedLogo, theme, tipoTitulo);
+            if (!anticipoAgregado && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
+                anticipoAgregado = true;
+            }
         }
+        if (!anticipoAgregado) sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
         if (closing) sb.Append("</div>");
         sb.Append("</div>");
 
@@ -80,6 +87,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         var closing = false;
         var transparenciaFiscalAgregada = false;
         var datosTicketAgregados = false;
+        var anticipoAgregado = data.AnticipoPedido is null;
         var esFacturaB = string.Equals(
             TiposDocumentoCore.NormalizarFiscal(data.Comprobante.TipoDocumento),
             TiposDocumentoCore.FacturaB,
@@ -90,6 +98,11 @@ public sealed class DocumentRenderer : IDocumentRenderer
             if (template.TotalesAlPiePagina && !closing && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             { sb.Append("<div class=\"document-closing\">"); closing = true; }
             AppendBlockFactura(sb, block, data, hasCompanyBlock, combinedLogo, recuadroBlock, nombre);
+            if (!anticipoAgregado && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
+                anticipoAgregado = true;
+            }
             if (esFacturaB && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             {
                 AppendTransparenciaFiscal(sb, data.Totales);
@@ -105,6 +118,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
             AppendTransparenciaFiscal(sb, data.Totales);
         if (esFactura && !datosTicketAgregados)
             AppendDatosTicket(sb, template.DatosTicket, data.DatosTicket, data.Totales.Moneda);
+        if (!anticipoAgregado) sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
         if (closing) sb.Append("</div>");
         if (esFactura && template.DatosTicket.MostrarLeyendaFinal)
             AppendLeyendaFinal(sb, template.DatosTicket.LeyendaFinal);
