@@ -122,6 +122,18 @@ window.conversacionesAudio = (function () {
 
         isRecording: function () {
             return _recorder !== null && _recorder.state === 'recording';
+        },
+
+        // Corta la grabación sin devolver nada y apaga el micrófono (al salir de la pantalla).
+        cancelRecording: function () {
+            if (!_recorder) return;
+            try {
+                _recorder.onstop = null;
+                if (_recorder.state !== 'inactive') _recorder.stop();
+            } catch {
+            }
+            stopTracks(_recorder);
+            resetRecorder();
         }
     };
 })();

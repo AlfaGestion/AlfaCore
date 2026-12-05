@@ -59,6 +59,13 @@ Las preguntas sugeridas y un párrafo de contexto para la IA salen del rubro de 
 - **IA:** con el modo `IA` y el permiso, se le ofrece al modelo la herramienta propia `preparar_email`. No es del MCP y no queda en las frecuentes. **No envía:** guarda el email en `CONSULTAS_IA_MENSAJE.EmailJson` con estado `PENDIENTE`. El usuario lo ve debajo de la respuesta, lo puede corregir y lo manda con `ConfirmarEmailAsync`, o lo descarta. Los adjuntos son las tablas de esa respuesta o, si no consultó datos, las de la última respuesta anterior con tablas (`AdjuntoDeMensaje`).
 - Cada envío, OK o con error, queda en `V_MA_EMAILMOV` (el mismo historial de mails del VB6) y en la auditoría (`ConsultasIA / EnviarEmail`).
 
+## Pregunta con audio (05-12-2026)
+
+- Botón de micrófono al lado de **Enviar**. Graba en el navegador con `conversacionesAudio` (`wwwroot/js/conversaciones.js`, el mismo de Conversaciones), hasta 2 minutos; tocando **Detener** (o al llegar a los 2 minutos) se pasa a texto.
+- `TranscribirPreguntaAsync` hace los mismos controles que una pregunta (módulo, permiso del usuario, topes de créditos) y transcribe con `ConversacionAsistenteService.TranscribirAudioAsync` (`OPENAI_TRANSCRIBE_MODEL`, por defecto `gpt-4o-mini-transcribe`, en castellano). El consumo queda en IA_USO como transcripción. Audio de 1 KB a 8 MB.
+- El texto queda en la caja para revisarlo y se manda con **Enviar**: una palabra mal entendida no gasta una consulta. El audio no se guarda.
+- Al salir de la pantalla mientras graba se llama a `conversacionesAudio.cancelRecording` para apagar el micrófono. Si el navegador no tiene permiso de micrófono, se avisa cómo darlo.
+
 ## Preguntas de uso del sistema ("¿cómo cargo un cheque?")
 
 Herramienta `buscar_ayuda_sistema` (`AyudaSistemaService`), siempre disponible. No lee datos ni se muestra como tabla.

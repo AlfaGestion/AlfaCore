@@ -10,7 +10,7 @@
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
 @inject IJSRuntime Js
-@implements IDisposable
+@implements IAsyncDisposable
 
 <PageTitle>Consultas con IA | Alfa Gestión</PageTitle>
 
@@ -312,7 +312,7 @@
                         }
                         <div class="cia-caja">
                             <label for="cia-pregunta" class="visually-hidden">Escribí tu consulta</label>
-                            <textarea id="cia-pregunta" rows="2" maxlength="2000" disabled="@_ocupado"
+                            <textarea id="cia-pregunta" rows="2" maxlength="2000" disabled="@(_ocupado || _transcribiendo)"
                                       placeholder="Escribí tu consulta… por ejemplo: ¿cuánto le vendí a un cliente este año, mes por mes?"
                                       @bind="_pregunta" @bind:event="oninput" @onkeydown="TeclaAsync"></textarea>
                             <div class="cia-caja__pie">
@@ -327,8 +327,38 @@
                                         }
                                     </select>
                                 }
-                                <span class="cia-caja__ayuda">Solo datos de esta base · importes netos de IVA · Ctrl+Enter para enviar</span>
-                                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-arrow-right" Loading="@_ocupado" Disabled="@(string.IsNullOrWhiteSpace(_pregunta))" OnClick="_ => PreguntarAsync(null)">Enviar</AlfaButton>
+                                @if (_grabando)
+                                {
+                                    <span class="cia-caja__ayuda cia-caja__ayuda--grabando" role="status"><i class="bi bi-record-circle-fill" aria-hidden="true"></i> Grabando… hacé tu pregunta y tocá <strong>Detener</strong> (hasta 2 minutos)</span>
+                                }
+                                else if (_transcribiendo)
+                                {
+                                    <span class="cia-caja__ayuda" role="status">Pasando el audio a texto… después revisalo y tocá Enviar</span>
+                                }
+                                else
+                                {
+                                    <span class="cia-caja__ayuda">Solo datos de esta base · importes netos de IVA · Ctrl+Enter para enviar · o tocá el micrófono y preguntá hablando</span>
+                                }
+                                <div class="cia-caja__acciones">
+                                    <button type="button" class="cia-mic @(_grabando ? "cia-mic--grabando" : null)" disabled="@(_ocupado || _transcribiendo)"
+                                            title="@(_grabando ? "Detener y pasar a texto" : "Hacer la pregunta con un audio")"
+                                            aria-label="@(_grabando ? "Detener la grabación y pasarla a texto" : "Hacer la pregunta con un audio")"
+                                            aria-pressed="@(_grabando ? "true" : "false")" @onclick="MicrofonoAsync">
+                                        @if (_transcribiendo)
+                                        {
+                                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi @(_grabando ? "bi-stop-fill" : "bi-mic-fill")" aria-hidden="true"></i>
+                                        }
+                                        @if (_grabando)
+                                        {
+                                            <span>Detener</span>
+                                        }
+                                    </button>
+                                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-arrow-right" Loading="@_ocupado" Disabled="@(string.IsNullOrWhiteSpace(_pregunta) || _grabando || _transcribiendo)" OnClick="_ => PreguntarAsync(null)">Enviar</AlfaButton>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -497,7 +527,7 @@
     private async Task PreguntarAsync(string? sugerencia)
     {
         var texto = (sugerencia ?? _pregunta).Trim();
-        if (texto.Length == 0 || _ocupado) return;
+        if (texto.Length == 0 || _ocupado || _grabando || _transcribiendo) return;
         _ocupado = true; _pendiente = texto; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
         StateHasChanged();
         try
@@ -513,6 +543,79 @@
             if (_ctx?.Permisos.VeCreditos == true) await RecargarContextoAsync();
         }
         finally { _pendiente = null; _ocupado = false; UpdateHeader(); }
+    }
+
+    // ---- pregunta por audio --------------------------------------------------------------------------------------
+    // Graba con el micrófono del navegador (conversaciones.js), el servidor lo pasa a texto y queda en la caja para
+    // revisarlo antes de Enviar: una palabra mal entendida no gasta una consulta.
+    private const int SegundosMaxGrabacion = 120;
+    private bool _grabando, _transcribiendo;
+    private CancellationTokenSource? _topeGrabacion;
+
+    private sealed class AudioGrabado
+    {
+        public string? Base64 { get; set; }
+        public string? MimeType { get; set; }
+    }
+
+    private async Task MicrofonoAsync()
+    {
+        if (_grabando) { await TranscribirGrabacionAsync(); return; }
+        if (_ocupado || _transcribiendo) return;
+        _feedback = null;
+        try
+        {
+            _grabando = await Js.InvokeAsync<bool>("conversacionesAudio.startRecording");
+        }
+        catch (JSException)
+        {
+            _feedback = AppUiMessage.Error("No se pudo usar el micrófono",
+                "Dale permiso al navegador para usar el micrófono (en el candado de la barra de direcciones) o revisá que haya uno conectado.");
+            return;
+        }
+        if (!_grabando) return;
+
+        // Corte automático a los 2 minutos: se pasa a texto lo grabado hasta ahí.
+        _topeGrabacion = new CancellationTokenSource();
+        var token = _topeGrabacion.Token;
+        _ = Task.Delay(TimeSpan.FromSeconds(SegundosMaxGrabacion), token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            _ = InvokeAsync(async () =>
+            {
+                if (!_grabando || token.IsCancellationRequested) return;
+                await TranscribirGrabacionAsync();
+                StateHasChanged();
+            });
+        }, TaskScheduler.Default);
+    }
+
+    private async Task TranscribirGrabacionAsync()
+    {
+        _topeGrabacion?.Cancel();
+        _topeGrabacion = null;
+        _grabando = false;
+        _transcribiendo = true;
+        StateHasChanged();
+        try
+        {
+            AudioGrabado? audio;
+            try
+            {
+                audio = await Js.InvokeAsync<AudioGrabado>("conversacionesAudio.stopRecordingPayload");
+            }
+            catch (JSException)
+            {
+                _feedback = AppUiMessage.Error("No se pudo leer la grabación", "Volvé a intentar.");
+                return;
+            }
+            var bytes = audio?.Base64 is { Length: > 0 } b64 ? Convert.FromBase64String(b64) : [];
+            var r = await UiOps.RunAsync(() => Service.TranscribirPreguntaAsync(bytes, audio?.MimeType ?? string.Empty), "No se pudo pasar el audio a texto");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            var texto = string.IsNullOrWhiteSpace(_pregunta) ? r.Value! : _pregunta.TrimEnd() + " " + r.Value;
+            _pregunta = texto.Length > 2000 ? texto[..2000] : texto;
+        }
+        finally { _transcribiendo = false; }
     }
 
     // ---- acciones sobre la conversación --------------------------------------------------------------------------
@@ -863,7 +966,7 @@
         _solicitando = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
         var c = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
-        if (c.Success && c.Value.Disponible)
+        if (c.Success && c.Value!.Disponible)
         {
             // Se activó la prueba: se recarga para traer el historial, las frecuentes y el resto de la pantalla.
             Nav.NavigateTo(Nav.Uri, forceLoad: true);
@@ -900,5 +1003,14 @@
             : []
     });
 
-    public void Dispose() { if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear(); }
+    public async ValueTask DisposeAsync()
+    {
+        if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear();
+        _topeGrabacion?.Cancel();
+        if (!_grabando) return;
+        _grabando = false;
+        try { await Js.InvokeVoidAsync("conversacionesAudio.cancelRecording"); }
+        catch (JSDisconnectedException) { }   // se cerró la pestaña: el navegador ya soltó el micrófono
+        catch (JSException) { }
+    }
 }

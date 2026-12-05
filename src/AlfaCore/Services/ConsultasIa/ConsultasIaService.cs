@@ -32,6 +32,13 @@ public interface IConsultasIaService
     /// <summary>Hace la pregunta a la IA (con las herramientas de negocio) y la graba en el historial.</summary>
     Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default);
 
+    /// <summary>
+    /// Botón del micrófono: pasa a texto la pregunta grabada (OpenAI, en castellano) para que el usuario la revise y la
+    /// mande. Mismos controles que <see cref="PreguntarAsync"/> (módulo, permiso, topes); el consumo va a IA_USO como
+    /// transcripción. No graba nada en el historial.
+    /// </summary>
+    Task<string> TranscribirPreguntaAsync(byte[] audio, string mimeType, CancellationToken ct = default);
+
     Task<IReadOnlyList<ConsultasIaFrecuenteDto>> GetFrecuentesAsync(CancellationToken ct = default);
     Task<int> GuardarFrecuenteAsync(int idMensaje, string nombre, CancellationToken ct = default);
     /// <summary>Última ejecución guardada de la frecuente (sin volver a consultar).</summary>
@@ -253,6 +260,36 @@ public sealed partial class ConsultasIaService(
         await cn.ExecuteAsync(new CommandDefinition(
             "UPDATE dbo.CONSULTAS_IA_CONVERSACION SET Baja = 1, Fijada = 0 WHERE IdConversacion = @Id AND Usuario = @Usuario;",
             new { Id = idConversacion, Usuario }, cancellationToken: ct));
+    }
+
+    // ---- pregunta por audio ------------------------------------------------------------------------------------------
+
+    /// <summary>Tope del audio de una pregunta: 2 minutos de opus pesan ~1 MB; esto deja margen sin llegar al de OpenAI.</summary>
+    internal const int MaxBytesAudioPregunta = 8 * 1024 * 1024;
+
+    public async Task<string> TranscribirPreguntaAsync(byte[] audio, string mimeType, CancellationToken ct = default)
+    {
+        if (audio is null || audio.Length < 1024)
+            throw new InvalidOperationException("No se grabó nada. Mantené el micrófono activo mientras hablás y volvé a intentar.");
+        if (audio.Length > MaxBytesAudioPregunta)
+            throw new InvalidOperationException("El audio es muy largo. Hacé la pregunta en menos de 2 minutos.");
+
+        await ControlarModuloAsync(ct);
+        var permisos = await config.GetPermisosAsync(ct);
+        if (!permisos.PuedeUsar)
+            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+        await ControlarTopesAsync(permisos, ct);
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
+            throw new InvalidOperationException("Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.");
+
+        var tipo = string.IsNullOrWhiteSpace(mimeType) ? "audio/webm" : mimeType.Split(';')[0].Trim().ToLowerInvariant();
+        var extension = tipo.Contains("ogg") ? ".ogg" : tipo.Contains("mp4") ? ".mp4" : tipo.Contains("mpeg") ? ".mp3" : ".webm";
+        var texto = await servicios.GetRequiredService<IConversacionAsistenteService>()
+            .TranscribirAudioAsync(audio, "pregunta" + extension, tipo, ct);
+        texto = (texto ?? string.Empty).Trim();
+        if (texto.Length == 0)
+            throw new InvalidOperationException("No se pudo entender el audio. Probá de nuevo, más cerca del micrófono, o escribí la consulta.");
+        return texto.Length > MaxLargoPregunta ? texto[..MaxLargoPregunta] : texto;
     }
 
     // ---- preguntar ---------------------------------------------------------------------------------------------------
