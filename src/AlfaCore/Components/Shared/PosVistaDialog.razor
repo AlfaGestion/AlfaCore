@@ -12,9 +12,9 @@
 
     <div class="pos-boton-dlg__campos">
         <label for="pos-vista-navegacion">Navegación del catálogo</label>
-        <select id="pos-vista-navegacion" @bind="_porGrupos">
-            <option value="false">Solo rubros</option>
-            <option value="true">Grupos y rubros</option>
+        <select id="pos-vista-navegacion" @bind="Navegacion">
+            <option value="@NavegacionRubros">Solo rubros</option>
+            <option value="@NavegacionGrupos">Grupos y rubros</option>
         </select>
 
         <label for="pos-vista-presentacion">Botones de artículos</label>
@@ -100,6 +100,16 @@
     private bool _fotos;
     private bool _buscarEnTodo;
     private bool _porGrupos;
+    private const string NavegacionRubros = "R";
+    private const string NavegacionGrupos = "G";
+
+    // Un <select> atado directo a un bool queda en blanco al redibujar: se ata a texto.
+    private string Navegacion
+    {
+        get => _porGrupos ? NavegacionGrupos : NavegacionRubros;
+        set => _porGrupos = value == NavegacionGrupos;
+    }
+
     private bool _topPropio;
     private int _capacidad;
     private string _inicial = string.Empty;
