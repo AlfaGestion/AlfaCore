@@ -278,3 +278,28 @@ public sealed class ConsultasIaUsuarioConfigDto
 
 /// <summary>Resultado de una pregunta: la conversación (nueva o la misma) y el mensaje grabado.</summary>
 public sealed record ConsultasIaRespuestaDto(int IdConversacion, ConsultasIaMensajeDto Mensaje);
+
+/// <summary>Qué se puede hacer con un archivo adjunto en Consultas con IA (2026-12-05). Cada acción reutiliza una
+/// pantalla existente y solo se ofrece si el usuario puede entrar a esa pantalla (permiso + módulo contratado).</summary>
+public static class ConsultasIaAccionesDocumento
+{
+    public const string CargarCompra = "COMPRA";
+}
+
+public sealed record ConsultasIaAccionDocumentoDto(string Clave, string Titulo, string Descripcion, string Icono, string Acepta);
+
+/// <summary>Un comprobante leído y listo para revisar en su pantalla: la IA no graba nada sola.</summary>
+public sealed class ConsultasIaDocumentoResultadoDto
+{
+    public string Accion { get; init; } = string.Empty;
+    public string Archivos { get; init; } = string.Empty;
+    public bool Leido { get; init; }
+    public string Mensaje { get; init; } = string.Empty;
+    public long? IdDocumento { get; init; }
+    public string Titulo { get; init; } = string.Empty;
+    public List<(string Etiqueta, string Valor)> Datos { get; init; } = [];
+    public List<string> Avisos { get; init; } = [];
+    /// <summary>Ruta relativa (sin tenant) de la pantalla donde se revisa y graba.</summary>
+    public string Ruta { get; init; } = string.Empty;
+    public string TextoAbrir { get; init; } = string.Empty;
+}

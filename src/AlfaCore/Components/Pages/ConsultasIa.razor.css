@@ -384,3 +384,45 @@
 .cia-oferta__pedido i { color: var(--alfa-success); }
 .cia-oferta__motivo { margin: 4px 0 0; font-size: 12px; color: var(--alfa-text-secondary); }
 @media (max-width: 720px) { .cia-oferta { margin: 12px; padding: 20px; } .cia-oferta__beneficios { grid-template-columns: 1fr; } }
+
+/* Adjuntar un comprobante (2026-12-05) */
+.cia-adjuntar { position: relative; }
+.cia-adjuntar__menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: min(340px, 85vw);
+    padding: 8px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: 10px;
+    background: var(--alfa-bg-surface);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.cia-adjuntar__opcion {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.cia-adjuntar__opcion:hover,
+.cia-adjuntar__opcion:focus-within { background: var(--alfa-bg-subtle, rgba(127, 127, 127, .12)); }
+.cia-adjuntar__opcion > i { font-size: 18px; margin-top: 2px; }
+.cia-adjuntar__opcion span { display: flex; flex-direction: column; gap: 2px; }
+.cia-adjuntar__opcion small { color: var(--alfa-text-secondary); font-size: 12px; }
+.cia-adjuntar__nota { margin: 4px 10px 2px; color: var(--alfa-text-secondary); font-size: 12px; }
+
+.cia-doc {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 8px 0;
+}
+.cia-doc dt { color: var(--alfa-text-secondary); font-weight: 500; }
+.cia-doc dd { margin: 0; }
+.cia-doc__pie { margin: 8px 0 0; color: var(--alfa-text-secondary); font-size: 12px; }

@@ -5,6 +5,8 @@
 @using AlfaCore.Services.ConsultasIa
 @using Markdig
 @inject IConsultasIaService Service
+@inject IConsultasIaDocumentosService Documentos
+@inject IInterfacesConfigService Configuracion
 @inject IAppUiOperationService UiOps
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
@@ -238,12 +240,16 @@
                     }
 
                     <div class="cia-hilo" aria-live="polite">
-                        @if (_actual is null && _mensajes.Count == 0 && _pendiente is null)
+                        @if (_actual is null && _mensajes.Count == 0 && _pendiente is null && _documentos.Count == 0 && _procesandoDoc is null)
                         {
                             <div class="cia-bienvenida">
                                 <span class="cia-avatar cia-avatar--grande" aria-hidden="true">α</span>
                                 <h1>¿Qué querés saber de tu negocio?</h1>
                                 <p>Preguntá por ventas, compras, stock, clientes, proveedores o deudas de esta base. Las respuestas salen de tus datos, con importes netos de IVA.</p>
+                                @if (_accionesDoc.Count > 0)
+                                {
+                                    <p>También podés adjuntar un comprobante con el <i class="bi bi-paperclip" aria-label="clip"></i> y la IA lo lee y te arma la carga para que la revises y grabes.</p>
+                                }
                             </div>
                         }
                         @foreach (var m in _mensajes)
@@ -298,6 +304,50 @@
                                 </div>
                             </article>
                         }
+                        @foreach (var d in _documentos)
+                        {
+                            <article class="cia-mensaje">
+                                <div class="cia-pregunta"><i class="bi bi-paperclip" aria-hidden="true"></i> @d.Archivos</div>
+                                <div class="cia-respuesta">
+                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <div class="cia-respuesta__cuerpo">
+                                        @if (!d.Leido)
+                                        {
+                                            <div class="cia-nota cia-nota--error" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>@d.Mensaje</span></div>
+                                        }
+                                        else
+                                        {
+                                            <div class="cia-texto"><strong>@d.Titulo</strong></div>
+                                            <dl class="cia-doc">
+                                                @foreach (var (etiqueta, valor) in d.Datos)
+                                                {
+                                                    <dt>@etiqueta</dt>
+                                                    <dd>@valor</dd>
+                                                }
+                                            </dl>
+                                            @foreach (var a in d.Avisos)
+                                            {
+                                                <div class="cia-nota" role="note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>@a</span></div>
+                                            }
+                                            <p class="cia-doc__pie">Todavía no se grabó nada: revisalo en la pantalla de carga y grabalo desde ahí.</p>
+                                        }
+                                        <div class="cia-acciones">
+                                            <AlfaButton Variant="@(d.Leido ? AlfaButtonVariant.Primary : AlfaButtonVariant.Secondary)" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="_ => AbrirDocumento(d)">@d.TextoAbrir</AlfaButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </article>
+                        }
+                        @if (_procesandoDoc is not null)
+                        {
+                            <article class="cia-mensaje">
+                                <div class="cia-pregunta"><i class="bi bi-paperclip" aria-hidden="true"></i> @_procesandoDoc</div>
+                                <div class="cia-respuesta">
+                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> @(_progresoDoc.Length > 0 ? _progresoDoc : "Leyendo el archivo…")</span></div>
+                                </div>
+                            </article>
+                        }
                     </div>
 
                     <div class="cia-composer">
@@ -340,6 +390,31 @@
                                     <span class="cia-caja__ayuda">Solo datos de esta base · importes netos de IVA · Ctrl+Enter para enviar · o tocá el micrófono y preguntá hablando</span>
                                 }
                                 <div class="cia-caja__acciones">
+                                    @if (_accionesDoc.Count > 0)
+                                    {
+                                        <div class="cia-adjuntar">
+                                            <button type="button" class="cia-mic" disabled="@(BloqueaAdjuntar)" title="Adjuntar un comprobante para cargarlo"
+                                                    aria-label="Adjuntar un comprobante para cargarlo" aria-expanded="@(_mostrarAdjuntar ? "true" : "false")"
+                                                    @onclick="() => _mostrarAdjuntar = !_mostrarAdjuntar">
+                                                <i class="bi bi-paperclip" aria-hidden="true"></i>
+                                            </button>
+                                            @if (_mostrarAdjuntar)
+                                            {
+                                                <div class="cia-adjuntar__menu" role="menu" aria-label="Qué hacer con el archivo">
+                                                    @foreach (var a in _accionesDoc)
+                                                    {
+                                                        <label class="cia-adjuntar__opcion" role="menuitem">
+                                                            <i class="bi @a.Icono" aria-hidden="true"></i>
+                                                            <span><strong>@a.Titulo</strong><small>@a.Descripcion</small></span>
+                                                            <InputFile @key="@($"{a.Clave}-{_versionAdjunto}")" class="visually-hidden" multiple accept="@a.Acepta"
+                                                                       disabled="@(BloqueaAdjuntar)" OnChange="e => AdjuntarAsync(a, e)" />
+                                                        </label>
+                                                    }
+                                                    <p class="cia-adjuntar__nota">Varias fotos o archivos juntos se toman como páginas del mismo comprobante. La IA lo lee y arma el borrador; lo grabás vos.</p>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
                                     <button type="button" class="cia-mic @(_grabando ? "cia-mic--grabando" : null)" disabled="@(_ocupado || _transcribiendo)"
                                             title="@(_grabando ? "Detener y pasar a texto" : "Hacer la pregunta con un audio")"
                                             aria-label="@(_grabando ? "Detener la grabación y pasarla a texto" : "Hacer la pregunta con un audio")"
@@ -453,8 +528,97 @@
         var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
         if (!r.Success) { _feedback = r.Feedback; _ctx = new ConsultasIaContextoDto { Motivo = r.Feedback?.Message }; UpdateHeader(); return; }
         _ctx = r.Value;
-        if (_ctx!.Disponible) await RecargarListasAsync();
+        if (_ctx!.Disponible)
+        {
+            await RecargarListasAsync();
+            var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Consultas con IA");
+            if (acciones.Success) _accionesDoc = acciones.Value!.ToList();
+        }
         UpdateHeader();
+    }
+
+    // ---- archivos adjuntos ---------------------------------------------------------------------------------------
+    // Un comprobante adjunto se lee con el lector que ya usa su pantalla y se abre ahí con el borrador completo:
+    // la IA propone, el usuario revisa y graba. Las acciones dependen de los permisos y módulos del usuario.
+    private List<ConsultasIaAccionDocumentoDto> _accionesDoc = [];
+    private readonly List<ConsultasIaDocumentoResultadoDto> _documentos = [];
+    private bool _mostrarAdjuntar;
+    private string? _procesandoDoc;
+    private string _progresoDoc = string.Empty;
+    private int _versionAdjunto;
+    private bool BloqueaAdjuntar => _ocupado || _grabando || _transcribiendo || _procesandoDoc is not null;
+
+    private async Task AdjuntarAsync(ConsultasIaAccionDocumentoDto accion, InputFileChangeEventArgs e)
+    {
+        if (_ocupado || _grabando || _transcribiendo || _procesandoDoc is not null) return;
+        var archivos = e.GetMultipleFiles(ConsultasIaDocumentosService.MaxArchivos + 1);
+        if (archivos.Count == 0) return;
+        _mostrarAdjuntar = false; _feedback = null;
+        if (archivos.Count > ConsultasIaDocumentosService.MaxArchivos)
+        {
+            _feedback = AppUiMessage.Warning("Demasiados archivos", $"Adjuntá hasta {ConsultasIaDocumentosService.MaxArchivos} archivos del mismo comprobante.");
+            _versionAdjunto++;
+            return;
+        }
+        _procesandoDoc = string.Join(", ", archivos.Select(a => a.Name)); _progresoDoc = "Preparando el archivo…";
+        UpdateHeader();
+        StateHasChanged();
+        var subidos = new List<InterfacesCrearAdjuntoRequest>();
+        try
+        {
+            var r = await UiOps.RunAsync(async () =>
+            {
+                var maximo = (await Configuracion.GetUploadSettingsAsync()).TamanoMaximoBytes;
+                foreach (var original in archivos)
+                {
+                    var f = await ReducirFotoAsync(original);
+                    if (f.Size > maximo)
+                        throw new InvalidOperationException($"El archivo {original.Name} pesa {f.Size / 1048576.0:0.#} MB y el máximo permitido es {maximo / 1048576} MB.");
+                    await using var origen = f.OpenReadStream(maximo);
+                    var ms = new MemoryStream();
+                    await origen.CopyToAsync(ms);
+                    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ms.ToArray())).ToLowerInvariant();
+                    ms.Position = 0;
+                    subidos.Add(new() { NombreArchivo = f.Name, MimeType = f.ContentType, TamanoBytes = f.Size, Contenido = ms, ContentHash = hash });
+                }
+                return await Documentos.ProcesarAsync(accion.Clave, subidos, async m => { _progresoDoc = m; await InvokeAsync(StateHasChanged); });
+            }, "No se pudo leer el archivo");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            _documentos.Add(r.Value!);
+        }
+        finally
+        {
+            foreach (var s in subidos) await s.Contenido.DisposeAsync();
+            _procesandoDoc = null; _progresoDoc = string.Empty; _versionAdjunto++;
+            UpdateHeader();
+        }
+    }
+
+    private void AbrirDocumento(ConsultasIaDocumentoResultadoDto d)
+    {
+        var partes = d.Ruta.Split('?', 2);
+        Nav.NavigateTo(RouteContext.BuildRoute(partes[0]) + (partes.Length > 1 ? "?" + partes[1] : string.Empty));
+    }
+
+    /// <summary>Fotos del celular: se achican en el navegador a JPEG de hasta 2400 px, como en Carga de compras.</summary>
+    private static async Task<IBrowserFile> ReducirFotoAsync(IBrowserFile f)
+    {
+        if (!f.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || f.Size <= 1_500_000) return f;
+        try
+        {
+            var reducida = await f.RequestImageFileAsync("image/jpeg", 2400, 2400);
+            return reducida.Size > 0 && reducida.Size < f.Size ? new FotoReducida(reducida, Path.ChangeExtension(f.Name, ".jpg")) : f;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return f; }
+    }
+
+    private sealed class FotoReducida(IBrowserFile f, string nombre) : IBrowserFile
+    {
+        public string Name => nombre;
+        public DateTimeOffset LastModified => f.LastModified;
+        public long Size => f.Size;
+        public string ContentType => "image/jpeg";
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => f.OpenReadStream(maxAllowedSize, cancellationToken);
     }
 
     private async Task RecargarListasAsync()
@@ -477,7 +641,7 @@
     // ---- navegación ----------------------------------------------------------------------------------------------
     private Task NuevaConsulta()
     {
-        _actual = null; _mensajes = []; _frecuente = null; _pregunta = string.Empty; _tablasCompletas.Clear();
+        _actual = null; _mensajes = []; _frecuente = null; _pregunta = string.Empty; _tablasCompletas.Clear(); _documentos.Clear();
         _proyectoNueva = _filtroProyecto?.ToString() ?? string.Empty;
         UpdateHeader();
         return Task.CompletedTask;
@@ -491,7 +655,7 @@
         _frecuente = null;
         var r = await UiOps.RunAsync(() => Service.GetMensajesAsync(c.IdConversacion), "No se pudo abrir la consulta");
         if (!r.Success) { _feedback = r.Feedback; return; }
-        _actual = c; _mensajes = r.Value!.ToList(); _tablasCompletas.Clear();
+        _actual = c; _mensajes = r.Value!.ToList(); _tablasCompletas.Clear(); _documentos.Clear();
     }
 
     private async Task AbrirFrecuenteAsync(ConsultasIaFrecuenteDto f)

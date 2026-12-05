@@ -109,3 +109,25 @@ La base tiene que tener fila en `MCP_BASE`, con `Habilitada=1`, el login `mcp_ro
 - Gráficos en las respuestas.
 - Compartir una consulta con otros usuarios.
 - Programar las frecuentes por mail.
+
+## Comprobantes adjuntos (05-12-2026)
+
+Con el clip del cuadro de consulta el usuario adjunta un archivo y elige qué hacer con él. La IA **no graba nada**:
+lee el archivo con el lector que ya usa la pantalla correspondiente, muestra un resumen en el chat y ofrece abrir esa
+pantalla con el borrador completo para revisarlo y grabarlo con todas sus validaciones.
+
+- Servicio: `Services/ConsultasIa/ConsultasIaDocumentosService.cs` (`IConsultasIaDocumentosService`).
+- Cada acción se ofrece solo si el usuario ve la ruta en el menú (`IMenuService.GetNodeByRouteAsync`: permiso +
+  módulo contratado) y tiene los permisos propios de la acción. Además exige Consultas IA habilitado
+  (`IConsultasIaService.ControlarAccesoAsync`). No consume créditos de Consultas IA: la lectura es la misma de Carga de compras.
+- **Etapa 1 – Comprobante de compra** (`COMPRA`): ruta `/compras/carga` + permiso `D016004` (Recepción documental).
+  Usa `CompraCargaService.LeerArchivosAsync(..., unSoloComprobante: true)` (sube a Recepción documental y lee con IA;
+  varios archivos = páginas del mismo comprobante) y `OrigenAsync` para el resumen (proveedor, comprobante, fecha,
+  total, renglones reconocidos, aviso si ya está registrado). El botón abre `/compras/carga?documento={id}`.
+- El resultado se muestra en el hilo pero no se guarda en el historial de la conversación (el documento queda en
+  Recepción documental).
+
+Próximas etapas (mismo patrón, una acción por pantalla existente): extracto bancario → conciliación bancaria,
+liquidación de tarjeta → conciliación de tarjetas, lista de precios del proveedor → borrador de precios,
+maestros (artículos/clientes/proveedores) → importación correspondiente. Ventas/presupuestos: la IA arma el
+borrador y se abre la pantalla de carga; nunca emite comprobantes por su cuenta.

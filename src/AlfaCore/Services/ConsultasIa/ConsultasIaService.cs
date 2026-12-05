@@ -38,6 +38,8 @@ public interface IConsultasIaService
     /// transcripción. No graba nada en el historial.
     /// </summary>
     Task<string> TranscribirPreguntaAsync(byte[] audio, string mimeType, CancellationToken ct = default);
+    /// <summary>Módulo contratado y usuario habilitado: lo exigen también las acciones con archivos adjuntos.</summary>
+    Task ControlarAccesoAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<ConsultasIaFrecuenteDto>> GetFrecuentesAsync(CancellationToken ct = default);
     Task<int> GuardarFrecuenteAsync(int idMensaje, string nombre, CancellationToken ct = default);
@@ -266,6 +268,13 @@ public sealed partial class ConsultasIaService(
 
     /// <summary>Tope del audio de una pregunta: 2 minutos de opus pesan ~1 MB; esto deja margen sin llegar al de OpenAI.</summary>
     internal const int MaxBytesAudioPregunta = 8 * 1024 * 1024;
+
+    public async Task ControlarAccesoAsync(CancellationToken ct = default)
+    {
+        await ControlarModuloAsync(ct);
+        if (!(await config.GetPermisosAsync(ct)).PuedeUsar)
+            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+    }
 
     public async Task<string> TranscribirPreguntaAsync(byte[] audio, string mimeType, CancellationToken ct = default)
     {

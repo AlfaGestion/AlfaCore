@@ -619,6 +619,7 @@ public class Program
             builder.Services.AddScoped(tipo);
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaConfigService, AlfaCore.Services.ConsultasIa.ConsultasIaConfigService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaDocumentosService, AlfaCore.Services.ConsultasIa.ConsultasIaDocumentosService>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();
         if (!builder.Configuration.GetValue("ProcesosSegundoPlano:Deshabilitados", false))
