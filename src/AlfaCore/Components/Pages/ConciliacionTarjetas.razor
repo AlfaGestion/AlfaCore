@@ -3,6 +3,7 @@
 @using System.Globalization
 @using AlfaCore.Services
 @inject ConciliacionTarjetasService Servicio
+@inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos TraspasosIa
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
 @inject ISessionService Sesiones
@@ -391,6 +392,8 @@
 @code {
     [SupplyParameterFromQuery(Name="importacion")] public long? ImportacionRecepcion {get;set;}
     [SupplyParameterFromQuery(Name="analisis")] public long? AnalisisRecepcion {get;set;}
+    /// <summary>Liquidación que ya se leyó en Consultas con IA: se carga como si el usuario la hubiera elegido.</summary>
+    [SupplyParameterFromQuery(Name="desdeIa")] public Guid? DesdeIa {get;set;}
     private string _tab="importar",_cuenta="",_sucursalImportar="",_motivo="";
     private bool _busy,_disposed,_recordar=true,_confirmar,_ordenResumenImporte,_ordenAlfaImporte,_descResumen,_descAlfa;
     private long? _desconciliar;
@@ -466,6 +469,16 @@
             var importacion=_importaciones.FirstOrDefault(i=>i.Id==id)??await Servicio.ObtenerImportacionAsync(id,ct);
             var criterios=await Servicio.CriteriosIaAsync(ct);await AbrirCore(importacion,ct,criterios.Dias);
             if(AnalisisRecepcion is {} analisis){_analisisGuardado=new(analisis,DateTime.UtcNow);await RecuperarAnalisisCore(ct);}
+        }
+        else if(DesdeIa is Guid desdeIa)
+        {
+            if(TraspasosIa.Ver<ConsultasIaArchivoTraspaso>(desdeIa,Sesiones.GetActiveSession()?.BaseId,Usuarios.CurrentUser?.UserName??"") is {} a)
+            {
+                _tab="importar";_archivo=new(a.Nombre,a.Contenido);
+                _lectura=await Servicio.LeerAsync(_archivo,ct);_cuenta=_lectura.CuentaSugerida;_sucursalImportar=_lectura.SucursalSugerida;
+                _feedback=AppUiMessage.Info("Liquidación desde Consultas con IA","Revisá la cuenta sugerida y la sucursal, y tocá Importar.");
+            }
+            else _feedback=AppUiMessage.Warning("Liquidación no disponible","La liquidación de Consultas con IA venció (30 minutos). Volvé a adjuntarla o elegila acá.");
         }
     });
     private string _ultimoHeader="";

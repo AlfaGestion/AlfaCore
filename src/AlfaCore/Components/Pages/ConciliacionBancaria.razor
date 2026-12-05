@@ -7,6 +7,7 @@
 @using AlfaCore.ConciliacionBancaria.Application.DTOs
 @using AlfaCore.ConciliacionBancaria.Application.Services
 @inject ConciliacionBancariaService Servicio
+@inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos TraspasosIa
 @inject CobranzasService Cobranzas
 @inject OrdenPagoService Pagos
 @inject IAppUiOperationService UiOps
@@ -747,10 +748,23 @@
         Usuarios.StateChanged += CambiarSesion;
         PublicarHeader();
     }
+    /// <summary>Extracto que ya se leyó en Consultas con IA: se carga como si el usuario lo hubiera elegido.</summary>
+    [SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
     protected override async Task OnInitializedAsync() => await Operar(async ct =>
     {
         _cuentas = await Servicio.CuentasAsync(ct);
         _importaciones = await Servicio.ImportacionesAsync(1, ct);
+        if (DesdeIa is Guid desdeIa)
+        {
+            if (TraspasosIa.Ver<ConsultasIaArchivoTraspaso>(desdeIa, Sesiones.GetActiveSession()?.BaseId, _usuarioActual) is { } a)
+            {
+                _archivo = new(a.Nombre, a.Contenido);
+                _lecturaMensaje = "Leyendo archivo…";
+                await Leer(ct);
+                _feedback = AppUiMessage.Info("Extracto desde Consultas con IA", "Revisá el banco y la cuenta, y procesá el archivo.");
+            }
+            else _feedback = AppUiMessage.Warning("Extracto no disponible", "El extracto de Consultas con IA venció (30 minutos). Volvé a adjuntarlo o elegilo acá.");
+        }
     });
     protected override void OnAfterRender(bool firstRender) { if (firstRender) PublicarHeader(); }
 

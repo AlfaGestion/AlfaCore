@@ -127,8 +127,14 @@ pantalla con el borrador completo para revisarlo y grabarlo con todas sus valida
 - El resultado se muestra en el hilo pero no se guarda en el historial de la conversación (el documento queda en
   Recepción documental).
 
-Próximas etapas (mismo patrón, una acción por pantalla existente): extracto bancario → conciliación bancaria,
-liquidación de tarjeta → conciliación de tarjetas, lista de precios del proveedor → borrador de precios,
+- **Etapa 2 – Extracto bancario** (`EXTRACTO`, ruta `/caja-bancos/conciliacion-bancaria`) y **liquidación de tarjeta**
+  (`TARJETA`, ruta `/caja-bancos/conciliacion-tarjetas`): un archivo por vez, leído con el lector de su pantalla
+  (`ConciliacionBancariaService.LeerAsync` / `ConciliacionTarjetasService.LeerAsync`) para el resumen (banco, movimientos,
+  período, ingresos/egresos; tarjeta, cupones, bruto/neto, cuenta sugerida). El archivo pasa a la pantalla por
+  `ConsultasIaTraspasos` (`?desdeIa=`, `Ver`: no se consume, por el prerender y las recargas; vence a los 30 minutos)
+  y ahí el usuario confirma banco/cuenta/sucursal y procesa o importa como siempre.
+
+Próximas etapas (mismo patrón, una acción por pantalla existente): lista de precios del proveedor → borrador de precios,
 maestros (artículos/clientes/proveedores) → importación correspondiente. Ventas/presupuestos: la IA arma el
 borrador y se abre la pantalla de carga; nunca emite comprobantes por su cuenta.
 

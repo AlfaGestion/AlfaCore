@@ -310,6 +310,8 @@ public sealed record ConsultasIaRespuestaDto(int IdConversacion, ConsultasIaMens
 public static class ConsultasIaAccionesDocumento
 {
     public const string CargarCompra = "COMPRA";
+    public const string ExtractoBancario = "EXTRACTO";
+    public const string LiquidacionTarjeta = "TARJETA";
 }
 
 public sealed record ConsultasIaAccionDocumentoDto(string Clave, string Titulo, string Descripcion, string Icono, string Acepta);
@@ -329,3 +331,6 @@ public sealed class ConsultasIaDocumentoResultadoDto
     public string Ruta { get; init; } = string.Empty;
     public string TextoAbrir { get; init; } = string.Empty;
 }
+
+/// <summary>Archivo que Consultas con IA ya leyó y pasa a su pantalla (extracto bancario, liquidación de tarjeta).</summary>
+public sealed record ConsultasIaArchivoTraspaso(string Nombre, byte[] Contenido);

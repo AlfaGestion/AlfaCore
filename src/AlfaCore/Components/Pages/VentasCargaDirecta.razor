@@ -598,7 +598,7 @@
     // Llega por un código de un solo uso: la pantalla queda como si el usuario lo hubiera cargado y lo graba él.
     private async Task AplicarPresupuestoIaAsync(Guid id)
     {
-        var p = TraspasosIa.Tomar(id, _baseInicial, _usuarioInicial);
+        var p = TraspasosIa.Tomar<AlfaCore.Models.ConsultasIaPresupuestoDto>(id, _baseInicial, _usuarioInicial);
         // Se saca el código de la dirección: recargar la página no tiene que volver a pedirlo.
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("desdeIa", (string?)null), replace: true);
         if (p is null)

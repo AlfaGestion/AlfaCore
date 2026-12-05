@@ -305,28 +305,36 @@ public sealed class ConsultasIaPresupuestoService(IMenuService menu, ICargaCompr
 }
 
 /// <summary>
-/// Pasa un presupuesto preparado por la IA a Carga directa sin tocar el borrador que esa pantalla guarda en el navegador:
-/// un código de un solo uso, válido 30 minutos y solo para el mismo usuario y base.
+/// Pasa lo que preparó Consultas con IA (un presupuesto, un archivo leído) a la pantalla que lo termina, sin tocar lo que esa
+/// pantalla guarda en el navegador: un código válido 30 minutos y solo para el mismo usuario y base.
 /// </summary>
 public sealed class ConsultasIaTraspasos
 {
     private static readonly TimeSpan Vigencia = TimeSpan.FromMinutes(30);
-    private readonly ConcurrentDictionary<Guid, (int? Base, string Usuario, ConsultasIaPresupuestoDto Presupuesto, DateTime Vence)> _pendientes = new();
+    private const int MaxPendientes = 200;
+    private readonly ConcurrentDictionary<Guid, (int? Base, string Usuario, object Dato, DateTime Vence)> _pendientes = new();
 
-    public Guid Guardar(int? idBase, string usuario, ConsultasIaPresupuestoDto presupuesto)
+    public Guid Guardar<T>(int? idBase, string usuario, T dato) where T : class
     {
         var ahora = DateTime.UtcNow;
         foreach (var (k, v) in _pendientes)
             if (v.Vence < ahora) _pendientes.TryRemove(k, out _);
+        // Tope de memoria (los archivos pesan): se descartan los más viejos.
+        foreach (var k in _pendientes.OrderBy(x => x.Value.Vence).Take(Math.Max(0, _pendientes.Count - MaxPendientes + 1)).Select(x => x.Key).ToList())
+            _pendientes.TryRemove(k, out _);
         var id = Guid.NewGuid();
-        _pendientes[id] = (idBase, usuario.Trim(), presupuesto, ahora.Add(Vigencia));
+        _pendientes[id] = (idBase, usuario.Trim(), dato, ahora.Add(Vigencia));
         return id;
     }
 
-    public ConsultasIaPresupuestoDto? Tomar(Guid id, int? idBase, string usuario)
-    {
-        if (!_pendientes.TryRemove(id, out var p)) return null;
-        return p.Vence >= DateTime.UtcNow && p.Base == idBase && string.Equals(p.Usuario, usuario.Trim(), StringComparison.OrdinalIgnoreCase)
-            ? p.Presupuesto : null;
-    }
+    /// <summary>Lo toma y lo borra (un solo uso).</summary>
+    public T? Tomar<T>(Guid id, int? idBase, string usuario) where T : class
+        => _pendientes.TryRemove(id, out var p) && Valido(p, idBase, usuario) ? p.Dato as T : null;
+
+    /// <summary>Lo lee sin borrarlo: para pantallas que pueden inicializarse dos veces (prerender) o recargarse.</summary>
+    public T? Ver<T>(Guid id, int? idBase, string usuario) where T : class
+        => _pendientes.TryGetValue(id, out var p) && Valido(p, idBase, usuario) ? p.Dato as T : null;
+
+    private static bool Valido((int? Base, string Usuario, object Dato, DateTime Vence) p, int? idBase, string usuario)
+        => p.Vence >= DateTime.UtcNow && p.Base == idBase && string.Equals(p.Usuario, usuario.Trim(), StringComparison.OrdinalIgnoreCase);
 }

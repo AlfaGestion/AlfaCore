@@ -251,7 +251,7 @@
                                 <p>Preguntá por ventas, compras, stock, clientes, proveedores o deudas de esta base. Las respuestas salen de tus datos, con importes netos de IVA.</p>
                                 @if (_accionesDoc.Count > 0)
                                 {
-                                    <p>También podés adjuntar un comprobante con el <i class="bi bi-paperclip" aria-label="clip"></i> y la IA lo lee y te arma la carga para que la revises y grabes.</p>
+                                    <p>También podés adjuntar un archivo con el <i class="bi bi-paperclip" aria-label="clip"></i> (una factura de compra, un extracto, una liquidación de tarjeta) y la IA lo lee y te lo deja listo para revisar.</p>
                                 }
                             </div>
                         }
@@ -404,8 +404,8 @@
                                     @if (_accionesDoc.Count > 0)
                                     {
                                         <div class="cia-adjuntar">
-                                            <button type="button" class="cia-mic" disabled="@(BloqueaAdjuntar)" title="Adjuntar un comprobante para cargarlo"
-                                                    aria-label="Adjuntar un comprobante para cargarlo" aria-expanded="@(_mostrarAdjuntar ? "true" : "false")"
+                                            <button type="button" class="cia-mic" disabled="@(BloqueaAdjuntar)" title="Adjuntar un archivo (comprobante, extracto, liquidación)"
+                                                    aria-label="Adjuntar un archivo para cargarlo o conciliarlo" aria-expanded="@(_mostrarAdjuntar ? "true" : "false")"
                                                     @onclick="() => _mostrarAdjuntar = !_mostrarAdjuntar">
                                                 <i class="bi bi-paperclip" aria-hidden="true"></i>
                                             </button>
@@ -421,7 +421,7 @@
                                                                        disabled="@(BloqueaAdjuntar)" OnChange="e => AdjuntarAsync(a, e)" />
                                                         </label>
                                                     }
-                                                    <p class="cia-adjuntar__nota">Varias fotos o archivos juntos se toman como páginas del mismo comprobante. La IA lo lee y arma el borrador; lo grabás vos.</p>
+                                                    <p class="cia-adjuntar__nota">En compras, varias fotos juntas son páginas del mismo comprobante. La IA lee y prepara; lo grabás o procesás vos en su pantalla.</p>
                                                 </div>
                                             }
                                         </div>

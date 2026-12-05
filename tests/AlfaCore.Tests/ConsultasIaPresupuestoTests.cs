@@ -23,15 +23,20 @@ public sealed class ConsultasIaPresupuestoTests
         var p = new ConsultasIaPresupuestoDto { Cliente = "100" };
 
         var id = t.Guardar(5, "favio", p);
-        Assert.Null(t.Tomar(id, 6, "favio")); // otra base: se descarta
-        Assert.Null(t.Tomar(id, 5, "favio")); // ya se consumió
+        Assert.Null(t.Tomar<ConsultasIaPresupuestoDto>(id, 6, "favio")); // otra base: se descarta
+        Assert.Null(t.Tomar<ConsultasIaPresupuestoDto>(id, 5, "favio")); // ya se consumió
 
         id = t.Guardar(5, "favio", p);
-        Assert.Null(t.Tomar(id, 5, "otro"));
+        Assert.Null(t.Tomar<ConsultasIaPresupuestoDto>(id, 5, "otro"));
 
         id = t.Guardar(5, "favio", p);
-        Assert.Same(p, t.Tomar(id, 5, "FAVIO"));
-        Assert.Null(t.Tomar(id, 5, "favio"));
+        Assert.Same(p, t.Tomar<ConsultasIaPresupuestoDto>(id, 5, "FAVIO"));
+        Assert.Null(t.Tomar<ConsultasIaPresupuestoDto>(id, 5, "favio"));
+
+        id = t.Guardar(5, "favio", p);
+        Assert.Same(p, t.Ver<ConsultasIaPresupuestoDto>(id, 5, "favio")); // ver no lo consume
+        Assert.Same(p, t.Ver<ConsultasIaPresupuestoDto>(id, 5, "favio"));
+        Assert.Null(t.Ver<ConsultasIaArchivoTraspaso>(id, 5, "favio")); // otro tipo
     }
 
     [Fact]
