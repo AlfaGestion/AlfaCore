@@ -78,10 +78,11 @@ internal static class ConsultasIaHerramientas
     };
 
     /// <summary>Herramientas en el formato "tools" de chat/completions.</summary>
-    public static JsonArray ParaOpenAi(bool conEmail = false)
+    public static JsonArray ParaOpenAi(bool conEmail = false, bool conPresupuesto = false)
     {
         var arr = new JsonArray { DefinicionAyuda() };
         if (conEmail) arr.Add(DefinicionEmail());
+        if (conPresupuesto) arr.Add(ConsultasIaPresupuestoService.Definicion());
         foreach (var d in Definiciones)
             arr.Add(new JsonObject
             {

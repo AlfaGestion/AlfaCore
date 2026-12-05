@@ -426,3 +426,18 @@
 .cia-doc dt { color: var(--alfa-text-secondary); font-weight: 500; }
 .cia-doc dd { margin: 0; }
 .cia-doc__pie { margin: 8px 0 0; color: var(--alfa-text-secondary); font-size: 12px; }
+
+/* Presupuesto preparado por la IA (2026-12-05) */
+.cia-presupuesto {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 10px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--alfa-border-default);
+    border-left: 3px solid var(--alfa-primary, #2563eb);
+    border-radius: 8px;
+    background: var(--alfa-bg-surface);
+}
+.cia-presupuesto > span { flex: 1 1 220px; }

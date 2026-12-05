@@ -1,0 +1,57 @@
+using AlfaCore.Models;
+using AlfaCore.Services.ConsultasIa;
+using Xunit;
+
+namespace AlfaCore.Tests;
+
+public sealed class ConsultasIaPresupuestoTests
+{
+    [Fact]
+    public void ElClienteSeEncuentraConLasPalabrasEnOtroOrdenYSinAcentos()
+    {
+        var palabras = ConsultasIaPresupuestoService.Palabras("Fernando López");
+        Assert.True(ConsultasIaPresupuestoService.TieneTodas("1234 LOPEZ FERNANDO", palabras));
+        Assert.True(ConsultasIaPresupuestoService.MismasPalabras("LOPEZ, FERNANDO", palabras));
+        Assert.False(ConsultasIaPresupuestoService.TieneTodas("LOPEZ MARIA", palabras));
+        Assert.False(ConsultasIaPresupuestoService.MismasPalabras("LOPEZ FERNANDO JOSE", palabras));
+    }
+
+    [Fact]
+    public void ElTraspasoEsDeUnSoloUsoYDelMismoUsuarioYBase()
+    {
+        var t = new ConsultasIaTraspasos();
+        var p = new ConsultasIaPresupuestoDto { Cliente = "100" };
+
+        var id = t.Guardar(5, "favio", p);
+        Assert.Null(t.Tomar(id, 6, "favio")); // otra base: se descarta
+        Assert.Null(t.Tomar(id, 5, "favio")); // ya se consumió
+
+        id = t.Guardar(5, "favio", p);
+        Assert.Null(t.Tomar(id, 5, "otro"));
+
+        id = t.Guardar(5, "favio", p);
+        Assert.Same(p, t.Tomar(id, 5, "FAVIO"));
+        Assert.Null(t.Tomar(id, 5, "favio"));
+    }
+
+    [Fact]
+    public void ElPromptPideAclararNetoOFinalSoloSiPuedeArmarPresupuestos()
+    {
+        var hoy = new DateTime(2026, 12, 5);
+        var con = ConsultasIaService.PromptSistema(true, hoy, null, presupuesto: true);
+        Assert.Contains("preparar_presupuesto", con);
+        Assert.Contains("más IVA o finales", con);
+        var sin = ConsultasIaService.PromptSistema(true, hoy, null);
+        Assert.DoesNotContain("preparar_presupuesto", sin);
+        Assert.Contains("no podés armar presupuestos", sin);
+    }
+
+    [Fact]
+    public void LaHerramientaSeOfreceSoloConAcceso()
+    {
+        static bool Tiene(System.Text.Json.Nodes.JsonArray a) =>
+            a.Any(x => x?["function"]?["name"]?.GetValue<string>() == ConsultasIaPresupuestoService.Herramienta);
+        Assert.True(Tiene(ConsultasIaHerramientas.ParaOpenAi(conPresupuesto: true)));
+        Assert.False(Tiene(ConsultasIaHerramientas.ParaOpenAi()));
+    }
+}

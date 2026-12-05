@@ -221,8 +221,34 @@ public sealed class ConsultasIaLlamadaDto
     public bool Truncado { get; set; }
     public List<string> Advertencias { get; set; } = [];
     public string? Error { get; set; }
+    /// <summary>Presupuesto que preparó la IA (preparar_presupuesto): se abre en Carga directa para revisarlo y grabarlo.</summary>
+    public ConsultasIaPresupuestoDto? Presupuesto { get; set; }
     /// <summary>Búsquedas intermedias (buscar_*): no se muestran como resultado si hubo otra herramienta.</summary>
     public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal);
+}
+
+/// <summary>Presupuesto (PR) armado por la IA a partir de un pedido en lenguaje natural (2026-12-05). No se graba:
+/// se abre en Carga directa con estos datos y el usuario lo revisa y lo graba ahí.</summary>
+public sealed class ConsultasIaPresupuestoDto
+{
+    public string Tc { get; set; } = "PR";
+    public string Cliente { get; set; } = string.Empty;
+    public string ClienteNombre { get; set; } = string.Empty;
+    public string Observaciones { get; set; } = string.Empty;
+    public List<ConsultasIaPresupuestoLineaDto> Lineas { get; set; } = [];
+}
+
+public sealed class ConsultasIaPresupuestoLineaDto
+{
+    /// <summary>Vacío en un renglón de "otros conceptos" (texto libre con precio).</summary>
+    public string Articulo { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    public decimal Cantidad { get; set; } = 1;
+    /// <summary>Precio unitario neto pedido por el usuario; null = el de la lista del cliente.</summary>
+    public decimal? PrecioNeto { get; set; }
+    /// <summary>Precio de lista del artículo al prepararlo (para mostrarlo hasta que la pantalla lo recalcule).</summary>
+    public decimal PrecioListaNeto { get; set; }
+    public decimal TasaIva { get; set; }
 }
 
 public sealed class ConsultasIaFrecuenteDto

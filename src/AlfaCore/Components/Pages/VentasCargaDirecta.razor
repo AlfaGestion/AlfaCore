@@ -13,6 +13,7 @@
 @inject ICatalogosClienteSessionService CatalogoClienteSession
 @inject IPortalClienteService PortalClienteSvc
 @inject ICentralBasesService CentralBasesSvc
+@inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos TraspasosIa
 @implements IDisposable
 
 <PageTitle>@(PortalMode ? "Nuevo pedido | Portal Cliente" : "Carga directa | AlfaCore")</PageTitle>
@@ -418,6 +419,8 @@
     private int? _baseInicial;
     private string _usuarioInicial = "";
     [Parameter, SupplyParameterFromQuery(Name = "editar")] public int? EditarPedidoId { get; set; }
+    /// <summary>Presupuesto preparado en Consultas con IA (código de un solo uso de ConsultasIaTraspasos).</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
     [Parameter] public bool PortalModeOverride { get; set; }
     [Parameter] public EventCallback OnPortalClosed { get; set; }
 
@@ -586,8 +589,53 @@
         if (_jsListo && _contexto is not null && !_borradorRevisado)
         {
             _borradorRevisado = true;
-            await RestaurarBorradorAsync();
+            if (!PortalMode && DesdeIa is Guid desdeIa) await AplicarPresupuestoIaAsync(desdeIa);
+            else await RestaurarBorradorAsync();
         }
+    }
+
+    // ---- Presupuesto preparado por Consultas con IA (2026-12-05) ----
+    // Llega por un código de un solo uso: la pantalla queda como si el usuario lo hubiera cargado y lo graba él.
+    private async Task AplicarPresupuestoIaAsync(Guid id)
+    {
+        var p = TraspasosIa.Tomar(id, _baseInicial, _usuarioInicial);
+        // Se saca el código de la dirección: recargar la página no tiene que volver a pedirlo.
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("desdeIa", (string?)null), replace: true);
+        if (p is null)
+        {
+            _feedback = AppUiMessage.Warning("Presupuesto no disponible", "El presupuesto de Consultas con IA ya se abrió o venció (30 minutos). Volvé a abrirlo desde la consulta.");
+            await RestaurarBorradorAsync();
+            return;
+        }
+        if (_contexto is null) return;
+        var habiaCarga = false;
+        try { habiaCarga = !string.IsNullOrWhiteSpace(await Js.InvokeAsync<string?>("localStorage.getItem", BorradorKey)); } catch { }
+        _draft = new CargaComprobantesDirecta { Tc = p.Tc, Cliente = p.Cliente, UnidadNegocio = _contexto.UnidadNegocio, Observaciones = p.Observaciones };
+        _articulos = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in p.Lineas)
+        {
+            if (l.Articulo.Length == 0)
+            {
+                _draft.Lineas.Add(new() { Concepto = l.Descripcion, Cantidad = l.Cantidad, PrecioUnitarioNeto = l.PrecioNeto ?? 0 });
+                continue;
+            }
+            _draft.Lineas.Add(new() { Articulo = l.Articulo, Cantidad = l.Cantidad, PrecioUnitarioNeto = l.PrecioNeto });
+            _articulos[l.Articulo] = new CrmCotizacionArticuloDto
+            {
+                IdArticulo = l.Articulo, Codigo = l.Articulo, Descripcion = l.Descripcion, TasaIva = l.TasaIva,
+                PrecioUnitarioNeto = l.PrecioListaNeto, PrecioUnitarioConIva = Math.Round(l.PrecioListaNeto * (1 + l.TasaIva / 100m), 2)
+            };
+        }
+        _cliente = new() { Codigo = p.Cliente, Descripcion = p.ClienteNombre };
+        _clienteTexto = $"{_cliente.Codigo} · {_cliente.Descripcion}";
+        _talonario = null; _operacion = Guid.NewGuid(); _intento = false; _plan = null; _resultado = null;
+        AplicarDefaultsUnidad();
+        await CargarClienteResumenAsync();
+        await GuardarBorradorAsync();
+        _ = RefrescarPreciosListaAsync();
+        _feedback = AppUiMessage.Info("Presupuesto preparado por la IA",
+            "Revisá cliente, renglones y precios antes de grabar." + (habiaCarga ? " Reemplazó la carga que tenías sin terminar en esta pantalla." : ""));
+        UpdateHeader(); StateHasChanged();
     }
 
     private async Task RestaurarSesionPortalAsync()

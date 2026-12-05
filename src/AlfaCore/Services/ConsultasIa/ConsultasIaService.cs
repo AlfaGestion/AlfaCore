@@ -360,7 +360,10 @@ public sealed partial class ConsultasIaService(
                 if (!await ConsultasIaConfigService.TieneEmailAsync(cn, ct)) email = EmailEnPrompt.SoloBoton;
         var sw = Stopwatch.StartNew();
         var negocio = await rubros.GetContextoIaAsync(session.GetActiveSession()?.BaseId ?? 0, ct);
-        var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct);
+        var presupuestos = servicios.GetService<IConsultasIaPresupuestoService>();
+        var conPresupuesto = presupuestos is not null && await presupuestos.DisponibleAsync(ct);
+        var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
+            conPresupuesto ? presupuestos : null);
         sw.Stop();
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
 
@@ -653,9 +656,9 @@ public sealed partial class ConsultasIaService(
     }
 
     private async Task<ResultadoChat> ConversarAsync(string apiKey, string modelo, string pregunta, IReadOnlyList<(string Pregunta, string? Respuesta)> historial,
-        bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct)
+        bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null)
     {
-        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio) } };
+        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio, presupuestos is not null) } };
         ConsultasIaEmailDto? preparado = null;
         ResultadoChat Fin(ResultadoChat r) { r.Email = preparado; return r; }
         foreach (var (p, r) in historial)
@@ -680,7 +683,7 @@ public sealed partial class ConsultasIaService(
                 {
                     ["model"] = modelo,
                     ["messages"] = mensajes.DeepClone(),
-                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia),
+                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null),
                     // En la última ronda tiene que contestar con lo que ya tiene.
                     ["tool_choice"] = ronda == MaxRondas ? "none" : "auto"
                 };
@@ -727,6 +730,14 @@ public sealed partial class ConsultasIaService(
                         var (respuestaEmail, dto) = PrepararEmail(argsTexto);
                         preparado = dto ?? preparado;
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = respuestaEmail });
+                        continue;
+                    }
+                    if (nombre == ConsultasIaPresupuestoService.Herramienta && presupuestos is not null)
+                    {
+                        // No se graba: queda preparado para abrirlo en Carga directa.
+                        var (paraModeloPresupuesto, llamadaPresupuesto) = await presupuestos.PrepararAsync(argsTexto, ct);
+                        llamadas.Add(llamadaPresupuesto);
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloPresupuesto });
                         continue;
                     }
                     if (nombre == ConsultasIaHerramientas.BuscarAyuda)
@@ -805,7 +816,8 @@ public sealed partial class ConsultasIaService(
         }
     }
 
-    internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa, EmailEnPrompt email = EmailEnPrompt.NoHabilitado, string? negocio = null)
+    internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa, EmailEnPrompt email = EmailEnPrompt.NoHabilitado, string? negocio = null,
+        bool presupuesto = false)
     {
         var es = CultureInfo.GetCultureInfo("es-AR");
         var sb = new StringBuilder();
@@ -859,6 +871,9 @@ public sealed partial class ConsultasIaService(
                 "- En esta base no está habilitado el envío de emails desde Consultas con IA. Si el usuario lo pide, decile que puede bajar la tabla " +
                 "con 'Exportar a Excel' y que el envío lo habilita quien administra el sistema en la configuración."
         });
+        sb.AppendLine(presupuesto
+            ? ConsultasIaPresupuestoService.ReglasPrompt
+            : "- Vos no podés armar presupuestos para este usuario. Si lo pide, decile que lo cargue en Ventas > Carga de comprobantes (o que le pida acceso a quien administra el sistema).");
         return sb.ToString();
     }
 

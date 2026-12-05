@@ -131,3 +131,23 @@ Próximas etapas (mismo patrón, una acción por pantalla existente): extracto b
 liquidación de tarjeta → conciliación de tarjetas, lista de precios del proveedor → borrador de precios,
 maestros (artículos/clientes/proveedores) → importación correspondiente. Ventas/presupuestos: la IA arma el
 borrador y se abre la pantalla de carga; nunca emite comprobantes por su cuenta.
+
+## Presupuestos desde el chat (05-12-2026)
+
+"Hacele un presupuesto a Fernando López por un sistema de gestión a 100000": la IA llama a `preparar_presupuesto`
+(`Services/ConsultasIa/ConsultasIaPresupuestoService.cs`). No graba nada: arma un presupuesto **PR de Carga directa**
+y el usuario lo abre con **"Abrir en Carga directa"**, lo revisa y lo graba ahí.
+
+- Se ofrece solo si el usuario ve Carga directa en su menú (`/ventas/carga-comprobantes/nuevo` o `/ventas/carga-comprobantes`)
+  y la base tiene talonario PR para la carga directa.
+- **Neto o final:** si el usuario dio precios y no dijo si son más IVA o finales, la IA tiene que preguntarlo. Lo exige el
+  servidor: sin `precio_tipo` neto/final no se arma. Los finales se pasan a neto con la alícuota del artículo o la general.
+- Cliente: búsqueda de Carga directa; si no aparece con el texto completo, por la palabra más larga exigiendo todas
+  ("Fernando López" = "LOPEZ FERNANDO"). Varios candidatos: la IA muestra las opciones y pregunta.
+- Renglones: código exacto o búsqueda de artículos de Carga directa. Sin artículo y con precio va como **concepto libre**;
+  sin artículo ni precio, la IA pregunta. Un precio pedido en un artículo se aplica como precio editado del renglón
+  (solo si el usuario tiene permiso de editar precios; si no, queda el de lista con aviso).
+- Traspaso a la pantalla: `ConsultasIaTraspasos` (singleton) guarda el borrador con un código de un solo uso, 30 minutos,
+  mismo usuario y base. Carga directa lo toma con `?desdeIa=` y no restaura el borrador del navegador (avisa si lo reemplazó).
+- El resultado queda en el historial de la consulta (tabla de renglones + botón), dentro de `HerramientasJson`.
+  No se puede guardar como consulta frecuente.

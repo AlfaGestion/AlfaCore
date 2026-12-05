@@ -7,6 +7,9 @@
 @inject IConsultasIaService Service
 @inject IConsultasIaDocumentosService Documentos
 @inject IInterfacesConfigService Configuracion
+@inject ConsultasIaTraspasos Traspasos
+@inject ISessionService Sesiones
+@inject IAppUserSessionService Usuarios
 @inject IAppUiOperationService UiOps
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
@@ -278,9 +281,17 @@
                                             {
                                                 @EmailPreparado(m, em)
                                             }
+                                            @foreach (var pr in m.Herramientas.Where(h => h.Error is null && h.Presupuesto is not null).Select(h => h.Presupuesto!))
+                                            {
+                                                <div class="cia-presupuesto">
+                                                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                                                    <span>Presupuesto para <strong>@pr.ClienteNombre</strong> listo para revisar. Todavía no está grabado.</span>
+                                                    <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="_ => AbrirPresupuesto(pr)">Abrir en Carga directa</AlfaButton>
+                                                </div>
+                                            }
                                             <div class="cia-acciones">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-clipboard" OnClick="_ => CopiarAsync(m)">Copiar</AlfaButton>
-                                                @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda))
+                                                @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda && h.Presupuesto is null))
                                                 {
                                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-bookmark-plus" OnClick="_ => AbrirGuardarFrecuente(m)">Guardar como consulta frecuente</AlfaButton>
                                                 }
@@ -592,6 +603,13 @@
             _procesandoDoc = null; _progresoDoc = string.Empty; _versionAdjunto++;
             UpdateHeader();
         }
+    }
+
+    /// <summary>El presupuesto pasa a Carga directa con un código de un solo uso (no pisa la carga a medio hacer del navegador).</summary>
+    private void AbrirPresupuesto(ConsultasIaPresupuestoDto p)
+    {
+        var id = Traspasos.Guardar(Sesiones.GetActiveSession()?.BaseId, Usuarios.CurrentUser?.UserName ?? string.Empty, p);
+        Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaPresupuestoService.RutaCargaDirecta) + "?desdeIa=" + id.ToString("N"));
     }
 
     private void AbrirDocumento(ConsultasIaDocumentoResultadoDto d)
