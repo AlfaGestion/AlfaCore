@@ -6,6 +6,8 @@
 @inject AlfaCore.Services.IAppUiOperationService UiOps
 @inject AlfaCore.Services.IAppUserSessionService AppUserSession
 @inject NavigationManager Nav
+@inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos Traspasos
+@inject AlfaCore.Services.ISessionService Sesiones
 @inject AlfaCore.Services.IPageHeaderService PageHeader
 @implements IDisposable
 
@@ -86,8 +88,8 @@
                 {
                     <div style="display:flex; align-items:center; gap:.5rem; margin-top:.4rem; padding:.4rem .6rem; background:var(--color-surface); border:1px solid var(--color-border); border-radius:5px;">
                         <i class="bi bi-file-earmark-spreadsheet" style="color:var(--color-accent);"></i>
-                        <span style="font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">@_upload.Name</span>
-                        <span style="font-size:.8rem; color:var(--color-muted); white-space:nowrap;">@FileSizeFmt(_upload.Size)</span>
+                        <span style="font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">@_upload.Nombre</span>
+                        <span style="font-size:.8rem; color:var(--color-muted); white-space:nowrap;">@FileSizeFmt(_upload.Tamano)</span>
                     </div>
                 }
             </div>
@@ -226,7 +228,12 @@
     private int _profileId;
     private string _filterText = string.Empty;
     private string _notes = string.Empty;
-    private IBrowserFile? _upload;
+    /// <summary>Archivo elegido: desde el selector o traído desde Consultas con IA (?desdeIa=).</summary>
+    private sealed record ArchivoCostos(string Nombre, long Tamano, Func<Stream> Abrir);
+    private ArchivoCostos? _upload;
+
+    [SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
+    [SupplyParameterFromQuery(Name = "perfil")] public int? PerfilIa { get; set; }
     private AlfaCore.Models.CostosFileColumnsDto? _fileColumns;
     private int _chosenPriceColIndex = -1;
     private bool _detectingColumns;
@@ -295,6 +302,8 @@
                 _profileId = lastId.Value;
                 _notes = _profiles.First(p => p.Id == _profileId).Notes;
             }
+            if (PerfilIa is int perfilIa && _profiles.Any(p => p.Id == perfilIa))
+                SelectProfile(perfilIa);
         }, "No se pudo cargar la configuración de importación.");
 
         _feedback = result.Feedback;
@@ -302,6 +311,25 @@
         {
             _isError = true;
             _message = BuildFeedbackText(result.Feedback);
+            return;
+        }
+
+        // Lista adjuntada en Consultas con IA: se lee sin consumir el traspaso (la página se prerenderiza y puede recargarse).
+        if (DesdeIa is Guid desdeIa)
+        {
+            var traspaso = Traspasos.Ver<AlfaCore.Models.ConsultasIaArchivoTraspaso>(desdeIa, Sesiones.GetActiveSession()?.BaseId, AppUserSession.CurrentUser?.UserName ?? string.Empty);
+            if (traspaso is null)
+            {
+                _isError = true;
+                _message = "La lista que adjuntaste en Consultas con IA ya no está disponible (vence a los 30 minutos): elegí el archivo de nuevo.";
+                return;
+            }
+            var bytes = traspaso.Contenido;
+            await SeleccionarArchivoAsync(new ArchivoCostos(traspaso.Nombre, bytes.Length, () => new MemoryStream(bytes, writable: false)));
+            if (!_isError)
+                _message = _profileId == 0
+                    ? "Lista traída desde Consultas con IA: elegí el perfil del proveedor e iniciá la importación."
+                    : "Lista traída desde Consultas con IA: revisá el perfil y la columna de costo, e iniciá la importación.";
         }
     }
 
@@ -330,9 +358,15 @@
             : (_fileColumns?.DefaultPriceColIndex ?? -1);
     }
 
-    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    private Task OnFileSelectedAsync(InputFileChangeEventArgs e)
     {
-        _upload = e.File;
+        var file = e.File;
+        return SeleccionarArchivoAsync(file is null ? null : new ArchivoCostos(file.Name, file.Size, () => file.OpenReadStream(25 * 1024 * 1024)));
+    }
+
+    private async Task SeleccionarArchivoAsync(ArchivoCostos? archivo)
+    {
+        _upload = archivo;
         _fileColumns = null;
         _chosenPriceColIndex = -1;
         _message = string.Empty;
@@ -347,8 +381,8 @@
         try
         {
             var profile = _profiles.FirstOrDefault(p => p.Id == _profileId);
-            await using var previewStream = _upload.OpenReadStream(25 * 1024 * 1024);
-            _fileColumns = await CostosSvc.DetectFileColumnsAsync(_upload.Name, previewStream, profile?.SheetName ?? string.Empty);
+            await using var previewStream = _upload.Abrir();
+            _fileColumns = await CostosSvc.DetectFileColumnsAsync(_upload.Nombre, previewStream, profile?.SheetName ?? string.Empty);
             _chosenPriceColIndex = _fileColumns.DefaultPriceColIndex;
         }
         catch (Exception ex)
@@ -429,9 +463,9 @@
                 ? (int?)_chosenPriceColIndex
                 : null;
 
-            await using var stream = _upload.OpenReadStream(25 * 1024 * 1024);
+            await using var stream = _upload.Abrir();
             _result = await CostosSvc.ImportStructuredFileAsync(
-                _profileId, _upload.Name, stream, CurrentUserName,
+                _profileId, _upload.Nombre, stream, CurrentUserName,
                 _notes, priceColOverride, progress, _importCts.Token);
             _message = $"Corrida #{_result.Batch.Id} creada correctamente — {_result.Rows.Count} filas.";
         }

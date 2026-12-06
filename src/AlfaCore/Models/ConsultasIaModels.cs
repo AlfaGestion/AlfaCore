@@ -312,6 +312,7 @@ public static class ConsultasIaAccionesDocumento
     public const string CargarCompra = "COMPRA";
     public const string ExtractoBancario = "EXTRACTO";
     public const string LiquidacionTarjeta = "TARJETA";
+    public const string ListaCostos = "COSTOS";
 }
 
 public sealed record ConsultasIaAccionDocumentoDto(string Clave, string Titulo, string Descripcion, string Icono, string Acepta);

@@ -134,9 +134,17 @@ pantalla con el borrador completo para revisarlo y grabarlo con todas sus valida
   `ConsultasIaTraspasos` (`?desdeIa=`, `Ver`: no se consume, por el prerender y las recargas; vence a los 30 minutos)
   y ahí el usuario confirma banco/cuenta/sucursal y procesa o importa como siempre.
 
-Próximas etapas (mismo patrón, una acción por pantalla existente): lista de precios del proveedor → borrador de precios,
-maestros (artículos/clientes/proveedores) → importación correspondiente. Ventas/presupuestos: la IA arma el
-borrador y se abre la pantalla de carga; nunca emite comprobantes por su cuenta.
+- **Etapa 3 – Lista de costos del proveedor** (`COSTOS`, ruta `/costos/nueva` o `/costos`): un archivo `.xlsx`,
+  `.csv` o `.txt` (hasta 25 MB). Se detectan las columnas con `ICostosService.DetectFileColumnsAsync` y se propone el
+  perfil (proveedor) por el nombre del archivo (`PerfilPorNombreArchivo`: todas las palabras significativas del
+  proveedor o su cuenta; si coincide más de uno, no se propone). Abre `/costos/nueva?desdeIa=&perfil=` con el archivo
+  cargado; el usuario confirma perfil y columna de costo e importa, revisa el cruce en el lote y aplica. El borrador de
+  precios es opcional, como siempre en Costos: con `PreciosArticulosPorBorrador=SI` los precios nuevos van al borrador,
+  si no se graban al aplicar (con deshacer en el lote).
+
+Próximas etapas (mismo patrón, una acción por pantalla existente): maestros (artículos/clientes/proveedores) →
+importación correspondiente. Ventas/presupuestos: la IA arma el borrador y se abre la pantalla de carga; nunca emite
+comprobantes por su cuenta.
 
 ## Presupuestos desde el chat (05-12-2026)
 

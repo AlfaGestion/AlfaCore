@@ -59,4 +59,19 @@ public sealed class ConsultasIaPresupuestoTests
         Assert.True(Tiene(ConsultasIaHerramientas.ParaOpenAi(conPresupuesto: true)));
         Assert.False(Tiene(ConsultasIaHerramientas.ParaOpenAi()));
     }
+
+    [Fact]
+    public void ElPerfilDeCostosSeProponeSoloSiElArchivoNombraAUnProveedor()
+    {
+        var perfiles = new List<CostosProfileDto>
+        {
+            new() { Id = 1, ProviderName = "DISTRIBUIDORA EL SOL SRL", ProviderAccount = "2001" },
+            new() { Id = 2, ProviderName = "Lácteos La Serenísima S.A.", ProviderAccount = "2002" },
+            new() { Id = 3, ProviderName = "SOL BEBIDAS", ProviderAccount = "2003" }
+        };
+        Assert.Equal(2, ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "Lista_lacteos_serenisima_dic.xlsx")?.Id);
+        Assert.Equal(1, ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "precios distribuidora sol.csv")?.Id);
+        Assert.Equal(3, ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "lista 2003.xlsx")?.Id);
+        Assert.Null(ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "lista de precios.xlsx"));
+    }
 }

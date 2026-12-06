@@ -9,7 +9,8 @@ namespace AlfaCore.Services.ConsultasIa;
 /// resumen en el chat y se abre la pantalla de siempre con el borrador completo para revisar y grabar. La IA nunca
 /// graba por su cuenta. Una acción solo se ofrece si el usuario puede entrar a esa pantalla (el menú ya resuelve
 /// permiso + módulo contratado) y tiene los permisos propios de la acción.
-/// Etapa 1: comprobantes de compra. Próximas: extractos bancarios, liquidaciones de tarjeta, listas de precios.
+/// Etapas: comprobantes de compra; extractos bancarios y liquidaciones de tarjeta; listas de costos de proveedor
+/// (Costos > Nueva importación: al aplicar el lote, los precios van al borrador solo si la base usa PreciosArticulosPorBorrador).
 /// </summary>
 public interface IConsultasIaDocumentosService
 {
@@ -25,6 +26,7 @@ public sealed class ConsultasIaDocumentosService(
     CompraCargaService compras,
     ConciliacionBancariaService bancos,
     ConciliacionTarjetasService tarjetas,
+    ICostosService costos,
     ConsultasIaTraspasos traspasos,
     ISessionService sesiones,
     IAppUserSessionService usuarios) : IConsultasIaDocumentosService
@@ -32,6 +34,9 @@ public sealed class ConsultasIaDocumentosService(
     internal const string RutaCargaCompras = "/compras/carga";
     internal const string RutaConciliacionBancaria = "/caja-bancos/conciliacion-bancaria";
     internal const string RutaConciliacionTarjetas = "/caja-bancos/conciliacion-tarjetas";
+    internal const string RutaCostosNueva = "/costos/nueva";
+    private const string RutaCostos = "/costos";
+    private const int MaxBytesCostos = 25 * 1024 * 1024;
     /// <summary>Mismo tope que las pantallas de conciliación.</summary>
     private const int MaxBytesConciliacion = 20 * 1024 * 1024;
     /// <summary>Recepción documental: el lector de compras sube ahí el archivo antes de leerlo.</summary>
@@ -54,6 +59,10 @@ public sealed class ConsultasIaDocumentosService(
             acciones.Add(new(ConsultasIaAccionesDocumento.LiquidacionTarjeta, "Conciliar liquidación de tarjeta",
                 "Liquidación de la tarjeta o del procesador (PDF o Excel): se lee, se sugiere la cuenta y se abre la conciliación de tarjetas.",
                 "bi-credit-card", ".pdf,.xlsx"));
+        if (await PuedeImportarCostosAsync(ct))
+            acciones.Add(new(ConsultasIaAccionesDocumento.ListaCostos, "Importar lista de costos de proveedor",
+                "Lista del proveedor (Excel, CSV o TXT): se detectan las columnas y el proveedor, y se abre Costos > Nueva importación para cruzarla con los artículos.",
+                "bi-tags", ".xlsx,.csv,.txt"));
         return acciones;
     }
 
@@ -68,6 +77,7 @@ public sealed class ConsultasIaDocumentosService(
             ConsultasIaAccionesDocumento.CargarCompra => await CargarCompraAsync(archivos, progreso, ct),
             ConsultasIaAccionesDocumento.ExtractoBancario => await ExtractoAsync(archivos, progreso, ct),
             ConsultasIaAccionesDocumento.LiquidacionTarjeta => await TarjetaAsync(archivos, progreso, ct),
+            ConsultasIaAccionesDocumento.ListaCostos => await ListaCostosAsync(archivos, progreso, ct),
             _ => throw new InvalidOperationException("Esa acción no está disponible.")
         };
     }
@@ -227,6 +237,92 @@ public sealed class ConsultasIaDocumentosService(
             Titulo = "Liquidación de tarjeta leída", Datos = datos, Avisos = avisos,
             Ruta = $"{RutaConciliacionTarjetas}?desdeIa={id}", TextoAbrir = "Confirmar la cuenta e importar en Conciliación de tarjetas"
         };
+    }
+
+    // ---- lista de costos del proveedor -------------------------------------------------------------------------
+    // Se detectan las columnas con el mismo lector de Costos y se propone el perfil (proveedor) por el nombre del archivo.
+    // La importación, el cruce con los artículos y la aplicación los hace el usuario en Costos: la IA no toca costos ni
+    // precios. Al aplicar, Costos respeta PreciosArticulosPorBorrador (con SI los precios nuevos van al borrador).
+    private async Task<bool> PuedeImportarCostosAsync(CancellationToken ct)
+        => await menu.GetNodeByRouteAsync(RutaCostosNueva, ct) is not null || await menu.GetNodeByRouteAsync(RutaCostos, ct) is not null;
+
+    private async Task<ConsultasIaDocumentoResultadoDto> ListaCostosAsync(IReadOnlyList<InterfacesCrearAdjuntoRequest> archivos, Func<string, Task>? progreso, CancellationToken ct)
+    {
+        if (!await PuedeImportarCostosAsync(ct))
+            throw new InvalidOperationException("No tenés acceso a la importación de costos.");
+        if (archivos.Count != 1)
+            throw new InvalidOperationException("Adjuntá un solo archivo por vez.");
+        var a = archivos[0];
+        var extension = Path.GetExtension(a.NombreArchivo).ToLowerInvariant();
+        if (extension is not ".xlsx" and not ".csv" and not ".txt")
+            throw new InvalidOperationException("La importación de costos acepta Excel (.xlsx), CSV o TXT.");
+        if (a.TamanoBytes > MaxBytesCostos)
+            throw new InvalidOperationException("El archivo supera los 25 MB.");
+        byte[] contenido;
+        using (var ms = new MemoryStream())
+        {
+            await a.Contenido.CopyToAsync(ms, ct);
+            contenido = ms.ToArray();
+        }
+
+        if (progreso is not null) await progreso("Leyendo la lista y buscando el proveedor…");
+        var perfiles = await costos.GetProfilesAsync(ct);
+        var perfil = PerfilPorNombreArchivo(perfiles, a.NombreArchivo);
+        var ultimo = perfil is null ? await costos.GetLastUsedProfileIdAsync(ct) : null;
+        CostosFileColumnsDto columnas;
+        using (var ms = new MemoryStream(contenido))
+            columnas = await costos.DetectFileColumnsAsync(a.NombreArchivo, ms, perfil?.SheetName ?? string.Empty, ct);
+
+        var datos = new List<(string, string)>();
+        var avisos = new List<string>();
+        if (perfil is not null)
+            datos.Add(("Proveedor", $"{perfil.ProviderName}{(perfil.ProviderAccount.Length > 0 ? $" ({perfil.ProviderAccount})" : "")}"));
+        else
+        {
+            datos.Add(("Proveedor", "Sin reconocer por el nombre del archivo"));
+            avisos.Add(perfiles.Count == 0
+                ? "No hay perfiles de importación: crealo en Costos > Perfiles para ese proveedor."
+                : ultimo is int id && perfiles.FirstOrDefault(p => p.Id == id) is { } u
+                    ? $"Se propone el último perfil usado ({u.ProviderName}); cambialo en la pantalla si no es ese proveedor."
+                    : "Elegí el perfil del proveedor en la pantalla.");
+        }
+        if (columnas.Detected)
+        {
+            datos.Add(("Columnas", string.Join(", ", columnas.AllColumns.Select(c => c.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Take(8))));
+            var costo = columnas.PriceCandidates.FirstOrDefault(c => c.ColIndex == columnas.DefaultPriceColIndex);
+            if (costo is not null) datos.Add(("Columna de costo", costo.Name));
+            if (columnas.PriceCandidates.Count > 1)
+                avisos.Add($"La lista tiene {columnas.PriceCandidates.Count} columnas de precio ({string.Join(", ", columnas.PriceCandidates.Select(c => c.Name))}): confirmá cuál es el costo.");
+        }
+        else
+            avisos.Add("No se detectó la fila de títulos con descripción y precio: revisá el archivo o el perfil (hoja, rango).");
+        avisos.Add("Los costos no se cambian hasta que confirmes los artículos y apliques el lote en Costos; ahí se pueden deshacer.");
+
+        var traspaso = traspasos.Guardar(sesiones.GetActiveSession()?.BaseId, usuarios.CurrentUser?.UserName ?? string.Empty,
+            new ConsultasIaArchivoTraspaso(a.NombreArchivo, contenido)).ToString("N");
+        return new()
+        {
+            Accion = ConsultasIaAccionesDocumento.ListaCostos, Archivos = a.NombreArchivo, Leido = true,
+            Titulo = "Lista de costos del proveedor", Datos = datos, Avisos = avisos,
+            Ruta = $"{RutaCostosNueva}?desdeIa={traspaso}{(perfil is null ? "" : $"&perfil={perfil.Id}")}",
+            TextoAbrir = "Importar y revisar en Costos"
+        };
+    }
+
+    /// <summary>Perfil cuyo proveedor aparece en el nombre del archivo (todas sus palabras de 3 o más letras, o su
+    /// cuenta como palabra suelta). Si coincide más de uno o ninguno, no se propone: lo elige el usuario.</summary>
+    internal static CostosProfileDto? PerfilPorNombreArchivo(IReadOnlyList<CostosProfileDto> perfiles, string archivo)
+    {
+        var nombre = ConsultasIaPresupuestoService.Palabras(Path.GetFileNameWithoutExtension(archivo).Replace('_', ' '));
+        if (nombre.Count == 0) return null;
+        var genericas = new HashSet<string>(StringComparer.Ordinal) { "SA", "SRL", "SAS", "SAIC", "SACI", "CIA", "HNOS", "DE", "LA", "EL", "LOS", "LAS", "Y" };
+        var candidatos = perfiles.Where(p =>
+        {
+            var palabras = ConsultasIaPresupuestoService.Palabras(p.ProviderName).Where(w => w.Length >= 3 && !genericas.Contains(w)).ToList();
+            return (palabras.Count > 0 && palabras.All(nombre.Contains))
+                   || (p.ProviderAccount.Trim().Length >= 3 && nombre.Contains(p.ProviderAccount.Trim().ToUpperInvariant()));
+        }).ToList();
+        return candidatos.Count == 1 ? candidatos[0] : null;
     }
 
     internal static string NombreTipo(string tipo) => tipo switch
