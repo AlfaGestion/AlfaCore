@@ -858,7 +858,7 @@ public sealed partial class BaseMaestraImagenService(
 
         foreach (var query in queries)
         {
-            var searchUrl = $"{source.BaseUrl.TrimEnd('/')}/api/intelligent-search/v1/product-search/ft/{Uri.EscapeDataString(query)}?locale=es-AR";
+            var searchUrl = BuildCommerceSearchUrl(source.BaseUrl, query);
             logger.LogInformation(
                 "[ImageSearch] Etapa=CommerceSearchHttp Articulo={Articulo} Fuente={Fuente} Query={Query} SearchUrl={SearchUrl}",
                 idArticulo,
@@ -1187,6 +1187,10 @@ public sealed partial class BaseMaestraImagenService(
         if (string.Equals(presentationReason, "rechazar", StringComparison.OrdinalIgnoreCase))
             score -= 1000;
 
+        // "GRASA": mejor "Grasa Bovina Refinada" que "Bizcochos De Grasa".
+        if (NombreEmpiezaConDescripcion(descripcionArticulo, ReadString(product, "productName")))
+            score += 15;
+
         if (productText.Contains("sin alcohol", StringComparison.OrdinalIgnoreCase) || productText.Contains("cero", StringComparison.OrdinalIgnoreCase))
             score -= 35;
 
@@ -1255,8 +1259,44 @@ public sealed partial class BaseMaestraImagenService(
             return "Revisar";
         }
 
-        reason = string.IsNullOrWhiteSpace(presentationReason) ? "sin coincidencia suficiente" : presentationReason;
+        // Descripción sin medida ni pack ("ACEITE", "AZUCAR COMUN"): no hay presentación con qué comparar, así que
+        // antes se rechazaba todo. Si todas sus palabras están en el nombre del producto, se propone para revisar
+        // (nunca queda tildada sola: la elige el usuario).
+        if (targetPresentation is null && CoincideDescripcionSinPresentacion(descripcionArticulo, productName))
+        {
+            reason = "descripcion sin medida: coincide el nombre";
+            return "Revisar";
+        }
+
+        reason =string.IsNullOrWhiteSpace(presentationReason) ? "sin coincidencia suficiente" : presentationReason;
         return "Rechazado";
+    }
+
+    /// <summary>
+    /// Búsqueda de texto en las tiendas VTEX. Va en <c>?query=</c>: con el texto en la ruta (<c>/ft/dulce%20de%20leche</c>)
+    /// las tiendas devuelven vacío para cualquier búsqueda de más de una palabra.
+    /// </summary>
+    internal static string BuildCommerceSearchUrl(string baseUrl, string query)
+        => $"{baseUrl.TrimEnd('/')}/api/intelligent-search/v1/product-search?query={Uri.EscapeDataString(query)}&locale=es-AR";
+
+    /// <summary>El nombre del producto arranca con la primera palabra significativa de la descripción del artículo.</summary>
+    internal static bool NombreEmpiezaConDescripcion(string descripcionArticulo, string productName)
+    {
+        var primera = PalabrasDeBusqueda(descripcionArticulo).FirstOrDefault(p => p.Length >= 3 && !StopWords.Contains(p));
+        return primera is not null && string.Equals(PalabrasDeBusqueda(productName).FirstOrDefault(), primera, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static List<string> PalabrasDeBusqueda(string texto)
+        => Regex.Split(NormalizeSearchText(texto), @"[^\p{L}\p{N}]+").Where(p => p.Length > 0).ToList();
+
+    /// <summary>Todas las palabras significativas de la descripción del artículo están en el nombre del producto.</summary>
+    internal static bool CoincideDescripcionSinPresentacion(string descripcionArticulo, string productName)
+    {
+        var buscadas = PalabrasDeBusqueda(descripcionArticulo).Where(p => p.Length >= 3 && !StopWords.Contains(p)).ToList();
+        if (buscadas.Count == 0)
+            return false;
+        var nombre = PalabrasDeBusqueda(productName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return buscadas.All(nombre.Contains);
     }
 
     private static JsonElement firstItem(JsonElement product)

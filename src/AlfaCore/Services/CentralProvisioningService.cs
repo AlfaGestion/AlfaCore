@@ -104,6 +104,7 @@ public sealed class CentralProvisioningService(
             await LimpiarDatosDePlantillaAsync(target, request, ct);
             await AplicarAjustesInicialesAsync(target, ct);
             await EnsureLegacyUserAsync(target, request, ct);
+            await MarcarDuenoComoAdministradorAsync(target, request, ct);
 
             await RegisterBaseAsync(request, targetServer, dbName, credentials, ct);
 
@@ -497,6 +498,25 @@ public sealed class CentralProvisioningService(
                 IdCaja = DefaultCaja,
                 UNegocio = DefaultUnidadNegocio
             },
+            cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// Quien da de alta la base es su dueño: queda como administrador del sistema (TA_USUARIOS.Administrador).
+    /// Sin esto no puede activar pruebas sin cargo (Consultas IA) ni configurar módulos que piden administrador.
+    /// Solo al crear la base: otro usuario de la misma empresa que se registra después no se marca.
+    /// </summary>
+    private async Task MarcarDuenoComoAdministradorAsync(SqlConnection target, PublicProvisioningRequest request, CancellationToken ct)
+    {
+        if (!await ColumnExistsAsync(target, "TA_USUARIOS", "Administrador", ct))
+            return;
+        await target.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.TA_USUARIOS
+            SET Administrador = 1
+            WHERE UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+              AND UPPER(LTRIM(RTRIM(NOMBRE))) = @Nombre;
+            """,
+            new { Sistema = LegacySystemCode.ToUpperInvariant(), Nombre = request.UserName.Trim().ToUpperInvariant() },
             cancellationToken: ct));
     }
 
