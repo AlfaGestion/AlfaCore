@@ -1657,7 +1657,7 @@ public sealed class CentralAdminService(
     }
 
     /// <summary>
-    /// Prueba sin cargo de un módulo que activa el propio cliente (hoy Consultas con IA): queda en <c>Prueba</c> por
+    /// Prueba sin cargo de un módulo que activa el propio cliente (hoy Asistente IA): queda en <c>Prueba</c> por
     /// <paramref name="dias"/> días. Igual que <see cref="IniciarPruebaModulosAsync"/>, nunca retrocede un módulo ya <c>Activo</c>.
     /// </summary>
     public async Task IniciarPruebaModuloAsync(string idCliente, int idModulo, int dias, string activadoPor, CancellationToken ct = default)

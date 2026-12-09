@@ -90,14 +90,14 @@ public sealed class ConsultasIaModuloTests
     public void ElMailDelPedidoTraeLosDatosYLosPasosParaActivarlo()
     {
         var d = new ConsultasIaService.PedidoPruebaMail("Kiosco <Lo de Ana>", "112012807", 4271, "ALFANET EN VB6", "Administrador", "ana@x.com",
-            "Consultas con IA todavía no está activo para tu empresa.", Contratar: false, SolicitudRegistrada: true, Negocio: "Rubro del negocio: Kioscos.");
-        Assert.Equal("[Consultas IA] Pide la prueba sin cargo: Kiosco <Lo de Ana>", ConsultasIaService.AsuntoPedido(d));
+            "El Asistente IA todavía no está activo para tu empresa.", Contratar: false, SolicitudRegistrada: true, Negocio: "Rubro del negocio: Kioscos.");
+        Assert.Equal("[Asistente IA] Pide la prueba sin cargo: Kiosco <Lo de Ana>", ConsultasIaService.AsuntoPedido(d));
         var html = ConsultasIaService.CuerpoPedido(d);
         Assert.Contains("Kiosco &lt;Lo de Ana&gt;", html);
         Assert.Contains("4271 &#183; ALFANET EN VB6", html);
         Assert.Contains("CONSULTAS_IA", html);
         Assert.Contains("Administrar → Solicitudes", html);
-        Assert.StartsWith("[Consultas IA] Quiere contratarlo", ConsultasIaService.AsuntoPedido(d with { Contratar = true }));
+        Assert.StartsWith("[Asistente IA] Quiere contratarlo", ConsultasIaService.AsuntoPedido(d with { Contratar = true }));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class ConsultasIaModuloTests
     {
         var d = new ConsultasIaService.PedidoPruebaMail("Cintas", "112000001", 4271, "LEXIS", "SISTEMAS", "", "", Contratar: false,
             SolicitudRegistrada: false, Negocio: null, AutoActivada: true, DiasPrueba: 7);
-        Assert.Equal("[Consultas IA] Activó la prueba sin cargo: Cintas", ConsultasIaService.AsuntoPedido(d));
+        Assert.Equal("[Asistente IA] Activó la prueba sin cargo: Cintas", ConsultasIaService.AsuntoPedido(d));
         var html = ConsultasIaService.CuerpoPedido(d);
         Assert.Contains("(7 días)", html);
         Assert.Contains("No hay que hacer nada", html);

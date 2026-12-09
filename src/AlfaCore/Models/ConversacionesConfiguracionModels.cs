@@ -498,7 +498,7 @@ public sealed class ConversacionAutomatizacionesConfigDto
     public static int NormalizarEncuestaDiasEntre(int dias)
         => Math.Clamp(dias, 0, EncuestaDiasEntreMaximo);
 
-    // Asistente IA (cerebro del bot). Se persiste en dbo.CONV_ASISTENTE (texto largo).
+    // Bot de Conversaciones (cerebro del bot). Se persiste en dbo.CONV_ASISTENTE (texto largo).
     /// <summary>Comportamiento / persona / instrucciones del asistente (system prompt).</summary>
     public string AsistenteComportamiento { get; set; } = string.Empty;
 

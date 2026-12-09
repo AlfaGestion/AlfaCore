@@ -7,7 +7,7 @@ using AlfaCore.Models;
 namespace AlfaCore.Services.ConsultasIa;
 
 /// <summary>
-/// Presupuestos desde Consultas con IA (2026-12-05): "hacele un presupuesto a Fernando López por un sistema de gestión a
+/// Presupuestos desde el Asistente IA (2026-12-05): "hacele un presupuesto a Fernando López por un sistema de gestión a
 /// 100000". La IA solo aporta el cliente, los renglones y si el precio es neto o final; el cliente, los artículos y los
 /// precios de lista salen de las mismas búsquedas de Carga directa. No se graba nada: el borrador se abre en Carga directa
 /// (presupuesto PR) y el usuario lo revisa y lo graba ahí, con todas sus validaciones.
@@ -305,7 +305,7 @@ public sealed class ConsultasIaPresupuestoService(IMenuService menu, ICargaCompr
 }
 
 /// <summary>
-/// Pasa lo que preparó Consultas con IA (un presupuesto, un archivo leído) a la pantalla que lo termina, sin tocar lo que esa
+/// Pasa lo que preparó Asistente IA (un presupuesto, un archivo leído) a la pantalla que lo termina, sin tocar lo que esa
 /// pantalla guarda en el navegador: un código válido 30 minutos y solo para el mismo usuario y base.
 /// </summary>
 public sealed class ConsultasIaTraspasos

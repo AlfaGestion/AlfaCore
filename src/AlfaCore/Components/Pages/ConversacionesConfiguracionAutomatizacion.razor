@@ -1,7 +1,7 @@
 @using System.Globalization
 
 @* Configuración → Automatización (Horario, Bienvenida, Auto-cierre, SLA) e Informes. Edita el mismo DTO
-   que el Asistente IA; cada pantalla guarda solo su sección (ver ConversacionAutomatizacionSeccion). *@
+   que el Bot de Conversaciones; cada pantalla guarda solo su sección (ver ConversacionAutomatizacionSeccion). *@
 
 @switch (Seccion)
 {
@@ -119,7 +119,7 @@
                                                Value="@Config.MensajeFueraHorario" ValueChanged="@((string? v) => Config.MensajeFueraHorario = v ?? string.Empty)" />
                     @if (Config.AsistenteFueraHorario)
                     {
-                        <p class="cfg-hint cfg-hint--warning">El Asistente IA está configurado para atender fuera de horario: en ese caso responde el asistente en lugar de este mensaje.</p>
+                        <p class="cfg-hint cfg-hint--warning">El Bot de Conversaciones está configurado para atender fuera de horario: en ese caso responde el asistente en lugar de este mensaje.</p>
                     }
                 </ConversacionesConfigTarjeta>
 

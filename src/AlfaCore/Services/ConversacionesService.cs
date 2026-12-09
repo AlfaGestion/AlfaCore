@@ -9932,7 +9932,7 @@ public sealed partial class ConversacionesService(
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    // Bot autónomo con guardarraíles. Responde con el Asistente IA (comportamiento + información
+    // Bot autónomo con guardarraíles. Responde con el Bot de Conversaciones (comportamiento + información
     // del negocio configurados, vía OpenAI) si: no hay palabras de escalado, la conversación está sin
     // asignar (si corresponde), estamos en el horario permitido (si "solo fuera de horario" está
     // activo), la ventana del canal está activa, no se superó el tope de respuestas y no hay otra
@@ -12270,7 +12270,7 @@ public sealed partial class ConversacionesService(
             {
                 IdTicket = idTicket,
                 Texto = ConstruirNotaAvisoResuelto(textoCliente, pendiente.Canal, pendiente.Contacto, idConversacion, BusinessNow()),
-                UsuarioAccion = "Asistente IA"
+                UsuarioAccion = "Bot de Conversaciones"
             }, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

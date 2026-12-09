@@ -1,4 +1,6 @@
-# Consultas con IA (fase 1)
+# Asistente IA (antes Consultas con IA)
+
+El 09-12-2026 el módulo pasó a llamarse **Asistente IA** en todo lo que ve el usuario (menú, títulos, mensajes, manual). Las claves internas no cambiaron: ruta `/consultas-ia`, módulo `CONSULTAS_IA`, menú `D-WEB-CONSULTAS-IA`, tablas `CONSULTAS_IA_*` y la función `CONSULTAS_DATOS` de `IA_USO`. El asistente de WhatsApp de Conversaciones pasó a llamarse **Bot de Conversaciones** (solo textos; `CONV_ASISTENTE` y las rutas siguen iguales).
 
 Pantallas `/consultas-ia` y `/consultas-ia/configuracion`. El usuario pregunta en lenguaje común y un modelo de OpenAI responde llamando a las mismas herramientas de negocio que el conector MCP. Manual de usuario: `src/AlfaCore/Docs/manual_consultas_ia.md`.
 
@@ -103,6 +105,22 @@ Para ofrecerlo: en `Administrar → Módulos` crear el módulo `CONSULTAS_IA` (r
 ## Habilitar una base
 
 La base tiene que tener fila en `MCP_BASE`, con `Habilitada=1`, el login `mcp_ro_<idbase>` y la clave cifrada con DPAPI. Se habilita desde `/admin` (`CentralMcpService.HabilitarBaseAsync`) **en el servidor donde corre AlfaCore**. Una clave cifrada en otra máquina no se puede descifrar, y la pantalla muestra un aviso para volver a habilitarla.
+
+## Tareas: la IA prepara, el usuario confirma (09-12-2026)
+
+Primera fase de tareas, sobre artículos. Script `2026-12-09-001__asistente_ia_tareas.sql` (columna `CONSULTAS_IA_USUARIO.HaceTareas` y nombres del menú web).
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Herramientas propias | `Services/ConsultasIa/ConsultasIaTareasService.cs` | `resumen_articulos` (lectura: cantidad por rubro, sin precio, sin costo), `preparar_cambio_precios`, `preparar_alta_articulos`. Se ofrecen solo si el usuario tiene acceso a `/articulos` (`IMenuService.GetNodeByRouteAsync`); las dos de tareas, además, solo con el permiso `HaceTareas`. |
+| Confirmar / descartar | `Services/ConsultasIa/ConsultasIaService.Tareas.cs` | La tarea vive en `CONSULTAS_IA_MENSAJE.HerramientasJson` (`ConsultasIaLlamadaDto.Tarea`). `ConfirmarTareaAsync` vuelve a controlar módulo y permisos, toma el mensaje con `UPDLOCK`, exige estado `PENDIENTE` y menos de 24 h, lo pasa a `EN_CURSO` y recién ahí ejecuta. Si el error es para el usuario vuelve a `PENDIENTE` con el mensaje (se puede reintentar); si es inesperado queda `FALLIDA` con código de incidente. Audita `ConfirmarTarea`. |
+| Pantalla | `Components/Pages/ConsultasIa.razor` (`TareaPreparada`) | Tarjeta bajo la vista previa con **Confirmar** / **Descartar**; cerrada muestra el resultado y un acceso al borrador de precios o a Artículos. |
+
+- **Cambio de precios:** arma un `ArticuloLoteRequest` con los códigos exactos de la vista previa y lo ejecuta con `ArticulosService.AplicarLoteAsync` (respeta borrador de precios, fórmulas, Retail, redondeo). La vista previa usa el mismo cálculo (`ArticuloLoteCalculo`). Sin "Ve costos" no se ofrece tocar el costo ni la utilidad.
+- **Alta de artículos:** hasta 100 por tarea. Saltea los que ya existen (código de barras o descripción exacta), resuelve rubro y unidad por código o descripción (si no existen, `SaveAsync` los crea y se avisa), numera siguiendo el prefijo del rubro y graba con `SaveAsync` en todas las listas.
+- **No hace:** facturas, cobros, asientos ni bajas.
+- Pruebas: `AsistenteIaTareasTests`.
+- Próximas fases: recetas/fórmulas, notas de pedido, avisos.
 
 ## Pendiente (fases siguientes)
 

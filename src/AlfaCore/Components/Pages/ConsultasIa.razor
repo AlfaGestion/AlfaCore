@@ -17,13 +17,13 @@
 @inject IJSRuntime Js
 @implements IAsyncDisposable
 
-<PageTitle>Consultas con IA | Alfa Gestión</PageTitle>
+<PageTitle>Asistente IA | Alfa Gestión</PageTitle>
 
 <div class="gd-page gd cia">
     <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
     @if (_ctx is null)
     {
-        <AlfaEmptyState Loading="true" Title="Cargando" Message="Preparando las consultas con IA de esta base." />
+        <AlfaEmptyState Loading="true" Title="Cargando" Message="Preparando el Asistente IA de esta base." />
     }
     else if (!_ctx.Disponible && _ctx.OfrecerPrueba)
     {
@@ -31,7 +31,7 @@
         <section class="cia-oferta" aria-labelledby="cia-oferta-titulo">
             <div class="cia-oferta__icono" aria-hidden="true"><i class="bi bi-stars"></i></div>
             <h2 id="cia-oferta-titulo" class="cia-oferta__titulo">Preguntale a la IA por tu negocio</h2>
-            <p class="cia-oferta__bajada">Consultas con IA te contesta en segundos con los datos de tu empresa: ventas, compras, clientes, deudas y stock. Sin armar reportes.</p>
+            <p class="cia-oferta__bajada">El Asistente IA te contesta en segundos con los datos de tu empresa: ventas, compras, clientes, deudas y stock. Sin armar reportes.</p>
 
             <div class="cia-oferta__beneficios">
                 <div class="cia-oferta__beneficio"><i class="bi bi-chat-dots" aria-hidden="true"></i><strong>Preguntá como hablás</strong><span>Escribís la pregunta y te responde con un resumen y la tabla con el detalle.</span></div>
@@ -53,7 +53,7 @@
             @if (_ctx.PuedeActivarPrueba)
             {
                 <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-rocket-takeoff" Loading="@_solicitando" OnClick="_ => SolicitarPruebaAsync()">
-                    @(_ctx.DiasPrueba > 0 ? $"Activar la prueba sin cargo ({_ctx.DiasPrueba} días)" : "Activar Consultas con IA")
+                    @(_ctx.DiasPrueba > 0 ? $"Activar la prueba sin cargo ({_ctx.DiasPrueba} días)" : "Activar el Asistente IA")
                 </AlfaButton>
                 <p class="cia-oferta__letra-chica">@(_ctx.DiasPrueba > 0
                     ? "Se activa ahora mismo para tu empresa. Sin costo ni compromiso: los administradores ya pueden consultar y al resto lo habilitás en Configuración."
@@ -81,7 +81,7 @@
     }
     else if (!_ctx.Disponible)
     {
-        <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="Las consultas con IA no están disponibles" Message="@_ctx.Motivo"
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="El Asistente IA no está disponible" Message="@_ctx.Motivo"
                         ActionLabel="@(_ctx.PuedeConfigurar ? "Ir a Configuración" : null)" ActionIcon="bi-gear" OnAction="IrAConfiguracion" />
     }
     else
@@ -295,9 +295,17 @@
                                                     <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="_ => AbrirPresupuesto(pr)">Abrir en Carga directa</AlfaButton>
                                                 </div>
                                             }
+                                            @for (var i = 0; i < m.Herramientas.Count; i++)
+                                            {
+                                                var indice = i;
+                                                if (m.Herramientas[i] is { Error: null, Tarea: { } tarea })
+                                                {
+                                                    @TareaPreparada(m, indice, tarea)
+                                                }
+                                            }
                                             <div class="cia-acciones">
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-clipboard" OnClick="_ => CopiarAsync(m)">Copiar</AlfaButton>
-                                                @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda && h.Presupuesto is null))
+                                                @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda && h.Presupuesto is null && ConsultasIaHerramientas.Buscar(h.Herramienta) is not null))
                                                 {
                                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-bookmark-plus" OnClick="_ => AbrirGuardarFrecuente(m)">Guardar como consulta frecuente</AlfaButton>
                                                 }
@@ -546,13 +554,13 @@
     protected override async Task OnInitializedAsync()
     {
         UpdateHeader();
-        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Asistente IA");
         if (!r.Success) { _feedback = r.Feedback; _ctx = new ConsultasIaContextoDto { Motivo = r.Feedback?.Message }; UpdateHeader(); return; }
         _ctx = r.Value;
         if (_ctx!.Disponible)
         {
             await RecargarListasAsync();
-            var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Consultas con IA");
+            var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Asistente IA");
             if (acciones.Success) _accionesDoc = acciones.Value!.ToList();
         }
         UpdateHeader();
@@ -656,13 +664,13 @@
             _proyectos = (await Service.GetProyectosAsync()).ToList();
             _conversaciones = (await Service.GetConversacionesAsync(_buscar)).ToList();
             _frecuentes = (await Service.GetFrecuentesAsync()).ToList();
-        }, "Consultas con IA");
+        }, "Asistente IA");
         if (!r.Success) _feedback = r.Feedback;
     }
 
     private async Task RecargarContextoAsync()
     {
-        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        var r = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Asistente IA");
         if (r.Success && r.Value!.Disponible) _ctx = r.Value;
     }
 
@@ -972,6 +980,93 @@
         }
     };
 
+    // ---- tareas del Asistente IA ---------------------------------------------------------------------------------
+    private string? _tareaEnCurso;
+
+    private static string ClaveTarea(ConsultasIaMensajeDto m, int indice) => $"{m.IdMensaje}-{indice}";
+
+    private RenderFragment TareaPreparada(ConsultasIaMensajeDto m, int indice, ConsultasIaTareaDto t) => __builder =>
+    {
+        var id = $"cia-tarea-{m.IdMensaje}-{indice}";
+        var ocupada = _tareaEnCurso == ClaveTarea(m, indice);
+        if (t.Estado is ConsultasIaTareaDto.Pendiente or ConsultasIaTareaDto.EnCurso)
+        {
+            <section class="cia-tarea cia-tarea--pendiente" aria-labelledby="@($"{id}-titulo")">
+                <h3 id="@($"{id}-titulo")"><i class="bi bi-list-check" aria-hidden="true"></i> Tarea preparada: todavía no se hizo</h3>
+                <p class="cia-tarea__resumen">@t.Resumen</p>
+                <p class="cia-tarea__ayuda">Revisá la vista previa de arriba. Se hace recién cuando tocás Confirmar.@(t.Tipo == ConsultasIaTareaDto.TipoPrecios ? " Si la base usa el borrador de precios, los precios nuevos quedan ahí hasta que los apliques." : "")</p>
+                @if (!string.IsNullOrEmpty(t.Resultado))
+                {
+                    <div class="cia-nota cia-nota--error" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>@t.Resultado</span></div>
+                }
+                <div class="cia-tarea__acciones">
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(_tareaEnCurso is not null)" OnClick="_ => DescartarTareaAsync(m, indice)">Descartar</AlfaButton>
+                    <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi-check2-circle" Loading="@ocupada"
+                                Disabled="@(_tareaEnCurso is not null || t.Estado == ConsultasIaTareaDto.EnCurso || _ctx?.Permisos.HaceTareas != true)"
+                                OnClick="_ => ConfirmarTareaAsync(m, indice)">Confirmar</AlfaButton>
+                </div>
+                @if (_ctx?.Permisos.HaceTareas != true)
+                {
+                    <p class="cia-tarea__ayuda">Tu usuario no tiene el permiso para que el asistente haga tareas.</p>
+                }
+            </section>
+        }
+        else
+        {
+            <div class="cia-tarea cia-tarea--cerrada @(t.Estado == ConsultasIaTareaDto.Fallida ? "cia-tarea--fallida" : "")" role="note">
+                @if (t.Estado == ConsultasIaTareaDto.Hecha)
+                {
+                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                    <span>@t.Resultado@(t.FechaHecha is DateTime f ? $" ({f:dd/MM/yyyy HH:mm})" : "")</span>
+                    @if (t.Tipo == ConsultasIaTareaDto.TipoPrecios && (t.Resultado ?? "").Contains("Borrador de precios", StringComparison.Ordinal))
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrABorradorPrecios">Ir al borrador de precios</AlfaButton>
+                    }
+                    else
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAArticulos">Ver artículos</AlfaButton>
+                    }
+                }
+                else if (t.Estado == ConsultasIaTareaDto.Fallida)
+                {
+                    <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                    <span>@t.Resultado</span>
+                }
+                else
+                {
+                    <i class="bi bi-x-circle" aria-hidden="true"></i>
+                    <span>Tarea descartada (no se hizo) · @t.Resumen</span>
+                }
+            </div>
+        }
+    };
+
+    private async Task ConfirmarTareaAsync(ConsultasIaMensajeDto m, int indice)
+    {
+        if (_tareaEnCurso is not null) return;
+        _tareaEnCurso = ClaveTarea(m, indice);
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.ConfirmarTareaAsync(m.IdMensaje, indice), "No se pudo hacer la tarea");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            m.Herramientas[indice].Tarea = r.Value;
+            if (r.Value!.Estado == ConsultasIaTareaDto.Hecha)
+                _feedback = AppUiMessage.Success("Tarea hecha", r.Value.Resultado ?? "Listo.");
+        }
+        finally { _tareaEnCurso = null; }
+    }
+
+    private async Task DescartarTareaAsync(ConsultasIaMensajeDto m, int indice)
+    {
+        if (_tareaEnCurso is not null) return;
+        var r = await UiOps.RunAsync(() => Service.DescartarTareaAsync(m.IdMensaje, indice), "No se pudo descartar la tarea");
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        m.Herramientas[indice].Tarea = r.Value;
+    }
+
+    private void IrABorradorPrecios() => Nav.NavigateTo(RouteContext.BuildRoute("/articulos/borrador-precios"));
+    private void IrAArticulos() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaArticulos));
+
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch
     {
@@ -1155,10 +1250,10 @@
     private async Task SolicitarPruebaAsync()
     {
         _solicitando = true;
-        var r = await UiOps.RunAsync(() => Service.SolicitarModuloAsync(), "Consultas con IA");
+        var r = await UiOps.RunAsync(() => Service.SolicitarModuloAsync(), "Asistente IA");
         _solicitando = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
-        var c = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Consultas con IA");
+        var c = await UiOps.RunAsync(() => Service.GetContextoAsync(), "Asistente IA");
         if (c.Success && c.Value!.Disponible)
         {
             // Se activó la prueba: se recarga para traer el historial, las frecuentes y el resto de la pantalla.
@@ -1184,8 +1279,8 @@
     {
         ShellMode = PageHeaderShellMode.AlfaDesignPilot,
         ModuleKey = "consultas-ia",
-        Title = "Consultas con IA",
-        Breadcrumb = ["Consultas IA"],
+        Title = "Asistente IA",
+        Breadcrumb = ["Asistente IA"],
         TopNavigationItems = ModuleTopNavPresets.BuildConsultasIa(RouteContext, Nav, "consultas", _ctx?.PuedeConfigurar ?? false),
         State = _ocupado ? PageHeaderState.Loading : PageHeaderState.List,
         Search = _ctx?.Disponible == true

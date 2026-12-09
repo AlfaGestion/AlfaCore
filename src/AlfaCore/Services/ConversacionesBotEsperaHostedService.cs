@@ -3,7 +3,7 @@ using AlfaCore.Models;
 namespace AlfaCore.Services;
 
 /// <summary>
-/// Job en segundo plano de la espera del Asistente IA de Conversaciones ("esperar N minutos antes de
+/// Job en segundo plano de la espera del Bot de Conversaciones ("esperar N minutos antes de
 /// responder", para darle margen a un agente humano). Cada minuto recorre las bases activas y retoma
 /// las conversaciones encoladas cuya espera ya se cumplió. En SaaS itera solo las bases habilitadas
 /// para Conversaciones (mismo criterio de activación explícita que Compra IA, ver
@@ -33,7 +33,7 @@ public sealed class ConversacionesBotEsperaHostedService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Error en el job de espera del Asistente IA de conversaciones.");
+                logger.LogError(ex, "Error en el job de espera del Bot de Conversaciones.");
             }
 
             try
@@ -86,11 +86,11 @@ public sealed class ConversacionesBotEsperaHostedService(
                     var conv = scope.ServiceProvider.GetRequiredService<IConversacionesService>();
                     var n = await conv.ProcesarRespuestasBotPendientesAsync(ct);
                     if (n > 0)
-                        logger.LogInformation("Espera del Asistente IA: {Procesadas} conversación(es) en base {Base}.", n, b.Nombre);
+                        logger.LogInformation("Espera del Bot de Conversaciones: {Procesadas} conversación(es) en base {Base}.", n, b.Nombre);
                 }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "La espera del Asistente IA falló en la base {Base}.", b.Nombre);
+                    logger.LogWarning(ex, "La espera del Bot de Conversaciones falló en la base {Base}.", b.Nombre);
                 }
             }
         }

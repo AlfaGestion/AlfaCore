@@ -1,6 +1,6 @@
 namespace AlfaCore.Models;
 
-/// <summary>Claves de menú y permiso de Consultas con IA (script 2026-12-03-071).</summary>
+/// <summary>Claves de menú y permiso del Asistente IA (script 2026-12-03-071).</summary>
 public static class ConsultasIaClaves
 {
     public const string Modulo = "D-WEB-CONSULTAS-IA";
@@ -9,7 +9,7 @@ public static class ConsultasIaClaves
     public const string FuncionIaUso = "CONSULTAS_DATOS";
     /// <summary>
     /// Código del módulo en ALFA_CENTRAL.Modulos. Se vende aparte, con planes y días de prueba, y requiere activación
-    /// explícita también para los clientes legacy. Mientras no exista en Modulos, Consultas con IA no se bloquea.
+    /// explícita también para los clientes legacy. Mientras no exista en Modulos, Asistente IA no se bloquea.
     /// </summary>
     public const string CodigoModuloCentral = "CONSULTAS_IA";
 
@@ -23,7 +23,7 @@ public static class ConsultasIaClaves
     public const int DiasEntrePedidos = 7;
 }
 
-/// <summary>Estado del módulo Consultas con IA para el cliente de la base activa (contrato, prueba sin cargo, solicitud).</summary>
+/// <summary>Estado del módulo Asistente IA para el cliente de la base activa (contrato, prueba sin cargo, solicitud).</summary>
 public sealed class ConsultasIaModuloDto
 {
     public int IdModulo { get; init; }
@@ -50,12 +50,12 @@ public sealed class ConsultasIaModuloDto
         var vence = m.PruebaVenceUtc is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc).ToLocalTime() : (DateTime?)null;
         string? motivo = null;
         if (!m.EstaActivo)
-            motivo = solicitado ? "Ya está pedido Consultas con IA para tu empresa. ALFA NET se va a comunicar para activarlo."
+            motivo = solicitado ? "Ya está pedido el Asistente IA para tu empresa. ALFA NET se va a comunicar para activarlo."
                 : vence is DateTime fin && (esPrueba || estado.Equals(ClienteModuloEstados.Suspendido, StringComparison.OrdinalIgnoreCase))
-                    ? $"La prueba sin cargo de Consultas con IA terminó el {fin:dd/MM/yyyy}. Para seguir usándolo, contratalo con ALFA NET."
+                    ? $"La prueba sin cargo del Asistente IA terminó el {fin:dd/MM/yyyy}. Para seguir usándolo, contratalo con ALFA NET."
                 : estado.Equals(ClienteModuloEstados.Suspendido, StringComparison.OrdinalIgnoreCase)
-                    ? "Consultas con IA está suspendido para tu empresa. Consultá con ALFA NET."
-                : "Consultas con IA no está contratado para tu empresa. Podés pedir una prueba sin cargo.";
+                    ? "El Asistente IA está suspendido para tu empresa. Consultá con ALFA NET."
+                : "El Asistente IA no está contratado para tu empresa. Podés pedir una prueba sin cargo.";
         return new ConsultasIaModuloDto
         {
             IdModulo = m.IdModulo, IdCliente = idCliente, Estado = estado, Habilitado = m.EstaActivo, EnPrueba = enPrueba,
@@ -66,14 +66,15 @@ public sealed class ConsultasIaModuloDto
 }
 
 /// <summary>Lo que puede hacer el usuario actual (CONSULTAS_IA_USUARIO, o los valores por defecto si no tiene fila).</summary>
-public sealed record ConsultasIaPermisos(bool PuedeUsar, bool VeCreditos, bool VeCostos, int? TopeCreditosMes, bool EnviaEmails = false)
+public sealed record ConsultasIaPermisos(bool PuedeUsar, bool VeCreditos, bool VeCostos, int? TopeCreditosMes, bool EnviaEmails = false,
+    bool HaceTareas = false)
 {
     public static readonly ConsultasIaPermisos Ninguno = new(false, false, false, null);
-    public static readonly ConsultasIaPermisos Todos = new(true, true, true, null, true);
+    public static readonly ConsultasIaPermisos Todos = new(true, true, true, null, true, true);
 }
 
 /// <summary>
-/// Cómo se mandan emails desde Consultas con IA en la base (TA_CONFIGURACION CONSULTAS_IA_EMAIL). Lo elige el cliente en la
+/// Cómo se mandan emails desde el Asistente IA en la base (TA_CONFIGURACION CONSULTAS_IA_EMAIL). Lo elige el cliente en la
 /// configuración; además el usuario necesita el permiso "Envía emails".
 /// </summary>
 public static class ConsultasIaEmailModo
@@ -223,6 +224,8 @@ public sealed class ConsultasIaLlamadaDto
     public string? Error { get; set; }
     /// <summary>Presupuesto que preparó la IA (preparar_presupuesto): se abre en Carga directa para revisarlo y grabarlo.</summary>
     public ConsultasIaPresupuestoDto? Presupuesto { get; set; }
+    /// <summary>Tarea que preparó el Asistente IA (cambio de precios, alta de artículos): se hace recién cuando el usuario la confirma.</summary>
+    public ConsultasIaTareaDto? Tarea { get; set; }
     /// <summary>Búsquedas intermedias (buscar_*): no se muestran como resultado si hubo otra herramienta.</summary>
     public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal);
 }
@@ -298,6 +301,8 @@ public sealed class ConsultasIaUsuarioConfigDto
     public bool VeCreditos { get; set; }
     public bool VeCostos { get; set; }
     public bool EnviaEmails { get; set; }
+    /// <summary>Asistente IA: puede pedirle tareas que cambian datos (precios, alta de artículos). Siempre las confirma.</summary>
+    public bool HaceTareas { get; set; }
     public int? TopeCreditosMes { get; set; }
     public decimal UsadoMes { get; set; }
 }
@@ -305,7 +310,7 @@ public sealed class ConsultasIaUsuarioConfigDto
 /// <summary>Resultado de una pregunta: la conversación (nueva o la misma) y el mensaje grabado.</summary>
 public sealed record ConsultasIaRespuestaDto(int IdConversacion, ConsultasIaMensajeDto Mensaje);
 
-/// <summary>Qué se puede hacer con un archivo adjunto en Consultas con IA (2026-12-05). Cada acción reutiliza una
+/// <summary>Qué se puede hacer con un archivo adjunto en el Asistente IA (2026-12-05). Cada acción reutiliza una
 /// pantalla existente y solo se ofrece si el usuario puede entrar a esa pantalla (permiso + módulo contratado).</summary>
 public static class ConsultasIaAccionesDocumento
 {
@@ -335,8 +340,59 @@ public sealed class ConsultasIaDocumentoResultadoDto
     public string TextoAbrir { get; init; } = string.Empty;
 }
 
-/// <summary>Archivo que Consultas con IA ya leyó y pasa a su pantalla (extracto bancario, liquidación de tarjeta).</summary>
-/// <summary>Datos leídos de un documento para el alta de un cliente o proveedor (Consultas IA → ficha nueva, ?altaIa=).</summary>
+/// <summary>Archivo que Asistente IA ya leyó y pasa a su pantalla (extracto bancario, liquidación de tarjeta).</summary>
+/// <summary>Datos leídos de un documento para el alta de un cliente o proveedor (Asistente IA → ficha nueva, ?altaIa=).</summary>
 public sealed record ConsultasIaAltaCuentaTraspaso(string Documento, string RazonSocial, string Mail, string Telefono);
 
 public sealed record ConsultasIaArchivoTraspaso(string Nombre, byte[] Contenido);
+
+/// <summary>
+/// Tarea preparada por el Asistente IA (2026-12-09). La IA solo la arma: queda en la respuesta como pendiente con la vista
+/// previa (columnas y filas de la llamada) y se ejecuta recién cuando el usuario toca Confirmar, con las mismas rutinas
+/// y validaciones que la pantalla correspondiente.
+/// </summary>
+public sealed class ConsultasIaTareaDto
+{
+    public const string Pendiente = "PENDIENTE";
+    public const string EnCurso = "EN_CURSO";
+    public const string Hecha = "HECHA";
+    public const string Descartada = "DESCARTADA";
+    public const string Fallida = "FALLIDA";
+
+    public const string TipoPrecios = "PRECIOS";
+    public const string TipoAltaArticulos = "ALTA_ARTICULOS";
+
+    public string Tipo { get; set; } = string.Empty;
+    public string Estado { get; set; } = Pendiente;
+    /// <summary>Qué se va a hacer, en una frase para el usuario ("Aumentar 8 % los precios de 34 artículos del rubro LACTEOS").</summary>
+    public string Resumen { get; set; } = string.Empty;
+    /// <summary>Cambio de precios: la misma acción por lote de Artículos, con los códigos exactos que se mostraron.</summary>
+    public ArticuloLoteRequest? Precios { get; set; }
+    /// <summary>Alta de artículos: lo que se va a crear, tal como se mostró.</summary>
+    public List<ConsultasIaAltaArticuloDto>? Altas { get; set; }
+    /// <summary>Qué pasó al confirmar (o por qué falló).</summary>
+    public string? Resultado { get; set; }
+    public DateTime? FechaHecha { get; set; }
+    public string? HechaPor { get; set; }
+
+    public bool EstaPendiente => Estado == Pendiente;
+}
+
+/// <summary>Un artículo nuevo propuesto por el Asistente IA.</summary>
+public sealed class ConsultasIaAltaArticuloDto
+{
+    public string Codigo { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    public string CodigoBarra { get; set; } = string.Empty;
+    public string RubroCodigo { get; set; } = string.Empty;
+    public string RubroDescripcion { get; set; } = string.Empty;
+    public string UnidadCodigo { get; set; } = string.Empty;
+    public string UnidadDescripcion { get; set; } = string.Empty;
+    public decimal Costo { get; set; }
+    /// <summary>Precio de venta (lista principal); 0 = se calcula desde el costo y la utilidad, o queda sin precio.</summary>
+    public decimal Precio { get; set; }
+    public decimal Utilidad { get; set; }
+    /// <summary>Rubro o unidad que no existen y se crean al grabar (se avisa en la vista previa).</summary>
+    public bool RubroNuevo { get; set; }
+    public bool UnidadNueva { get; set; }
+}

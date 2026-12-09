@@ -1248,7 +1248,7 @@ else
             new("mercadolibre", "Mercado Libre"),
             new("webchat", "Chat del sitio web")
         ]),
-        new("asistente-ia", "Asistente IA",
+        new("asistente-ia", "Bot de Conversaciones",
         [
             new("general", "General"),
             new("personalidad", "Personalidad"),
@@ -4986,7 +4986,7 @@ else
     private static string GetMensajeGuardado(ConversacionAutomatizacionSeccion seccion)
         => seccion switch
         {
-            ConversacionAutomatizacionSeccion.Asistente => "Asistente IA guardado",
+            ConversacionAutomatizacionSeccion.Asistente => "Bot de Conversaciones guardado",
             ConversacionAutomatizacionSeccion.Informe => "Informe mensual guardado",
             ConversacionAutomatizacionSeccion.Bienvenida => "Bienvenida guardada",
             ConversacionAutomatizacionSeccion.AutoCierre => "Auto-cierre guardado",
@@ -5015,7 +5015,7 @@ else
 
     /// <summary>
     /// Traduce links viejos de Configuración (antes de 2026-10-05) a la navegación actual:
-    /// "Integraciones IA" se dividió entre Asistente IA e Informes, y "Horario y bienvenida" en dos pantallas.
+    /// "Integraciones IA" se dividió entre Bot de Conversaciones e Informes, y "Horario y bienvenida" en dos pantallas.
     /// </summary>
     internal static (string Seccion, string Subseccion) NormalizarSeccionLegacy(string? seccion, string? subseccion)
     {

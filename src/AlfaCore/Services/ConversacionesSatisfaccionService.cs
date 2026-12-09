@@ -140,7 +140,7 @@ public sealed class ConversacionesSatisfaccionService(
                 var asistente = rd.GetBoolean(7);
                 var idTecnico = rd.GetString(8);
                 var (clave, nombre) = asistente
-                    ? (SatisfaccionFiltros.AtendioAsistente, "Asistente IA")
+                    ? (SatisfaccionFiltros.AtendioAsistente, "Bot de Conversaciones")
                     : idTecnico.Length == 0 ? (string.Empty, "Sin asignar") : (idTecnico, rd.GetString(9).Length > 0 ? rd.GetString(9) : idTecnico);
                 filas.Add((rd.GetInt64(0), rd.GetInt64(1), rd.GetDateTime(3),
                     rd.IsDBNull(4) ? null : rd.GetDateTime(4),

@@ -62,7 +62,7 @@ public sealed class IaConfigCreditosDto
     public List<IaPlanOpcionDto> Planes { get; set; } = [];
 }
 
-/// <summary>Planes que el cliente puede pedir desde Asistente IA → General.</summary>
+/// <summary>Planes que el cliente puede pedir desde Bot de Conversaciones → General.</summary>
 public sealed class IaPlanesClienteDto
 {
     public int? IdPlanActual { get; set; }

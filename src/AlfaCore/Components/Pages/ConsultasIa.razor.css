@@ -442,3 +442,23 @@
     background: var(--alfa-bg-surface);
 }
 .cia-presupuesto > span { flex: 1 1 220px; }
+
+/* Tareas del Asistente IA (cambio de precios, alta de artículos): pendientes hasta que el usuario confirma. */
+.cia-tarea {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 10px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--alfa-border-default);
+    border-radius: var(--alfa-radius-md);
+    background: var(--alfa-bg-surface-raised);
+}
+.cia-tarea--pendiente { border-color: var(--alfa-accent); }
+.cia-tarea h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; color: var(--alfa-text-primary); }
+.cia-tarea__resumen { margin: 0; font-size: 13px; color: var(--alfa-text-primary); }
+.cia-tarea__ayuda { margin: 0; font-size: 12px; color: var(--alfa-text-secondary); }
+.cia-tarea__acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.cia-tarea--cerrada { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; color: var(--alfa-text-secondary); }
+.cia-tarea--cerrada > span { flex: 1 1 240px; }
+.cia-tarea--fallida { border-color: var(--alfa-danger); }

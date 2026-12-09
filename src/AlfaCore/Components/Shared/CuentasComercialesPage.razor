@@ -3027,14 +3027,14 @@ else
         await CargarSucursalesAsync();
     }
 
-    // Alta preparada en Consultas con IA (documento adjunto): se abre la ficha nueva con lo leído y se consulta ARCA.
+    // Alta preparada en el Asistente IA (documento adjunto): se abre la ficha nueva con lo leído y se consulta ARCA.
     // Ver no consume el traspaso (prerender y recargas); nada se graba hasta que el usuario guarda.
     private async Task AltaDesdeConsultasIaAsync(Guid id)
     {
         var datos = TraspasosIa.Ver<ConsultasIaAltaCuentaTraspaso>(id, SessionSvc.GetActiveSession()?.BaseId, AppUserSession.CurrentUser?.UserName ?? string.Empty);
         if (datos is null)
         {
-            SetFeedback(AppUiMessage.Warning("Consultas con IA", $"Los datos del {SingularLabelLower} que leyó la IA ya no están disponibles (vencen a los 30 minutos). Adjuntá el documento de nuevo."));
+            SetFeedback(AppUiMessage.Warning("Asistente IA", $"Los datos del {SingularLabelLower} que leyó la IA ya no están disponibles (vencen a los 30 minutos). Adjuntá el documento de nuevo."));
             return;
         }
 
@@ -3049,7 +3049,7 @@ else
         if (conArca)
             await ConsultarArcaAsync();
         if (_feedback is null || _feedback.Severity == AppUiFeedbackSeverity.Info)
-            SetFeedback(AppUiMessage.Info("Consultas con IA", $"Datos leídos del documento{(conArca ? " y completados con ARCA" : "")}. Revisalos y grabá el {SingularLabelLower}: todavía no está guardado."));
+            SetFeedback(AppUiMessage.Info("Asistente IA", $"Datos leídos del documento{(conArca ? " y completados con ARCA" : "")}. Revisalos y grabá el {SingularLabelLower}: todavía no está guardado."));
         UpdatePageHeader();
     }
 

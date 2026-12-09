@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 namespace AlfaCore.Services;
 
 /// <summary>
-/// Administracion central de las consultas con IA (servidor MCP, proyecto AlfaCore.Mcp) desde /admin:
+/// Administracion central del Asistente IA (servidor MCP, proyecto AlfaCore.Mcp) desde /admin:
 /// habilitar una base (crea su login de SOLO LECTURA mcp_ro_&lt;idbase&gt; con el usuario SQL registrado para la base y guarda
 /// la clave cifrada en ALFA_CENTRAL.MCP_BASE) y decidir que usuarios (mails de dbo.users) consultan que bases (MCP_ACCESO).
 /// El MCP lee estas mismas tablas: no hay que reiniciar nada (lo toma en menos de 30 s).
@@ -63,7 +63,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
         }, ct);
 
     /// <summary>
-    /// La prueba sin cargo que activa sola un administrador del cliente (Consultas IA → "Activar la prueba"): el mismo
+    /// La prueba sin cargo que activa sola un administrador del cliente (Asistente IA → "Activar la prueba"): el mismo
     /// alta que hace ALFA NET desde /admin, para la base de su sesión. Quien llama ya controló que sea administrador de esa
     /// base y que corresponda la prueba (ConsultasIaService).
     /// </summary>
@@ -103,7 +103,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                         "SELECT CASE WHEN OBJECT_ID(N'dir.vw_Config', N'V') IS NOT NULL AND OBJECT_ID(N'dbo.IA_LOG_CONSULTAS', N'U') IS NOT NULL THEN 1 ELSE 0 END;",
                         cancellationToken: ct));
                     if (listo != 1)
-                        throw new InvalidOperationException("Se aplicaron las actualizaciones pendientes pero la base sigue sin el esquema de consultas con IA. " +
+                        throw new InvalidOperationException("Se aplicaron las actualizaciones pendientes pero la base sigue sin el esquema del Asistente IA. " +
                                                             "Entrá a esa base, en Actualizaciones revisá si 2026-11-27-040__ia_mcp_esquema_dir.sql quedó salteado o con error, y volvé a intentar.");
                 }
                 try
@@ -147,8 +147,8 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
 
             await events.LogAuditAsync("Central", autoservicio is null ? "McpHabilitarBase" : "McpHabilitarBaseAutoservicio", "bases", idBase.ToString(),
                 autoservicio is null
-                    ? "Base habilitada para consultas con IA (login de solo lectura creado o renovado)."
-                    : $"Base habilitada para consultas con IA por la prueba sin cargo que activó {autoservicio}.",
+                    ? "Base habilitada para el Asistente IA (login de solo lectura creado o renovado)."
+                    : $"Base habilitada para el Asistente IA por la prueba sin cargo que activó {autoservicio}.",
                 new { b.IdCliente, b.Nombre, Login = login, VistasConError = vistasConError, Autoservicio = autoservicio }, ct);
             return new McpHabilitacionResultadoDto(login, vistasConError);
         }
@@ -186,11 +186,11 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                 EsEjecucionAutomatica = true
             }, ct);
             await events.LogAuditAsync("Central", "McpActualizarBase", "bases", b.IdBase.ToString(),
-                "Actualizaciones aplicadas al habilitar consultas con IA.", new { b.Nombre, r.CantidadAplicada, r.VersionFinal }, ct);
+                "Actualizaciones aplicadas al habilitar el Asistente IA.", new { b.Nombre, r.CantidadAplicada, r.VersionFinal }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw new InvalidOperationException($"La base no tenía el esquema de consultas con IA y no se le pudieron aplicar las actualizaciones: {ex.Message}", ex);
+            throw new InvalidOperationException($"La base no tenía el esquema del Asistente IA y no se le pudieron aplicar las actualizaciones: {ex.Message}", ex);
         }
         finally
         {
@@ -254,7 +254,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                 UPDATE dbo.MCP_BASE SET Habilitada = 0, Modificado = GETUTCDATE() WHERE IdBase = @idBase;
                 UPDATE dbo.MCP_REFRESH_TOKEN SET Revocado = 1 WHERE Base = @baseTexto AND Revocado = 0;
                 """, new { idBase, baseTexto = idBase.ToString(System.Globalization.CultureInfo.InvariantCulture) }, cancellationToken: ct));
-            await events.LogAuditAsync("Central", "McpDeshabilitarBase", "bases", idBase.ToString(), "Base deshabilitada para consultas con IA.", null, ct);
+            await events.LogAuditAsync("Central", "McpDeshabilitarBase", "bases", idBase.ToString(), "Base deshabilitada para el Asistente IA.", null, ct);
             return true;
         }, ct);
 
@@ -286,7 +286,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
             foreach (var id in elegidas)
             {
                 if (!basesCliente.TryGetValue(id, out var bc)) throw new InvalidOperationException("Una de las bases elegidas no es de este cliente. Actualizá el listado.");
-                if (!bc.Habilitada) throw new InvalidOperationException($"La base {bc.Nombre} no está habilitada para consultas con IA: habilitala primero en Bases registradas.");
+                if (!bc.Habilitada) throw new InvalidOperationException($"La base {bc.Nombre} no está habilitada para el Asistente IA: habilitala primero en Bases registradas.");
             }
 
             var activas = (await cn.QueryAsync<int>(new CommandDefinition(
@@ -323,7 +323,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
             }
 
             await events.LogAuditAsync("Central", "McpGuardarAccesos", "users", email,
-                "Accesos a consultas con IA actualizados.", new { IdCliente = cliente, Bases = elegidas, Agregadas = agregar, Quitadas = quitar, Invitacion = enviada }, ct);
+                "Accesos al Asistente IA actualizados.", new { IdCliente = cliente, Bases = elegidas, Agregadas = agregar, Quitadas = quitar, Invitacion = enviada }, ct);
             return new McpAccesosGuardadosDto(agregar.Count, quitar.Count, enviada);
         }, ct);
 
@@ -403,7 +403,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
     private void EnsureAdmin()
     {
         if (user.CurrentUser?.SuperAdmin != true)
-            throw new InvalidOperationException("Solo un administrador central puede administrar las consultas con IA.");
+            throw new InvalidOperationException("Solo un administrador central puede administrar el Asistente IA.");
     }
 
     private static Task<bool> EsquemaListoAsync(SqlConnection cn, CancellationToken ct)
@@ -425,7 +425,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
         catch (AppUserFacingException) { throw; }
         catch (Exception ex)
         {
-            var message = ex is InvalidOperationException or ArgumentException ? ex.Message : "No se pudo completar la operación de consultas con IA.";
+            var message = ex is InvalidOperationException or ArgumentException ? ex.Message : "No se pudo completar la operación del Asistente IA.";
             var incident = await events.LogErrorAsync(Modulo, action, ex, message, ct: ct);
             throw new AppUserFacingException(message, incident, ex);
         }

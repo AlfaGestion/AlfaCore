@@ -91,7 +91,7 @@ public interface IConversacionesService
 
     Task<int> ProcesarSeguimientosSlaAsync(CancellationToken ct = default);
 
-    /// <summary>Retoma las conversaciones cuya espera configurada para el Asistente IA ("esperar N minutos
+    /// <summary>Retoma las conversaciones cuya espera configurada para el Bot de Conversaciones ("esperar N minutos
     /// antes de responder") ya se cumplió. Devuelve cuántas procesó.</summary>
     Task<int> ProcesarRespuestasBotPendientesAsync(CancellationToken ct = default);
 

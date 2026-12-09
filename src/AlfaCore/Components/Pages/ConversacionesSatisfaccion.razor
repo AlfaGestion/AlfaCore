@@ -92,7 +92,7 @@
                     </ConversacionesConfigTarjeta>
                 }
 
-                <ConversacionesConfigTarjeta Titulo="Por persona" Descripcion="Quién atendió cada conversación encuestada. «Asistente IA» = la resolvió el asistente sin intervención del equipo.">
+                <ConversacionesConfigTarjeta Titulo="Por persona" Descripcion="Quién atendió cada conversación encuestada. «Bot de Conversaciones» = la resolvió el asistente sin intervención del equipo.">
                     <div class="sat-table-wrap">
                         <table class="sat-table">
                             <thead>
@@ -331,7 +331,7 @@
         => new List<AlfaSelectOption>
             {
                 new(string.Empty, "Todos"),
-                new(SatisfaccionFiltros.AtendioAsistente, "Asistente IA")
+                new(SatisfaccionFiltros.AtendioAsistente, "Bot de Conversaciones")
             }
             .Concat(_opciones.Personas.Select(p => new AlfaSelectOption(p.Valor, p.Texto)))
             .ToList();

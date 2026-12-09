@@ -41,7 +41,7 @@ Algunos botones aparecen solo si la empresa tiene ese módulo (Tickets, CRM, asi
 
 ### Enlaces automáticos al Portal Cliente
 
-Con **Asistente IA → Herramientas → Precios, pedidos y saldo desde el portal**, el asistente envía al cliente al **Carrito** cuando consulta precios o quiere hacer un pedido, y a **Cuenta corriente** cuando pide su saldo o sus movimientos. Activá **Portal de autogestión** y configurá la URL pública. **Portal con acceso directo** permite entrar desde el enlace y **Saldo de cliente** agrega el total al mensaje. Con **Confirmar identidad**, el asistente retoma la consulta original después de la confirmación.
+Con **Bot de Conversaciones → Herramientas → Precios, pedidos y saldo desde el portal**, el asistente envía al cliente al **Carrito** cuando consulta precios o quiere hacer un pedido, y a **Cuenta corriente** cuando pide su saldo o sus movimientos. Activá **Portal de autogestión** y configurá la URL pública. **Portal con acceso directo** permite entrar desde el enlace y **Saldo de cliente** agrega el total al mensaje. Con **Confirmar identidad**, el asistente retoma la consulta original después de la confirmación.
 
 ## Tomar y asignar una conversación
 
@@ -182,7 +182,7 @@ Para entrar hace falta el permiso **Plantillas de WhatsApp**.
 En **Conversaciones → Configuración** (pestaña de la barra de arriba; hace falta el permiso **Configurar Conversaciones** o ser administrador):
 
 - **Canales**: conectar números de WhatsApp, Instagram, Facebook, Mercado Libre y el chat web. En WhatsApp, **Mostrar el botón Llamar en las conversaciones** prende o apaga el botón **Llamar** (ver **Llamadas**).
-- **Asistente IA**: personalidad, información del negocio, modelo de IA y archivos que usa el asistente para responder.
+- **Bot de Conversaciones**: personalidad, información del negocio, modelo de IA y archivos que usa el asistente para responder.
 - **Automatización**: horario de atención y mensaje fuera de horario, reglas y **Prioridades de atención**.
 - **Respuestas rápidas**: los textos que se usan con **::**. Con el permiso **Respuestas rápidas** solo se ve esta sección.
 

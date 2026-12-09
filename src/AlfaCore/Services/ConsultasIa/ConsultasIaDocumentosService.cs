@@ -7,7 +7,7 @@ using AlfaCore.Models;
 namespace AlfaCore.Services.ConsultasIa;
 
 /// <summary>
-/// Archivos adjuntos en Consultas con IA (2026-12-05): el usuario suelta un comprobante y pide qué hacer con él.
+/// Archivos adjuntos en el Asistente IA (2026-12-05): el usuario suelta un comprobante y pide qué hacer con él.
 /// Cada acción reutiliza el lector y la pantalla que ya existen (no hay un segundo lector): se lee, se muestra un
 /// resumen en el chat y se abre la pantalla de siempre con el borrador completo para revisar y grabar. La IA nunca
 /// graba por su cuenta. Una acción solo se ofrece si el usuario puede entrar a esa pantalla (el menú ya resuelve
@@ -497,7 +497,7 @@ public sealed class ConsultasIaDocumentosService(
         var cuerpo = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
         {
-            logger.LogError("Consultas IA alta de cuenta: OpenAI respondió {Status}: {Cuerpo}", (int)resp.StatusCode, cuerpo.Length > 1500 ? cuerpo[..1500] : cuerpo);
+            logger.LogError("Asistente IA alta de cuenta: OpenAI respondió {Status}: {Cuerpo}", (int)resp.StatusCode, cuerpo.Length > 1500 ? cuerpo[..1500] : cuerpo);
             throw new InvalidOperationException("La IA no pudo leer el documento. Probá de nuevo en un momento.");
         }
         using var doc = JsonDocument.Parse(cuerpo);

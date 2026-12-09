@@ -1,6 +1,6 @@
 @using System.Globalization
 
-@* Configuración → Asistente IA. Se separó de ConversacionesConfiguracion.razor (2026-10-05) para que el
+@* Configuración → Bot de Conversaciones. Se separó de ConversacionesConfiguracion.razor (2026-10-05) para que el
    asistente tenga su propia sección con sub-pantallas. El estado (DTO, original, guardado) sigue
    viviendo en la página: este componente solo edita el DTO recibido y avisa Guardar/Descartar. *@
 
@@ -445,7 +445,7 @@
         "derivacion" => "Derivación y urgencias",
         SeccionConocimiento => "Conocimiento externo",
         SeccionAprendido => "Lo que aprendió",
-        _ => "Asistente IA"
+        _ => "Bot de Conversaciones"
     };
 
     private string GetDescripcion() => Seccion switch

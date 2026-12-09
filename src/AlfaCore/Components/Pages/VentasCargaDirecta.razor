@@ -419,7 +419,7 @@
     private int? _baseInicial;
     private string _usuarioInicial = "";
     [Parameter, SupplyParameterFromQuery(Name = "editar")] public int? EditarPedidoId { get; set; }
-    /// <summary>Presupuesto preparado en Consultas con IA (código de un solo uso de ConsultasIaTraspasos).</summary>
+    /// <summary>Presupuesto preparado en el Asistente IA (código de un solo uso de ConsultasIaTraspasos).</summary>
     [Parameter, SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
     [Parameter] public bool PortalModeOverride { get; set; }
     [Parameter] public EventCallback OnPortalClosed { get; set; }
@@ -594,7 +594,7 @@
         }
     }
 
-    // ---- Presupuesto preparado por Consultas con IA (2026-12-05) ----
+    // ---- Presupuesto preparado por el Asistente IA (2026-12-05) ----
     // Llega por un código de un solo uso: la pantalla queda como si el usuario lo hubiera cargado y lo graba él.
     private async Task AplicarPresupuestoIaAsync(Guid id)
     {
@@ -603,7 +603,7 @@
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("desdeIa", (string?)null), replace: true);
         if (p is null)
         {
-            _feedback = AppUiMessage.Warning("Presupuesto no disponible", "El presupuesto de Consultas con IA ya se abrió o venció (30 minutos). Volvé a abrirlo desde la consulta.");
+            _feedback = AppUiMessage.Warning("Presupuesto no disponible", "El presupuesto del Asistente IA ya se abrió o venció (30 minutos). Volvé a abrirlo desde la consulta.");
             await RestaurarBorradorAsync();
             return;
         }

@@ -10,7 +10,7 @@ public interface IConsultasIaConfigService
     /// <summary>Permisos del usuario actual en la base activa.</summary>
     Task<ConsultasIaPermisos> GetPermisosAsync(CancellationToken ct = default);
 
-    /// <summary>Administrador central, administrador del sistema o permiso explícito "Configurar Consultas con IA".</summary>
+    /// <summary>Administrador central, administrador del sistema o permiso explícito "Configurar Asistente IA".</summary>
     Task<bool> PuedeConfigurarAsync(CancellationToken ct = default);
 
     /// <summary>Modelo de OpenAI para la base activa: el de la base, si no el del cliente, si no el estándar.</summary>
@@ -29,7 +29,7 @@ public interface IConsultasIaConfigService
 }
 
 /// <summary>
-/// Configuración de Consultas con IA. Los permisos por usuario están en la base del cliente (CONSULTAS_IA_USUARIO); el
+/// Configuración del Asistente IA. Los permisos por usuario están en la base del cliente (CONSULTAS_IA_USUARIO); el
 /// modelo, en ALFA_CENTRAL (CONSULTAS_IA_MODELO: por cliente, IdBase = 0, y opcionalmente por base), porque lo decide ALFA NET.
 /// </summary>
 public sealed class ConsultasIaConfigService(
@@ -68,11 +68,12 @@ public sealed class ConsultasIaConfigService(
         await cn.OpenAsync(ct);
         await RequerirTablasAsync(cn, ct);
         var fila = await cn.QuerySingleOrDefaultAsync<FilaPermiso>(new CommandDefinition($"""
-            SELECT PuedeUsar, VeCreditos, VeCostos, TopeCreditosMes, {(await TieneEmailAsync(cn, ct) ? "EnviaEmails" : "CAST(0 AS bit)")} AS EnviaEmails
+            SELECT PuedeUsar, VeCreditos, VeCostos, TopeCreditosMes, {(await TieneEmailAsync(cn, ct) ? "EnviaEmails" : "CAST(0 AS bit)")} AS EnviaEmails,
+                   {(await TieneTareasAsync(cn, ct) ? "HaceTareas" : "CAST(0 AS bit)")} AS HaceTareas
             FROM dbo.CONSULTAS_IA_USUARIO
             WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Usuario);
             """, new { Usuario = UsuarioActual }, cancellationToken: ct));
-        if (fila is not null) return new ConsultasIaPermisos(fila.PuedeUsar, fila.VeCreditos, fila.VeCostos, fila.TopeCreditosMes, fila.EnviaEmails);
+        if (fila is not null) return new ConsultasIaPermisos(fila.PuedeUsar, fila.VeCreditos, fila.VeCostos, fila.TopeCreditosMes, fila.EnviaEmails, fila.HaceTareas);
         // Sin configurar: solo el administrador del sistema (con todo); el resto, hasta que lo habiliten.
         return await EsAdministradorAsync(cn, ct) ? ConsultasIaPermisos.Todos : ConsultasIaPermisos.Ninguno;
     }
@@ -186,8 +187,17 @@ public sealed class ConsultasIaConfigService(
                          AND COL_LENGTH(N'dbo.CONSULTAS_IA_MENSAJE', N'EmailJson') IS NOT NULL THEN 1 ELSE 0 END;
             """, cancellationToken: ct)) == 1;
 
+    /// <summary>¿La base ya tiene la actualización 2026-12-09-001 (permiso "Hace tareas" del Asistente IA)?</summary>
+    internal static async Task<bool> TieneTareasAsync(SqlConnection cn, CancellationToken ct) =>
+        await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN COL_LENGTH(N'dbo.CONSULTAS_IA_USUARIO', N'HaceTareas') IS NOT NULL THEN 1 ELSE 0 END;",
+            cancellationToken: ct)) == 1;
+
+    internal const string FaltaActualizacionTareas = "Falta aplicar en esta base la actualización 2026-12-09-001__asistente_ia_tareas.sql " +
+                                                     "(Utilidades > Actualizaciones) para que el Asistente IA haga tareas.";
+
     internal const string FaltaActualizacionEmail = "Falta aplicar en esta base la actualización 2026-12-04-071__consultas_ia_email.sql " +
-                                                    "(Utilidades > Actualizaciones) para mandar emails desde Consultas con IA.";
+                                                    "(Utilidades > Actualizaciones) para mandar emails desde el Asistente IA.";
 
     // ---- créditos ----------------------------------------------------------------------------------------------------
 
@@ -204,7 +214,7 @@ public sealed class ConsultasIaConfigService(
         };
     }
 
-    /// <summary>Créditos que gastó el usuario en Consultas con IA en el mes (de los mensajes guardados en la base).</summary>
+    /// <summary>Créditos que gastó el usuario en el Asistente IA en el mes (de los mensajes guardados en la base).</summary>
     internal async Task<decimal> UsadoUsuarioMesAsync(string nombre, CancellationToken ct)
     {
         await using var cn = new SqlConnection(ConexionBase);
@@ -223,7 +233,7 @@ public sealed class ConsultasIaConfigService(
     public async Task<ConsultasIaConfigDto> GetConfigAsync(CancellationToken ct = default)
     {
         if (!await PuedeConfigurarAsync(ct))
-            throw new InvalidOperationException("No tenés permiso para configurar las consultas con IA.");
+            throw new InvalidOperationException("No tenés permiso para configurar el Asistente IA.");
 
         var dto = new ConsultasIaConfigDto
         {
@@ -262,6 +272,7 @@ public sealed class ConsultasIaConfigService(
             await RequerirTablasAsync(cn, ct);
             dto.EmailModo = await LeerEmailModoAsync(cn, ct);
             var conEmail = await TieneEmailAsync(cn, ct);
+            var conTareas = await TieneTareasAsync(cn, ct);
             var hoy = DateTime.Today;
             var desde = new DateTime(hoy.Year, hoy.Month, 1);
             dto.Usuarios = (await cn.QueryAsync<ConsultasIaUsuarioConfigDto>(new CommandDefinition($"""
@@ -271,6 +282,7 @@ public sealed class ConsultasIaConfigService(
                        CAST(COALESCE(c.VeCreditos, CASE WHEN ISNULL(t.Administrador, 0) <> 0 THEN 1 ELSE 0 END) AS bit) AS VeCreditos,
                        CAST(COALESCE(c.VeCostos, CASE WHEN ISNULL(t.Administrador, 0) <> 0 THEN 1 ELSE 0 END) AS bit) AS VeCostos,
                        CAST({(conEmail ? "COALESCE(c.EnviaEmails, CASE WHEN ISNULL(t.Administrador, 0) <> 0 THEN 1 ELSE 0 END)" : "0")} AS bit) AS EnviaEmails,
+                       CAST({(conTareas ? "COALESCE(c.HaceTareas, CASE WHEN ISNULL(t.Administrador, 0) <> 0 THEN 1 ELSE 0 END)" : "0")} AS bit) AS HaceTareas,
                        c.TopeCreditosMes,
                        ISNULL((SELECT SUM(m.Creditos) FROM dbo.CONSULTAS_IA_MENSAJE m
                                WHERE UPPER(m.Usuario) = UPPER(LTRIM(RTRIM(t.NOMBRE))) AND m.FechaHora >= @Desde AND m.FechaHora < @Hasta), 0) AS UsadoMes
@@ -292,7 +304,7 @@ public sealed class ConsultasIaConfigService(
     public async Task GuardarConfigAsync(ConsultasIaConfigDto config, CancellationToken ct = default)
     {
         if (!await PuedeConfigurarAsync(ct))
-            throw new InvalidOperationException("No tenés permiso para configurar las consultas con IA.");
+            throw new InvalidOperationException("No tenés permiso para configurar el Asistente IA.");
         foreach (var u in config.Usuarios)
             if (u.TopeCreditosMes is < 0)
                 throw new InvalidOperationException($"El tope de {u.Usuario} no puede ser negativo.");
@@ -306,17 +318,20 @@ public sealed class ConsultasIaConfigService(
             var conEmail = await TieneEmailAsync(cn, ct);
             if (!conEmail && config.Usuarios.Any(u => u.EnviaEmails))
                 throw new InvalidOperationException(FaltaActualizacionEmail);
+            var conTareas = await TieneTareasAsync(cn, ct);
+            if (!conTareas && config.Usuarios.Any(u => u.HaceTareas))
+                throw new InvalidOperationException(FaltaActualizacionTareas);
             await using var tx = await cn.BeginTransactionAsync(ct);
             foreach (var u in config.Usuarios.Where(u => !string.IsNullOrWhiteSpace(u.Usuario)))
                 await cn.ExecuteAsync(new CommandDefinition($"""
                     UPDATE dbo.CONSULTAS_IA_USUARIO
                        SET PuedeUsar = @PuedeUsar, VeCreditos = @VeCreditos, VeCostos = @VeCostos, TopeCreditosMes = @TopeCreditosMes,
-                           {(conEmail ? "EnviaEmails = @EnviaEmails," : "")} FechaModificacion = GETDATE(), UsuarioModificacion = @Quien
+                           {(conEmail ? "EnviaEmails = @EnviaEmails," : "")} {(conTareas ? "HaceTareas = @HaceTareas," : "")} FechaModificacion = GETDATE(), UsuarioModificacion = @Quien
                      WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Usuario);
                     IF @@ROWCOUNT = 0
-                        INSERT INTO dbo.CONSULTAS_IA_USUARIO (Usuario, PuedeUsar, VeCreditos, VeCostos, TopeCreditosMes, {(conEmail ? "EnviaEmails, " : "")}UsuarioModificacion)
-                        VALUES (@Usuario, @PuedeUsar, @VeCreditos, @VeCostos, @TopeCreditosMes, {(conEmail ? "@EnviaEmails, " : "")}@Quien);
-                    """, new { Usuario = u.Usuario.Trim(), u.PuedeUsar, u.VeCreditos, u.VeCostos, u.TopeCreditosMes, u.EnviaEmails, Quien = quien },
+                        INSERT INTO dbo.CONSULTAS_IA_USUARIO (Usuario, PuedeUsar, VeCreditos, VeCostos, TopeCreditosMes, {(conEmail ? "EnviaEmails, " : "")}{(conTareas ? "HaceTareas, " : "")}UsuarioModificacion)
+                        VALUES (@Usuario, @PuedeUsar, @VeCreditos, @VeCostos, @TopeCreditosMes, {(conEmail ? "@EnviaEmails, " : "")}{(conTareas ? "@HaceTareas, " : "")}@Quien);
+                    """, new { Usuario = u.Usuario.Trim(), u.PuedeUsar, u.VeCreditos, u.VeCostos, u.TopeCreditosMes, u.EnviaEmails, u.HaceTareas, Quien = quien },
                     (SqlTransaction)tx, cancellationToken: ct));
             await cn.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.TA_CONFIGURACION SET VALOR = @Valor, FechaHora_Modificacion = GETDATE() WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
@@ -350,8 +365,8 @@ public sealed class ConsultasIaConfigService(
         }
 
         await events.LogAuditAsync(Modulo, "GuardarConfiguracion", "CONSULTAS_IA_USUARIO", session.GetActiveSession()?.BaseId.ToString(CultureInfo.InvariantCulture) ?? "",
-            "Configuración de Consultas con IA grabada.",
-            new { Usuarios = config.Usuarios.Select(u => new { u.Usuario, u.PuedeUsar, u.VeCreditos, u.VeCostos, u.EnviaEmails, u.TopeCreditosMes }), EmailModo = modoEmail,
+            "Configuración del Asistente IA grabada.",
+            new { Usuarios = config.Usuarios.Select(u => new { u.Usuario, u.PuedeUsar, u.VeCreditos, u.VeCostos, u.EnviaEmails, u.HaceTareas, u.TopeCreditosMes }), EmailModo = modoEmail,
                   config.ModeloCliente, config.ModeloBase },
             ct);
     }
@@ -377,5 +392,6 @@ public sealed class ConsultasIaConfigService(
         public bool VeCostos { get; set; }
         public int? TopeCreditosMes { get; set; }
         public bool EnviaEmails { get; set; }
+        public bool HaceTareas { get; set; }
     }
 }

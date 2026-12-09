@@ -128,7 +128,7 @@ public sealed class ResetClientePruebaResult
     public IReadOnlyList<string> BasesFisicasEliminadas { get; init; } = [];
 }
 
-// ---- Consultas con IA (servidor MCP): estado por base y accesos por usuario (ALFA_CENTRAL.MCP_BASE / MCP_ACCESO) ----
+// ---- Asistente IA (servidor MCP): estado por base y accesos por usuario (ALFA_CENTRAL.MCP_BASE / MCP_ACCESO) ----
 
 public sealed class McpBaseEstadoDto
 {

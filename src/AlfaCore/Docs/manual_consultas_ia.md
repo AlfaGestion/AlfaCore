@@ -1,10 +1,10 @@
-# Consultas con IA
+# Asistente IA
 
-Módulo **Consultas IA** (`/consultas-ia`). Le hacés preguntas en lenguaje común sobre los datos de tu base ("¿cuánto vendimos en noviembre comparado con octubre?", "¿a qué proveedores les debo?") y la IA responde con un resumen y la tabla con el detalle. Las respuestas salen de tus datos: ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock. Los importes de ventas son netos de IVA y las notas de crédito restan.
+Módulo **Asistente IA** (`/consultas-ia`; antes se llamaba Consultas con IA). Le hacés preguntas en lenguaje común sobre los datos de tu base ("¿cuánto vendimos en noviembre comparado con octubre?", "¿a qué proveedores les debo?") y la IA responde con un resumen y la tabla con el detalle. Las respuestas salen de tus datos: ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock. Los importes de ventas son netos de IVA y las notas de crédito restan.
 
-La IA solo puede **leer** un conjunto de vistas preparadas para consultas: no ve el resto de la base, no puede modificar nada y no ve los tickets ni las conversaciones del servicio de soporte.
+La IA solo puede **leer** un conjunto de vistas preparadas para consultas: no ve el resto de la base y no ve los tickets ni las conversaciones del servicio de soporte. Por su cuenta no modifica nada: cuando le pedís una tarea (cambiar precios, cargar artículos) la deja preparada y **se hace recién cuando vos la confirmás** (ver **Pedirle tareas**, más abajo).
 
-Para usarlo hace falta que ALFA NET haya habilitado la base para consultas con IA y que tu usuario tenga el permiso (lo da quien administra el sistema en la pestaña **Configuración**). Cada pregunta gasta créditos de IA del plan del cliente.
+Para usarlo hace falta que ALFA NET haya habilitado la base para el Asistente IA y que tu usuario tenga el permiso (lo da quien administra el sistema en la pestaña **Configuración**). Cada pregunta gasta créditos de IA del plan del cliente.
 
 ## Hacer una consulta
 
@@ -39,6 +39,35 @@ Si tu usuario ve los créditos, arriba a la izquierda está lo usado en el mes p
 
 Si tu usuario no tiene el permiso **Ve costos y márgenes**, las columnas de costo, margen y ganancia no se muestran ni se le mandan a la IA, y los rankings por ganancia se ordenan por facturación.
 
+## Pedirle tareas
+
+Si tu usuario tiene el permiso **Hace tareas** y acceso a **Artículos**, el asistente puede prepararte trabajo sobre los artículos. **Nunca lo hace solo:** arma una vista previa y deja la tarea en pantalla, debajo de la respuesta, con los botones **Confirmar** y **Descartar**. Hasta que no tocás **Confirmar**, no cambia nada.
+
+### Cambiar precios
+
+Por ejemplo: «aumentá 8% los precios del rubro Harinas», «subí 5% el costo y los precios de la marca X», «poné utilidad 40% a los artículos de Bebidas», con redondeo a 10 o a 100 si lo pedís.
+
+1. El asistente te muestra la lista de artículos con el precio de antes y el de después (y el costo, si tu usuario ve costos).
+2. Revisala. Si algo no está bien, pedile el cambio («sacá los de 5 kg», «mejor 6%») y prepara otra.
+3. Tocá **Confirmar**. Usa la misma acción por lote de Artículos: si tu base trabaja con **borrador de precios**, los precios nuevos quedan en el borrador hasta que los apliques (aparece el botón **Ir al borrador de precios**); si no, se aplican en el momento. Los productos con fórmula se recalculan solos.
+
+Si hay varios rubros o marcas parecidos, el asistente te pregunta cuál. En comercios con modo Retail el aumento por porcentaje está bloqueado, igual que en Artículos.
+
+### Cargar artículos
+
+Por ejemplo: «cargame estos artículos: harina 000 x 25 kg costo 18000, azúcar x 50 kg costo 52000, rubro Materia prima», o pegando una lista.
+
+- Cada artículo aparece con el código que le va a quedar (sigue la numeración del rubro, por ejemplo MP031 → MP032), descripción, rubro, unidad, costo y precio.
+- Los que ya existen (mismo código de barras o misma descripción) se saltean y te avisa.
+- Si un rubro o una unidad no existen, te avisa que se van a crear. Si falta el rubro o el precio, lo marca para que lo completes.
+- Al **Confirmar**, se dan de alta en todas las listas de precios. Si alguno falla, el resto se graba igual y te dice cuál no.
+
+Hasta 100 artículos por vez. La tarea preparada vale 24 horas: después hay que pedirla de nuevo.
+
+### Qué no hace
+
+No factura, no cobra, no hace asientos y no borra nada. También podés preguntarle cosas de los artículos sin hacer cambios: «¿cuántos artículos tengo?», «¿cuáles no tienen precio?».
+
 ## Organizar el historial
 
 Todas tus consultas quedan guardadas y solo las ves vos.
@@ -55,9 +84,9 @@ Agrupan consultas por tema ("Ventas mensuales", "Cobranzas"). Con [[bi:plus-lg]]
 
 En una respuesta, **Guardar como consulta frecuente** guarda qué datos se consultaron. Después, en **Consultas frecuentes**, la tocás para ver el último resultado y con [[bi:arrow-clockwise]] la actualizás: se vuelven a traer los datos **sin pasar por la IA y sin gastar créditos**. Las fechas como "este mes", "el mes pasado", "este año" u "hoy" se corren solas: "ventas de este mes" guardada en noviembre muestra diciembre cuando la actualizás en diciembre.
 
-## Configuración de Consultas con IA
+## Configuración del Asistente IA
 
-Pestaña **Configuración** del módulo (`/consultas-ia/configuracion`). La ven el administrador del sistema y quien tenga el permiso **Configurar Consultas con IA** (Seguridad > Autorización de tareas).
+Pestaña **Configuración** del módulo (`/consultas-ia/configuracion`). La ven el administrador del sistema y quien tenga el permiso **Configurar Asistente IA** (Seguridad > Autorización de tareas).
 
 ### Permisos de cada usuario
 
@@ -67,6 +96,7 @@ Para cada usuario se tilda:
 - **Ve los créditos:** ve el consumo del mes y lo que gastó cada respuesta.
 - **Ve costos y márgenes:** ve las columnas de costo, margen y ganancia. Sin este permiso esos datos no le llegan ni a la IA.
 - **Envía emails:** puede mandar tablas por email desde las consultas (ver más abajo).
+- **Hace tareas:** puede pedirle al asistente que prepare cambios de precios y altas de artículos, y confirmarlas. Además necesita acceso a Artículos. Viene destildado salvo para el administrador del sistema.
 - **Tope propio por mes:** créditos que puede gastar ese usuario en el mes (vacío = sin tope propio; igual rige el tope del cliente).
 
 Tocá **Grabar** (arriba) para guardar.

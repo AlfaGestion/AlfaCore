@@ -22,7 +22,7 @@ internal enum EmailEnPrompt
 }
 
 /// <summary>
-/// Envío de emails desde Consultas con IA. Dos caminos, según elija el cliente en la configuración:
+/// Envío de emails desde el Asistente IA. Dos caminos, según elija el cliente en la configuración:
 ///   - el botón "Enviar por email" de cada tabla (el usuario escribe destinatario, asunto y mensaje);
 ///   - la IA prepara el email (herramienta preparar_email) y queda en la respuesta como pendiente: sale recién cuando el
 ///     usuario lo revisa y toca Enviar. La IA nunca manda nada por su cuenta.
@@ -178,11 +178,11 @@ public sealed partial class ConsultasIaService
         await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar)
-            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+            throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
         if (await config.GetEmailModoAsync(ct) == ConsultasIaEmailModo.No)
-            throw new InvalidOperationException("En esta base no está habilitado el envío de emails desde Consultas con IA (Consultas IA > Configuración).");
+            throw new InvalidOperationException("En esta base no está habilitado el envío de emails desde el Asistente IA (Asistente IA > Configuración).");
         if (!permisos.EnviaEmails)
-            throw new InvalidOperationException("Tu usuario no tiene permiso para enviar emails desde Consultas con IA. Pedíselo a quien administra el sistema.");
+            throw new InvalidOperationException("Tu usuario no tiene permiso para enviar emails desde el Asistente IA. Pedíselo a quien administra el sistema.");
     }
 
     private async Task<(ConsultasIaEmailDto Email, string? HerramientasJson)> LeerEmailDeMensajeAsync(SqlConnection cn, int idMensaje, CancellationToken ct)
@@ -231,7 +231,7 @@ public sealed partial class ConsultasIaService
             await correo.EnviarAsync(cn, cuenta, validos, asunto, html, adjuntos, ct);
             await CorreoSalienteService.RegistrarEnvioAsync(cn, cuenta, usuarioActual, string.Empty, string.Empty, string.Empty, para, asunto, mensaje, listaAdjuntos, "OK");
             await events.LogAuditAsync(Modulo, "EnviarEmail", "CONSULTAS_IA_MENSAJE", idMensaje?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                $"Email enviado desde Consultas con IA ({(origen == "IA" ? "preparado por la IA y confirmado por el usuario" : "botón Enviar por email")}).",
+                $"Email enviado desde el Asistente IA ({(origen == "IA" ? "preparado por la IA y confirmado por el usuario" : "botón Enviar por email")}).",
                 new { Origen = origen, Para = para, Asunto = asunto, Adjuntos = nombres }, CancellationToken.None);
             return new(true, $"Enviado a {string.Join(", ", validos)}" + (nombres.Count > 0 ? $" con {listaAdjuntos}." : "."));
         }

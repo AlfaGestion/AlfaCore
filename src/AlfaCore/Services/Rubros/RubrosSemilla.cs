@@ -5,7 +5,7 @@ namespace AlfaCore.Services.Rubros;
 /// <summary>
 /// Catálogo inicial de rubros: se carga una sola vez, cuando ALFA_CENTRAL.RUBRO está vacía. Los grupos y rubros son los de la
 /// página de venta (<see cref="VentaRubrosCatalogo"/>, mismas claves). Después todo se mantiene desde Administrar → Rubros.
-/// Las preguntas usan solo lo que las herramientas de Consultas con IA pueden responder (ventas por día, mes, vendedor,
+/// Las preguntas usan solo lo que las herramientas del Asistente IA pueden responder (ventas por día, mes, vendedor,
 /// rubro, cliente o artículo; rankings; comparar períodos; compras; deudas; stock crítico).
 /// Los códigos de actividad de ARCA son un punto de partida (se comparan por los primeros dígitos): revisarlos y completarlos.
 /// </summary>

@@ -141,7 +141,7 @@ para pedir resúmenes, aclaraciones o versiones alternativas.
 
 ## 10. Configuración del asistente
 
-Está en **Conversaciones → Configuración → Asistente IA** (hace falta el permiso **Configurar Conversaciones** o ser administrador). Las secciones de la izquierda son:
+Está en **Conversaciones → Configuración → Bot de Conversaciones** (hace falta el permiso **Configurar Conversaciones** o ser administrador). Las secciones de la izquierda son:
 
 - **General**: el estado del asistente y sus límites (ver abajo).
 - **Personalidad**: las **Instrucciones de comportamiento** (cómo habla y qué no tiene que decir) y la política **Cuando no sabe la respuesta**.
@@ -183,7 +183,7 @@ En **General → Límites**:
 
 ### Consumo de IA
 
-En **Asistente IA → Consumo** se ve el **Consumo de IA este mes** y el **Plan de IA**. Si hace falta más, **Pedir plan**.
+En **Bot de Conversaciones → Consumo** se ve el **Consumo de IA este mes** y el **Plan de IA**. Si hace falta más, **Pedir plan**.
 
 ## 11. Cuándo responde solo y cuándo no
 
@@ -213,7 +213,7 @@ En cada respuesta del asistente, en la conversación:
 - [[bi:hand-thumbs-up]] **Esta respuesta del asistente estuvo bien**: la marca como correcta.
 - [[bi:mortarboard]] **Enseñarle al asistente**: escribí **Qué tiene que hacer** o **Qué tiene que responder** en ese caso y tocá **Guardar y aprobar**.
 
-Las correcciones se revisan en **Asistente IA → Lo que aprendió**, con las solapas **Aprendido** y **Rechazadas**: cada una se puede **Aprobar**, **Editar**, **Rechazar** o **Eliminar**.
+Las correcciones se revisan en **Bot de Conversaciones → Lo que aprendió**, con las solapas **Aprendido** y **Rechazadas**: cada una se puede **Aprobar**, **Editar**, **Rechazar** o **Eliminar**.
 
 > **Recomendación:** antes de activarlo en un canal, cargá bien la **Información del negocio** y las **Instrucciones de comportamiento**, y probalo en una base de prueba.
 ## 12. Prioridad, asignación automática e íconos del inbox
@@ -274,7 +274,7 @@ responde solo, y únicamente dentro de sus guardarraíles.
 al compositor para que la ajustes y la envíes vos.
 
 **¿Cómo cambio la forma en que responde el asistente?**
-Con las **Instrucciones de comportamiento** (Configuración → Asistente IA → Personalidad) y enseñándole desde las conversaciones con [[bi:mortarboard]]. No hace falta tocar código.
+Con las **Instrucciones de comportamiento** (Configuración → Bot de Conversaciones → Personalidad) y enseñándole desde las conversaciones con [[bi:mortarboard]]. No hace falta tocar código.
 
 **¿El bot puede mandar algo incorrecto?**
 Responde con lo que sabe del negocio y de la charla; si no tiene respaldo, llegó al tope o la ventana de WhatsApp está vencida, **no responde** y pasa la charla a una persona. Aun así, conviene curar bien el conocimiento antes de

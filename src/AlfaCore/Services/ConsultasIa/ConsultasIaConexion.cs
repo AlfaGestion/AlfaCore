@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 namespace AlfaCore.Services.ConsultasIa;
 
 /// <summary>
-/// Conexión de DATOS de Consultas con IA. Toma la base activa de la sesión y se conecta SOLO con el login de solo lectura
+/// Conexión de DATOS del Asistente IA. Toma la base activa de la sesión y se conecta SOLO con el login de solo lectura
 /// de esa base (mcp_ro_&lt;idbase&gt;, ALFA_CENTRAL.MCP_BASE, clave cifrada con DPAPI desde Administrar). Nunca usa el usuario
 /// SQL de la sesión: ese login solo puede leer el esquema dir e insertar en IA_LOG_CONSULTAS.
 /// Si no hay base en la sesión, la base no está habilitada o la clave no se puede leer, corta con un mensaje para el usuario.
@@ -21,7 +21,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
     public static readonly TimeSpan Vigencia = TimeSpan.FromSeconds(30);
 
     /// <summary>La base no está habilitada en MCP_BASE: la pantalla ofrece pedir la prueba en lugar de mostrar un error.</summary>
-    public const string NoHabilitada = "Esta base no está habilitada para consultas con IA. Consultá con ALFA NET.";
+    public const string NoHabilitada = "Esta base no está habilitada para el Asistente IA. Consultá con ALFA NET.";
     private static readonly ConcurrentDictionary<int, (DateTime Hasta, string? Conexion, string? Error)> Cache = new();
 
     public async Task<string> GetConnectionStringAsync(CancellationToken ct)
@@ -35,7 +35,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
     {
         var idBase = session.GetActiveSession()?.BaseId ?? 0;
         if (idBase <= 0)
-            return (null, "No hay una base activa en la sesión. Entrá a una base para usar las consultas con IA.");
+            return (null, "No hay una base activa en la sesión. Entrá a una base para usar el Asistente IA.");
         if (Cache.TryGetValue(idBase, out var hit) && hit.Hasta > DateTime.UtcNow)
             return (hit.Conexion, hit.Error);
 
@@ -51,7 +51,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
     {
         var central = configuration.GetConnectionString("AlfaCentral");
         if (string.IsNullOrWhiteSpace(central))
-            return (null, "Las consultas con IA necesitan la conexión central de ALFA NET y este servidor no la tiene configurada.");
+            return (null, "El Asistente IA necesita la conexión central de ALFA NET y este servidor no la tiene configurada.");
 
         BaseMcp? b;
         try
@@ -70,7 +70,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
         }
         catch (SqlException ex)
         {
-            log.LogWarning(ex, "Consultas IA: no se pudo leer MCP_BASE de la base {IdBase}.", idBase);
+            log.LogWarning(ex, "Asistente IA: no se pudo leer MCP_BASE de la base {IdBase}.", idBase);
             return (null, "No se pudo verificar la habilitación de la base en la central de ALFA NET. Probá de nuevo en unos minutos.");
         }
 
@@ -98,8 +98,8 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
         }
         catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or FormatException)
         {
-            log?.LogError(ex, "Consultas IA: no se pudo descifrar la clave de {Login} (se habilitó en otro servidor?).", login);
-            return (null, "La base se habilitó para consultas con IA desde otro servidor. Hay que volver a habilitarla desde Administrar en este servidor.");
+            log?.LogError(ex, "Asistente IA: no se pudo descifrar la clave de {Login} (se habilitó en otro servidor?).", login);
+            return (null, "La base se habilitó para el Asistente IA desde otro servidor. Hay que volver a habilitarla desde Administrar en este servidor.");
         }
 
         return (new SqlConnectionStringBuilder

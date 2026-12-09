@@ -53,6 +53,10 @@ public interface IConsultasIaService
     Task<ConsultasIaEmailResultado> EnviarEmailAsync(ConsultasIaEnvioEmailDto envio, IReadOnlyList<ConsultasIaLlamadaDto> tablas, CancellationToken ct = default);
     /// <summary>Manda el email que preparó la IA en ese mensaje, con lo que el usuario revisó o corrigió.</summary>
     Task<ConsultasIaEmailResultado> ConfirmarEmailAsync(int idMensaje, ConsultasIaEnvioEmailDto envio, CancellationToken ct = default);
+
+    /// <summary>Asistente IA: hace la tarea preparada en esa respuesta (índice de la herramienta en el mensaje). Devuelve la tarea actualizada.</summary>
+    Task<ConsultasIaTareaDto> ConfirmarTareaAsync(int idMensaje, int indice, CancellationToken ct = default) => throw new NotSupportedException();
+    Task<ConsultasIaTareaDto> DescartarTareaAsync(int idMensaje, int indice, CancellationToken ct = default) => throw new NotSupportedException();
     /// <summary>Descarta el email que preparó la IA (no se manda).</summary>
     Task DescartarEmailAsync(int idMensaje, CancellationToken ct = default);
 
@@ -64,7 +68,7 @@ public interface IConsultasIaService
 }
 
 /// <summary>
-/// Consultas con IA (fase 1). La IA (OpenAI chat/completions con herramientas, como ConversacionAsistenteService) responde
+/// Asistente IA (fase 1). La IA (OpenAI chat/completions con herramientas, como ConversacionAsistenteService) responde
 /// usando SOLO las herramientas de negocio de AlfaCore.Dir, que leen el esquema dir con el login de solo lectura de la base
 /// (<see cref="ConsultasIaConexionResolver"/>). El consumo va a ALFA_CENTRAL.IA_USO (función CONSULTAS_DATOS) y antes de cada
 /// pregunta se controla el tope del cliente y el del usuario. El historial queda en la base del cliente (CONSULTAS_IA_*).
@@ -96,7 +100,7 @@ public sealed partial class ConsultasIaService(
         : throw new InvalidOperationException("No hay una base activa en la sesión.");
 
     private string Usuario => (usuario.CurrentUser?.UserName ?? string.Empty).Trim() is { Length: > 0 } u ? u
-        : throw new InvalidOperationException("Iniciá sesión para usar las consultas con IA.");
+        : throw new InvalidOperationException("Iniciá sesión para usar el Asistente IA.");
 
     private async Task<SqlConnection> AbrirAsync(CancellationToken ct)
     {
@@ -121,12 +125,12 @@ public sealed partial class ConsultasIaService(
         if (modulo is { Habilitado: false } && !esAlfaNet)
             (motivo, ofrecer) = (modulo.Motivo, true);
         else if (conexion.Error == ConsultasIaConexionResolver.NoHabilitada && !esAlfaNet)
-            (motivo, ofrecer) = ("Consultas con IA todavía no está activo para tu empresa.", true);
+            (motivo, ofrecer) = ("El Asistente IA todavía no está activo para tu empresa.", true);
         else if (!permisos.PuedeUsar)
-            motivo = "Tu usuario no tiene habilitadas las consultas con IA. Pedíselo a quien administra el sistema (Consultas IA > Configuración).";
+            motivo = "Tu usuario no tiene habilitado el Asistente IA. Pedíselo a quien administra el sistema (Asistente IA > Configuración).";
         else if (conexion.Error is { } error)
             motivo = esAlfaNet && error == ConsultasIaConexionResolver.NoHabilitada
-                ? error + " Habilitala en Administrar → (cliente) → Bases → Consultas IA."
+                ? error + " Habilitala en Administrar → (cliente) → Bases → Asistente IA."
                 : error;
         else if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
             motivo = "Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.";
@@ -273,7 +277,7 @@ public sealed partial class ConsultasIaService(
     {
         await ControlarModuloAsync(ct);
         if (!(await config.GetPermisosAsync(ct)).PuedeUsar)
-            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+            throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
     }
 
     public async Task<string> TranscribirPreguntaAsync(byte[] audio, string mimeType, CancellationToken ct = default)
@@ -286,7 +290,7 @@ public sealed partial class ConsultasIaService(
         await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar)
-            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+            throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
         await ControlarTopesAsync(permisos, ct);
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
             throw new InvalidOperationException("Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.");
@@ -312,7 +316,7 @@ public sealed partial class ConsultasIaService(
         await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar)
-            throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+            throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
         if ((await conexionDatos.ResolverAsync(ct)).Error is { } errorBase)
             throw new InvalidOperationException(errorBase);
         await ControlarTopesAsync(permisos, ct);
@@ -362,8 +366,11 @@ public sealed partial class ConsultasIaService(
         var negocio = await rubros.GetContextoIaAsync(session.GetActiveSession()?.BaseId ?? 0, ct);
         var presupuestos = servicios.GetService<IConsultasIaPresupuestoService>();
         var conPresupuesto = presupuestos is not null && await presupuestos.DisponibleAsync(ct);
+        // Artículos: el resumen lo ve quien entra a Artículos; las tareas, además, con el permiso "Hace tareas".
+        var tareas = servicios.GetService<IConsultasIaTareasService>();
+        var conArticulos = tareas is not null && await tareas.DisponibleAsync(ct);
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
-            conPresupuesto ? presupuestos : null);
+            conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas);
         sw.Stop();
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
 
@@ -412,7 +419,7 @@ public sealed partial class ConsultasIaService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await events.LogErrorAsync(Modulo, "LeerModulo", ex, "No se pudo leer el estado del módulo Consultas con IA; se deja usar.", ct: CancellationToken.None);
+            await events.LogErrorAsync(Modulo, "LeerModulo", ex, "No se pudo leer el estado del módulo Asistente IA; se deja usar.", ct: CancellationToken.None);
             return null;
         }
     }
@@ -422,7 +429,7 @@ public sealed partial class ConsultasIaService(
     {
         if (usuario.CurrentUser?.SuperAdmin == true) return;
         if (await LeerModuloAsync(ct) is { Habilitado: false, Motivo: var motivo })
-            throw new InvalidOperationException(motivo ?? "Consultas con IA no está contratado para tu empresa.");
+            throw new InvalidOperationException(motivo ?? "El Asistente IA no está contratado para tu empresa.");
     }
 
     /// <summary>
@@ -441,7 +448,7 @@ public sealed partial class ConsultasIaService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await events.LogErrorAsync(Modulo, "PruebaAutomatica", ex, "No se pudo ver si la prueba de Consultas con IA se puede activar sola.", ct: CancellationToken.None);
+            await events.LogErrorAsync(Modulo, "PruebaAutomatica", ex, "No se pudo ver si la prueba del Asistente IA se puede activar sola.", ct: CancellationToken.None);
             return (false, 0);
         }
     }
@@ -467,7 +474,7 @@ public sealed partial class ConsultasIaService(
             await central.IniciarPruebaModuloAsync(m.IdCliente, m.IdModulo, ctx.DiasPrueba, $"prueba-auto:{quien}", ct);
 
         await events.LogAuditAsync(Modulo, "ActivarPrueba", "ConsultasIA", ctx.Modulo?.IdCliente ?? "",
-            $"Activó la prueba sin cargo de Consultas con IA ({ctx.DiasPrueba} días).", new { idBase, baseHabilitada, ctx.DiasPrueba }, ct);
+            $"Activó la prueba sin cargo del Asistente IA ({ctx.DiasPrueba} días).", new { idBase, baseHabilitada, ctx.DiasPrueba }, ct);
         await AvisarPedidoAsync(ctx, false, ct, autoActivada: true);   // aviso informativo: si no sale, la prueba igual quedó
     }
 
@@ -488,7 +495,7 @@ public sealed partial class ConsultasIaService(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 errorAuto = ex.Message;
-                await events.LogErrorAsync(Modulo, "ActivarPrueba", ex, "No se pudo activar sola la prueba de Consultas con IA; queda como pedido.", ct: CancellationToken.None);
+                await events.LogErrorAsync(Modulo, "ActivarPrueba", ex, "No se pudo activar sola la prueba del Asistente IA; queda como pedido.", ct: CancellationToken.None);
                 if (ctx.PruebaPedida is not null)
                     throw new InvalidOperationException("No se pudo activar la prueba: " + errorAuto + " Ya le avisamos a ALFA NET, se van a comunicar.");
             }
@@ -506,7 +513,7 @@ public sealed partial class ConsultasIaService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                await events.LogErrorAsync(Modulo, "SolicitarModulo", ex, "No se pudo registrar la solicitud de Consultas con IA en la central.", ct: CancellationToken.None);
+                await events.LogErrorAsync(Modulo, "SolicitarModulo", ex, "No se pudo registrar la solicitud del Asistente IA en la central.", ct: CancellationToken.None);
             }
         }
 
@@ -517,7 +524,7 @@ public sealed partial class ConsultasIaService(
 
         await GuardarPedidoPruebaAsync(ct);
         await events.LogAuditAsync(Modulo, "PedirPrueba", "ConsultasIA", ctx.Modulo?.IdCliente ?? usuario.CurrentUser?.IdCliente ?? "",
-            ctx.PruebaUsada ? "Pidió contratar Consultas con IA." : "Pidió la prueba sin cargo de Consultas con IA.",
+            ctx.PruebaUsada ? "Pidió contratar el Asistente IA." : "Pidió la prueba sin cargo del Asistente IA.",
             new { registrada, avisado, ctx.Modulo?.Estado }, ct);
     }
 
@@ -562,7 +569,7 @@ public sealed partial class ConsultasIaService(
         if (cuenta is null)
         {
             await events.LogErrorAsync(Modulo, "PedirPruebaEmail", new InvalidOperationException("Falta configurar RegistroPublico:Email* en el servidor."),
-                "No se pudo avisar por mail el pedido de Consultas con IA.", ct: CancellationToken.None);
+                "No se pudo avisar por mail el pedido del Asistente IA.", ct: CancellationToken.None);
             return false;
         }
         var u = usuario.CurrentUser;
@@ -589,7 +596,7 @@ public sealed partial class ConsultasIaService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await events.LogErrorAsync(Modulo, "PedirPruebaEmail", ex, "No se pudo avisar por mail el pedido de Consultas con IA.", new { destino }, ct: CancellationToken.None);
+            await events.LogErrorAsync(Modulo, "PedirPruebaEmail", ex, "No se pudo avisar por mail el pedido del Asistente IA.", new { destino }, ct: CancellationToken.None);
             return false;
         }
     }
@@ -598,7 +605,7 @@ public sealed partial class ConsultasIaService(
         string Situacion, bool Contratar, bool SolicitudRegistrada, string? Negocio, bool AutoActivada = false, int DiasPrueba = 0, string? ErrorAuto = null);
 
     internal static string AsuntoPedido(PedidoPruebaMail d) =>
-        $"[Consultas IA] {(d.AutoActivada ? "Activó la prueba sin cargo" : d.Contratar ? "Quiere contratarlo" : "Pide la prueba sin cargo")}: {(string.IsNullOrWhiteSpace(d.Empresa) ? "cliente " + d.IdCliente : d.Empresa.Trim())}";
+        $"[Asistente IA] {(d.AutoActivada ? "Activó la prueba sin cargo" : d.Contratar ? "Quiere contratarlo" : "Pide la prueba sin cargo")}: {(string.IsNullOrWhiteSpace(d.Empresa) ? "cliente " + d.IdCliente : d.Empresa.Trim())}";
 
     internal static string CuerpoPedido(PedidoPruebaMail d)
     {
@@ -607,7 +614,7 @@ public sealed partial class ConsultasIaService(
         var sb = new StringBuilder();
         if (d.AutoActivada)
         {
-            sb.Append($"<p>Un administrador del cliente <strong>activó solo la prueba sin cargo de Consultas con IA</strong> ({d.DiasPrueba} días). ");
+            sb.Append($"<p>Un administrador del cliente <strong>activó solo la prueba sin cargo del Asistente IA</strong> ({d.DiasPrueba} días). ");
             sb.Append("No hay que hacer nada: la base ya quedó habilitada. Es un buen momento para llamarlo y acompañarlo en la prueba.</p>");
             sb.Append("<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\">");
             sb.Append(Fila("Empresa", d.Empresa)).Append(Fila("Cliente", d.IdCliente))
@@ -619,7 +626,7 @@ public sealed partial class ConsultasIaService(
         }
         if (!string.IsNullOrWhiteSpace(d.ErrorAuto))
             sb.Append($"<p style=\"color:#b00020\">Intentó activar la prueba solo pero falló: <strong>{H(d.ErrorAuto)}</strong>. Hay que activarlo a mano.</p>");
-        sb.Append($"<p>{(d.Contratar ? "Un cliente que ya usó la prueba <strong>quiere contratar Consultas con IA</strong>." : "Un cliente <strong>pidió la prueba sin cargo de Consultas con IA</strong>.")} Contactalo para activarlo.</p>");
+        sb.Append($"<p>{(d.Contratar ? "Un cliente que ya usó la prueba <strong>quiere contratar el Asistente IA</strong>." : "Un cliente <strong>pidió la prueba sin cargo del Asistente IA</strong>.")} Contactalo para activarlo.</p>");
         sb.Append("<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px\">");
         sb.Append(Fila("Empresa", d.Empresa)).Append(Fila("Cliente", d.IdCliente))
           .Append(Fila("Base", d.IdBase > 0 ? $"{d.IdBase} · {d.Base}" : d.Base))
@@ -628,9 +635,9 @@ public sealed partial class ConsultasIaService(
           .Append(Fila("Fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm")));
         sb.Append("</table>");
         sb.Append("<p><strong>Para activarlo:</strong></p><ol>");
-        sb.Append("<li>Administrar → el cliente → Bases → columna <em>Consultas IA</em> → <strong>Habilitar</strong> (desde el servidor de producción).</li>");
+        sb.Append("<li>Administrar → el cliente → Bases → columna <em>Asistente IA</em> → <strong>Habilitar</strong> (desde el servidor de producción).</li>");
         sb.Append("<li>Administrar → Módulos: asignarle <strong>CONSULTAS_IA</strong> con el plan (arranca en prueba con los días del plan).</li>");
-        sb.Append("<li>En la base, Consultas IA → Configuración: habilitar a los usuarios.</li></ol>");
+        sb.Append("<li>En la base, Asistente IA → Configuración: habilitar a los usuarios.</li></ol>");
         if (d.SolicitudRegistrada) sb.Append("<p>La solicitud también quedó en <strong>Administrar → Solicitudes</strong>.</p>");
         return sb.ToString();
     }
@@ -644,7 +651,7 @@ public sealed partial class ConsultasIaService(
         {
             var creditos = await config.GetCreditosAsync(permisos, ct);
             if (creditos is not null && creditos.UsadosUsuario >= propio)
-                throw new InvalidOperationException($"Llegaste a tu tope de {propio:N0} créditos de este mes para las consultas con IA. " +
+                throw new InvalidOperationException($"Llegaste a tu tope de {propio:N0} créditos de este mes para el Asistente IA. " +
                                                     "Pedile a quien administra el sistema que lo amplíe.");
         }
     }
@@ -656,9 +663,11 @@ public sealed partial class ConsultasIaService(
     }
 
     private async Task<ResultadoChat> ConversarAsync(string apiKey, string modelo, string pregunta, IReadOnlyList<(string Pregunta, string? Respuesta)> historial,
-        bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null)
+        bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
+        IConsultasIaTareasService? tareas = null, bool conTareas = false)
     {
-        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio, presupuestos is not null) } };
+        var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio,
+            presupuestos is not null, tareas is not null && conTareas) } };
         ConsultasIaEmailDto? preparado = null;
         ResultadoChat Fin(ResultadoChat r) { r.Email = preparado; return r; }
         foreach (var (p, r) in historial)
@@ -683,7 +692,7 @@ public sealed partial class ConsultasIaService(
                 {
                     ["model"] = modelo,
                     ["messages"] = mensajes.DeepClone(),
-                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null),
+                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null, tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas)),
                     // En la última ronda tiene que contestar con lo que ya tiene.
                     ["tool_choice"] = ronda == MaxRondas ? "none" : "auto"
                 };
@@ -738,6 +747,20 @@ public sealed partial class ConsultasIaService(
                         var (paraModeloPresupuesto, llamadaPresupuesto) = await presupuestos.PrepararAsync(argsTexto, ct);
                         llamadas.Add(llamadaPresupuesto);
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloPresupuesto });
+                        continue;
+                    }
+                    if (ConsultasIaTareasService.EsHerramienta(nombre) && tareas is not null)
+                    {
+                        // Tareas: no se cambia nada, queda la vista previa pendiente de que el usuario la confirme.
+                        if (ConsultasIaTareasService.EsTarea(nombre) && !conTareas)
+                        {
+                            mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id,
+                                ["content"] = JsonSerializer.Serialize(new { resultado = "sin_permiso", indicacion = ConsultasIaTareasService.ReglasPromptSinPermiso }) });
+                            continue;
+                        }
+                        var (paraModeloTarea, llamadaTarea) = await tareas.PrepararAsync(nombre!, argsTexto, veCostos, ct);
+                        llamadas.Add(llamadaTarea);
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloTarea });
                         continue;
                     }
                     if (nombre == ConsultasIaHerramientas.BuscarAyuda)
@@ -817,11 +840,11 @@ public sealed partial class ConsultasIaService(
     }
 
     internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa, EmailEnPrompt email = EmailEnPrompt.NoHabilitado, string? negocio = null,
-        bool presupuesto = false)
+        bool presupuesto = false, bool tareas = false)
     {
         var es = CultureInfo.GetCultureInfo("es-AR");
         var sb = new StringBuilder();
-        sb.AppendLine($"Sos el asistente de consultas de datos de AlfaCore{(string.IsNullOrWhiteSpace(empresa) ? "" : " para " + empresa.Trim())}. " +
+        sb.AppendLine($"Sos el Asistente IA de AlfaCore{(string.IsNullOrWhiteSpace(empresa) ? "" : " para " + empresa.Trim())}. " +
                       "Respondés preguntas sobre ventas, compras, artículos, clientes, proveedores, cuenta corriente y stock de ESTA base de datos, " +
                       "usando las herramientas disponibles, que son de solo lectura. También explicás cómo se usa el sistema.");
         sb.AppendLine($"Hoy es {hoy.ToString("dddd d 'de' MMMM 'de' yyyy", es)} ({hoy:yyyy-MM-dd}). Para fechas relativas ('este mes', 'el mes pasado', " +
@@ -865,15 +888,17 @@ public sealed partial class ConsultasIaService(
                 "- Vos no podés mandar emails. Si el usuario lo pide, traé los datos y decile que use el botón 'Enviar por email' debajo de la tabla: " +
                 "ahí escribe el destinatario y el mensaje, y la tabla va adjunta en Excel.",
             EmailEnPrompt.SinPermiso =>
-                "- Si el usuario pide mandar algo por email, explicale que su usuario no tiene permiso para enviar emails desde Consultas con IA " +
+                "- Si el usuario pide mandar algo por email, explicale que su usuario no tiene permiso para enviar emails desde el Asistente IA " +
                 "(lo habilita quien administra el sistema) y que puede bajar la tabla con 'Exportar a Excel'.",
             _ =>
-                "- En esta base no está habilitado el envío de emails desde Consultas con IA. Si el usuario lo pide, decile que puede bajar la tabla " +
+                "- En esta base no está habilitado el envío de emails desde el Asistente IA. Si el usuario lo pide, decile que puede bajar la tabla " +
                 "con 'Exportar a Excel' y que el envío lo habilita quien administra el sistema en la configuración."
         });
         sb.AppendLine(presupuesto
             ? ConsultasIaPresupuestoService.ReglasPrompt
             : "- Vos no podés armar presupuestos para este usuario. Si lo pide, decile que lo cargue en Ventas > Carga de comprobantes (o que le pida acceso a quien administra el sistema).");
+        sb.AppendLine(tareas ? ConsultasIaTareasService.ReglasPrompt : ConsultasIaTareasService.ReglasPromptSinPermiso);
+        sb.AppendLine("- Para contar artículos o ver cuántos hay por rubro, sin precio o sin costo, usá resumen_articulos (si está disponible).");
         return sb.ToString();
     }
 
@@ -965,7 +990,7 @@ public sealed partial class ConsultasIaService(
     {
         await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
-        if (!permisos.PuedeUsar) throw new InvalidOperationException("Tu usuario no tiene habilitadas las consultas con IA.");
+        if (!permisos.PuedeUsar) throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
         if ((await conexionDatos.ResolverAsync(ct)).Error is { } errorBase) throw new InvalidOperationException(errorBase);
 
         FilaFrecuente f;

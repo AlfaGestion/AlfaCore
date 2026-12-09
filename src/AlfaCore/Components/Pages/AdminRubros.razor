@@ -14,7 +14,7 @@
 <PageTitle>Rubros | AlfaNet</PageTitle>
 
 @* Administrar → Rubros (solo ALFA NET): catálogo central de rubros de negocio (grupos, rubros, contexto para la IA,
-   códigos de actividad de ARCA y preguntas sugeridas de Consultas con IA) y los rubros de cada cliente o base.
+   códigos de actividad de ARCA y preguntas sugeridas del Asistente IA) y los rubros de cada cliente o base.
    Ver docs/modulos/rubros.md. *@
 
 <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
@@ -95,7 +95,7 @@
                             <div class="rub-preguntas">
                                 <div class="rub-preguntas__titulo">
                                     <h3>Preguntas sugeridas</h3>
-                                    <p class="adm-hint">Las ve el usuario al abrir Consultas con IA. Tienen que poder responderse con ventas, compras, stock, rankings o deudas.</p>
+                                    <p class="adm-hint">Las ve el usuario al abrir el Asistente IA. Tienen que poder responderse con ventas, compras, stock, rankings o deudas.</p>
                                 </div>
                                 @for (var i = 0; i < _editando.Preguntas.Count; i++)
                                 {
@@ -380,7 +380,7 @@
             _sucio = false;
             _catalogo = await Rubros.GetCatalogoAsync();
             var nombre = _editando.EsGenerales ? "Las preguntas generales" : _editando.Rubro.Nombre;
-            _feedback = AppUiMessage.Success("Grabado", $"{nombre} quedó grabado. Las preguntas se ven desde la próxima vez que se abra Consultas con IA.");
+            _feedback = AppUiMessage.Success("Grabado", $"{nombre} quedó grabado. Las preguntas se ven desde la próxima vez que se abra el Asistente IA.");
             if (id is int nuevo && _catalogo.Rubros.FirstOrDefault(r => r.IdRubro == nuevo) is { } r) Editar(r);
             else if (_editando.EsGenerales) EditarGenerales();
         }

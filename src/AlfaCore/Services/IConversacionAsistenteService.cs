@@ -3,7 +3,7 @@ using AlfaCore.Models;
 namespace AlfaCore.Services;
 
 /// <summary>
-/// Asistente IA autocontenido de Conversaciones (estilo "proyecto de GPT"): responde consultas
+/// Bot de Conversaciones autocontenido (estilo "proyecto de GPT"): responde consultas
 /// usando el comportamiento y la información del negocio configurados, llamando directo a OpenAI.
 /// No depende de AlfaKnowledge (Fase 1: información pegada; Fase 2 sumará archivos/RAG).
 /// </summary>

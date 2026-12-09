@@ -748,7 +748,7 @@
         Usuarios.StateChanged += CambiarSesion;
         PublicarHeader();
     }
-    /// <summary>Extracto que ya se leyó en Consultas con IA: se carga como si el usuario lo hubiera elegido.</summary>
+    /// <summary>Extracto que ya se leyó en el Asistente IA: se carga como si el usuario lo hubiera elegido.</summary>
     [SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
     protected override async Task OnInitializedAsync() => await Operar(async ct =>
     {
@@ -761,9 +761,9 @@
                 _archivo = new(a.Nombre, a.Contenido);
                 _lecturaMensaje = "Leyendo archivo…";
                 await Leer(ct);
-                _feedback = AppUiMessage.Info("Extracto desde Consultas con IA", "Revisá el banco y la cuenta, y procesá el archivo.");
+                _feedback = AppUiMessage.Info("Extracto desde el Asistente IA", "Revisá el banco y la cuenta, y procesá el archivo.");
             }
-            else _feedback = AppUiMessage.Warning("Extracto no disponible", "El extracto de Consultas con IA venció (30 minutos). Volvé a adjuntarlo o elegilo acá.");
+            else _feedback = AppUiMessage.Warning("Extracto no disponible", "El extracto del Asistente IA venció (30 minutos). Volvé a adjuntarlo o elegilo acá.");
         }
     });
     protected override void OnAfterRender(bool firstRender) { if (firstRender) PublicarHeader(); }

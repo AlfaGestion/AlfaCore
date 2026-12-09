@@ -30,7 +30,7 @@ public interface IAyudaSistemaService
 }
 
 /// <summary>
-/// "¿Cómo cargo un cheque?" desde Consultas con IA (2026-12-04). Se decide por tema y no por cliente: un cliente
+/// "¿Cómo cargo un cheque?" desde el Asistente IA (2026-12-04). Se decide por tema y no por cliente: un cliente
 /// legacy cobra en Alfa Gestión pero puede usar el punto de venta de AlfaCore. La IA recibe las dos fuentes con su
 /// sistema y responde primero con AlfaCore; lo de Alfa Gestión va como nota. Un cliente SaaS nunca ve Alfa Gestión.
 /// La base de conocimientos es una sola, la de ALFA NET: su configuración se lee de ALFANET2007 (conexión AlfaGestion).

@@ -503,7 +503,7 @@ public sealed class CentralProvisioningService(
 
     /// <summary>
     /// Quien da de alta la base es su dueño: queda como administrador del sistema (TA_USUARIOS.Administrador).
-    /// Sin esto no puede activar pruebas sin cargo (Consultas IA) ni configurar módulos que piden administrador.
+    /// Sin esto no puede activar pruebas sin cargo (Asistente IA) ni configurar módulos que piden administrador.
     /// Solo al crear la base: otro usuario de la misma empresa que se registra después no se marca.
     /// </summary>
     private async Task MarcarDuenoComoAdministradorAsync(SqlConnection target, PublicProvisioningRequest request, CancellationToken ct)

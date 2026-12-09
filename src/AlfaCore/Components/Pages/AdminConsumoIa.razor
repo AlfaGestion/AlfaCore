@@ -90,7 +90,7 @@
                     <header class="cia__card-header">
                         <div>
                             <h3>Pedidos de cambio de plan</h3>
-                            <p>Los pide el cliente desde Asistente IA → General. Al aprobar, el plan nuevo rige para el cargo de este mes; si es una baja, conviene aprobarla a principio de mes.</p>
+                            <p>Los pide el cliente desde Bot de Conversaciones → General. Al aprobar, el plan nuevo rige para el cargo de este mes; si es una baja, conviene aprobarla a principio de mes.</p>
                         </div>
                     </header>
                     <div class="cia__table-wrap">
@@ -304,7 +304,7 @@
             <details class="cia__help">
                 <summary><i class="bi bi-question-circle" aria-hidden="true"></i> Cómo se cobra</summary>
                 <ol>
-                    <li>Los clientes sin plan usan el <strong>plan por defecto</strong> (IA Inicial: incluido, sin abono). Para cobrarle a un cliente, asignale el módulo <strong>Créditos de IA</strong> con un plan de tipo <strong>CREDITOS</strong>, o aprobá el pedido que hace desde Asistente IA → General.</li>
+                    <li>Los clientes sin plan usan el <strong>plan por defecto</strong> (IA Inicial: incluido, sin abono). Para cobrarle a un cliente, asignale el módulo <strong>Créditos de IA</strong> con un plan de tipo <strong>CREDITOS</strong>, o aprobá el pedido que hace desde Bot de Conversaciones → General.</li>
                     <li>Al terminar el mes, «Generar cargos del mes» crea un cargo por cliente con plan asignado: abono + excedentes × precio de excedente (por cada 1.000 créditos). Es idempotente: no duplica cargos ya generados.</li>
                     <li>Los cargos aparecen en Administrar → Cargos y se cobran como cualquier otro.</li>
                     <li>La conciliación compara el costo medido con el que factura OpenAI (requiere <code>OPENAI_ADMIN_KEY</code>). Una diferencia grande indica precios desactualizados o consumos fuera de AlfaCore.</li>

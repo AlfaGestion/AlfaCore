@@ -18,7 +18,7 @@ public interface IRubrosService
     /// <summary>Lee el CUIT de la base, consulta sus actividades en ARCA y propone rubros. No graba nada.</summary>
     Task<RubroPropuestaDto> ProponerDesdeArcaAsync(int idBase, CancellationToken ct = default);
 
-    // ---- uso (Consultas con IA y lo que venga) ----
+    // ---- uso (Asistente IA y lo que venga) ----
     /// <summary>Rubros de la base (los propios o, si no tiene, los del cliente), el principal primero. Vacío si no tiene.</summary>
     Task<IReadOnlyList<RubroDto>> GetRubrosDeBaseAsync(int idBase, CancellationToken ct = default);
     /// <summary>Preguntas sugeridas para la base según sus rubros (más las generales).</summary>

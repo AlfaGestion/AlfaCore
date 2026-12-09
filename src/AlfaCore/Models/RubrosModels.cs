@@ -23,7 +23,7 @@ public sealed class RubroDto
     public bool EsGrupo => IdPadre is null;
 }
 
-/// <summary>Pregunta sugerida en Consultas con IA para un rubro (o para todos, si no tiene rubro).</summary>
+/// <summary>Pregunta sugerida en el Asistente IA para un rubro (o para todos, si no tiene rubro).</summary>
 public sealed class RubroPreguntaDto
 {
     public int IdPregunta { get; set; }

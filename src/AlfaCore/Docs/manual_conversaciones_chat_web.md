@@ -31,8 +31,8 @@ En la bandeja, la conversación muestra la página desde la que escribió el vis
 
 - Las conversaciones del sitio aparecen en la bandeja con el ícono de globo [[bi:globe2]], en **Todos** o filtrando
   por **Chat del sitio web**.
-- Si el **Asistente IA** está activo y tiene marcado el canal **Chat del sitio web** (Configuración →
-  Asistente IA → General → Canales), responde primero. Cuando no puede resolver la consulta, la deriva
+- Si el **Bot de Conversaciones** está activo y tiene marcado el canal **Chat del sitio web** (Configuración →
+  Bot de Conversaciones → General → Canales), responde primero. Cuando no puede resolver la consulta, la deriva
   a un agente y, si está activada la opción, genera un ticket y le pasa el número al visitante.
 - Con la opción **Pedir el número de WhatsApp y la razón social al visitante**, el asistente los pide
   una sola vez, junto con su primera respuesta. Cuando el visitante los manda, quedan guardados en la

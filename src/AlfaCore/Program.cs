@@ -605,7 +605,7 @@ public class Program
         builder.Services.AddSingleton<IaUsoCola>();
         builder.Services.AddScoped<IIaUsoRecorder, IaUsoRecorder>();
         builder.Services.AddScoped<IIaConsumoService, IaConsumoService>();
-        // Consultas con IA (fase 1, 2026-12-03): herramientas de negocio de AlfaCore.Dir (las mismas del MCP) sobre la base de
+        // Asistente IA (fase 1, 2026-12-03): herramientas de negocio de AlfaCore.Dir (las mismas del MCP) sobre la base de
         // la sesion, siempre con el login de solo lectura mcp_ro_<idbase> (ConsultasIaConexionResolver), nunca con el SQL de la sesion.
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaConexionResolver>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IConexionResolver>(sp => sp.GetRequiredService<AlfaCore.Services.ConsultasIa.ConsultasIaConexionResolver>());
@@ -621,6 +621,7 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaDocumentosService, AlfaCore.Services.ConsultasIa.ConsultasIaDocumentosService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaPresupuestoService, AlfaCore.Services.ConsultasIa.ConsultasIaPresupuestoService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaTareasService, AlfaCore.Services.ConsultasIa.ConsultasIaTareasService>();
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();
