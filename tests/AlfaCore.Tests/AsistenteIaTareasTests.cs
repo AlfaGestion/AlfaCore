@@ -146,3 +146,15 @@ public sealed class AsistenteIaTareasTests
         Assert.Throws<InvalidOperationException>(() => ConsultasIaService.TareaEn(llamadas, 5));
     }
 }
+
+public sealed class AsistenteIaRespuestaTests
+{
+    [Fact]
+    public void LosImportesConPesosNoSeTomanComoFormulas()
+    {
+        var html = AlfaCore.Components.Pages.ConsultasIa.RespuestaHtml("PRUEBA (costo $1.000, precio $1.500) y **listo**");
+        Assert.Contains("costo $1.000, precio $1.500", html);
+        Assert.DoesNotContain("math", html);
+        Assert.Contains("<strong>listo</strong>", html);
+    }
+}

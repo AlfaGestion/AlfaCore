@@ -540,7 +540,18 @@
     /// <summary>Lo que el usuario va corrigiendo de cada email preparado por la IA (por IdMensaje), hasta que lo manda.</summary>
     private readonly Dictionary<int, ConsultasIaEnvioEmailDto> _borradores = [];
 
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+    // Sin la extensión de fórmulas: la IA escribe importes con "$" ("costo $1.000, precio $1.500") y Markdig los tomaba
+    // como LaTeX ("\(1.000, precio\)").
+    private static readonly MarkdownPipeline Pipeline = ArmarPipeline();
+
+    private static MarkdownPipeline ArmarPipeline()
+    {
+        var b = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml();
+        b.Extensions.RemoveAll(e => e is Markdig.Extensions.Mathematics.MathExtension);
+        return b.Build();
+    }
+
+    internal static string RespuestaHtml(string? texto) => Markdig.Markdown.ToHtml(texto ?? string.Empty, Pipeline);
     private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
 
     private IEnumerable<ConsultasIaConversacionDto> Visibles => _conversaciones.Where(c => _filtroProyecto is null || c.IdProyecto == _filtroProyecto);
@@ -1238,7 +1249,7 @@
     }
 
     // ---- formato -------------------------------------------------------------------------------------------------
-    private static MarkupString Markdown(string? texto) => new(Markdig.Markdown.ToHtml(texto ?? string.Empty, Pipeline));
+    private static MarkupString Markdown(string? texto) => new(RespuestaHtml(texto));
     private static string Segundos(int? ms) => ms is int v ? (v / 1000m).ToString("0.0", Ar) + " s" : "";
     private static string FechaCorta(DateTime d) => d.Date == DateTime.Today ? "Hoy " + d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "Ayer" : d.ToString("dd/MM");
     private static string FechaHoraCorta(DateTime d) => d.Date == DateTime.Today ? "hoy " + d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "ayer " + d.ToString("HH:mm") : d.ToString("dd/MM HH:mm");

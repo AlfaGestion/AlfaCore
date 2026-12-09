@@ -57,7 +57,7 @@
 
             <section class="ciac-tarjeta">
                 <h2>Envío de emails</h2>
-                <AlfaSelect Label="Desdel Asistente IA" Value="@_config.EmailModo" ValueChanged="x => { _config.EmailModo = x ?? ConsultasIaEmailModo.PorDefecto; }"
+                <AlfaSelect Label="Desde el Asistente IA" Value="@_config.EmailModo" ValueChanged="x => { _config.EmailModo = x ?? ConsultasIaEmailModo.PorDefecto; }"
                             Options="OpcionesEmail" />
                 <p class="ciac-nota">@AyudaEmail Solo pueden enviar los usuarios con "Envía emails". Sale con la cuenta de correo del usuario o la de la empresa, y queda en el historial de emails.</p>
             </section>
