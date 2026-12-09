@@ -36,6 +36,13 @@ public static class NotaPedidoAnticipo
 {
     private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
 
+    /// <summary>
+    /// Las cobranzas de una nota de pedido se buscan desde unos días antes de su fecha: PRVENTA y OBSERVACIONES no tienen
+    /// índice y una cuenta como Consumidor Final acumula cientos de miles de cobranzas (sin este límite la consulta
+    /// leía todas y tardaba más de 30 segundos).
+    /// </summary>
+    public const int DiasAtrasCobranzas = 90;
+
     /// <summary>Null si el pedido no tiene anticipos vigentes.</summary>
     public static async Task<NotaPedidoAnticipoResumen?> LeerAsync(SqlConnection cn, SqlTransaction? tx, string idComprobante, CancellationToken ct = default)
     {
@@ -59,6 +66,7 @@ public static class NotaPedidoAnticipo
                 ON c.CUENTA = n.CUENTA
                AND c.TC IN ('CB', 'CBCT', 'CBFP')
                AND ISNULL(c.ANULADA, 0) = 0
+               AND c.FECHA >= DATEADD(day, -@DiasAtras, n.FECHA)
                AND (c.PRVENTA = n.IDCOMPROBANTE
                     OR CONVERT(nvarchar(max), c.OBSERVACIONES) = N'Cob.NP ' + LTRIM(RTRIM(n.IDCOMPROBANTE)))
             LEFT JOIN dbo.MV_ASIENTOS a
@@ -66,7 +74,7 @@ public static class NotaPedidoAnticipo
                AND a.[DEBE-HABER] = 'D'
             LEFT JOIN dbo.MA_CUENTAS m ON m.CODIGO = a.CUENTA
             ORDER BY c.FECHA, c.ID;
-            """, new { IdComprobante = (idComprobante ?? string.Empty).Trim() }, transaction: tx, cancellationToken: ct))).AsList();
+            """, new { IdComprobante = (idComprobante ?? string.Empty).Trim(), DiasAtras = DiasAtrasCobranzas }, transaction: tx, cancellationToken: ct))).AsList();
 
         if (filas.Count == 0)
             return null;
@@ -116,6 +124,40 @@ public static class NotaPedidoAnticipo
         }
 
         return sb.Append("</section>").ToString();
+    }
+
+    /// <summary>Mismo contenido para el mail: con tablas, porque muchos programas de correo ignoran flex.</summary>
+    public static string HtmlEmail(NotaPedidoAnticipoResumen r)
+    {
+        var sb = new StringBuilder();
+        sb.Append("<table style=\"width:100%;border-collapse:collapse;margin:0 0 18px;font-size:15px;color:#142133\">");
+        void Fila(string rotulo, string valor, string estilo = "")
+            => sb.Append("<tr style=\"").Append(estilo).Append("\"><td style=\"padding:6px 10px;border-bottom:1px solid #eef3f8\">").Append(E(rotulo))
+                .Append("</td><td style=\"padding:6px 10px;border-bottom:1px solid #eef3f8;text-align:right\">").Append(E(valor)).Append("</td></tr>");
+
+        Fila("Total del pedido", Importe(r.TotalPedido), "font-weight:bold");
+        foreach (var cobranza in r.Cobranzas)
+        {
+            var fecha = cobranza.Fecha is { } f ? " " + f.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty;
+            Fila($"Anticipo{fecha} ({cobranza.Comprobante})", Importe(cobranza.Importe));
+            if (cobranza.Medios.Count == 0)
+                Fila("   Medio de pago no informado", string.Empty);
+            foreach (var (medio, importe) in cobranza.Medios)
+                Fila("   " + medio, Importe(importe), "color:#4b5d73");
+        }
+        if (r.Cobranzas.Count > 1)
+            Fila("Total anticipos", Importe(r.TotalAnticipos));
+        Fila("SALDO", Importe(r.Saldo), "font-weight:bold;font-size:18px");
+        if (r.AFavor > 0m)
+            Fila("A favor del cliente", Importe(r.AFavor), "font-weight:bold");
+        Fila("Retiro / entrega", Entrega(r.FechaEntrega), "font-weight:bold");
+        if (r.Telefono.Length > 0)
+            Fila("Teléfono", r.Telefono);
+        if (r.Domicilio.Length > 0)
+            Fila("Domicilio", r.Localidad.Length > 0 ? $"{r.Domicilio} · {r.Localidad}" : r.Domicilio);
+        if (r.Observaciones.Length > 0)
+            Fila("Observaciones", r.Observaciones);
+        return sb.Append("</table>").ToString();
     }
 
     private static string Entrega(DateTime? fecha) => fecha switch

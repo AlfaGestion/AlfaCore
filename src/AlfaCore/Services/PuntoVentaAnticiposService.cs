@@ -327,6 +327,7 @@ public sealed class PuntoVentaAnticiposService(
                 FROM dbo.V_MV_CPTE c
                 WHERE LTRIM(RTRIM(c.CUENTA)) = @Cuenta
                   AND LTRIM(RTRIM(c.TC)) IN ('CB', 'CBCT', 'CBFP')
+                  AND c.FECHA >= @Desde
                   AND (
                       LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) = @PrVenta
                       OR LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))) = @LegacyObservation
@@ -343,7 +344,9 @@ public sealed class PuntoVentaAnticiposService(
                     {
                         PrVenta = cabecera.IdComprobante,
                         LegacyObservation = $"Cob.NP {cabecera.IdComprobante}",
-                        Cuenta = cabecera.Cuenta
+                        Cuenta = cabecera.Cuenta,
+                        // Sin límite de fecha recorre todas las cobranzas de la cuenta (ver NotaPedidoAnticipo).
+                        Desde = (cabecera.Fecha ?? DateTime.Today).AddDays(-NotaPedidoAnticipo.DiasAtrasCobranzas)
                     },
                     cancellationToken: token))).AsList();
             }

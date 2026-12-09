@@ -41,4 +41,20 @@ public sealed class NotaPedidoAnticipoTests
     [Fact]
     public void PuedeOmitirLaEntregaCuandoElTicketYaLaImprime()
         => Assert.DoesNotContain("Retiro / entrega", NotaPedidoAnticipo.Html(Resumen(), incluirEntrega: false));
+
+    [Fact]
+    public void ElMailLlevaAnticipoMedioSaldoYRetiroEnTablas()
+    {
+        var html = NotaPedidoAnticipo.HtmlEmail(Resumen(entrega: new DateTime(2026, 12, 5, 10, 15, 0)));
+
+        Assert.StartsWith("<table", html);
+        Assert.DoesNotContain("display:flex", html);
+        Assert.Contains("Caja &lt;efectivo&gt;", html);
+        Assert.Contains("30.000,00", html);
+        Assert.Contains("05/12/2026 10:15", html);
+    }
+
+    [Fact]
+    public void LaBusquedaDeCobranzasEstaAcotadaPorFecha()
+        => Assert.InRange(NotaPedidoAnticipo.DiasAtrasCobranzas, 1, 365);
 }

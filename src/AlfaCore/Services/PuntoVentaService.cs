@@ -1320,11 +1320,16 @@ public sealed partial class PuntoVentaService(
                 new { Tc = header.Tc, IdComprobante = header.IdComprobanteTexto },
                 cancellationToken: token))).ToList();
 
+            // Nota de pedido con anticipo: el mail lleva también anticipos, saldo y retiro, igual que lo impreso.
+            var anticipoPedido = header.Tc.Trim().Equals("NP", StringComparison.OrdinalIgnoreCase)
+                ? await NotaPedidoAnticipo.LeerAsync(cn, null, header.IdComprobanteTexto, token)
+                : null;
+
             using var message = new MailMessage
             {
                 From = new MailAddress(mailConfig.FromAddress),
                 Subject = $"Su compra en {company.Nombre}",
-                Body = BuildReceiptEmailHtml(company, header, detail, payments),
+                Body = BuildReceiptEmailHtml(company, header, detail, payments, anticipoPedido),
                 IsBodyHtml = true
             };
 
@@ -3774,7 +3779,8 @@ public sealed partial class PuntoVentaService(
         ReceiptCompanyRow company,
         ReceiptHeaderRow header,
         IReadOnlyList<ReceiptDetailRow> detail,
-        IReadOnlyList<ReceiptPaymentRow> payments)
+        IReadOnlyList<ReceiptPaymentRow> payments,
+        NotaPedidoAnticipoResumen? anticipoPedido = null)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
         static string M(decimal value) => value.ToString("$ #,##0.00", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
@@ -3820,7 +3826,13 @@ public sealed partial class PuntoVentaService(
             sb.Append("</table>");
         }
 
-        sb.Append($"<div style=\"text-align:right;font-size:24px;font-weight:800;color:#0f2138;\">TOTAL {M(header.Importe)}</div>");
+        if (anticipoPedido is not null)
+        {
+            sb.Append("<h3 style=\"margin:0 0 10px;font-size:18px;color:#12213a;\">Anticipo y saldo</h3>");
+            sb.Append(NotaPedidoAnticipo.HtmlEmail(anticipoPedido));
+        }
+        else
+            sb.Append($"<div style=\"text-align:right;font-size:24px;font-weight:800;color:#0f2138;\">TOTAL {M(header.Importe)}</div>");
         sb.Append("</div></div></div>");
         return sb.ToString();
     }

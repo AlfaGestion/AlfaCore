@@ -176,21 +176,13 @@ public sealed class CotizacionDocumentService(
                 ORDER BY ISNULL(SECUENCIA, 0), ISNULL(ID, 0);
                 """, new { Comprobante = header.IdComprobante }, cancellationToken: ct))).AsList();
 
-            var anticipos = await cn.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-                SELECT CONVERT(decimal(18,2), ISNULL(SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END), 0))
-                FROM dbo.V_MV_CPTE
-                WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
-                  AND (LTRIM(RTRIM(ISNULL(PRVENTA, ''))) = @Comprobante
-                    OR LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) = @Observacion);
-                """, new { Comprobante = header.IdComprobante, Observacion = $"Cob.NP {header.IdComprobante}" }, cancellationToken: ct));
-
             var version = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
                 SELECT CASE WHEN OBJECT_ID(N'dbo.ALFACORE_NP_VERSIONES', N'U') IS NULL THEN 0
                     ELSE ISNULL((SELECT MAX(NUMERO_VERSION) FROM dbo.ALFACORE_NP_VERSIONES WHERE ID_NOTA_PEDIDO = @Id), 0) END;
                 """, new { Id = header.Id }, cancellationToken: ct));
 
             var anticipoPedido = await NotaPedidoAnticipo.LeerAsync(cn, null, header.IdComprobante, ct);
-            var html = ConstruirTicketComercial(header, lines, anticipos, anticipoPedido, version);
+            var html = ConstruirTicketComercial(header, lines, anticipoPedido?.TotalAnticipos ?? 0m, anticipoPedido, version);
             return new DocumentRenderResult
             {
                 Html = await pdfService.PrepareHtmlAsync(html, ct),

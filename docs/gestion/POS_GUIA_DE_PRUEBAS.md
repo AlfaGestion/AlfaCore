@@ -64,6 +64,7 @@ si la lista del punto tiene otro precio, ajustá los importes).
 | 3.7 | Facturar la NP | Aplica la seña una vez; cobra $107.000; el stock se descarga al facturar, no al crear la NP | |
 | 3.8 | En Consultar pedidos, **Cerrar vencidas** | Muestra vista previa; solo las de más de 45 días y sin seña. Cancelar si no querés cerrarlas | |
 | 3.9 | NP con seña: imprimirla al cobrar, desde **Consultar pedidos** y desde Reimprimir | En el mismo pedido salen total, cada anticipo con su medio de pago, saldo y fecha y hora de retiro (o domicilio) | |
+| 3.10 | NP con seña: **enviarla por correo** | El mail trae total, anticipo con su medio de pago, saldo y retiro; la vista previa no tarda más de unos segundos | |
 
 ## 4. Salón (CONFITERIA)
 
