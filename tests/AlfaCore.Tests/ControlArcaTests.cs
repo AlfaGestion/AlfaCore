@@ -32,6 +32,13 @@ public sealed class ControlArcaTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("FCC", "FC")]
+    [InlineData("TQFC", "FC")]
+    [InlineData("NCC", "NC")]
+    public void TiposDeCompraDeAlfaSeComparanConLaClaseArca(string tipoAlfa, string claseArca)
+        => Assert.Equal(claseArca, ControlArcaService.ClaseSistema(tipoAlfa, compras: true));
+
+    [Theory]
     [InlineData("181642.92", 181642.92)] [InlineData("181.642,92", 181642.92)] [InlineData("181642,92", 181642.92)] [InlineData("", 0)]
     public void NumerosDelExcelYDelCsv(string texto, double esperado) => Assert.Equal((decimal)esperado, ControlArcaService.Num(texto));
 

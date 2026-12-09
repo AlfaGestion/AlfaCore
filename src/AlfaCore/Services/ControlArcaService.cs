@@ -353,9 +353,11 @@ public sealed class ControlArcaService(ISessionService sessions, IAppUserSession
 
     internal sealed record ComprobanteSistema(string Clase, string Letra, int PuntoVenta, long Numero, DateTime Fecha, decimal Total, string Doc, string Nombre, string Referencia, string Unidad = "");
 
-    private static string ClaseSistema(string tc, bool compras) => tc.Trim().ToUpperInvariant() switch
+    internal static string ClaseSistema(string tc, bool compras) => tc.Trim().ToUpperInvariant() switch
     {
-        "FC" or "FCC" or "" => "FC", "NC" or "NCC" => "NC", "ND" or "NDC" => "ND", "RC" => "RC", var otro => otro
+        // TQFC es el tipo que usa Alfa Gestión para facturas de compra
+        // provenientes de tickets. ARCA las informa como facturas (FC).
+        "FC" or "FCC" or "TQFC" or "" => "FC", "NC" or "NCC" => "NC", "ND" or "NDC" => "ND", "RC" => "RC", var otro => otro
     };
 
     private static string Digitos(string? s) => new string((s ?? "").Where(char.IsDigit).ToArray());
