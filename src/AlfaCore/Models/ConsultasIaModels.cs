@@ -313,6 +313,8 @@ public static class ConsultasIaAccionesDocumento
     public const string ExtractoBancario = "EXTRACTO";
     public const string LiquidacionTarjeta = "TARJETA";
     public const string ListaCostos = "COSTOS";
+    public const string AltaCliente = "CLIENTE";
+    public const string AltaProveedor = "PROVEEDOR";
 }
 
 public sealed record ConsultasIaAccionDocumentoDto(string Clave, string Titulo, string Descripcion, string Icono, string Acepta);
@@ -334,4 +336,7 @@ public sealed class ConsultasIaDocumentoResultadoDto
 }
 
 /// <summary>Archivo que Consultas con IA ya leyó y pasa a su pantalla (extracto bancario, liquidación de tarjeta).</summary>
+/// <summary>Datos leídos de un documento para el alta de un cliente o proveedor (Consultas IA → ficha nueva, ?altaIa=).</summary>
+public sealed record ConsultasIaAltaCuentaTraspaso(string Documento, string RazonSocial, string Mail, string Telefono);
+
 public sealed record ConsultasIaArchivoTraspaso(string Nombre, byte[] Contenido);

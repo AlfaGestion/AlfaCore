@@ -142,8 +142,14 @@ pantalla con el borrador completo para revisarlo y grabarlo con todas sus valida
   precios es opcional, como siempre en Costos: con `PreciosArticulosPorBorrador=SI` los precios nuevos van al borrador,
   si no se graban al aplicar (con deshacer en el lote).
 
-Próximas etapas (mismo patrón, una acción por pantalla existente): maestros (artículos/clientes/proveedores) →
-importación correspondiente. Ventas/presupuestos: la IA arma el borrador y se abre la pantalla de carga; nunca emite
+- **Etapa 4 – Alta de cliente o proveedor** (`CLIENTE` / `PROVEEDOR`, rutas `/clientes` y `/proveedores`): hasta 3
+  archivos (PDF o fotos) de una constancia de CUIT, factura o tarjeta. Una llamada de visión (`OPENAI_MODEL`, por defecto
+  gpt-4o-mini) lee CUIT/DNI, razón social, mail y teléfono (en una factura: el receptor si es cliente, el emisor si es
+  proveedor). Se valida el dígito del CUIT, se busca si ya existe (con y sin guiones: en ese caso se ofrece abrir la
+  ficha existente) y se consulta el padrón de ARCA para el resumen. Abre `{ruta}?altaIa=` → ficha nueva con lo leído y
+  la consulta ARCA hecha; el usuario revisa y graba. La importación masiva de maestros no se hace (decisión 09-12-2026).
+
+Próximas etapas: a definir. Ventas/presupuestos: la IA arma el borrador y se abre la pantalla de carga; nunca emite
 comprobantes por su cuenta.
 
 ## Presupuestos desde el chat (05-12-2026)

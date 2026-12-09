@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using AlfaCore.Models;
 
 namespace AlfaCore.Services.ConsultasIa;
@@ -10,7 +13,8 @@ namespace AlfaCore.Services.ConsultasIa;
 /// graba por su cuenta. Una acción solo se ofrece si el usuario puede entrar a esa pantalla (el menú ya resuelve
 /// permiso + módulo contratado) y tiene los permisos propios de la acción.
 /// Etapas: comprobantes de compra; extractos bancarios y liquidaciones de tarjeta; listas de costos de proveedor
-/// (Costos > Nueva importación: al aplicar el lote, los precios van al borrador solo si la base usa PreciosArticulosPorBorrador).
+/// (Costos > Nueva importación: al aplicar el lote, los precios van al borrador solo si la base usa PreciosArticulosPorBorrador);
+/// alta de un cliente o proveedor desde una constancia, factura o tarjeta (abre la ficha nueva con el padrón de ARCA).
 /// </summary>
 public interface IConsultasIaDocumentosService
 {
@@ -27,6 +31,10 @@ public sealed class ConsultasIaDocumentosService(
     ConciliacionBancariaService bancos,
     ConciliacionTarjetasService tarjetas,
     ICostosService costos,
+    ICuentasComercialesService cuentas,
+    IArcaPadronService padron,
+    IHttpClientFactory httpClientFactory,
+    ILogger<ConsultasIaDocumentosService> logger,
     ConsultasIaTraspasos traspasos,
     ISessionService sesiones,
     IAppUserSessionService usuarios) : IConsultasIaDocumentosService
@@ -37,6 +45,9 @@ public sealed class ConsultasIaDocumentosService(
     internal const string RutaCostosNueva = "/costos/nueva";
     private const string RutaCostos = "/costos";
     private const int MaxBytesCostos = 25 * 1024 * 1024;
+    internal const string RutaClientes = "/clientes";
+    internal const string RutaProveedores = "/proveedores";
+    private const int MaxBytesAlta = 10 * 1024 * 1024;
     /// <summary>Mismo tope que las pantallas de conciliación.</summary>
     private const int MaxBytesConciliacion = 20 * 1024 * 1024;
     /// <summary>Recepción documental: el lector de compras sube ahí el archivo antes de leerlo.</summary>
@@ -63,6 +74,14 @@ public sealed class ConsultasIaDocumentosService(
             acciones.Add(new(ConsultasIaAccionesDocumento.ListaCostos, "Importar lista de costos de proveedor",
                 "Lista del proveedor (Excel, CSV o TXT): se detectan las columnas y el proveedor, y se abre Costos > Nueva importación para cruzarla con los artículos.",
                 "bi-tags", ".xlsx,.csv,.txt"));
+        if (await menu.GetNodeByRouteAsync(RutaClientes, ct) is not null)
+            acciones.Add(new(ConsultasIaAccionesDocumento.AltaCliente, "Dar de alta un cliente",
+                "Constancia de CUIT, factura o foto de una tarjeta: se lee el CUIT, se completa con el padrón de ARCA y se abre la ficha nueva para revisar y grabar.",
+                "bi-person-plus", ".pdf,.jpg,.jpeg,.png,.webp,image/*"));
+        if (await menu.GetNodeByRouteAsync(RutaProveedores, ct) is not null)
+            acciones.Add(new(ConsultasIaAccionesDocumento.AltaProveedor, "Dar de alta un proveedor",
+                "Constancia de CUIT, factura del proveedor o foto de una tarjeta: se lee el CUIT, se completa con el padrón de ARCA y se abre la ficha nueva.",
+                "bi-building-add", ".pdf,.jpg,.jpeg,.png,.webp,image/*"));
         return acciones;
     }
 
@@ -78,6 +97,8 @@ public sealed class ConsultasIaDocumentosService(
             ConsultasIaAccionesDocumento.ExtractoBancario => await ExtractoAsync(archivos, progreso, ct),
             ConsultasIaAccionesDocumento.LiquidacionTarjeta => await TarjetaAsync(archivos, progreso, ct),
             ConsultasIaAccionesDocumento.ListaCostos => await ListaCostosAsync(archivos, progreso, ct),
+            ConsultasIaAccionesDocumento.AltaCliente => await AltaCuentaAsync(CuentaComercialTipo.Cliente, archivos, progreso, ct),
+            ConsultasIaAccionesDocumento.AltaProveedor => await AltaCuentaAsync(CuentaComercialTipo.Proveedor, archivos, progreso, ct),
             _ => throw new InvalidOperationException("Esa acción no está disponible.")
         };
     }
@@ -324,6 +345,187 @@ public sealed class ConsultasIaDocumentosService(
         }).ToList();
         return candidatos.Count == 1 ? candidatos[0] : null;
     }
+
+    // ---- alta de cliente o proveedor ----------------------------------------------------------------------------
+    // La IA solo lee el documento (CUIT/DNI, razón social, mail, teléfono). Se controla si ya existe, se consulta el
+    // padrón de ARCA para el resumen y se abre la ficha nueva, que vuelve a consultar ARCA y la graba el usuario.
+    private async Task<ConsultasIaDocumentoResultadoDto> AltaCuentaAsync(CuentaComercialTipo tipo, IReadOnlyList<InterfacesCrearAdjuntoRequest> archivos,
+        Func<string, Task>? progreso, CancellationToken ct)
+    {
+        var esCliente = tipo == CuentaComercialTipo.Cliente;
+        var que = esCliente ? "cliente" : "proveedor";
+        var accion = esCliente ? ConsultasIaAccionesDocumento.AltaCliente : ConsultasIaAccionesDocumento.AltaProveedor;
+        var ruta = esCliente ? RutaClientes : RutaProveedores;
+        if (await menu.GetNodeByRouteAsync(ruta, ct) is null)
+            throw new InvalidOperationException($"No tenés acceso a la ficha de {(esCliente ? "clientes" : "proveedores")}.");
+        if (archivos.Count > 3)
+            throw new InvalidOperationException("Adjuntá hasta 3 archivos (páginas del mismo documento).");
+
+        var partes = new List<(string Nombre, string Mime, byte[] Bytes)>();
+        foreach (var a in archivos)
+        {
+            if (a.TamanoBytes > MaxBytesAlta) throw new InvalidOperationException($"El archivo {a.NombreArchivo} supera los 10 MB.");
+            var mime = Path.GetExtension(a.NombreArchivo).ToLowerInvariant() switch
+            {
+                ".pdf" => "application/pdf",
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                _ => throw new InvalidOperationException($"{a.NombreArchivo}: se aceptan PDF o fotos (JPG, PNG, WEBP).")
+            };
+            using var ms = new MemoryStream();
+            await a.Contenido.CopyToAsync(ms, ct);
+            partes.Add((a.NombreArchivo, mime, ms.ToArray()));
+        }
+        var nombres = string.Join(", ", partes.Select(p => p.Nombre));
+
+        if (progreso is not null) await progreso("Leyendo los datos del documento…");
+        var leido = await LeerDatosCuentaAsync(partes, esCliente, ct);
+        var cuit = SoloDigitos(leido.Cuit);
+        var dni = SoloDigitos(leido.Dni);
+        var avisos = new List<string>();
+        if (cuit.Length > 0 && !LibroIvaArcaValidator.CuitValido(cuit))
+        {
+            avisos.Add($"El CUIT leído ({cuit}) no es válido: revisalo en la ficha.");
+            cuit = "";
+        }
+        var documento = cuit.Length == 11 ? cuit : dni.Length is 7 or 8 ? dni : "";
+        if (documento.Length == 0 && leido.RazonSocial.Length == 0)
+            return new()
+            {
+                Accion = accion, Archivos = nombres,
+                Mensaje = $"No se encontró un CUIT, DNI ni nombre en el documento. Probá con una foto más nítida o cargá el {que} a mano.",
+                Ruta = ruta, TextoAbrir = $"Ir a {(esCliente ? "Clientes" : "Proveedores")}"
+            };
+
+        // ¿Ya existe? Se busca el documento con y sin guiones (la base puede tenerlo de las dos formas).
+        if (documento.Length > 0)
+        {
+            if (progreso is not null) await progreso($"Buscando si el {que} ya existe…");
+            var buscar = new List<string> { documento };
+            if (documento.Length == 11) buscar.Add($"{documento[..2]}-{documento[2..10]}-{documento[10]}");
+            foreach (var texto in buscar)
+            {
+                var existentes = await cuentas.SearchAsync(tipo, new CuentaComercialFilters { Texto = texto, Activo = null, PageSize = 5 }, ct);
+                if (existentes.Items.FirstOrDefault(e => !e.EsEventual) is { } ya)
+                    return new()
+                    {
+                        Accion = accion, Archivos = nombres, Leido = true,
+                        Titulo = $"Ese {que} ya está cargado",
+                        Datos = [("Código", ya.Codigo), ("Razón social", ya.RazonSocial), ("Documento", Formatear(documento))],
+                        Avisos = [$"No hace falta darlo de alta: ya existe el {que} {ya.Codigo}."],
+                        Ruta = $"{ruta}?editar={Uri.EscapeDataString(ya.Codigo.Trim())}", TextoAbrir = $"Abrir la ficha del {que}"
+                    };
+            }
+        }
+
+        var datos = new List<(string, string)>();
+        var razon = leido.RazonSocial;
+        if (cuit.Length == 11)
+        {
+            if (progreso is not null) await progreso("Consultando el padrón de ARCA…");
+            try
+            {
+                var persona = await padron.ConsultarPersonaAsync(cuit, ct);
+                if (persona.RazonSocial.Length > 0) razon = persona.RazonSocial;
+                if (persona.CondicionIva.Length > 0) datos.Add(("Condición de IVA", persona.CondicionIva));
+                var domicilio = string.Join(", ", new[] { persona.Calle, persona.Localidad, persona.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (domicilio.Length > 0) datos.Add(("Domicilio fiscal", domicilio));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                avisos.Add("No se pudo consultar ARCA ahora: se vuelve a intentar al abrir la ficha (botón ARCA).");
+            }
+        }
+        else if (dni.Length > 0)
+            avisos.Add("Solo se leyó el DNI: en la ficha se buscan los CUIT asociados en ARCA.");
+        else
+            avisos.Add("No se leyó CUIT ni DNI: completalo en la ficha.");
+
+        datos.Insert(0, ("Razón social", razon.Length > 0 ? razon : "Sin leer"));
+        datos.Insert(1, (cuit.Length == 11 ? "CUIT" : "DNI", documento.Length > 0 ? Formatear(documento) : "Sin leer"));
+        if (leido.Mail.Length > 0) datos.Add(("Mail", leido.Mail));
+        if (leido.Telefono.Length > 0) datos.Add(("Teléfono", leido.Telefono));
+        avisos.Add($"El código, la condición comercial y el resto de los datos los revisás en la ficha antes de grabar.");
+
+        var id = traspasos.Guardar(sesiones.GetActiveSession()?.BaseId, usuarios.CurrentUser?.UserName ?? string.Empty,
+            new ConsultasIaAltaCuentaTraspaso(documento, leido.RazonSocial, leido.Mail, leido.Telefono)).ToString("N");
+        return new()
+        {
+            Accion = accion, Archivos = nombres, Leido = true,
+            Titulo = $"Datos para el alta del {que}", Datos = datos, Avisos = avisos,
+            Ruta = $"{ruta}?altaIa={id}", TextoAbrir = $"Revisar y grabar el {que} nuevo"
+        };
+    }
+
+    internal sealed record DatosCuentaLeidos(string Cuit, string Dni, string RazonSocial, string Mail, string Telefono);
+
+    private async Task<DatosCuentaLeidos> LeerDatosCuentaAsync(IReadOnlyList<(string Nombre, string Mime, byte[] Bytes)> partes, bool esCliente, CancellationToken ct)
+    {
+        var apiKey = (Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? string.Empty).Trim();
+        if (apiKey.Length == 0) throw new InvalidOperationException("La IA no está configurada en el servidor.");
+        var quien = esCliente
+            ? "un CLIENTE de la empresa. En una factura o presupuesto, el cliente es el RECEPTOR (no el emisor)."
+            : "un PROVEEDOR de la empresa. En una factura, remito o presupuesto, el proveedor es el EMISOR (no el receptor).";
+        var contenido = new List<object>
+        {
+            new { type = "text", text = $$"""
+                Estos archivos son un documento (constancia de inscripción de ARCA/AFIP, factura, tarjeta personal, nota, etc.) con los datos de {{quien}}
+                Devolvé solo JSON: {"cuit":"","dni":"","razon_social":"","mail":"","telefono":""}.
+                cuit: 11 dígitos sin guiones; dni: 7 u 8 dígitos (solo si no hay CUIT). No inventes datos: lo que no se lea va vacío.
+                """ }
+        };
+        foreach (var p in partes)
+        {
+            var dataUri = $"data:{p.Mime};base64,{Convert.ToBase64String(p.Bytes)}";
+            contenido.Add(p.Mime == "application/pdf"
+                ? new { type = "file", file = new { filename = p.Nombre, file_data = dataUri } }
+                : new { type = "image_url", image_url = new { url = dataUri, detail = "high" } });
+        }
+        var pedido = new
+        {
+            model = Environment.GetEnvironmentVariable("OPENAI_MODEL")?.Trim() is { Length: > 0 } m ? m : "gpt-4o-mini",
+            response_format = new { type = "json_object" },
+            messages = new[] { new { role = "user", content = contenido } }
+        };
+        using var http = httpClientFactory.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(90);
+        using var mensaje = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+        mensaje.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        mensaje.Content = new StringContent(JsonSerializer.Serialize(pedido), Encoding.UTF8, "application/json");
+        using var resp = await http.SendAsync(mensaje, ct);
+        var cuerpo = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            logger.LogError("Consultas IA alta de cuenta: OpenAI respondió {Status}: {Cuerpo}", (int)resp.StatusCode, cuerpo.Length > 1500 ? cuerpo[..1500] : cuerpo);
+            throw new InvalidOperationException("La IA no pudo leer el documento. Probá de nuevo en un momento.");
+        }
+        using var doc = JsonDocument.Parse(cuerpo);
+        var texto = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "{}";
+        return InterpretarDatosCuenta(texto);
+    }
+
+    internal static DatosCuentaLeidos InterpretarDatosCuenta(string json)
+    {
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            string V(string n) => d.RootElement.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "").Trim() : "";
+            var mail = V("mail");
+            if (!mail.Contains('@')) mail = "";
+            var razon = V("razon_social");
+            return new(SoloDigitos(V("cuit")), SoloDigitos(V("dni")), razon.Length > 120 ? razon[..120] : razon, mail, V("telefono"));
+        }
+        catch (JsonException)
+        {
+            return new("", "", "", "", "");
+        }
+    }
+
+    private static string SoloDigitos(string s) => new(s.Where(char.IsDigit).ToArray());
+
+    private static string Formatear(string documento)
+        => documento.Length == 11 ? $"{documento[..2]}-{documento[2..10]}-{documento[10]}" : documento;
 
     internal static string NombreTipo(string tipo) => tipo switch
     {

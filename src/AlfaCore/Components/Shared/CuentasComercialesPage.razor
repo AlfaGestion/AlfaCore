@@ -16,6 +16,7 @@
 @inject IJSRuntime Js
 @inject ReporteComercialService ReporteComercialSvc
 @inject CuentaComercialBorradorService Borradores
+@inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos TraspasosIa
 @implements IDisposable
 @implements IAsyncDisposable
 
@@ -3026,9 +3027,41 @@ else
         await CargarSucursalesAsync();
     }
 
+    // Alta preparada en Consultas con IA (documento adjunto): se abre la ficha nueva con lo leído y se consulta ARCA.
+    // Ver no consume el traspaso (prerender y recargas); nada se graba hasta que el usuario guarda.
+    private async Task AltaDesdeConsultasIaAsync(Guid id)
+    {
+        var datos = TraspasosIa.Ver<ConsultasIaAltaCuentaTraspaso>(id, SessionSvc.GetActiveSession()?.BaseId, AppUserSession.CurrentUser?.UserName ?? string.Empty);
+        if (datos is null)
+        {
+            SetFeedback(AppUiMessage.Warning("Consultas con IA", $"Los datos del {SingularLabelLower} que leyó la IA ya no están disponibles (vencen a los 30 minutos). Adjuntá el documento de nuevo."));
+            return;
+        }
+
+        await BeginNewAsync();
+        if (!_isNewMode)
+            return;
+        _form.NumeroDocumento = datos.Documento;
+        if (datos.RazonSocial.Length > 0) _form.RazonSocial = datos.RazonSocial;
+        if (datos.Mail.Length > 0) _form.Mail = datos.Mail;
+        if (datos.Telefono.Length > 0) _form.Telefono = datos.Telefono;
+        var conArca = datos.Documento.Length is 11 or 7 or 8;
+        if (conArca)
+            await ConsultarArcaAsync();
+        if (_feedback is null || _feedback.Severity == AppUiFeedbackSeverity.Info)
+            SetFeedback(AppUiMessage.Info("Consultas con IA", $"Datos leídos del documento{(conArca ? " y completados con ARCA" : "")}. Revisalos y grabá el {SingularLabelLower}: todavía no está guardado."));
+        UpdatePageHeader();
+    }
+
     private async Task ApplyStartupQueryAsync()
     {
         var query = QueryHelpers.ParseQuery(Nav.ToAbsoluteUri(Nav.Uri).Query);
+        if (query.TryGetValue("altaIa", out var altaIaRaw) && Guid.TryParse(altaIaRaw.ToString(), out var altaIa))
+        {
+            await AltaDesdeConsultasIaAsync(altaIa);
+            return;
+        }
+
         var codigo = query.TryGetValue("editar", out var editRaw)
             ? editRaw.ToString()
             : query.TryGetValue("codigo", out var codigoRaw)

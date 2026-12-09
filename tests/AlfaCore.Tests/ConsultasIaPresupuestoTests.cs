@@ -74,4 +74,16 @@ public sealed class ConsultasIaPresupuestoTests
         Assert.Equal(3, ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "lista 2003.xlsx")?.Id);
         Assert.Null(ConsultasIaDocumentosService.PerfilPorNombreArchivo(perfiles, "lista de precios.xlsx"));
     }
+
+    [Fact]
+    public void LosDatosDelAltaSeLimpianSinInventar()
+    {
+        var d = ConsultasIaDocumentosService.InterpretarDatosCuenta(
+            """{"cuit":"20-12345678-6","dni":"","razon_social":" LOPEZ FERNANDO ","mail":"no tiene","telefono":"351 555-1234"}""");
+        Assert.Equal("20123456786", d.Cuit);
+        Assert.Equal("LOPEZ FERNANDO", d.RazonSocial);
+        Assert.Equal("", d.Mail); // sin @ no es un mail
+        Assert.Equal("351 555-1234", d.Telefono);
+        Assert.Equal("", ConsultasIaDocumentosService.InterpretarDatosCuenta("no es json").Cuit);
+    }
 }
