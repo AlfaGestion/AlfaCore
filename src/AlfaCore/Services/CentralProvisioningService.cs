@@ -101,6 +101,7 @@ public sealed class CentralProvisioningService(
 
             await ApplyPendingUpdatesAsync(target, ct);
             await UpdateCoreConfigurationAsync(target, request, ct);
+            await LimpiarDatosDePlantillaAsync(target, request, ct);
             await AplicarAjustesInicialesAsync(target, ct);
             await EnsureLegacyUserAsync(target, request, ct);
 
@@ -694,6 +695,73 @@ public sealed class CentralProvisioningService(
             .Where(x => !string.IsNullOrWhiteSpace(x.Key) && x.Value is not null)
             .ToDictionary(x => x.Key.Trim().ToUpperInvariant(), x => x.Value!.Trim(), StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Claves de TA_CONFIGURACION que la plantilla trae con datos de otra empresa o de ejemplo ("Su Domicilio",
+    /// el registro IGJ, el punto de venta electrónico de ALFA NET) y que salen impresas en los comprobantes del
+    /// cliente nuevo. En un alta se vacían; el cliente las completa en Configuración General.
+    /// Se cambia con <c>RegistroPublico:LimpiarDePlantilla</c> (lista de claves).
+    /// </summary>
+    public static IReadOnlyList<string> ClavesDePlantillaAVaciar(IConfiguration configuration)
+    {
+        var seccion = configuration.GetSection("RegistroPublico:LimpiarDePlantilla");
+        if (!seccion.Exists())
+        {
+            return
+            [
+                "CALLE", "NUMERO", "PISO", "DEPARTAMENTO", "CPOSTAL", "LOCALIDAD", "PROVINCIA",
+                "NROINGRESOSBRUTOS", "INICIOACTIVIDADES", "NROGANANCIAS", "NROIGJ", "SAGPYA", "PV_EFACTURA"
+            ];
+        }
+
+        return seccion.GetChildren()
+            .Select(x => x.Value?.Trim().ToUpperInvariant() ?? string.Empty)
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// CUIT de facturación electrónica (WSFE_CUIT) de una base nueva: el del registro, o vacío. Nunca el de la
+    /// plantilla, porque los comprobantes lo usan cuando la empresa no tiene CUIT propio cargado.
+    /// </summary>
+    public static string CuitFacturacionInicial(string? cuitRegistro)
+    {
+        var digitos = new string((cuitRegistro ?? string.Empty).Where(char.IsDigit).ToArray());
+        return digitos.Length == 11 ? digitos : string.Empty;
+    }
+
+    /// <summary>
+    /// Saca de la base recién restaurada lo que es de la empresa dueña de la plantilla: logo (TA_LOGOS
+    /// LOGOEMPRESA), CUIT y punto de venta de facturación electrónica y los datos de ejemplo del domicilio.
+    /// Sin esto el primer comprobante del cliente sale con el logo y el CUIT de ALFA NET.
+    /// </summary>
+    private async Task LimpiarDatosDePlantillaAsync(SqlConnection target, PublicProvisioningRequest request, CancellationToken ct)
+    {
+        var claves = ClavesDePlantillaAVaciar(configuration);
+        if (claves.Count > 0)
+        {
+            await target.ExecuteAsync(new CommandDefinition(
+                "UPDATE dbo.TA_CONFIGURACION SET VALOR = NULL WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN @Claves;",
+                new { Claves = claves }, cancellationToken: ct));
+        }
+
+        await target.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.TA_CONFIGURACION SET VALOR = @Cuit WHERE UPPER(LTRIM(RTRIM(CLAVE))) = 'WSFE_CUIT';",
+            new { Cuit = NullIfEmpty(CuitFacturacionInicial(request.Cuit)) }, cancellationToken: ct));
+
+        // Sin certificado no hay factura electrónica: se habilita cuando el cliente lo entrega.
+        await target.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.TA_CONFIGURACION SET VALOR = 'NO' WHERE UPPER(LTRIM(RTRIM(CLAVE))) = 'USAFCELECTRONICA';", cancellationToken: ct));
+
+        if (await TableExistsAsync(target, "TA_LOGOS", ct))
+        {
+            await target.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM dbo.TA_LOGOS WHERE UPPER(LTRIM(RTRIM(IDLOGO))) = 'LOGOEMPRESA';", cancellationToken: ct));
+        }
+    }
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 
     private async Task AplicarAjustesInicialesAsync(SqlConnection target, CancellationToken ct)
     {

@@ -25,6 +25,12 @@ public sealed partial class PuntoVentaService(
 {
     private const string ModuleName = "PuntoVenta";
     private const string DefaultTc = "FC";
+    /// <summary>TA_CONFIGURACION: SI = la base emite factura electrónica (la misma clave que usa ArcaConfigService).</summary>
+    internal const string ClaveUsaFacturaElectronica = "USAFCELECTRONICA";
+
+    /// <summary>FC y NC del POS se emiten como factura / nota de crédito electrónica (piden CAE).</summary>
+    internal static bool RequiereFacturaElectronica(string? tc)
+        => (tc ?? string.Empty).Trim().ToUpperInvariant() is "FC" or "NC";
     private const string DefaultCaja = "1";
     private const string DefaultSucursal = "0001";
     private const string DefaultClasePrecio = "1";
@@ -137,6 +143,7 @@ public sealed partial class PuntoVentaService(
                 CajaActual = cajaActual,
                 EsAdministrador = userRow.Administrador,
                 UsaProforma = usaProforma,
+                UsaFacturaElectronica = ParseBooleanConfig(await TryReadConfigValueAsync(cn, ClaveUsaFacturaElectronica, token), false),
                 VerProformaUsuario = verProformaUsuario,
                 TipoComprobanteDefault = ResolveComprobanteHabitual(comprobanteHabitual, usaProforma, verProformaUsuario),
                 SucursalDefault = sucursal.Code,
@@ -489,6 +496,14 @@ public sealed partial class PuntoVentaService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+
+            // FC / NC del POS son electrónicas: sin USAFCELECTRONICA = SI saldrían sin CAE.
+            if (RequiereFacturaElectronica(tc)
+                && !ParseBooleanConfig(await TryReadConfigValueAsync(cn, ClaveUsaFacturaElectronica, token), false))
+            {
+                throw new InvalidOperationException(
+                    "Esta base no tiene la factura electrónica habilitada. Usá factura proforma (FP) o habilitala en Configuración General › Ventas › Facturación electrónica cuando esté el certificado.");
+            }
 
             // NC / NCFP: no se emiten sin el comprobante que corrigen (se valida antes de tocar nada).
             (string Tc, string Id)? origenNotaCredito = PuntoVentaNotaCredito.EsNotaCredito(tc)

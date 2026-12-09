@@ -8464,10 +8464,11 @@
                 <button type="button" class="pos-receipt-modal__close" @onclick="CloseReceiptModal">X</button>
             </div>
 
+            @{ var totalRecibo = TotalRecibo(); }
             <div class="pos-receipt-modal__total">
-                <span>Total cobrado</span>
+                <span>@totalRecibo.Titulo</span>
                 <strong>@FmtMoney(_lastSaleResult.Total)</strong>
-                <small>Venta finalizada</small>
+                <small>@totalRecibo.Detalle</small>
             </div>
 
             <button type="button" class="pos-receipt-modal__print" @onclick="PrintReceiptAsync">
@@ -10464,11 +10465,7 @@
             _context = await PuntoVentaSvc.GetContextAsync();
             await CargarComprobantesAutorizadosAsync();
             // Las notas de crédito (NC / NCFP) son excepciones: nunca arrancan seleccionadas, se piden desde el menú.
-            _tipoComprobanteSeleccionado = _context.TipoComprobanteDefault.ToUpperInvariant() switch
-            {
-                "FP" when _context.UsaProforma && _context.VerProformaUsuario => "FP",
-                _ => "FC"
-            };
+            _tipoComprobanteSeleccionado = FacturaPorDefecto();
             if (!UsuarioTieneComprobante(_tipoComprobanteSeleccionado))
                 _tipoComprobanteSeleccionado = PrimerComprobanteHabilitado();
             _settings = await PuntoVentaSvc.GetSettingsAsync();
@@ -12853,7 +12850,7 @@
 
             _cuentaCliente = np.Cuenta.Trim();
             _cuentaClienteNombre = np.Cliente.Trim();
-            _tipoComprobanteSeleccionado = "FC";
+            _tipoComprobanteSeleccionado = FacturaPorDefecto();
             _facturandoNotaPedidoId = np.Id;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
@@ -13592,6 +13589,21 @@
     private bool EsNotaPedido
         => _tipoComprobanteSeleccionado.Trim().Equals("NP", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Encabezado del total en el recibo: una NP o un RM no cobran nada (quedan pendientes de
+    /// facturar), así que no se muestra "Total cobrado". El recibo de anticipo sí es un cobro.</summary>
+    private (string Titulo, string Detalle) TotalRecibo()
+    {
+        if (!_receiptIsAnticipo && _lastSaleResult is { } r)
+        {
+            switch (r.TipoComprobante.Trim().ToUpperInvariant())
+            {
+                case "NP": return ("Total del pedido", "Pedido registrado, pendiente de facturar");
+                case "RM": return ("Total del remito", "Remito registrado, pendiente de facturar");
+            }
+        }
+        return ("Total cobrado", "Venta finalizada");
+    }
+
     private string TipoComprobanteSeleccionadoLabel()
         => _tipoComprobanteSeleccionado switch
         {
@@ -13627,6 +13639,33 @@
         // Si la base todavía no tiene la actualización de tareas, no se bloquea el POS.
         if (_comprobantesAutorizados.Count == 0)
             _comprobantesAutorizados.UnionWith(comprobantes);
+
+        // Sin factura electrónica habilitada (USAFCELECTRONICA) FC y NC no se ofrecen: saldrían sin CAE.
+        if (_context?.UsaFacturaElectronica != true)
+        {
+            _comprobantesAutorizados.Remove(PuntoVentaComprobanteKeys.Factura);
+            _comprobantesAutorizados.Remove(PuntoVentaComprobanteKeys.NotaCredito);
+        }
+    }
+
+    /// <summary>
+    /// Factura con la que arranca el POS y con la que se factura una NP: la habitual de la configuración
+    /// (FP si está configurada y el usuario ve proforma; si no, FC). Si esa no está habilitada (por ejemplo,
+    /// FC en una base sin factura electrónica), la otra. Nunca devuelve NP ni RM.
+    /// </summary>
+    private string FacturaPorDefecto()
+    {
+        var puedeProforma = _context is { UsaProforma: true, VerProformaUsuario: true };
+        var habitual = puedeProforma && string.Equals(_context!.TipoComprobanteDefault.Trim(), "FP", StringComparison.OrdinalIgnoreCase)
+            ? PuntoVentaComprobanteKeys.Proforma
+            : PuntoVentaComprobanteKeys.Factura;
+        if (UsuarioTieneComprobante(habitual))
+            return habitual;
+        if (habitual == PuntoVentaComprobanteKeys.Factura && puedeProforma && UsuarioTieneComprobante(PuntoVentaComprobanteKeys.Proforma))
+            return PuntoVentaComprobanteKeys.Proforma;
+        if (habitual == PuntoVentaComprobanteKeys.Proforma && UsuarioTieneComprobante(PuntoVentaComprobanteKeys.Factura))
+            return PuntoVentaComprobanteKeys.Factura;
+        return habitual;
     }
 
     private string PrimerComprobanteHabilitado()

@@ -10,6 +10,9 @@ public sealed class PuntoVentaContextDto
     public string CajaActual { get; init; } = string.Empty;
     public bool EsAdministrador { get; init; }
     public bool UsaProforma { get; init; } = true;
+    /// <summary>USAFCELECTRONICA = SI. Con NO el POS no ofrece ni graba FC/NC: sin factura electrónica
+    /// habilitada esos comprobantes saldrían sin CAE.</summary>
+    public bool UsaFacturaElectronica { get; init; }
     public bool VerProformaUsuario { get; init; } = true;
     public string TipoComprobanteDefault { get; init; } = "FC";
     public string SucursalDefault { get; init; } = "0001";
