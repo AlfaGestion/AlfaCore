@@ -146,10 +146,13 @@
                     <h2>Fijadas</h2>
                     @foreach (var c in Visibles.Where(c => c.Fijada))
                     {
-                        <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
-                            <i class="bi bi-pin-angle-fill cia-pin" aria-hidden="true"></i>
-                            <span class="cia-item__texto">@c.Titulo</span>
-                        </button>
+                        <div class="cia-item-fila">
+                            <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
+                                <i class="bi bi-pin-angle-fill cia-pin" aria-hidden="true"></i>
+                                <span class="cia-item__texto">@c.Titulo</span>
+                            </button>
+                            <button type="button" class="cia-icono cia-icono--oculto" aria-label="@($"Borrar la consulta {c.Titulo}")" title="Borrar del historial" @onclick="() => PedirBorrar(c)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </div>
                     }
                     @if (!Visibles.Any(c => c.Fijada))
                     {
@@ -161,11 +164,14 @@
                     <h2>Recientes</h2>
                     @foreach (var c in Visibles.Where(c => !c.Fijada).Take(_verMasRecientes ? 200 : 15))
                     {
-                        <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
-                            <span class="cia-punto cia-punto--chico" style="background: @ColorProyecto(c.IdProyecto)" aria-hidden="true"></span>
-                            <span class="cia-item__texto">@c.Titulo</span>
-                            <span class="cia-item__meta">@FechaCorta(c.FechaUltimo)</span>
-                        </button>
+                        <div class="cia-item-fila">
+                            <button type="button" class="cia-item @(_actual?.IdConversacion == c.IdConversacion ? "cia-item--activo" : "")" @onclick="() => AbrirAsync(c)">
+                                <span class="cia-punto cia-punto--chico" style="background: @ColorProyecto(c.IdProyecto)" aria-hidden="true"></span>
+                                <span class="cia-item__texto">@c.Titulo</span>
+                                <span class="cia-item__meta">@FechaCorta(c.FechaUltimo)</span>
+                            </button>
+                            <button type="button" class="cia-icono cia-icono--oculto" aria-label="@($"Borrar la consulta {c.Titulo}")" title="Borrar del historial" @onclick="() => PedirBorrar(c)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </div>
                     }
                     @if (!_verMasRecientes && Visibles.Count(c => !c.Fijada) > 15)
                     {
@@ -513,6 +519,10 @@
     private string? _errorDialogo;
     private ConsultasIaMensajeDto? _mensajeFrecuente;
     private bool _borrarConversacion;
+    /// <summary>Consulta elegida desde la X del historial (puede no ser la abierta); null = la consulta abierta.</summary>
+    private ConsultasIaConversacionDto? _borrarDelHistorial;
+
+    private void PedirBorrar(ConsultasIaConversacionDto c) { _borrarDelHistorial = c; _borrarConversacion = true; }
     private ConsultasIaProyectoDto? _borrarProyecto;
     private ConsultasIaFrecuenteDto? _borrarFrecuente;
     private ConsultasIaLlamadaDto? _emailTabla;
@@ -1016,9 +1026,10 @@
     private string TituloBorrar => _borrarProyecto is not null ? "Borrar proyecto" : _borrarFrecuente is not null ? "Borrar consulta frecuente" : "Borrar consulta";
     private string MensajeBorrar => _borrarProyecto is { } p ? $"Se borra el proyecto {p.Nombre}. Sus consultas no se pierden: quedan sin proyecto."
         : _borrarFrecuente is { } f ? $"Se borra la consulta frecuente {f.Nombre}."
+        : _borrarDelHistorial is { } c ? $"Se borra la consulta «{c.Titulo}» del historial."
         : "Se borra esta consulta del historial.";
 
-    private void CancelarBorrar() { _borrarConversacion = false; _borrarProyecto = null; _borrarFrecuente = null; }
+    private void CancelarBorrar() { _borrarConversacion = false; _borrarDelHistorial = null; _borrarProyecto = null; _borrarFrecuente = null; }
 
     private async Task BorrarConfirmadoAsync()
     {
@@ -1038,10 +1049,10 @@
                     await Service.BorrarFrecuenteAsync(f.IdFrecuente);
                     if (_frecuente?.IdFrecuente == f.IdFrecuente) _frecuente = null;
                 }
-                else if (_actual is not null)
+                else if ((_borrarDelHistorial?.IdConversacion ?? _actual?.IdConversacion) is int id)
                 {
-                    await Service.BorrarAsync(_actual.IdConversacion);
-                    _actual = null; _mensajes = [];
+                    await Service.BorrarAsync(id);
+                    if (_actual?.IdConversacion == id) { _actual = null; _mensajes = []; }
                 }
             }, "No se pudo borrar");
             if (!r.Success) _feedback = r.Feedback;

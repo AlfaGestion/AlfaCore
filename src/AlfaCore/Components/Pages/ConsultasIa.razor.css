@@ -58,6 +58,7 @@
 .cia-item__texto { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cia-item__meta { flex: none; font-size: 11px; color: var(--alfa-text-secondary); }
 .cia-item-fila { display: flex; align-items: center; gap: 2px; }
+.cia-item-fila .cia-item { flex: 1 1 auto; width: auto; min-width: 0; }
 .cia-item-fila:hover .cia-icono--oculto, .cia-frecuente:hover .cia-icono--oculto, .cia-icono--oculto:focus-visible { opacity: 1; }
 
 .cia-punto { width: 9px; height: 9px; border-radius: 3px; flex: none; }
