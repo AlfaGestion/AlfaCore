@@ -830,16 +830,21 @@
     }
 
     // ---- acciones sobre la conversación --------------------------------------------------------------------------
+    // Los menús Mover y Más viven en el encabezado (PageHeader), que es otro componente: al tocar una opción esta
+    // pantalla no se redibuja sola y el diálogo (borrar, renombrar, proyecto) quedaba abierto pero sin mostrarse.
+    private Func<Task> DesdeMenu(Func<Task> accion) => async () => { await accion(); await InvokeAsync(StateHasChanged); };
+    private Func<Task> DesdeMenu(Action accion) => DesdeMenu(() => { accion(); return Task.CompletedTask; });
+
     private IReadOnlyList<AlfaActionMenuItem> MenuMover =>
-        _proyectos.Select(p => new AlfaActionMenuItem { Key = "p" + p.IdProyecto, Label = p.Nombre, Icon = "bi bi-folder", Active = _actual?.IdProyecto == p.IdProyecto, OnClick = () => MoverAsync(p.IdProyecto) })
-            .Append(new AlfaActionMenuItem { Key = "sin", Label = "Sin proyecto", Icon = "bi bi-folder-x", Active = _actual?.IdProyecto is null, SeparatorBefore = _proyectos.Count > 0, OnClick = () => MoverAsync(null) })
-            .Append(new AlfaActionMenuItem { Key = "nuevo", Label = "Nuevo proyecto…", Icon = "bi bi-plus-lg", OnClick = () => { AbrirNuevoProyecto(); return Task.CompletedTask; } })
+        _proyectos.Select(p => new AlfaActionMenuItem { Key = "p" + p.IdProyecto, Label = p.Nombre, Icon = "bi bi-folder", Active = _actual?.IdProyecto == p.IdProyecto, OnClick = DesdeMenu(() => MoverAsync(p.IdProyecto)) })
+            .Append(new AlfaActionMenuItem { Key = "sin", Label = "Sin proyecto", Icon = "bi bi-folder-x", Active = _actual?.IdProyecto is null, SeparatorBefore = _proyectos.Count > 0, OnClick = DesdeMenu(() => MoverAsync(null)) })
+            .Append(new AlfaActionMenuItem { Key = "nuevo", Label = "Nuevo proyecto…", Icon = "bi bi-plus-lg", OnClick = DesdeMenu(AbrirNuevoProyecto) })
             .ToList();
 
     private IReadOnlyList<AlfaActionMenuItem> MenuMas =>
     [
-        new() { Key = "renombrar", Label = "Cambiar el título", Icon = "bi bi-pencil", OnClick = () => { AbrirDialogo(Dialogo.Renombrar, _actual?.Titulo ?? ""); return Task.CompletedTask; } },
-        new() { Key = "borrar", Label = "Borrar la consulta", Icon = "bi bi-trash", Danger = true, SeparatorBefore = true, OnClick = () => { _borrarConversacion = true; return Task.CompletedTask; } }
+        new() { Key = "renombrar", Label = "Cambiar el título", Icon = "bi bi-pencil", OnClick = DesdeMenu(() => AbrirDialogo(Dialogo.Renombrar, _actual?.Titulo ?? "")) },
+        new() { Key = "borrar", Label = "Borrar la consulta", Icon = "bi bi-trash", Danger = true, SeparatorBefore = true, OnClick = DesdeMenu(() => _borrarConversacion = true) }
     ];
 
     private async Task FijarAsync()
