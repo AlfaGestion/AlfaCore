@@ -64,8 +64,9 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-VERSION = "1.1.02"
+VERSION = "1.1.03"
 URL_ARCA = "https://www.arca.gob.ar/landing/default.asp"
+URL_PORTAL_CF = "https://portalcf.cloud.afip.gob.ar/portal/app/"
 TIMEOUT_MS = 30_000
 NAVIGATION_TIMEOUT_MS = 60_000
 
@@ -259,6 +260,31 @@ def abrir_mis_comprobantes(page: Page, context: BrowserContext, log: Logger) -> 
         "input[placeholder*='Buscá' i], input[placeholder*='Busca' i], "
         "input[placeholder*='necesit' i], input[type='search']"
     )
+    # Si Chrome mostro su pantalla de error (chrome-error://, p. ej.
+    # ERR_CERT_AUTHORITY_INVALID al pasar al portal) no hay buscador que
+    # esperar: se vuelve a abrir el portal hasta 3 veces (la sesion sigue
+    # abierta) y, si persiste, se informa el error real y no "no se encontro
+    # el buscador".
+    def en_pantalla_de_error() -> bool:
+        return page.url.lower().startswith("chrome-error:")
+
+    for reapertura in range(3):
+        if not en_pantalla_de_error():
+            break
+        log.write(f"Chrome mostro su pantalla de error al pasar al portal (reintento {reapertura + 1} de 3).")
+        page.wait_for_timeout(5_000 * (reapertura + 1))
+        try:
+            page.goto(URL_PORTAL_CF, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+            esperar_estable(page)
+        except Exception as exc:
+            log.write(f"No se pudo reabrir el portal: {str(exc).splitlines()[0] if str(exc) else exc}")
+    if en_pantalla_de_error():
+        raise BotError(
+            "El navegador del servidor no pudo abrir el portal de ARCA (error de certificado o de conexion). "
+            "Revisa los certificados raiz de Windows y si un antivirus o proxy inspecciona HTTPS; luego reintenta.",
+            2,
+        )
+
     for intento in range(2):
         try:
             page.locator(selectores_buscador).first.wait_for(state="visible", timeout=45_000)

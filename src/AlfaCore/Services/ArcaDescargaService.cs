@@ -130,8 +130,13 @@ public sealed class ArcaDescargaService(ISessionService sessions, IAppUserSessio
         var destino = Path.Combine(carpeta, $"ARCA_{tipo}_{Digitos(c.CuitRepresentado)}_{periodo}.xls");
         var semaforo = EnCurso.GetOrAdd(carpeta, _ => new SemaphoreSlim(1, 1));
         if (!await semaforo.WaitAsync(TimeSpan.Zero, ct)) throw new ReglaException("Ya hay una descarga de ARCA en curso. Esperá a que termine.");
+        // Candado por archivo: el semáforo de arriba solo vale dentro de este proceso; con otro proceso de AlfaCore (reciclado
+        // del pool, segundo sitio) dos corridas pisaban el mismo log y la misma sesión de ARCA.
+        FileStream? candado = null;
         try
         {
+            try { candado = new FileStream(Path.Combine(carpeta, ".descarga.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (IOException) { throw new ReglaException("Ya hay una descarga de ARCA en curso. Esperá a que termine."); }
             var psi = new ProcessStartInfo(python)
             {
                 WorkingDirectory = Path.GetDirectoryName(script)!, UseShellExecute = false, CreateNoWindow = true,
@@ -168,7 +173,7 @@ public sealed class ArcaDescargaService(ISessionService sessions, IAppUserSessio
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* la limpieza nunca debe hacer fallar una descarga */ }
             return new ArcaArchivoDescargado(info.Name, recibidos, periodo, info.LastWriteTime, info.Length);
         }
-        finally { semaforo.Release(); }
+        finally { candado?.Dispose(); semaforo.Release(); }
     }
 
     /// <summary>Última línea de lo que escribió el script por stderr (sin la clave), para ver por qué se cortó.</summary>
