@@ -6,4 +6,9 @@
 .gastos__cabecera { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--alfa-space-12); margin-block:var(--alfa-space-12); }
 .gastos__aviso { color:var(--alfa-text-secondary); margin-block:var(--alfa-space-8); }
 .gastos__error { color:var(--alfa-danger); margin-block:var(--alfa-space-8); }
+.gastos__ia { display:flex; flex-wrap:wrap; align-items:center; gap:var(--alfa-space-12); margin-block:var(--alfa-space-8); }
+.gastos__revision { display:grid; gap:var(--alfa-space-8); padding:var(--alfa-space-12); border:1px solid var(--alfa-border-default); border-radius:var(--alfa-radius-md,8px); margin-block:var(--alfa-space-12); }
+.gastos__propuesta { display:grid; gap:4px; padding-bottom:var(--alfa-space-8); border-bottom:1px solid var(--alfa-border-default); }
+.gastos__propuesta .gastos__aviso { margin:0; }
+.gastos__ok { color:var(--alfa-success); margin-block:var(--alfa-space-8); }
 @media(max-width:700px) { .gastos__concepto,.gastos__cabecera { grid-template-columns:minmax(0,1fr); } }

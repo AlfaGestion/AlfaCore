@@ -8,6 +8,7 @@
 .ca-subir__boton.is-disabled { opacity: .6; cursor: default; }
 .ca-subir__boton ::deep input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ca-filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-consulta__acciones { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--alfa-text-secondary); font-size: 13px; }
 .ca-filtros button { padding: 5px 12px; font-size: 12px; border-radius: 999px; cursor: pointer; border: 1px solid var(--alfa-border-default);
     background: transparent; color: var(--alfa-text-primary); }
 .ca-filtros button.is-activo { border-color: var(--alfa-accent); color: var(--alfa-accent); font-weight: 600; }

@@ -22,6 +22,7 @@ public interface IContabilidadReportesService
     Task<ContabilidadArchivo> ExportarDiarioAsync(ContabilidadFiltro filtro, bool subdiarios, bool pdf, CancellationToken ct = default);
     Task<ContabilidadArchivo> ExportarPlanCuentasAsync(ContabilidadFiltro filtro, bool pdf, CancellationToken ct = default);
     Task<ContabilidadArchivo> ExportarBalanceGeneralAsync(ContabilidadFiltro filtro, bool pdf, CancellationToken ct = default);
+    Task<AjusteRedondeoResultado> AjustarRedondeosAsync(ContabilidadFiltro filtro, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -153,12 +154,15 @@ public sealed partial class ContabilidadReportesService(ISessionService sessions
         var plan = await PlanAsync(cn, ct);
         var filas = ArmarSumasSaldos(plan.Select(c => (c.Codigo, c.Descripcion, c.Titulo, c.TipoVista)).ToList(), saldos, f.AgruparTerceros, f.MostrarTitulos, f.IncluirSinMovimientos);
         if (resultadoAnterior != 0) filas.Add(FilaResultadoAnterior(resultadoAnterior));
+        var redondeo = desbalanceados.Count > 0 ? await ConfigRedondeoAsync(cn, ct) : new ConfigRedondeo(null, 1m);
         return new SumasSaldosResultado
         {
             Filtro = f, Empresa = await EmpresaAsync(cn, ct), Ejercicio = ejercicio.Descripcion,
             Filas = filas,
             TotalSaldoAnterior = saldos.Sum(s => s.Anterior) + resultadoAnterior, TotalDebe = saldos.Sum(s => s.Debe), TotalHaber = saldos.Sum(s => s.Haber),
-            Desbalanceados = desbalanceados
+            Desbalanceados = desbalanceados,
+            ToleranciaRedondeo = redondeo.Tolerancia,
+            PuedeAjustarRedondeos = redondeo.Cuenta is not null && !ejercicio.Cerrado && await PuedeModificarAsientosAsync(cn, ct)
         };
     }
 

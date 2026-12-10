@@ -13,7 +13,7 @@ Los botones de la barra de arriba:
 
 - [[bi:upload]] **Importar extracto** (el botón azul de la izquierda).
 - [[bi:arrow-clockwise]] **Actualizar**.
-- [[bi:bank]] **Asiento de gastos bancarios**: arma un asiento con los gastos y los impuestos del banco.
+- [[bi:bank]] **Asiento de gastos bancarios**: arma un asiento con los gastos y los impuestos del banco. Se habilita con un extracto abierto: en **Importación** tocá **Revisar** en el extracto del mes. Si el IVA no corresponde al 21% de los gastos, [[bi:stars]] **Revisar con IA** busca los movimientos del extracto que faltan reconocer (por ejemplo una comisión con otro nombre) y propone cómo reconocerlos; elegí las propuestas y tocá **Aplicar seleccionadas**. Quedan guardadas para los próximos meses.
 - [[bi:journal-text]] **Cuentas para asientos**: qué cuenta contable usa cada tipo de movimiento.
 
 En el medio está el buscador (**Todos los bancos…**) y a la derecha la cantidad de registros y las flechas [[bi:chevron-left]] [[bi:chevron-right]] para pasar de página.

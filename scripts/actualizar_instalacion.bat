@@ -191,16 +191,22 @@ if /i not "%CONFIRM%"=="S" if /i not "%CONFIRM%"=="SI" (
   exit /b 0
 )
 
+set "APP_OFFLINE=0"
+set "SERVICE_WAS_RUNNING=0"
+set "AUTO_STOP=0"
 if defined REMOTE_HOST (
   echo.
-  echo Paso 2/4: destino remoto en %REMOTE_HOST%.
-  echo.
-  echo Antes de continuar, DETENE vos en el servidor:
-  echo   - El sitio / Application Pool de IIS que sirve AlfaCore
-  echo     ^(o el servicio "AlfaCore" si corre standalone^)
-  echo Si el proceso sigue corriendo, los binarios quedan bloqueados y falla la copia.
-  echo.
-  pause
+  echo Paso 2/4: destino remoto en %REMOTE_HOST%: apagando AlfaCore sin entrar al servidor...
+  call :apagar_remoto
+  if "!AUTO_STOP!"=="0" (
+    echo.
+    echo No se pudo apagar automaticamente. DETENE vos en el servidor:
+    echo   - El sitio / Application Pool de IIS que sirve AlfaCore
+    echo   - El servicio "AlfaCore" si existe
+    echo Si el proceso sigue corriendo, los binarios quedan bloqueados y falla la copia.
+    echo.
+    pause
+  )
 ) else (
   echo.
   echo Paso 2/4: destino local, no hace falta detener nada.
@@ -316,9 +322,16 @@ if exist "%DEST_DIR_FULL%\iniciar_dashboard.bat" (
 echo.
 echo Paso 4/4: archivos actualizados.
 if defined REMOTE_HOST (
-  echo Ahora INICIA vos en el servidor:
-  echo   - El sitio / Application Pool de IIS que sirve AlfaCore
-  echo     ^(o el servicio "AlfaCore" si corre standalone^)
+  if "%AUTO_STOP%"=="1" (
+    call :encender_remoto
+  ) else (
+    rem Apagado manual: igual se borra el app_offline.htm que pudo haber quedado escrito.
+    set "SERVICE_WAS_RUNNING=0"
+    call :encender_remoto
+    echo Ahora INICIA vos en el servidor:
+    echo   - El sitio / Application Pool de IIS que sirve AlfaCore
+    echo   - El servicio "AlfaCore" si existe
+  )
 ) else (
   echo Destino local: inicia la app/servicio manualmente si corresponde.
 )
@@ -337,7 +350,11 @@ echo   - Script de ARCA actualizado en App_Data\scripts\arca
 echo   - Scripts SQL publicados en App_Data\updates
 echo   - Launcher actualizado a iniciar_AlfaCore.bat
 if defined REMOTE_HOST (
-  echo   - Recorda iniciar el sitio/servicio en %REMOTE_HOST% si todavia no lo hiciste
+  if "%AUTO_STOP%"=="1" (
+    echo   - Sitio de IIS y servicio "AlfaCore" de %REMOTE_HOST% encendidos de nuevo por este script
+  ) else (
+    echo   - Recorda iniciar el sitio/servicio en %REMOTE_HOST% si todavia no lo hiciste
+  )
 ) else (
   echo   - Destino local: inicia la app/servicio manualmente si corresponde
 )
@@ -345,4 +362,95 @@ echo.
 echo Si la aplicacion usa actualizaciones de base automaticas, se ejecutaran al iniciar.
 echo.
 pause
+exit /b 0
+
+rem ---------------------------------------------------------------------------------------------------------------
+rem Apaga AlfaCore en el servidor remoto sin entrar por escritorio remoto:
+rem   - sitio de IIS: app_offline.htm (igual que actualizar_mcp.bat); apaga SOLO esta app y libera las DLL.
+rem   - servicio de Windows "AlfaCore" (AlfaCore.exe standalone, puerto 5055): sc \\servidor stop, solo si su
+rem     ejecutable esta en la carpeta que se actualiza (no toca otras instalaciones del mismo servidor).
+rem Deja AUTO_STOP=1 si todo quedo apagado; si algo falla, AUTO_STOP=0 y se vuelve al modo manual.
+:apagar_remoto
+set "AUTO_STOP=0"
+rem Ruta local en el servidor: \\host\c\inetpub\... -> C:\inetpub\...
+set "LOCAL_PATH="
+for /f "tokens=1,* delims=\" %%A in ("%DEST_DIR_FULL:~2%") do set "AFTER_HOST=%%B"
+for /f "tokens=1,* delims=\" %%A in ("%AFTER_HOST%") do (
+  set "SHARE=%%A"
+  set "REST=%%B"
+)
+if "%SHARE:~1%"=="" set "LOCAL_PATH=%SHARE%:\%REST%"
+if "%SHARE:~1%"=="$" set "LOCAL_PATH=%SHARE:~0,1%:\%REST%"
+
+if exist "%DEST_DIR_FULL%\web.config" (
+  > "%DEST_DIR_FULL%\app_offline.htm" (
+    echo ^<!doctype html^>^<html lang="es"^>^<meta charset="utf-8"^>^<title^>Actualizando AlfaCore^</title^>
+    echo ^<p^>Estamos actualizando AlfaCore. Volve a intentar en unos minutos.^</p^>^</html^>
+  )
+  if not exist "%DEST_DIR_FULL%\app_offline.htm" (
+    echo   No se pudo escribir app_offline.htm en el destino ^(permisos?^).
+    exit /b 0
+  )
+  set "APP_OFFLINE=1"
+  echo   - Sitio de IIS: apagado con app_offline.htm
+)
+
+sc.exe \\%REMOTE_HOST% query AlfaCore >nul 2>&1
+if errorlevel 1 (
+  echo   - Servicio "AlfaCore": no existe en %REMOTE_HOST%, no hay nada que detener
+  goto :apagar_remoto_espera
+)
+if not defined LOCAL_PATH (
+  echo   - Servicio "AlfaCore": no se pudo deducir la ruta local de %DEST_DIR_FULL%
+  exit /b 0
+)
+sc.exe \\%REMOTE_HOST% qc AlfaCore | find /i "%LOCAL_PATH%\AlfaCore.exe" >nul
+if errorlevel 1 (
+  echo   - Servicio "AlfaCore": corre desde otra carpeta, no se toca
+  goto :apagar_remoto_espera
+)
+sc.exe \\%REMOTE_HOST% query AlfaCore | find /i "RUNNING" >nul
+if errorlevel 1 (
+  echo   - Servicio "AlfaCore": ya estaba detenido
+  goto :apagar_remoto_espera
+)
+sc.exe \\%REMOTE_HOST% stop AlfaCore >nul 2>&1
+set "SERVICE_WAS_RUNNING=1"
+set "SVC_OK=0"
+for /l %%N in (1,1,30) do (
+  if "!SVC_OK!"=="0" (
+    sc.exe \\%REMOTE_HOST% query AlfaCore | find /i "STOPPED" >nul
+    if not errorlevel 1 (set "SVC_OK=1") else ("%SystemRoot%\System32\ping.exe" -n 3 127.0.0.1 >nul)
+  )
+)
+if "!SVC_OK!"=="0" (
+  echo   - Servicio "AlfaCore": no se detuvo en 60 segundos
+  exit /b 0
+)
+echo   - Servicio "AlfaCore": detenido
+
+:apagar_remoto_espera
+rem Le da tiempo al modulo de IIS y al proceso del servicio a liberar las DLL.
+"%SystemRoot%\System32\ping.exe" -n 8 127.0.0.1 >nul
+set "AUTO_STOP=1"
+exit /b 0
+
+rem Enciende lo que apago :apagar_remoto (el servicio, solo si estaba corriendo).
+:encender_remoto
+if "%SERVICE_WAS_RUNNING%"=="1" (
+  sc.exe \\%REMOTE_HOST% start AlfaCore >nul 2>&1
+  if errorlevel 1 (
+    echo   - Servicio "AlfaCore": NO se pudo iniciar. Inicialo a mano en %REMOTE_HOST%.
+  ) else (
+    echo   - Servicio "AlfaCore": iniciado
+  )
+)
+if "%APP_OFFLINE%"=="1" (
+  del /q "%DEST_DIR_FULL%\app_offline.htm" >nul 2>&1
+  if exist "%DEST_DIR_FULL%\app_offline.htm" (
+    echo   - Sitio de IIS: no se pudo borrar app_offline.htm; borralo a mano en %DEST_DIR_FULL% para encenderlo
+  ) else (
+    echo   - Sitio de IIS: encendido ^(se borro app_offline.htm^)
+  )
+)
 exit /b 0

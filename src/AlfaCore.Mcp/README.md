@@ -122,11 +122,21 @@ OAuth: `IA_MCP_OAUTH_ACCESS_TOKEN_MIN`, `_REFRESH_DIAS`, `_CODIGO_SEG`, `_MAX_IN
 | `clientes_top(desde, hasta, top, articulo)` | mejores clientes (opcional: de un artículo); nombre del maestro y aviso si el código junta varios compradores (Consumidor Final) |
 | `deuda_clientes(minimo, top)` | saldos deudores, vencido y vencido a más de 90 días |
 | `stock_critico(top)` | artículos en o bajo su punto de pedido |
+| `stock_saldos(buscar, rubro, deposito, fecha, mostrar: distinto_cero\|positivos\|negativos\|todos, agrupar_por: articulo\|articulo_deposito\|deposito\|rubro, incluir_suspendidos, top)` | stock actual o a una fecha, total o por depósito; avisa los negativos (update 2026-12-10-003) |
+| `stock_valorizado(valorizar_con: costo\|precio1\|precio2\|precio3, agrupar_por: rubro\|deposito\|articulo, rubro, deposito, fecha, top)` | stock positivo × costo actual o precio de lista, con total; avisa sin costo, otra moneda y negativos no valorizados |
+| `ficha_stock(articulo, desde, hasta, deposito)` | ficha de un artículo: saldo anterior, movimientos con saldo acumulado, ingresos, egresos y saldo final (hasta un año) |
+| `stock_sin_movimiento(dias, rubro, deposito, top)` | artículos con stock sin salidas en N días, por valor inmovilizado, con la última salida |
+| `stock_cobertura(dias_venta, maximo_dias, rubro, deposito, top)` | días que alcanza el stock según las salidas promedio; cuenta los agotados con salidas |
 | `buscar_proveedores(texto, top)` | código exacto de un proveedor (requiere script 013) |
 | `compras_resumen(desde, hasta, agrupar_por: mes\|dia\|proveedor\|tipo\|comprobante, proveedor)` | libro de IVA compras + proformas: neto, IVA, percepciones, total |
 | `deuda_proveedores(minimo, top)` | a quién le debemos: facturas impagas, créditos a favor, deuda neta, vencido |
 | `ficha_proveedor(proveedor)` | datos, deuda, compras 12 meses y comprobantes abiertos |
 | `compras_articulo(articulo, desde, hasta, top)` | historial de compras de un artículo: proveedor, costo unitario, último costo, promedio ponderado |
+| `buscar_cuentas(texto, solo_bancos, top)` | código exacto de una cuenta del plan de cuentas (update 2026-12-10-001) |
+| `mayor_cuenta(cuenta, desde, hasta)` | mayor de una cuenta: saldo anterior, renglones con saldo acumulado y conciliado, totales; avisa si la cuenta no tiene asientos en el período |
+| `extracto_bancario(cuenta, desde, hasta, estado: todos\|pendientes\|conciliados)` | movimientos de los extractos importados en Conciliación bancaria, con clasificación y si están conciliados |
+| `cheques_terceros(estado: en_cartera\|depositados\|entregados\|todos, vencimiento_desde, vencimiento_hasta, cliente, agrupar_por: ninguno\|semana\|dia\|mes\|banco\|cuenta)` | cheques recibidos de clientes (cartera para depositar, depositados, entregados), ordenados por vencimiento o agrupados con subtotales |
+| `cheques_propios(estado: pendientes\|debitados\|todos, vencimiento_desde, vencimiento_hasta, beneficiario, agrupar_por)` | cheques diferidos emitidos por la empresa, pendientes de debitar o ya debitados |
 | `soporte_resumen(desde, hasta)` | tablero de atención: tickets creados/cerrados/abiertos, consultas, % y mediana de respuesta, esperando ahora, encuestas y horas (update 2026-11-30-041) |
 | `soporte_por_tecnico(desde, hasta)` | por persona: tickets cerrados y asignados, mensajes enviados, horas y encuestas |
 | `tickets_listado(estado: abiertos\|cerrados\|todos, desde, hasta, cliente, tecnico, texto, top)` / `ticket_detalle(numero)` | tickets y la línea de tiempo de uno (actividad, estados, mensajes, partes de horas) |

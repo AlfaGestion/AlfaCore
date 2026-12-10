@@ -32,6 +32,13 @@
             <details class="ctr-desbalance">
                 <summary><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                     @s.Desbalanceados.Count asiento(s) del período no balancean: diferencia total @Moneda(s.Desbalanceados.Sum(a => a.Diferencia)). Tocá para ver cuáles.</summary>
+                @if (s.PuedeAjustarRedondeos && s.AjustablesPorRedondeo > 0)
+                {
+                    <div class="ctr-desbalance__acciones">
+                        <span>@s.AjustablesPorRedondeo son diferencias de redondeo de hasta @Moneda(s.ToleranciaRedondeo): se pueden ajustar contra la cuenta de redondeo. Las mayores hay que revisarlas en el comprobante.</span>
+                        <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-magic" Disabled="@_busy" OnClick="() => _confirmarRedondeo = true">Ajustar redondeos</AlfaButton>
+                    </div>
+                }
                 <div class="ctr-tabla__scroll ctr-tabla__scroll--chica">
                     <table class="ctr-tabla">
                         <thead><tr><th>Fecha</th><th>Asiento</th><th>Subdiario</th><th>Comprobante</th><th>Detalle</th><th class="n">Renglones</th><th class="n">Diferencia</th></tr></thead>
@@ -297,6 +304,16 @@
     }
 </div>
 
+@if (_sumas is { } sr)
+{
+    <AlfaConfirmDialog Open="@_confirmarRedondeo"
+                       Title="Ajustar redondeos"
+                       Message="@($"Se va a agregar una línea en la cuenta de redondeo a {sr.AjustablesPorRedondeo} asiento(s) con diferencias de hasta {Moneda(sr.ToleranciaRedondeo)} ({sr.Filtro.Desde:dd/MM/yyyy} al {sr.Filtro.Hasta:dd/MM/yyyy}).")"
+                       SecondaryMessage="Las diferencias mayores no se tocan. No se modifican asientos fuera de la fecha operativa ni de meses con el libro diario emitido."
+                       ConfirmLabel="Ajustar" LoadingLabel="Ajustando..." Loading="@_busy"
+                       OnConfirm="AjustarRedondeosAsync" OnCancel="() => _confirmarRedondeo = false" />
+}
+
 @code {
     /// <summary>"mayor" o "sumas-saldos".</summary>
     [Parameter] public string Tipo { get; set; } = "sumas-saldos";
@@ -435,6 +452,41 @@
             }
         }
         finally { _busy = false; if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); } }
+    }
+
+    private bool _confirmarRedondeo;
+
+    private async Task AjustarRedondeosAsync()
+    {
+        if (_busy || _sumas is not { } s) return;
+        _busy = true; UpdateHeader();
+        AjusteRedondeoResultado? res = null;
+        AppUiMessage? error = null;
+        try
+        {
+            var filtro = Copia();
+            filtro.Periodo = s.Filtro.Periodo; filtro.Desde = s.Filtro.Desde; filtro.Hasta = s.Filtro.Hasta;
+            var r = await UiOps.RunAsync(() => Service.AjustarRedondeosAsync(filtro), Titulo);
+            if (r.Success) res = r.Value; else error = r.Feedback;
+        }
+        finally { _busy = false; _confirmarRedondeo = false; }
+        if (_disposed) return;
+        if (res is not null) await GenerarAsync();
+        _feedback = error ?? (res is { } a ? MensajeRedondeo(a) : null);
+        UpdateHeader();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static AppUiMessage MensajeRedondeo(AjusteRedondeoResultado a)
+    {
+        var partes = new List<string>();
+        if (a.FueraDeTolerancia > 0) partes.Add($"{a.FueraDeTolerancia} con diferencias mayores a {a.Tolerancia.ToString("N2", Culture)} quedan para revisar");
+        if (a.FueraDeFecha > 0) partes.Add($"{a.FueraDeFecha} fuera de la fecha operativa o de meses con el libro diario emitido");
+        if (a.Rechazados.Count > 0) partes.Add($"{a.Rechazados.Count} rechazados por la base: {string.Join("; ", a.Rechazados.Take(3))}");
+        var detalle = partes.Count == 0 ? "" : " " + string.Join(". ", partes) + ".";
+        var titulo = a.Ajustados == 0 ? "No se ajustó ningún asiento" : $"Se ajustaron {a.Ajustados} asiento(s)";
+        var texto = a.Ajustados == 0 ? detalle.Trim() : $"Diferencia total {a.Total.ToString("N2", Culture)} en la cuenta {a.Cuenta}.{detalle}";
+        return a.Ajustados > 0 && partes.Count == 0 ? AppUiMessage.Success(titulo, texto) : AppUiMessage.Warning(titulo, texto);
     }
 
     private ContabilidadFiltro Copia() => new()

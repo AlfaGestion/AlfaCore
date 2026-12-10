@@ -8,6 +8,8 @@
     background: var(--alfa-bg-surface); color: var(--alfa-text-primary); font-size: 13px; }
 .ctr-desbalance summary { cursor: pointer; padding: 10px 14px; display: flex; gap: 8px; align-items: center; }
 .ctr-desbalance summary i { color: var(--alfa-warning, #d9a400); }
+.ctr-desbalance__acciones { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 14px;
+    border-top: 1px solid var(--alfa-border-default); color: var(--alfa-text-secondary); }
 
 .ctr-tabla__marco { border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md); overflow: hidden; background: var(--alfa-bg-surface); }
 .ctr-tabla__scroll { overflow: auto; max-height: 64vh; }
