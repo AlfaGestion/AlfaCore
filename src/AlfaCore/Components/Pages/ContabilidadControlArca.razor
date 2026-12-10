@@ -109,6 +109,14 @@
                      Icono="@Icono("bi-arrow-left-right")" Descripcion="@($"{r.Cantidad(ControlArcaEstado.PosibleDuplicado)} posibles duplicados · {r.Cantidad(ControlArcaEstado.DifiereImporte)} importe · {r.Cantidad(ControlArcaEstado.OtroPeriodo)} otro período · {r.Cantidad(ControlArcaEstado.FaltaEnArca)} no están en ARCA")" />
         </div>
 
+        <div class="ca-consulta__acciones">
+            <span>Resultado de la consulta</span>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-file-earmark-excel"
+                        Disabled="@(_busy || _exportando)" OnClick="_ => ExportarAsync()">
+                @(_exportando ? "Preparando Excel…" : "Descargar Excel")
+            </AlfaButton>
+        </div>
+
         <div class="ca-filtros" role="group" aria-label="Filtrar por estado">
             <button type="button" class="@(_estado is null ? "is-activo" : null)" @onclick="() => _estado = null">Con novedades (@r.Filas.Count(f => f.Estado != ControlArcaEstado.Coincide))</button>
             @foreach (var e in Enum.GetValues<ControlArcaEstado>())
