@@ -484,25 +484,13 @@
                         onclick="conversacionesUi.positionModeMenu(this)"
                         class="conversations-filter-pill conversations-filter-pill--dropdown"
                         aria-haspopup="listbox"
-                        aria-label="Filtro de conversaciones">
-                    @GetCurrentModeLabel()
+                        aria-label="Ver de un técnico"
+                        title="Ver de un técnico">
+                    <i class="bi bi-person"></i>
+                    @GetCurrentTechnicianFilterLabel()
                     <i class="bi bi-chevron-down conversations-mode-caret" style="display:inline-flex;"></i>
                 </button>
                 <div id="conversations-mode-menu" popover="auto" role="listbox" class="conversations-popover-menu">
-                    @foreach (var mode in _modeOptions)
-                    {
-                        var isCurrent = mode.Value == _filters.Modo;
-                        <button type="button"
-                                popovertarget="conversations-mode-menu"
-                                popovertargetaction="hide"
-                                class="conversation-header-state__option @(isCurrent ? "is-active" : string.Empty)"
-                                @onclick="() => SelectModeAsync(mode.Value)"
-                                role="option"
-                                aria-selected="@isCurrent">
-                            @mode.Label
-                        </button>
-                    }
-                    <div class="conversations-mode-menu__divider"></div>
                     <label for="conv-mode-tecnico" class="conversations-mode-menu__tecnico-label">Ver de un técnico</label>
                     <select id="conv-mode-tecnico" class="conversations-mode-menu__tecnico-select" value="@_filters.IdTecnicoActual" @onchange="HandleTechnicianModeChangedAsync">
                         <option value="">Todos</option>
@@ -924,6 +912,19 @@
                     }
                 </div>
 
+                <div class="conversations-mode-chips desktop-only" role="group" aria-label="Filtro de conversaciones">
+                    @foreach (var mode in _modeOptions)
+                    {
+                        var isCurrentMode = mode.Value == _filters.Modo;
+                        <button type="button"
+                                class="conversations-mode-chip @(isCurrentMode ? "is-active" : string.Empty)"
+                                aria-pressed="@(isCurrentMode ? "true" : "false")"
+                                @onclick="() => SelectModeAsync(mode.Value)">
+                            @mode.Label
+                        </button>
+                    }
+                </div>
+
                 @if (_loadingInbox && _inbox.Count == 0)
                 {
                     <div class="loading">Cargando conversaciones…</div>
@@ -978,6 +979,42 @@
                                         <i class="bi @GetCanalIcon(item.Canal)"></i>
                                     </span>
                                     }
+                                </span>
+                                <div class="conversation-row__content">
+                                <div class="conversation-row__top">
+                                    <span class="conversation-row__name">@GetDisplayName(item)</span>
+                                    @if (item.Canal == "MERCADOLIBRE" && GetMercadoLibreGroupCount(item) > 1)
+                                    {
+                                        <span class="mercadolibre-group-chevron" aria-hidden="true">
+                                            <i class="bi @(IsMercadoLibreGroupExpanded(item) ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                                        </span>
+                                    }
+                                    <button type="button"
+                                            class="conversation-pin @(item.FijadaPorUsuario ? "is-pinned" : string.Empty)"
+                                            title="@(item.FijadaPorUsuario ? "Desfijar para mi usuario" : "Fijar para mi usuario")"
+                                            aria-label="@(item.FijadaPorUsuario ? "Desfijar conversación" : "Fijar conversación")"
+                                            @onclick:stopPropagation
+                                            @onclick="() => ToggleConversationPinAsync(item)">
+                                        <i class="bi @(item.FijadaPorUsuario ? "bi-pin-angle-fill" : "bi-pin-angle")"></i>
+                                    </button>
+                                </div>
+                                <p class="conversation-row__summary">
+                                    @if (IsLastInboxMessageOutgoing(item))
+                                    {
+                                        <span class="conversation-row__delivery @GetDeliveryClass(item.EstadoUltimoMensaje)"
+                                              title="Último mensaje enviado por nosotros: @GetDeliveryLabel(item.EstadoUltimoMensaje)">
+                                            <i class="bi @GetDeliveryIcon(item.EstadoUltimoMensaje)"></i>
+                                        </span>
+                                    }
+                                    @FormatInboxSummary(item.ResumenUltimoMensaje)
+                                </p>
+                                <div class="conversation-row__badges">
+                                    @if (item.EsAvisoSistema)
+                                    {
+                                        <span class="conversation-badge conversation-badge--aviso-sistema" title="Aviso automático del Monitor de Clientes">
+                                            <i class="bi bi-shield-exclamation"></i> Aviso del sistema
+                                        </span>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(item.ClasificacionCodigo))
                                     {
                                         <span class="conversation-row__priority"
@@ -986,65 +1023,23 @@
                                             @($"P{item.ClasificacionCodigo}")
                                         </span>
                                     }
-                                </span>
-                                <div class="conversation-row__content">
-                                <div class="conversation-row__top">
-                                    <span class="conversation-row__name">@GetDisplayName(item)</span>
-                                    <span class="conversation-row__side">
-                                        @if (item.Canal == "MERCADOLIBRE" && GetMercadoLibreGroupCount(item) > 1)
-                                        {
-                                            <span class="mercadolibre-group-chevron" aria-hidden="true">
-                                                <i class="bi @(IsMercadoLibreGroupExpanded(item) ? "bi-chevron-down" : "bi-chevron-right")"></i>
-                                            </span>
-                                        }
-                                        <button type="button"
-                                                class="conversation-pin @(item.FijadaPorUsuario ? "is-pinned" : string.Empty)"
-                                                title="@(item.FijadaPorUsuario ? "Desfijar para mi usuario" : "Fijar para mi usuario")"
-                                                aria-label="@(item.FijadaPorUsuario ? "Desfijar conversación" : "Fijar conversación")"
-                                                @onclick:stopPropagation
-                                                @onclick="() => ToggleConversationPinAsync(item)">
-                                            <i class="bi @(item.FijadaPorUsuario ? "bi-pin-angle-fill" : "bi-pin-angle")"></i>
-                                        </button>
-                                        <span class="conversation-row__date">@FormatShortDate(item.FechaHoraUltimoMensaje)</span>
-                                        @if (GetInboxDisplayNewCount(item) > 0)
-                                        {
-                                            <span class="conversation-row__new-count">@GetInboxDisplayNewCount(item)</span>
-                                        }
-                                    </span>
-                                </div>
-                                <div class="conversation-row__badges">
-                                    @if (item.EsAvisoSistema)
-                                    {
-                                        <span class="conversation-badge conversation-badge--aviso-sistema" title="Aviso automático del Monitor de Clientes">
-                                            <i class="bi bi-shield-exclamation"></i> Aviso del sistema
-                                        </span>
-                                    }
                                     <span class="conversation-badge conversation-badge--state conversation-badge--icon-only" title="@item.EstadoDescripcion">
                                         <i class="bi @GetEstadoIcon(item.CodigoEstado)"></i>
                                     </span>
-                                    @if (string.Equals(item.DireccionUltimoMensaje, "ENTRANTE", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        <span class="conversation-badge conversation-badge--esperando" title="Esperando respuesta">
-                                            <i class="bi bi-hourglass-split"></i> @GetEsperandoDesdeLabel(item)
-                                        </span>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(item.IdTecnico))
-                                    {
-                                        <span class="conversation-badge conversation-badge--technician"
-                                              style="@GetInboxTechnicianStyle(item)">
-                                            <i class="bi bi-person-fill"></i>
-                                            @FirstNonEmpty(item.TecnicoNombre, item.IdTecnico)
-                                        </span>
-                                    }
                                     @if (!string.IsNullOrWhiteSpace(item.ClienteNombre))
                                     {
-                                        <span class="conversation-badge">@item.ClienteNombre</span>
+                                        <span class="conversation-row__client" title="Cliente: @item.ClienteNombre">@item.ClienteNombre</span>
                                     }
-                                    @foreach (var etiqueta in GetEtiquetasConversacion(item.IdConversacion))
+                                    @{ var etiquetasFila = GetEtiquetasConversacion(item.IdConversacion).ToList(); }
+                                    @foreach (var etiqueta in etiquetasFila.Take(1))
                                     {
                                         <span class="conversation-badge conversation-badge--etiqueta" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);" title="Etiqueta: @etiqueta.Nombre">
                                             <i class="bi bi-tag-fill"></i> @etiqueta.Nombre
                                         </span>
+                                    }
+                                    @if (etiquetasFila.Count > 1)
+                                    {
+                                        <span class="conversation-row__more" title="@string.Join(", ", etiquetasFila.Skip(1).Select(x => x.Nombre))">+@(etiquetasFila.Count - 1)</span>
                                     }
                                     @if (item.Canal == "MERCADOLIBRE")
                                     {
@@ -1064,17 +1059,25 @@
                                             <i class="bi bi-qr-code"></i> QR
                                         </span>
                                     }
-                                </div>
-                                <p class="conversation-row__summary">
-                                    @if (IsLastInboxMessageOutgoing(item))
+                                    @if (!string.IsNullOrWhiteSpace(item.IdTecnico))
                                     {
-                                        <span class="conversation-row__delivery @GetDeliveryClass(item.EstadoUltimoMensaje)"
-                                              title="Último mensaje enviado por nosotros: @GetDeliveryLabel(item.EstadoUltimoMensaje)">
-                                            <i class="bi @GetDeliveryIcon(item.EstadoUltimoMensaje)"></i>
+                                        var tecnicoFila = FirstNonEmpty(item.TecnicoNombre, item.IdTecnico);
+                                        <span class="conversation-row__tech" style="@GetInboxTechnicianStyle(item)" title="Asignada a @tecnicoFila">@tecnicoFila.Substring(0, 1).ToUpperInvariant()</span>
+                                    }
+                                </div>
+                                </div>
+                                <div class="conversation-row__side">
+                                    <span class="conversation-row__date">@FormatShortDate(item.FechaHoraUltimoMensaje)</span>
+                                    @if (GetInboxDisplayNewCount(item) > 0)
+                                    {
+                                        <span class="conversation-row__new-count">@GetInboxDisplayNewCount(item)</span>
+                                    }
+                                    @if (string.Equals(item.DireccionUltimoMensaje, "ENTRANTE", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <span class="conversation-row__wait" title="Esperando respuesta">
+                                            <i class="bi bi-clock"></i> @GetEsperandoDesdeLabel(item)
                                         </span>
                                     }
-                                    @FormatInboxSummary(item.ResumenUltimoMensaje)
-                                </p>
                                 </div>
                             </div>
                             @if (ShouldShowMercadoLibreInboxChildren(item))
@@ -5859,15 +5862,18 @@
         await LoadInboxAsync();
     }
 
-    private string GetCurrentModeLabel()
+    private string GetCurrentTechnicianFilterLabel()
     {
-        var baseLabel = _modeOptions.FirstOrDefault(x => x.Value == _filters.Modo).Label ?? "Pendientes";
-        if (string.Equals(_filters.Modo, "asignadas_a_mi", StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(_filters.IdTecnicoActual))
-            return baseLabel;
+        if (string.IsNullOrWhiteSpace(_filters.IdTecnicoActual))
+            return "Todos los técnicos";
 
         var tecnico = _technicians.FirstOrDefault(t => string.Equals(t.IdTecnico, _filters.IdTecnicoActual, StringComparison.OrdinalIgnoreCase));
-        return tecnico is null ? baseLabel : $"{baseLabel} · {tecnico.Nombre}";
+        if (tecnico is null)
+            return _filters.IdTecnicoActual;
+
+        return CurrentUserTechnician is not null && string.Equals(tecnico.IdTecnico, CurrentUserTechnician.IdTecnico, StringComparison.OrdinalIgnoreCase)
+            ? "Yo mismo"
+            : tecnico.Nombre;
     }
 
     /// <summary>Si la pestaña de canal activa es alguna de las que viven dentro del combo "Mensajes" (o el combinado "Todos").</summary>

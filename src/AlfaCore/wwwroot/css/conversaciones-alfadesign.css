@@ -1,0 +1,398 @@
+/*
+ * Conversaciones · AlfaDesign v1
+ * Capa de diseño del rediseño de Conversaciones (prototipo aprobado en docs/ui/prototipos/conversaciones-alfadesign.html).
+ * Se carga después de app.css, theme-overrides.css y del CSS aislado de la página, y todo cuelga de
+ * #conversations-page para ganarle a las reglas viejas sin tocarlas. Solo usa tokens --alfa-*
+ * (alfacore-design.css), así funciona igual en tema oscuro y claro.
+ * Las reglas viejas de la pantalla usan !important casi siempre: por eso esta capa también lo usa.
+ * Para volver al diseño anterior alcanza con sacar este archivo de App.razor.
+ */
+
+/* ---------- Bandeja: panel y buscador ---------- */
+html body #conversations-page .conversations-list {
+    background: var(--alfa-bg-surface) !important;
+    border: 0 !important;
+    border-right: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-inbox-tools {
+    padding: var(--alfa-space-8, 8px) 12px 4px !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .conversations-inbox-searchbox {
+    height: var(--alfa-control-sm) !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-inbox-searchbox:focus-within {
+    border-color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversations-inbox-searchbox i {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-inbox-searchbox input {
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body #conversations-page .conversations-inbox-searchbox input::placeholder {
+    color: var(--alfa-text-secondary) !important;
+}
+
+/* ---------- Bandeja: filtros rápidos ---------- */
+html body #conversations-page .conversations-mode-chips {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    padding: 6px 12px 10px !important;
+    border-bottom: 1px solid var(--alfa-border-subtle) !important;
+}
+
+html body #conversations-page .conversations-mode-chip {
+    height: 26px !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page .conversations-mode-chip:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-mode-chip.is-active {
+    border-color: var(--alfa-accent) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-mode-chip:focus-visible {
+    outline: 2px solid var(--alfa-accent) !important;
+    outline-offset: 1px !important;
+}
+
+/* ---------- Bandeja: filas ---------- */
+html body #conversations-page .conversations-list__items {
+    padding: 0 !important;
+    gap: 0 !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: max-content !important;
+    align-content: start !important;
+}
+
+html body #conversations-page .conversation-row {
+    display: grid !important;
+    grid-template-columns: 40px minmax(0, 1fr) auto !important;
+    align-items: start !important;
+    gap: 10px !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--alfa-border-subtle) !important;
+    border-left: 3px solid transparent !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+html body #conversations-page .conversation-row:hover {
+    background: var(--alfa-bg-row-hover) !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+html body #conversations-page .conversation-row.is-selected {
+    background: var(--alfa-state-selected) !important;
+    border-left-color: var(--alfa-accent) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-row:focus-visible {
+    outline: 2px solid var(--alfa-accent) !important;
+    outline-offset: -2px !important;
+}
+
+html body #conversations-page .conversation-row__avatar {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    font-size: 14px !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+
+html body #conversations-page .conversation-row__content {
+    text-align: left !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversation-row__top::before,
+html body #conversations-page .conversation-row__top::after {
+    content: none !important;
+    display: none !important;
+}
+
+html body #conversations-page .conversation-row__top {
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversation-row__name {
+    flex: 1 1 auto !important;
+    text-align: left !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .conversation-row__summary {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 500 !important;
+    line-height: 1.4 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+    -webkit-line-clamp: unset !important;
+}
+
+html body #conversations-page .conversation-row.is-unread .conversation-row__summary,
+html body #conversations-page .conversation-row.has-new .conversation-row__summary {
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-row__delivery {
+    flex: none !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversation-row__delivery.is-read {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversation-row__delivery.is-error {
+    color: var(--alfa-danger) !important;
+}
+
+/* Pin: aparece al pasar el mouse; si está fijada queda siempre a la vista. */
+html body #conversations-page .conversation-pin {
+    flex: none !important;
+    width: 20px !important;
+    height: 20px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+    opacity: 0 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-row:hover .conversation-pin,
+html body #conversations-page .conversation-row:focus-within .conversation-pin,
+html body #conversations-page .conversation-pin.is-pinned {
+    opacity: 1 !important;
+}
+
+html body #conversations-page .conversation-pin.is-pinned {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversation-pin:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+/* Etiquetas de la fila */
+html body #conversations-page .conversation-row__badges {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    margin-top: 3px !important;
+}
+
+html body #conversations-page .conversation-row__badges .conversation-badge,
+html body #conversations-page .conversation-row__priority {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    height: 20px !important;
+    max-width: 160px !important;
+    padding: 0 7px !important;
+    overflow: hidden !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-row__priority {
+    position: static !important;
+    border-color: color-mix(in srgb, var(--priority-color, var(--alfa-border-strong)) 70%, transparent) !important;
+    color: var(--priority-color, var(--alfa-text-secondary)) !important;
+}
+
+html body #conversations-page .conversation-row__badges .conversation-badge--icon-only {
+    width: 20px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+}
+
+html body #conversations-page .conversation-row__badges .conversation-badge--etiqueta {
+    border-color: color-mix(in srgb, var(--etiqueta-color, var(--alfa-border-strong)) 60%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-row__badges .conversation-badge--etiqueta i {
+    color: var(--etiqueta-color, var(--alfa-text-secondary)) !important;
+}
+
+html body #conversations-page .conversation-row__badges .conversation-badge--aviso-sistema {
+    border-color: color-mix(in srgb, var(--alfa-warning) 60%, transparent) !important;
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversation-row__client {
+    min-width: 0 !important;
+    max-width: 150px !important;
+    overflow: hidden !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+}
+
+html body #conversations-page .conversation-row__more {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .conversation-row__tech {
+    display: inline-grid !important;
+    place-items: center !important;
+    width: 18px !important;
+    height: 18px !important;
+    margin-left: auto !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--technician-color, var(--alfa-border-strong)) !important;
+    color: #fff !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+}
+
+/* Columna derecha: hora, sin leer y espera */
+html body #conversations-page .conversation-row__side {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    padding-top: 1px !important;
+    white-space: nowrap !important;
+}
+
+html body #conversations-page .conversation-row__date {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .conversation-row__new-count {
+    display: inline-grid !important;
+    place-items: center !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    padding: 0 5px !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-success) !important;
+    color: #fff !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-row__wait {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3px !important;
+    color: var(--alfa-warning) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+}
+
+/* ---------- Bandeja: pie (estado de la colección) ---------- */
+html body #conversations-page .conversations-list__pager {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    min-height: 36px !important;
+    padding: 4px 12px !important;
+    border-top: 1px solid var(--alfa-border-subtle) !important;
+    background: var(--alfa-bg-surface) !important;
+}
+
+html body #conversations-page .conversations-list__pager-range {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 500 !important;
+}
+
+/* ---------- Celular ---------- */
+@media (max-width: 640px) {
+    html body #conversations-page .conversation-row {
+        padding: 10px !important;
+    }
+
+    html body #conversations-page .conversations-mode-chip {
+        height: 30px !important;
+        min-height: 30px !important;
+        padding: 0 10px !important;
+    }
+}
