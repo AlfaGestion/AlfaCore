@@ -2176,3 +2176,50 @@ html body #conversations-page .conversations-side__file-text {
         padding: 0 8px !important;
     }
 }
+
+/* Herramientas de la conversación en el encabezado (como el prototipo): íconos sin borde */
+html body #conversations-page .conversation-header-tools {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    margin-left: 4px !important;
+    padding-left: 6px !important;
+    border-left: 1px solid var(--alfa-border-default) !important;
+}
+
+html body #conversations-page .conversation-header-tools .btn {
+    position: relative !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 1px solid transparent !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-header-tools .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-header-tools .btn.is-active {
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversation-header-tools .btn:disabled {
+    opacity: .45 !important;
+}
+
+html body #conversations-page .conversation-header-tools .conversations-context-button__dot {
+    position: absolute !important;
+    top: 5px !important;
+    right: 5px !important;
+    margin: 0 !important;
+}

@@ -436,45 +436,6 @@
                 }
             </div>
 
-            <div class="conversations-module-actions">
-                <button type="button" class="btn btn--ghost btn--sm conversations-context-button @(IsSidePanelVisible ? "is-active" : string.Empty)" @onclick="ToggleContextPanel" disabled="@(_selectedConversation is null)" title="Mostrar u ocultar el panel del cliente">
-                    <i class="bi bi-layout-sidebar-inset-reverse"></i>
-                    @if (HasContextNotes)
-                    {
-                        <span class="conversations-context-button__dot" title="Hay observaciones del cliente o contacto"></span>
-                    }
-                </button>
-                <button type="button"
-                        class="btn btn--ghost btn--sm conversations-portal-invitation-button"
-                        @onclick="PrepararInvitacionPortalAsync"
-                        disabled="@(_preparandoInvitacionPortal || _selectedConversation is null || string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo) || _busyAction)"
-                        title="Preparar invitación del Portal Cliente"
-                        aria-label="Preparar invitación del Portal Cliente">
-                    <i class="bi @(_preparandoInvitacionPortal ? "bi-hourglass-split" : "bi-person-badge")"></i>
-                </button>
-                @if (_ticketsModuloActivo)
-                {
-                    <button type="button" class="btn btn--primary btn--sm conversations-ticket-button" @onclick="StartTicketSelection" disabled="@(_selectedConversation is null || _messages.Count == 0)" title="Crear ticket desde mensajes">
-                        <i class="bi bi-life-preserver"></i>
-                    </button>
-                }
-                @if (_crmModuloActivo)
-                {
-                    <button type="button" class="btn btn--ghost btn--sm conversations-crm-button" @onclick="CrearOportunidadDesdeConversacion" disabled="@(_selectedConversation is null)" title="Crear oportunidad de CRM desde esta conversación">
-                        <i class="bi bi-graph-up-arrow"></i>
-                    </button>
-                }
-                @if (_alfaKnowledgeModuloActivo)
-                {
-                    <button type="button" class="btn btn--ghost btn--sm conversations-ai-suggestion-button @(IsSidePanelVisible && _sideTab == SideTabs.Asistente ? "is-active" : string.Empty)" @onclick="ToggleAiSuggestionPanel" disabled="@(_selectedConversation is null)" title="Sugerencia IA">
-                        <i class="bi bi-stars"></i>
-                    </button>
-                }
-                <button type="button" class="btn btn--ghost btn--sm conversations-message-search-button @(_showMessageSearch ? "is-active" : string.Empty)" @onclick="ToggleMessageSearchAsync" disabled="@(_selectedConversation is null)" title="Buscar en esta conversación">
-                    <i class="bi bi-search"></i>
-                </button>
-            </div>
-
             <div class="conversations-mode-select">
                 <button type="button"
                         popovertarget="conversations-mode-menu"
@@ -1591,6 +1552,44 @@
                                     <i class="bi bi-lock-fill"></i> Conversación cerrada
                                 </span>
                             }
+                            <div class="conversation-header-tools" role="group" aria-label="Herramientas de la conversación">
+                                <button type="button" class="btn btn--ghost btn--sm conversations-message-search-button @(_showMessageSearch ? "is-active" : string.Empty)" @onclick="ToggleMessageSearchAsync" disabled="@(_selectedConversation is null)" title="Buscar en esta conversación">
+                                    <i class="bi bi-search"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn--ghost btn--sm conversations-portal-invitation-button"
+                                        @onclick="PrepararInvitacionPortalAsync"
+                                        disabled="@(_preparandoInvitacionPortal || _selectedConversation is null || string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo) || _busyAction)"
+                                        title="Preparar invitación del Portal Cliente"
+                                        aria-label="Preparar invitación del Portal Cliente">
+                                    <i class="bi @(_preparandoInvitacionPortal ? "bi-hourglass-split" : "bi-person-badge")"></i>
+                                </button>
+                                @if (_ticketsModuloActivo)
+                                {
+                                    <button type="button" class="btn btn--ghost btn--sm conversations-ticket-button" @onclick="StartTicketSelection" disabled="@(_selectedConversation is null || _messages.Count == 0)" title="Crear ticket desde mensajes">
+                                        <i class="bi bi-life-preserver"></i>
+                                    </button>
+                                }
+                                @if (_crmModuloActivo)
+                                {
+                                    <button type="button" class="btn btn--ghost btn--sm conversations-crm-button" @onclick="CrearOportunidadDesdeConversacion" disabled="@(_selectedConversation is null)" title="Crear oportunidad de CRM desde esta conversación">
+                                        <i class="bi bi-graph-up-arrow"></i>
+                                    </button>
+                                }
+                                @if (_alfaKnowledgeModuloActivo)
+                                {
+                                    <button type="button" class="btn btn--ghost btn--sm conversations-ai-suggestion-button @(IsSidePanelVisible && _sideTab == SideTabs.Asistente ? "is-active" : string.Empty)" @onclick="ToggleAiSuggestionPanel" disabled="@(_selectedConversation is null)" title="Sugerencia IA">
+                                        <i class="bi bi-stars"></i>
+                                    </button>
+                                }
+                                <button type="button" class="btn btn--ghost btn--sm conversations-context-button @(IsSidePanelVisible ? "is-active" : string.Empty)" @onclick="ToggleContextPanel" disabled="@(_selectedConversation is null)" title="Mostrar u ocultar el panel del cliente">
+                                    <i class="bi bi-layout-sidebar-inset-reverse"></i>
+                                    @if (HasContextNotes)
+                                    {
+                                        <span class="conversations-context-button__dot" title="Hay observaciones del cliente o contacto"></span>
+                                    }
+                                </button>
+                            </div>
                         </div>
                         <div class="conversations-chat__chips conversations-chat__tagsrow">
                             @if (_selectedConversation.Canal == "WHATSAPP")
