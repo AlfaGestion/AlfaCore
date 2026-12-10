@@ -1741,3 +1741,202 @@ html body #conversations-page .conversations-context-button__dot {
     border-radius: var(--alfa-radius-full) !important;
     background: var(--alfa-warning) !important;
 }
+
+/* ---------- Ventanas (mismo aspecto que AlfaDialog) ----------
+   Están fuera de #conversations-page: se identifican por sus clases propias de Conversaciones. */
+html body :is(.conversations-modal-backdrop, .modal-overlay[class*="conversations-"]) {
+    background: rgb(5 5 8 / 60%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html[data-theme="light"] body :is(.conversations-modal-backdrop, .modal-overlay[class*="conversations-"]) {
+    background: rgba(15, 23, 42, .32) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) {
+    border: 1px solid var(--alfa-border-strong) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface) !important;
+    background-image: none !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.modal-card__title, .panel-card__title) {
+    margin: 0 !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 18px !important;
+    line-height: 24px !important;
+    font-weight: 700 !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.panel-card__subtitle, .modal-card__subtitle, .conversations-ai-correction-modal__hint) {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-body) !important;
+    line-height: 19px !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.conversations-hours-dialog__head, .conversations-template-modal__header, .conversations-ai-correction-modal__header) {
+    border-bottom: 1px solid var(--alfa-border-default) !important;
+    background: transparent !important;
+}
+
+html body .conversations-hours-dialog__icon {
+    border: 0 !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 14%, transparent) !important;
+    background-image: none !important;
+    color: var(--alfa-accent) !important;
+    box-shadow: none !important;
+}
+
+/* Campos */
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) label,
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-hours-summary span,
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-hours-lines__header {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+    min-height: var(--alfa-control-sm) !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(input, select, textarea):focus {
+    border-color: var(--alfa-accent) !important;
+    outline: none !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--alfa-accent) 25%, transparent) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) input[type="checkbox"] {
+    accent-color: var(--alfa-accent) !important;
+}
+
+/* Bloques internos: planos con borde fino */
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.conversations-hours-summary > div, .conversations-hours-lines, .conversations-hours-check, .conversations-hours-ticket-card, .conversations-template-modal__body > aside, .conversations-template-phone-preview, .conversations-ticket-duplicate, .conversations-link-client-result) {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-hours-summary strong {
+    color: var(--alfa-text-primary) !important;
+    font-size: 15px !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-hours-hint {
+    border: 1px solid color-mix(in srgb, var(--alfa-accent) 40%, transparent) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 10%, var(--alfa-bg-surface)) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-ticket-duplicates {
+    border: 1px solid color-mix(in srgb, var(--alfa-warning) 45%, transparent) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 8%, var(--alfa-bg-surface)) !important;
+    box-shadow: none !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-ticket-duplicates__head strong {
+    color: var(--alfa-warning) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-ticket-duplicates :is(p, span, small) {
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .conversations-ticket-duplicate strong {
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.conversations-error, .conversations-ai-correction-modal__error) {
+    border: 1px solid color-mix(in srgb, var(--alfa-danger) 44%, var(--alfa-border-default)) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-danger) 10%, var(--alfa-bg-surface)) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+/* Botones: como AlfaButton */
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .btn {
+    min-height: var(--alfa-control-sm) !important;
+    height: auto !important;
+    padding: 0 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    background-image: none !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .btn--primary {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .btn--primary:hover:not(:disabled) {
+    background: var(--alfa-accent-hover) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) .btn:disabled {
+    opacity: .5 !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.conversations-hours-dialog__close, .conversations-drawer-close, .conversations-template-modal__header .btn--ghost) {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.conversations-hours-dialog__close, .conversations-drawer-close, .conversations-template-modal__header .btn--ghost):hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+/* Pie: botones a la derecha, separados por una línea (como AlfaDialog) */
+html body :is(.conversations-modal, .modal-overlay[class*="conversations-"] > .modal-card) :is(.modal-card__actions, .conversations-hours-actions) {
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+    background: transparent !important;
+}
+
+html body .conversations-ticket-dialog .usuarios-editor__actions,
+html body .conversations-ticket-dialog > .actions {
+    justify-content: flex-end !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+    background: var(--alfa-bg-surface) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
