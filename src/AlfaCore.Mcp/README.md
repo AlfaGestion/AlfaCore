@@ -130,6 +130,8 @@ OAuth: `IA_MCP_OAUTH_ACCESS_TOKEN_MIN`, `_REFRESH_DIAS`, `_CODIGO_SEG`, `_MAX_IN
 | `buscar_cuentas(texto, solo_bancos, top)` | código exacto de una cuenta del plan de cuentas (update 2026-12-10-001) |
 | `mayor_cuenta(cuenta, desde, hasta)` | mayor de una cuenta: saldo anterior, renglones con saldo acumulado y conciliado, totales; avisa si la cuenta no tiene asientos en el período |
 | `extracto_bancario(cuenta, desde, hasta, estado: todos\|pendientes\|conciliados)` | movimientos de los extractos importados en Conciliación bancaria, con clasificación y si están conciliados |
+| `cheques_terceros(estado: en_cartera\|depositados\|entregados\|todos, vencimiento_desde, vencimiento_hasta, cliente, agrupar_por: ninguno\|semana\|dia\|mes\|banco\|cuenta)` | cheques recibidos de clientes (cartera para depositar, depositados, entregados), ordenados por vencimiento o agrupados con subtotales |
+| `cheques_propios(estado: pendientes\|debitados\|todos, vencimiento_desde, vencimiento_hasta, beneficiario, agrupar_por)` | cheques diferidos emitidos por la empresa, pendientes de debitar o ya debitados |
 | `soporte_resumen(desde, hasta)` | tablero de atención: tickets creados/cerrados/abiertos, consultas, % y mediana de respuesta, esperando ahora, encuestas y horas (update 2026-11-30-041) |
 | `soporte_por_tecnico(desde, hasta)` | por persona: tickets cerrados y asignados, mensajes enviados, horas y encuestas |
 | `tickets_listado(estado: abiertos\|cerrados\|todos, desde, hasta, cliente, tecnico, texto, top)` / `ticket_detalle(numero)` | tickets y la línea de tiempo de uno (actividad, estados, mensajes, partes de horas) |
