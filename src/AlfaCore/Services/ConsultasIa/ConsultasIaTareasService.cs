@@ -84,7 +84,7 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         {
             ["rubro"] = Texto("Rubro (nombre o código) o vacío."),
             ["marca"] = Texto("Marca (nombre o código) o vacío."),
-            ["texto"] = Texto("Palabras de la descripción o código de los artículos, o vacío. Ej.: 'leche', 'galletitas'."),
+            ["texto"] = Texto("Palabras de la descripción o código de los artículos, o vacío. Ej.: 'leche', 'galletitas'. Si el usuario nombra un rubro o una marca ('las bebidas', 'los sandwiches'), va en rubro o marca, no acá."),
             ["codigos"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "Códigos de artículo puntuales, o vacío." },
             ["accion"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("aumento", "utilidad"),
                 ["description"] = "'aumento' = subir (o bajar con porcentaje negativo) un porcentaje; 'utilidad' = fijar el % de utilidad y recalcular el precio desde el costo." },
@@ -131,7 +131,7 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         "Antes de preparar un cambio de precios tienen que estar claros los artículos (rubro, marca, texto o códigos), el porcentaje y si va a los precios, " +
         "al costo o a ambos; si falta algo, preguntá. Si la herramienta encuentra varios rubros o marcas parecidos, mostrale las opciones y preguntá cuál. " +
         "Para dar de alta, si el usuario no dio rubro, unidad o precio, armá igual la propuesta con lo que tengas y avisale qué quedó sin completar. " +
-        "Al terminar resumí qué va a pasar (cuántos artículos, de cuánto a cuánto) y recordale que tiene que confirmar.";
+        "Al terminar resumí qué va a pasar (cuántos artículos, de cuánto a cuánto), contale las advertencias (por ejemplo, si algún precio baja) y recordale que tiene que confirmar.";
 
     internal const string ReglasPromptSinPermiso =
         "- Vos no podés cambiar precios ni dar de alta artículos para este usuario. Si lo pide, explicale que su usuario no tiene el permiso " +
@@ -258,7 +258,16 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         {
             filtro.Texto = texto;
             encontrados = await BuscarTodosAsync(filtro, ArticulosService.MaxArticulosLote + 1, ct);
-            if (texto.Length > 0) descripcionFiltro.Add($"que dicen «{texto}»");
+            if (encontrados.Count == 0 && texto.Length > 0 && filtro.RubroCodigo.Length == 0 && filtro.MarcaCodigo.Length == 0
+                && RubroOMarcaDelTexto(lookups, texto) is { } grupo)
+            {
+                // "subí los sandwiches": la IA a veces manda el nombre del rubro como texto de la descripción.
+                filtro.Texto = string.Empty;
+                if (grupo.EsRubro) filtro.RubroCodigo = grupo.Opcion.Codigo; else filtro.MarcaCodigo = grupo.Opcion.Codigo;
+                encontrados = await BuscarTodosAsync(filtro, ArticulosService.MaxArticulosLote + 1, ct);
+                descripcionFiltro.Add($"{(grupo.EsRubro ? "del rubro" : "de la marca")} {grupo.Opcion.Descripcion.Trim()}");
+            }
+            else if (texto.Length > 0) descripcionFiltro.Add($"que dicen «{texto}»");
         }
         if (encontrados.Count == 0)
             throw new InvalidOperationException("No hay artículos activos con ese filtro. Revisá con el usuario el rubro, la marca o las palabras.");
@@ -276,6 +285,7 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
             : new List<object?> { f.Codigo, f.Descripcion, f.Rubro, f.PrecioAntes, f.PrecioDespues }).ToList();
         var sinCosto = accion == ArticuloLoteAcciones.Utilidad ? filas.Count(f => f.CostoAntes <= 0) : 0;
         if (sinCosto > 0) llamada.Advertencias.Add($"{sinCosto} artículo(s) sin costo: se les guarda la utilidad pero el precio no cambia.");
+        if (accion == ArticuloLoteAcciones.Utilidad && AvisoBajas(filas) is { } bajas) llamada.Advertencias.Add(bajas);
         var sinPrecio = accion == ArticuloLoteAcciones.Aumento && aplicarA != ArticuloLoteAumentoDestino.Costo ? filas.Count(f => f.PrecioAntes <= 0) : 0;
         if (sinPrecio > 0) llamada.Advertencias.Add($"{sinPrecio} artículo(s) sin precio de venta: siguen en 0.");
 
@@ -595,6 +605,21 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
     private async Task<bool> ExisteCodigoAsync(string codigo, CancellationToken ct) =>
         (await BuscarTodosAsync(new ArticuloFilters { Texto = codigo, Activo = null }, 50, ct))
             .Any(a => string.Equals(a.Codigo.Trim(), codigo.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Con utilidad el precio puede bajar (la utilidad nueva es menor que la que tenía): se avisa con un ejemplo.</summary>
+    internal static string? AvisoBajas(IReadOnlyList<PrecioPrevisto> filas)
+    {
+        var bajan = filas.Where(f => f.PrecioAntes > 0 && f.PrecioDespues < f.PrecioAntes).ToList();
+        if (bajan.Count == 0) return null;
+        var ej = bajan.OrderBy(f => f.PrecioDespues / f.PrecioAntes).First();
+        return $"{bajan.Count} artículo(s) BAJAN de precio con esa utilidad (ej.: {ej.Descripcion} pasa de {Num(ej.PrecioAntes)} a {Num(ej.PrecioDespues)}).";
+    }
+
+    /// <summary>Un texto que en realidad es el nombre de un rubro o de una marca (rubro primero).</summary>
+    internal static (bool EsRubro, ArticuloLookupOptionDto Opcion)? RubroOMarcaDelTexto(ArticuloLookupDataDto lookups, string texto) =>
+        ResolverOpcional(lookups.Rubros, texto) is { } rubro ? (true, rubro)
+        : ResolverOpcional(lookups.Marcas, texto) is { } marca ? (false, marca)
+        : null;
 
     /// <summary>Rubro/marca/unidad por código exacto, descripción exacta o, si no, una sola descripción que contenga el texto.</summary>
     internal static ArticuloLookupOptionDto? ResolverOpcional(IEnumerable<ArticuloLookupOptionDto> opciones, string texto)

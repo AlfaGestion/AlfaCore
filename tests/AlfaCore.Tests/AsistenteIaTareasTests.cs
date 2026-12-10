@@ -109,6 +109,39 @@ public sealed class AsistenteIaTareasTests
         Assert.Null(ConsultasIaTareasService.ResolverOpcional(Rubros, texto));
     }
 
+    [Theory]
+    [InlineData("sandwiches", true, "04")]
+    [InlineData("Bebidas", true, "02")]
+    [InlineData("coca cola", false, "M1")]
+    public void RubroOMarcaDelTexto_ReconoceElNombreDelRubroOMarca(string texto, bool esRubro, string codigo)
+    {
+        var lookups = new ArticuloLookupDataDto
+        {
+            Rubros = [new() { Codigo = "02", Descripcion = "BEBIDAS" }, new() { Codigo = "04", Descripcion = "SANDWICHES" }],
+            Marcas = [new() { Codigo = "M1", Descripcion = "COCA COLA" }]
+        };
+        var r = ConsultasIaTareasService.RubroOMarcaDelTexto(lookups, texto);
+        Assert.NotNull(r);
+        Assert.Equal(esRubro, r!.Value.EsRubro);
+        Assert.Equal(codigo, r.Value.Opcion.Codigo);
+        Assert.Null(ConsultasIaTareasService.RubroOMarcaDelTexto(lookups, "medialunas"));
+    }
+
+    [Fact]
+    public void AvisoBajas_AvisaCuandoLaUtilidadBajaPrecios()
+    {
+        var filas = new List<ConsultasIaTareasService.PrecioPrevisto>
+        {
+            new("01", "PILA AA", "Varios", 1500, 1500, 2500, 2540),
+            new("02", "PILA AAA", "Varios", 1000, 1000, 2000, 1690),
+        };
+        var aviso = ConsultasIaTareasService.AvisoBajas(filas);
+        Assert.NotNull(aviso);
+        Assert.Contains("1 artículo(s) BAJAN", aviso);
+        Assert.Contains("PILA AAA", aviso);
+        Assert.Null(ConsultasIaTareasService.AvisoBajas([filas[0]]));
+    }
+
     [Fact]
     public void Definiciones_SinPermiso_SoloOfreceElResumen()
     {
