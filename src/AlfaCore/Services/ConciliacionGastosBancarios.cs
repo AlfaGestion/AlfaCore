@@ -29,7 +29,8 @@ internal static class ConciliacionGastosBancarios
         [Iibb]=["SIRCREB","RET IIBB","IIBB","ING BRUTOS","INGRESOS BRUTOS"],
         [Ganancias]=["RET GANANCIAS","RETENCION GANANCIAS","IMP GANANCIAS","RET GAN"],
         [Idc]=["IMP DB CR","DB CR BANCARIOS","25413","IMPUESTO AL CHEQUE","IMP DEBITOS Y CREDITOS","IMPUESTO DEBITOS Y CREDITOS","IMP CREDITOS Y DEBITOS","IMP CRED Y DEB"],
-        [Gastos]=["COMIS*","MANTENIM*","EMISION ECHEQ","GASTOS","GASTO"]
+        // "COM MOV*" y "SOLICITUD ECHEQ*": Banco Patagonia abrevia la comisión por movimientos de caja y cobra la solicitud de eCheqs (con IVA).
+        [Gastos]=["COMIS*","COM MOV*","MANTENIM*","EMISION ECHEQ","SOLICITUD ECHEQ*","GASTOS","GASTO"]
     };
     private static readonly HashSet<string> EstadosRegistrados=new(["Cobrado","Pagado","Registrado"],StringComparer.OrdinalIgnoreCase);
 
@@ -47,7 +48,7 @@ internal static class ConciliacionGastosBancarios
         return sb.ToString().Trim();
     }
 
-    private static bool Coincide(string textoNormalizado,string patron)
+    internal static bool Coincide(string textoNormalizado,string patron)
     {
         var prefijo=patron.EndsWith('*');
         var nucleo=Normalizar(patron.TrimEnd('*'));
@@ -55,17 +56,83 @@ internal static class ConciliacionGastosBancarios
         return (" "+textoNormalizado+" ").Contains(" "+nucleo+(prefijo ? "" : " "),StringComparison.Ordinal);
     }
 
-    /// <summary>Concepto al que pertenece la descripción, o null si no es un gasto/impuesto bancario (transferencias, cheques, tarjetas).</summary>
+    /// <summary>Concepto al que pertenece la descripción, o null si no es un gasto/impuesto bancario (transferencias, cheques, tarjetas).
+    /// Los textos propios de la base se suman a los iniciales del sistema (no los reemplazan), para que las mejoras del sistema lleguen a todas las bases.</summary>
     public static string? Clasificar(string descripcion,ConciliacionGastosConfig config)
     {
         var texto=Normalizar(descripcion);
         foreach(var clave in OrdenClasificacion)
         {
-            IReadOnlyList<string> patrones=config.Patrones.TryGetValue(clave,out var propios)&&propios.Count>0 ? propios : PatronesIniciales[clave];
-            if(patrones.Any(p=>Coincide(texto,p)))return clave;
+            if(PatronesIniciales[clave].Any(p=>Coincide(texto,p)))return clave;
+            if(config.Patrones.TryGetValue(clave,out var propios)&&propios.Any(p=>Coincide(texto,p)))return clave;
         }
         return null;
     }
+
+    /// <summary>Texto propuesto para reconocer una descripción: sus palabras hasta la primera con números (fechas, cuentas, comprobantes), como máximo cuatro.</summary>
+    public static string? PatronDe(string descripcion)
+    {
+        var palabras=Normalizar(descripcion).Split(' ',StringSplitOptions.RemoveEmptyEntries).TakeWhile(p=>!p.Any(char.IsDigit)).Take(4).ToArray();
+        var patron=string.Join(' ',palabras);
+        return patron.Replace(" ","").Length>=4 ? patron : null;
+    }
+
+    /// <summary>Copia de la configuración con textos agregados (sin repetir los que ya reconoce).</summary>
+    public static ConciliacionGastosConfig ConPatrones(ConciliacionGastosConfig config,IEnumerable<(string Clave,string Patron)> agregar)
+    {
+        var patrones=config.Patrones.ToDictionary(x=>x.Key,x=>x.Value.ToList());
+        foreach(var (clave,patron) in agregar)
+        {
+            var texto=patron.Trim().ToUpperInvariant();
+            if(!Claves.Contains(clave)||texto.Length==0)continue;
+            if(!patrones.TryGetValue(clave,out var lista))patrones[clave]=lista=[];
+            if(!lista.Contains(texto,StringComparer.Ordinal)&&!PatronesIniciales[clave].Contains(texto,StringComparer.Ordinal))lista.Add(texto);
+        }
+        return new(){Cuentas=new(config.Cuentas),AlicuotaIva=config.AlicuotaIva,Detalle=config.Detalle,Patrones=patrones};
+    }
+
+    /// <summary>
+    /// Propuestas sin IA: los bancos debitan el IVA en el renglón siguiente al gasto que lo genera. Si un renglón de IVA crédito
+    /// es la alícuota de un débito anterior del mismo día que no se reconoce como gasto, ese débito es un gasto bancario.
+    /// </summary>
+    public static IReadOnlyList<ConciliacionGastosPropuesta> ProponerPorIva(IReadOnlyList<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config)
+    {
+        var orden=movimientos.OrderBy(m=>m.Id).ToList();
+        var candidatos=new List<(ConciliacionFilaBanco Fila,string Patron)>();
+        for(var i=0;i<orden.Count;i++)
+        {
+            var iva=orden[i];
+            if(iva.Importe>=0||!Pendiente(iva)||Clasificar(iva.Detalle,config)!=IvaCredito)continue;
+            for(var j=i-1;j>=0&&j>=i-3;j--)
+            {
+                var gasto=orden[j];
+                if(gasto.Fecha.Date!=iva.Fecha.Date)break;
+                if(gasto.Importe>=0||!Pendiente(gasto))continue;
+                var clave=Clasificar(gasto.Detalle,config);
+                if(clave==Gastos)break; // ese IVA ya tiene su gasto
+                if(clave is not null)continue;
+                if(Math.Abs(decimal.Round(-gasto.Importe*config.AlicuotaIva/100m,2,MidpointRounding.AwayFromZero)+iva.Importe)>0.05m)continue;
+                if(PatronDe(gasto.Detalle) is { } patron&&!candidatos.Any(c=>c.Fila.Id==gasto.Id))candidatos.Add((gasto,patron));
+                break;
+            }
+        }
+        return candidatos.GroupBy(c=>c.Patron).Select(g=>Propuesta("Reglas",Gastos,g.Key,"Alta",
+            $"Cada débito tiene a continuación un renglón de IVA del {config.AlicuotaIva:0.##}% de su importe.",movimientos,config)).ToList();
+    }
+
+    /// <summary>Propuesta con los movimientos pendientes y aún no reconocidos que tomaría el texto en este extracto.</summary>
+    public static ConciliacionGastosPropuesta Propuesta(string origen,string clave,string patron,string confianza,string motivo,IEnumerable<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config)
+    {
+        var tomados=movimientos.Where(m=>m.Importe!=0&&Pendiente(m)&&Clasificar(m.Detalle,config) is null&&Coincide(Normalizar(m.Detalle),patron)).ToList();
+        return new(origen,clave,Titulos[clave],patron,confianza,motivo,tomados.Count,-tomados.Sum(m=>m.Importe),
+            tomados.Select(m=>m.Detalle.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToList());
+    }
+
+    /// <summary>Movimientos del extracto pendientes que ningún texto reconoce: lo que puede faltar en el asiento.</summary>
+    public static IReadOnlyList<ConciliacionFilaBanco> SinClasificar(IEnumerable<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config)
+        =>movimientos.Where(m=>m.Importe!=0&&Pendiente(m)&&Clasificar(m.Detalle,config) is null).OrderBy(m=>m.Id).ToList();
+
+    private static bool Pendiente(ConciliacionFilaBanco m)=>!m.ConciliacionId.HasValue&&!EstadosRegistrados.Contains(m.Registracion);
 
     public static ConciliacionGastosCalculo Calcular(IEnumerable<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config,decimal tolerancia)
     {

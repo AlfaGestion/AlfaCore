@@ -116,7 +116,81 @@ public sealed class ConciliacionGastosBancariosTests
         Assert.DoesNotContain("111020001",cuentas.Values);
     }
 
+    /// <summary>Patagonia noviembre/2026 (FERNANDEZF2): la comisión de caja y la solicitud de eCheqs no se reconocían y el IVA no cuadraba por 4.221,00.</summary>
+    private static List<ConciliacionFilaBanco> Noviembre()=>
+        [
+            Fila("EMISION ECHEQ",-90m),Fila("IVA ALICUOTA GENERAL",-18.90m),Fila("SOLICITUD ECHEQS",-1500m),Fila("IVA ALICUOTA GENERAL",-315m),
+            Fila("COM.MOVIMIENTOS POR CAJA",-6200m),Fila("IVA ALICUOTA GENERAL",-1302m),Fila("IVA PERCEPCION",-186m),
+            Fila("MASTERCARD COM 9191467 688512",-285792.77m),Fila("DEBITO AUTOMATICO DE MERCANTIL",-78603.67m),
+            Fila("COMIS.MANTENIMIENTO CUENTA 11/26",-100000m),Fila("IVA ALICUOTA GENERAL",-21000m),Fila("IVA PERCEPCION",-3000m)
+    ];
+
+    [Fact]
+    public void ComisionDeCajaYSolicitudDeEcheqsSonGastosParaTodasLasBases()
+    {
+        Assert.Equal("Gastos",ConciliacionGastosBancarios.Clasificar("COM.MOVIMIENTOS POR CAJA",new()));
+        Assert.Equal("Gastos",ConciliacionGastosBancarios.Clasificar("SOLICITUD ECHEQS",new()));
+        var c=ConciliacionGastosBancarios.Calcular(Noviembre(),Config,1m);
+        Assert.Empty(c.Errores);
+        Assert.Equal(107790m,c.Importe(ConciliacionGastosBancarios.Gastos));
+    }
+
+    [Fact]
+    public void LosTextosPropiosDeLaBaseSeSumanALosDelSistema()
+    {
+        var config=ConciliacionGastosBancarios.ConPatrones(new(),[("Gastos","SERVICIO BANCA EMPRESA")]);
+        Assert.Equal("Gastos",ConciliacionGastosBancarios.Clasificar("SERVICIO BANCA EMPRESA 11/26",config));
+        Assert.Equal("Gastos",ConciliacionGastosBancarios.Clasificar("COMISION CONSULTA DE CHEQUES",config));
+        // No se guardan repetidos ni los que ya trae el sistema.
+        var otra=ConciliacionGastosBancarios.ConPatrones(config,[("Gastos","SERVICIO BANCA EMPRESA"),("Gastos","COMIS*")]);
+        Assert.Single(otra.Patrones["Gastos"]);
+    }
+
+    [Fact]
+    public void LaReglaDelIvaProponeElGastoQueLoGenera()
+    {
+        var filas=new List<ConciliacionFilaBanco>
+        {
+            Fila("SERVICIO BANCA EMPRESA 11/26",-6200m),Fila("IVA ALICUOTA GENERAL",-1302m),
+            Fila("TRANSFERENCIA A TERCEROS",-50000m),Fila("IVA ALICUOTA GENERAL",-21m),
+            Fila("SERVICIO BANCA EMPRESA 12/26",-100m),Fila("IVA ALICUOTA GENERAL",-21m),
+            Fila("COMISION CONSULTA DE CHEQUES",-1000m),Fila("IVA ALICUOTA GENERAL",-210m)
+        };
+        var c=ConciliacionGastosBancarios.Calcular(filas,Config,1m);
+        Assert.NotEmpty(c.Errores);
+        var p=Assert.Single(ConciliacionGastosBancarios.ProponerPorIva(filas,Config));
+        Assert.Equal("SERVICIO BANCA EMPRESA",p.Patron);
+        Assert.Equal("Gastos",p.Clave);
+        Assert.Equal(2,p.Cantidad);
+        Assert.Equal(6300m,p.Importe);
+        Assert.Null(ConciliacionGastosBancarios.PatronDe("12345 678"));
+    }
+
+    [Fact]
+    public void LaPropuestaDeLaIaSoloValeSiReconoceElRenglonIndicado()
+    {
+        var filas=new List<ConciliacionFilaBanco>{Fila("SERVICIO BANCA EMPRESA 11/26",-6200m),Fila("PAGO PROVEEDOR ACME",-9000m)};
+        var sin=ConciliacionGastosBancarios.SinClasificar(filas,Config);
+        const string json="""
+            {"propuestas":[
+              {"indice":0,"concepto":"Gastos","patron":"Servicio banca empresa","confianza":"Alta","motivo":"Tiene IVA 21%"},
+              {"indice":0,"concepto":"Gastos","patron":"PAGO PROVEEDOR","confianza":"Alta","motivo":"no coincide con el renglón"},
+              {"indice":1,"concepto":"Gastos","patron":"PAGO 2026","confianza":"Media","motivo":"tiene números"},
+              {"indice":9,"concepto":"Gastos","patron":"PAGO","confianza":"Baja","motivo":"índice inexistente"},
+              {"indice":1,"concepto":"Prestamos","patron":"PAGO PROVEEDOR","confianza":"Baja","motivo":"concepto inválido"}
+            ],"comentario":"Falta reconocer el servicio de banca empresa."}
+            """;
+        var (props,comentario)=ConciliacionBancariaService.ValidarPropuestasGastosIa(json,sin,filas,Config);
+        var p=Assert.Single(props);
+        Assert.Equal("SERVICIO BANCA EMPRESA",p.Patron);
+        Assert.Equal(6200m,p.Importe);
+        Assert.Equal("IA",p.Origen);
+        Assert.Contains("banca empresa",comentario);
+    }
+
     [Theory]
+    [InlineData("COM.MOVIMIENTOS POR CAJA","Gastos")]
+    [InlineData("SOLICITUD ECHEQS","Gastos")]
     [InlineData("RET.IIBB SIRCREB","Iibb")]
     [InlineData("IMP.DB/CR BANCARIOS P/CREDITOS","Idc")]
     [InlineData("IVA PERCEPCION","IvaPercepcion")]

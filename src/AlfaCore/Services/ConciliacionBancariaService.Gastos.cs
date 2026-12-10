@@ -30,6 +30,9 @@ public sealed partial class ConciliacionBancariaService
         => Ejecutar("PrepararGastos",(cn,token)=>PrepararGastosEnConexionAsync(cn,null,importacionId,token),ct);
 
     internal async Task<ConciliacionGastosPreparacion> PrepararGastosEnConexionAsync(SqlConnection cn,SqlTransaction? tx,long importacionId,CancellationToken ct)
+        =>(await CargarGastosEnConexionAsync(cn,tx,importacionId,ct)).Prep;
+
+    private async Task<(ConciliacionGastosPreparacion Prep,List<ConciliacionFilaBanco> Filas,decimal Tolerancia)> CargarGastosEnConexionAsync(SqlConnection cn,SqlTransaction? tx,long importacionId,CancellationToken ct)
     {
         CommandDefinition Q(string sql,object? args=null)=>new(sql,args,tx,commandTimeout:120,cancellationToken:ct);
         if(!await cn.ExecuteScalarAsync<bool>(Q("SELECT CONVERT(bit,CASE WHEN OBJECT_ID('dbo.BK_AsientoGastos','U') IS NULL OR COL_LENGTH('dbo.BK_AsientoGastos','Tc') IS NULL THEN 0 ELSE 1 END);")))
@@ -59,8 +62,95 @@ public sealed partial class ConciliacionBancariaService
         if(calculo.Movimientos.Count>MaxMovimientosGastos)
             calculo=calculo with{Errores=[..calculo.Errores,$"El extracto tiene más de {MaxMovimientosGastos} movimientos de gastos. Importá un período más corto."]};
         var fecha=new DateTime(imp.Hasta.Year,imp.Hasta.Month,DateTime.DaysInMonth(imp.Hasta.Year,imp.Hasta.Month));
-        return new(importacionId,imp.Cuenta,banco.Nombre,banco.Cuit,banco.CondIva,imp.Desde.Date,imp.Hasta.Date,fecha,calculo,config,desdeModelo,catalogo,tc,desdePlan);
+        return (new(importacionId,imp.Cuenta,banco.Nombre,banco.Cuit,banco.CondIva,imp.Desde.Date,imp.Hasta.Date,fecha,calculo,config,desdeModelo,catalogo,tc,desdePlan),filas,criterios.Tolerancia);
     }
+
+    private const int MaxSinReconocerIa=300;
+
+    /// <summary>
+    /// "Revisar con IA": propone textos para reconocer los gastos e impuestos que faltan en el asiento. Primero reglas sin IA
+    /// (el renglón de IVA que acompaña a cada gasto); si con ellas el asiento todavía no cuadra, consulta a la IA.
+    /// Cada propuesta se valida contra el extracto (el texto debe reconocer el renglón) y nada se graba hasta que el usuario la aplique.
+    /// </summary>
+    public Task<ConciliacionGastosRevision> RevisarGastosAsync(long importacionId,CancellationToken ct=default)
+        =>Ejecutar("RevisarGastos",async(cn,token)=>{
+            var (prep,filas,tolerancia)=await CargarGastosEnConexionAsync(cn,null,importacionId,token);
+            var config=prep.Config;
+            var propuestas=ConciliacionGastosBancarios.ProponerPorIva(filas,config).Where(p=>p.Cantidad>0).ToList();
+            var conReglas=ConciliacionGastosBancarios.ConPatrones(config,propuestas.Select(p=>(p.Clave,p.Patron)));
+            var errores=ConciliacionGastosBancarios.Calcular(filas,conReglas,tolerancia).Errores;
+            var modelo="Reglas";var comentario=propuestas.Count>0&&errores.Count==0 ? "Con estas propuestas el asiento cuadra." : "";
+            if(errores.Count>0||propuestas.Count==0&&prep.Calculo.Errores.Count>0)
+            {
+                var sinReconocer=ConciliacionGastosBancarios.SinClasificar(filas,conReglas).Where(m=>m.Importe<0).ToList();
+                if(sinReconocer.Count==0)
+                    comentario="No quedan débitos sin reconocer en el extracto: revisá si algún renglón reconocido no corresponde (por ejemplo un IVA que no es de un gasto bancario).";
+                else
+                {
+                    if(sinReconocer.Count>MaxSinReconocerIa)sinReconocer=sinReconocer.OrderBy(m=>Math.Abs(m.Importe)).Take(MaxSinReconocerIa).OrderBy(m=>m.Id).ToList();
+                    if(iaModelo is null)throw new InvalidOperationException("La conexión de IA no está disponible en este servidor.");
+                    var calculo=ConciliacionGastosBancarios.Calcular(filas,conReglas,tolerancia);
+                    var reconocidos=filas.Where(m=>m.Importe!=0).Select(m=>(Fila:m,Clave:ConciliacionGastosBancarios.Clasificar(m.Detalle,conReglas))).Where(x=>x.Clave is not null)
+                        .Select(x=>new ConciliacionGastosIaFila(x.Fila.Fecha,x.Fila.Importe,x.Fila.Detalle,x.Clave!)).Take(MaxSinReconocerIa).ToList();
+                    var contexto=new ConciliacionGastosIaContexto(config.AlicuotaIva,calculo.Conceptos,errores,reconocidos,
+                        sinReconocer.Select(m=>new ConciliacionGastosIaFila(m.Fecha,m.Importe,m.Detalle,"")).ToList());
+                    var configurado=await cn.ExecuteScalarAsync<string>(new CommandDefinition("SELECT VALOR FROM dbo.TA_CONFIGURACION WHERE CLAVE='CONCILIACION-IA-MODELO';",cancellationToken:token)) ?? "";
+                    var respuesta=await iaModelo.ProponerGastosAsync(contexto,configurado,token);
+                    modelo=respuesta.Modelo.Length>100 ? respuesta.Modelo[..100] : respuesta.Modelo;
+                    var (ia,texto)=ValidarPropuestasGastosIa(respuesta.Json,sinReconocer,filas,conReglas);
+                    propuestas.AddRange(ia.Where(p=>!propuestas.Any(x=>x.Clave==p.Clave&&x.Patron==p.Patron)));
+                    comentario=texto;
+                }
+                errores=ConciliacionGastosBancarios.Calcular(filas,ConciliacionGastosBancarios.ConPatrones(config,propuestas.Select(p=>(p.Clave,p.Patron))),tolerancia).Errores;
+            }
+            return new ConciliacionGastosRevision(propuestas,errores,modelo,comentario);
+        },ct);
+
+    /// <summary>Solo se aceptan textos que reconozcan el renglón indicado y no tomen movimientos ya reconocidos por otro concepto.</summary>
+    internal static (IReadOnlyList<ConciliacionGastosPropuesta> Propuestas,string Comentario) ValidarPropuestasGastosIa(string json,IReadOnlyList<ConciliacionFilaBanco> sinReconocer,
+        IReadOnlyList<ConciliacionFilaBanco> filas,ConciliacionGastosConfig config)
+    {
+        ConciliacionGastosIaSalida salida;
+        try { salida=json.Length<=200000 ? JsonSerializer.Deserialize<ConciliacionGastosIaSalida>(json,IaJson) ?? throw new JsonException() : throw new JsonException(); }
+        catch(JsonException) { throw new InvalidOperationException("La IA devolvió una respuesta con un formato incompatible. No se generaron propuestas."); }
+        var validas=new List<ConciliacionGastosPropuesta>();
+        foreach(var p in (salida.Propuestas ?? []).Take(50))
+        {
+            if(p is null||p.Indice<0||p.Indice>=sinReconocer.Count||p.Concepto is null||!ConciliacionGastosBancarios.Claves.Contains(p.Concepto)
+                ||p.Confianza is not ("Alta" or "Media" or "Baja")||string.IsNullOrWhiteSpace(p.Motivo)||p.Motivo.Length>1000)continue;
+            var prefijo=(p.Patron ?? "").Trim().EndsWith('*');
+            var patron=ConciliacionGastosBancarios.Normalizar(p.Patron ?? "")+(prefijo ? "*" : "");
+            // Un texto muy corto o con números (fechas, comprobantes) no sirve para el mes siguiente.
+            if(patron.TrimEnd('*').Replace(" ","").Length<4||patron.Length>60||patron.Any(char.IsDigit))continue;
+            if(!ConciliacionGastosBancarios.Coincide(ConciliacionGastosBancarios.Normalizar(sinReconocer[p.Indice].Detalle),patron))continue;
+            var propuesta=ConciliacionGastosBancarios.Propuesta("IA",p.Concepto,patron,p.Confianza,p.Motivo.Trim(),filas,config);
+            if(propuesta.Cantidad>0&&!validas.Any(v=>v.Clave==propuesta.Clave&&v.Patron==propuesta.Patron))validas.Add(propuesta);
+        }
+        var comentario=(salida.Comentario ?? "").Trim();
+        return (validas,comentario.Length>500 ? comentario[..500] : comentario);
+    }
+
+    /// <summary>Guarda en la configuración de la base los textos elegidos (y las cuentas del cuadro, para no perderlas si la base aún no tenía configuración propia).</summary>
+    public Task<int> AplicarPatronesGastosAsync(IReadOnlyList<ConciliacionGastosPropuesta> elegidas,IReadOnlyDictionary<string,string> cuentas,CancellationToken ct=default)
+        =>Ejecutar("AplicarPatronesGastos",async(cn,token)=>{
+            if(elegidas.Count is <1 or >50)throw new InvalidOperationException("Elegí entre 1 y 50 propuestas para aplicar.");
+            foreach(var p in elegidas)
+            {
+                var patron=p.Patron.Trim();
+                if(!ConciliacionGastosBancarios.Claves.Contains(p.Clave)||patron.TrimEnd('*').Replace(" ","").Length<4||patron.Length>60||patron.Any(char.IsDigit)
+                    ||ConciliacionGastosBancarios.Normalizar(patron.TrimEnd('*'))!=patron.TrimEnd('*'))
+                    throw new InvalidOperationException($"El texto «{p.Patron}» no es válido para reconocer movimientos.");
+            }
+            using var tx=cn.BeginTransaction(IsolationLevel.Serializable);
+            var catalogo=await AsientoCatalogoEnConexionAsync(cn,tx,token,await LeerComprobanteGastosAsync(cn,tx,token));
+            var (config,_,_)=await LeerConfigGastosAsync(cn,tx,catalogo,token);
+            foreach(var (clave,cuenta) in cuentas)
+                if(ConciliacionGastosBancarios.Claves.Contains(clave)&&!string.IsNullOrWhiteSpace(cuenta)&&catalogo.Cuentas.Any(c=>c.Codigo==cuenta.Trim()))config.Cuentas[clave]=cuenta.Trim();
+            var nueva=ConciliacionGastosBancarios.ConPatrones(config,elegidas.Select(p=>(p.Clave,p.Patron.Trim())));
+            await GuardarConfigGastosAsync(cn,tx,nueva,token);
+            tx.Commit();
+            return elegidas.Count;
+        },ct);
 
     /// <summary>Comprobante contable del asiento de gastos bancarios (GB por defecto, clave CONCILIACION-GASTOS-COMPROBANTE). Si no existe en la tabla de comprobantes con letra X, se usa CC.</summary>
     private static Task<string> LeerComprobanteGastosAsync(SqlConnection cn,SqlTransaction? tx,CancellationToken ct)

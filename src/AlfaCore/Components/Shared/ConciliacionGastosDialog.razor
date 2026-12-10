@@ -18,6 +18,36 @@
                 Se genera un asiento @_prep.Tc con los gastos, el IVA, las retenciones y el impuesto a los débitos y créditos del extracto. El Libro de IVA Compras se completa en el renglón del banco
                 y los @calculo.Movimientos.Count movimientos quedan conciliados.</p>
             @foreach(var error in calculo.Errores) { <p class="gastos__error" role="alert">@error</p> }
+            @if(calculo.Errores.Count>0&&calculo.Total>0&&_revision is null) {
+                <div class="gastos__ia">
+                    <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="Revisar"><i class="bi bi-stars"></i> Revisar con IA</AlfaButton>
+                    <span class="gastos__aviso">Busca qué movimientos del extracto faltan reconocer y propone cómo reconocerlos. Nada se graba hasta que lo apliques.</span>
+                </div>
+            }
+            @if(_revision is not null) {
+                <div class="gastos__revision">
+                    <strong>Propuestas para que el asiento cuadre</strong>
+                    @if(!string.IsNullOrWhiteSpace(_revision.Comentario)) { <p class="gastos__aviso">@_revision.Comentario</p> }
+                    @if(_revision.Propuestas.Count==0) {
+                        <p class="gastos__aviso">No se encontraron movimientos para proponer. Revisá en Revisión de movimientos qué renglones del extracto son gastos o impuestos bancarios.</p>
+                    } else {
+                        @foreach(var p in _revision.Propuestas) {
+                            <div class="gastos__propuesta" @key="(p.Clave+p.Patron)">
+                                <AlfaCheckbox Value="@_elegidas.Contains(p)" ValueChanged="v=>Elegir(p,v==true)" Disabled="@_busy">
+                                    Reconocer «<strong>@p.Patron</strong>» como <strong>@p.Titulo</strong>
+                                </AlfaCheckbox>
+                                <span class="gastos__aviso">@p.Cantidad movimientos · @Dinero(p.Importe) · @(p.Origen=="IA" ? $"IA, confianza {p.Confianza}" : "Regla del IVA") · ej.: @string.Join(" / ",p.Ejemplos)</span>
+                                <span class="gastos__aviso">@p.Motivo</span>
+                            </div>
+                        }
+                        <p class="@(_revision.ErroresConTodas.Count==0 ? "gastos__ok" : "gastos__error")">@(_revision.ErroresConTodas.Count==0 ? "Aplicando todas las propuestas el asiento cuadra." : "Aun aplicando todas: "+_revision.ErroresConTodas[0])</p>
+                        <div class="gastos__ia">
+                            <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Disabled="@(_busy||_elegidas.Count==0)" OnClick="Aplicar">Aplicar seleccionadas</AlfaButton>
+                            <span class="gastos__aviso">Se guardan en la configuración de esta base y se usan también en los próximos extractos.</span>
+                        </div>
+                    }
+                </div>
+            }
             @foreach(var aviso in calculo.Avisos) { <p class="gastos__aviso">@aviso</p> }
             @if(_prep.ConfigDesdePlan) {
                 <p class="gastos__aviso">No hay un modelo de asiento «GASTOS BANCARIOS» completo ni configuración guardada: las cuentas con propuesta se buscaron en el plan de cuentas. Revisalas antes de generar; al generar quedan guardadas.
@@ -73,9 +103,37 @@
     private bool PuedeConfirmar=>!_busy&&_prep is not null&&_prep.Calculo.Errores.Count==0&&_prep.Calculo.Total>0&&_unidad.Length>0&&_talonario.Length>0
         &&DateTime.TryParse(_fecha,CultureInfo.InvariantCulture,DateTimeStyles.None,out _)&&_detalle.Trim().Length>=3
         &&_prep.Calculo.Conceptos.Where(c=>c.Importe>0).All(c=>Cuenta(c.Clave).Length>0);
+    private ConciliacionGastosRevision? _revision;
+    private readonly HashSet<ConciliacionGastosPropuesta> _elegidas=[];
+    private void Elegir(ConciliacionGastosPropuesta p,bool si) { if(si)_elegidas.Add(p); else _elegidas.Remove(p); }
+    private async Task Revisar() {
+        if(ImportacionId is not { } id||_busy)return;
+        _busy=true;_feedback=null;
+        try {
+            _revision=await Servicio.RevisarGastosAsync(id,_cts.Token);
+            _elegidas.Clear();
+            // Las de reglas y las de confianza alta quedan marcadas; las demás las elige el usuario.
+            foreach(var p in _revision.Propuestas.Where(p=>p.Origen!="IA"||p.Confianza=="Alta"))_elegidas.Add(p);
+        } catch(OperationCanceledException) { } catch(Exception ex) { _feedback=UiOps.BuildMessage(ex,"Revisar gastos bancarios con IA"); } finally { _busy=false; }
+    }
+    private async Task Aplicar() {
+        if(ImportacionId is null||_busy||_elegidas.Count==0)return;
+        _busy=true;_feedback=null;
+        var cuentas=new Dictionary<string,string>(_cuentas);
+        try {
+            await Servicio.AplicarPatronesGastosAsync(_elegidas.ToList(),cuentas,_cts.Token);
+        } catch(OperationCanceledException) { _busy=false;return; } catch(Exception ex) { _feedback=UiOps.BuildMessage(ex,"Aplicar propuestas de gastos bancarios");_busy=false;return; }
+        _busy=false;
+        await Cargar();
+        foreach(var (clave,cuenta) in cuentas.Where(c=>c.Value.Length>0))_cuentas[clave]=cuenta;
+        if(_prep is not null&&_feedback is null)_feedback=AppUiMessage.Success("Propuestas aplicadas",_prep.Calculo.Errores.Count==0 ? "El asiento ya cuadra: revisá los importes y generalo." : "Se recalculó el asiento con los textos nuevos.");
+    }
     protected override async Task OnParametersSetAsync() {
         if(_anterior==ImportacionId)return;_anterior=ImportacionId;
-        _prep=null;_feedback=null;_cuentas.Clear();_operacion=Guid.NewGuid();_fecha=_unidad=_talonario=_detalle="";
+        await Cargar();
+    }
+    private async Task Cargar() {
+        _prep=null;_feedback=null;_revision=null;_elegidas.Clear();_cuentas.Clear();_operacion=Guid.NewGuid();_fecha=_unidad=_talonario=_detalle="";
         if(ImportacionId is not { } id)return;
         _busy=true;
         try {

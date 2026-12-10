@@ -50,4 +50,37 @@ internal static class ConciliacionIaFormato
           }
         }
         """);
+
+    internal static readonly JsonElement Gastos=JsonSerializer.Deserialize<JsonElement>("""
+        {
+          "type":"json_schema",
+          "json_schema":{
+            "name":"gastos_bancarios_textos",
+            "strict":true,
+            "schema":{
+              "type":"object",
+              "properties":{
+                "propuestas":{
+                  "type":"array",
+                  "items":{
+                    "type":"object",
+                    "properties":{
+                      "indice":{"type":"integer"},
+                      "concepto":{"type":"string","enum":["Gastos","IvaCredito","IvaPercepcion","Iibb","Ganancias","Idc"]},
+                      "patron":{"type":"string"},
+                      "confianza":{"type":"string","enum":["Alta","Media","Baja"]},
+                      "motivo":{"type":"string"}
+                    },
+                    "required":["indice","concepto","patron","confianza","motivo"],
+                    "additionalProperties":false
+                  }
+                },
+                "comentario":{"type":"string"}
+              },
+              "required":["propuestas","comentario"],
+              "additionalProperties":false
+            }
+          }
+        }
+        """);
 }
