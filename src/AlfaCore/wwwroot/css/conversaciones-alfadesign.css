@@ -815,3 +815,488 @@ html body #conversations-page .conversations-window-banner {
         display: none !important;
     }
 }
+
+/* ---------- Mensajes ---------- */
+html body #conversations-page {
+    --cv-bub-in: var(--alfa-bg-surface-raised) !important;
+    --cv-bub-out: color-mix(in srgb, var(--alfa-accent) 16%, var(--alfa-bg-surface)) !important;
+    --cv-bub-note: color-mix(in srgb, var(--alfa-warning) 12%, var(--alfa-bg-surface)) !important;
+}
+
+html body #conversations-page .conversations-thread {
+    background: var(--alfa-bg-canvas) !important;
+    background-image: none !important;
+}
+
+html body #conversations-page .message-card {
+    padding: 7px 10px 6px !important;
+    border: 1px solid var(--alfa-border-subtle) !important;
+    border-radius: 10px !important;
+    background: var(--cv-bub-in) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-card--incoming {
+    border-top-left-radius: 3px !important;
+}
+
+html body #conversations-page .message-card--outgoing {
+    border-top-right-radius: 3px !important;
+    background: var(--cv-bub-out) !important;
+}
+
+html body #conversations-page .message-card--internal {
+    border-color: color-mix(in srgb, var(--alfa-warning) 35%, transparent) !important;
+    background: var(--cv-bub-note) !important;
+}
+
+html body #conversations-page .message-card--ticket-selected,
+html body #conversations-page .message-card--ai-selected {
+    border-color: var(--alfa-accent) !important;
+    box-shadow: 0 0 0 1px var(--alfa-accent) !important;
+}
+
+html body #conversations-page .message-card__meta {
+    gap: 10px !important;
+    margin-bottom: 2px !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .message-card__meta span:first-child {
+    color: var(--alfa-text-secondary) !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .message-card__text {
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 500 !important;
+    line-height: 1.45 !important;
+}
+
+html body #conversations-page .message-card__link,
+html body #conversations-page .message-card__ad-referral a {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .message-card__quote {
+    border: 0 !important;
+    border-left: 3px solid var(--alfa-accent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-text-primary) 6%, transparent) !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .message-card__quote span {
+    color: var(--alfa-accent) !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .message-card__quote strong {
+    color: var(--alfa-text-secondary) !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .message-card__ad-referral {
+    border: 0 !important;
+    border-left: 3px solid var(--alfa-accent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-text-primary) 5%, transparent) !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .message-card__footer,
+html body #conversations-page .message-card__delivery {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .message-delivery.is-read {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .message-delivery.is-error {
+    color: var(--alfa-danger) !important;
+}
+
+html body #conversations-page .message-card__problema {
+    border: 1px solid color-mix(in srgb, var(--alfa-danger) 45%, transparent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-danger) 10%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .message-card__problema i {
+    color: var(--alfa-danger) !important;
+}
+
+html body #conversations-page .message-card__marca--pendiente {
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .message-card__marca--completada {
+    color: var(--alfa-success) !important;
+}
+
+/* Reacciones */
+html body #conversations-page .message-reactions span {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-reaction-picker {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji.is-active {
+    background: color-mix(in srgb, var(--alfa-accent) 18%, transparent) !important;
+}
+
+/* Separadores, avisos del sistema y "Nuevo" */
+html body #conversations-page .conversation-date-divider span {
+    padding: 2px 10px !important;
+    border: 1px solid var(--alfa-border-subtle) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-event-divider {
+    gap: 6px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-event-divider__text {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .conversation-event-divider__link {
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--alfa-accent) !important;
+    text-decoration: underline !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page .conversation-event-divider__time {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .message-new-divider span {
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .conversation-history-loader__button {
+    height: 28px !important;
+    padding: 0 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-history-loader__button:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversation-history-loader__hint {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+}
+
+/* Acciones de cada mensaje (⋯) */
+html body #conversations-page .message-actions__trigger {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-actions__trigger:hover {
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .message-actions__popout {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+/* Contacto compartido y adjuntos */
+html body #conversations-page .message-contact-card,
+html body #conversations-page .attachment-link,
+html body #conversations-page .wa-audio-player {
+    border: 1px solid var(--alfa-border-subtle) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-text-primary) 5%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .wa-audio-player__play {
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-card__anydesk-chip {
+    border: 1px solid color-mix(in srgb, var(--alfa-accent) 50%, transparent) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+    color: var(--alfa-accent) !important;
+}
+
+/* ---------- Cuadro de mensaje ---------- */
+html body #conversations-page .conversations-composer {
+    padding: 8px 16px 12px !important;
+    border: 0 !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-composer__tabs {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    grid-column: 1 / -1 !important;
+    margin: 0 0 6px !important;
+}
+
+/* En el celular la nota interna sigue en el menú +: sin solapas */
+@media (max-width: 768px) {
+    html body #conversations-page .conversations-composer__tabs {
+        display: none !important;
+    }
+}
+
+html body #conversations-page .conversations-composer__tab {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page .conversations-composer__tab:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-composer__tab.is-active {
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-composer__tab--note.is-active {
+    background: color-mix(in srgb, var(--alfa-warning) 16%, transparent) !important;
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversations-composer__tabs-hint {
+    margin-left: 6px !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+}
+
+html body #conversations-page .conversations-composer textarea {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-composer textarea:focus {
+    border-color: var(--alfa-accent) !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-composer textarea::placeholder {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-composer__note textarea {
+    border-color: color-mix(in srgb, var(--alfa-warning) 35%, var(--alfa-border-default)) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 6%, var(--alfa-bg-input)) !important;
+}
+
+html body #conversations-page .conversations-composer__actions .btn {
+    width: var(--alfa-control-sm) !important;
+    min-width: var(--alfa-control-sm) !important;
+    height: var(--alfa-control-sm) !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-composer__actions .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-composer__actions .btn.btn--primary {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+}
+
+html body #conversations-page .conversations-composer__actions .btn.btn--primary:hover:not(:disabled) {
+    background: var(--alfa-accent-hover) !important;
+}
+
+html body #conversations-page .conversations-composer__actions .btn:disabled {
+    opacity: .45 !important;
+}
+
+html body #conversations-page .conversations-send-account {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body #conversations-page .conversations-send-account select {
+    height: 28px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .quoted-reply {
+    border: 0 !important;
+    border-left: 3px solid var(--alfa-accent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .quick-replies {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body #conversations-page .quick-replies__item.is-active,
+html body #conversations-page .quick-replies__item:hover {
+    background: var(--alfa-state-selected) !important;
+}
+
+html body #conversations-page .conversations-pending-attachment {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-composer__feedback--error {
+    border: 1px solid color-mix(in srgb, var(--alfa-danger) 45%, transparent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-danger) 10%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-tools-panel {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body #conversations-page .conversations-tools-panel .conversations-filter-pill {
+    height: 28px !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body #conversations-page .conversations-tools-panel__search {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+/* Pestañas: en computadora se ve un solo campo por vez */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__note,
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__actions--note {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-send-account,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-pending-list--reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__actions--reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-tools-panel--composer {
+        display: none !important;
+    }
+
+    /* Orden: solapas arriba, después el campo activo, adjuntos y cuenta de envío */
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__tabs,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__tabs {
+        grid-row: 1 !important;
+        grid-column: 1 / -1 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__reply,
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__actions--reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__note,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__actions--note {
+        grid-row: 2 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-pending-list,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-pending-list {
+        grid-row: 3 !important;
+        grid-column: 1 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account {
+        grid-row: 4 !important;
+        grid-column: 1 / -1 !important;
+        justify-self: start !important;
+    }
+}

@@ -2353,10 +2353,32 @@
                         }
                     }
 
-                    <div class="conversations-composer conversations-composer--support" @ref="_composerDropZone">
+                    <div class="conversations-composer conversations-composer--support @(IsWhatsAppWindowExpired ? "is-note-only" : _composerNotaActiva ? "is-note-mode" : "is-reply-mode")" @ref="_composerDropZone">
                         @if (!IsWhatsAppWindowExpired)
                         {
                             <InputFile id="conv-file-drop-input" OnChange="HandleFileSelectedAsync" class="conversations-drop-input" multiple accept="image/*,audio/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.zip,.rar" />
+                            @* Pestañas Responder / Nota interna (computadora). Los dos campos siguen en la página;
+                               la pestaña solo oculta el que no se usa, así el envío y los atajos no cambian. *@
+                            <div class="conversations-composer__tabs desktop-only" role="tablist" aria-label="Tipo de mensaje">
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_composerNotaActiva ? "false" : "true")"
+                                        class="conversations-composer__tab @(_composerNotaActiva ? string.Empty : "is-active")"
+                                        @onclick="() => SetComposerNotaActivaAsync(false)">
+                                    Responder
+                                </button>
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_composerNotaActiva ? "true" : "false")"
+                                        class="conversations-composer__tab conversations-composer__tab--note @(_composerNotaActiva ? "is-active" : string.Empty)"
+                                        @onclick="() => SetComposerNotaActivaAsync(true)">
+                                    <i class="bi bi-lock"></i> Nota interna
+                                </button>
+                                @if (_composerNotaActiva)
+                                {
+                                    <span class="conversations-composer__tabs-hint">Solo la ve el equipo</span>
+                                }
+                            </div>
                             @if (ShouldShowWhatsAppSendNumeroSelector)
                             {
                                 <div class="conversations-send-account">
@@ -4426,6 +4448,23 @@
     private ElementReference _replyTextArea;
     private ElementReference _aiInstructionTextArea;
     private ElementReference _internalNoteTextArea;
+    /// <summary>Pestaña del cuadro de mensaje en computadora: false = Responder, true = Nota interna.</summary>
+    private bool _composerNotaActiva;
+
+    private async Task SetComposerNotaActivaAsync(bool notaActiva)
+    {
+        _composerNotaActiva = notaActiva;
+        StateHasChanged();
+        await Task.Yield();
+        try
+        {
+            await (notaActiva ? _internalNoteTextArea : _replyTextArea).FocusAsync();
+        }
+        catch
+        {
+            // El campo puede no estar en pantalla (por ejemplo, ventana de WhatsApp vencida).
+        }
+    }
     private ElementReference _internalNoteMobileTextArea;
     private ElementReference _parteHorasDialogElement;
     private long? _replyEnterHandlerConversationId;
