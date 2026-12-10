@@ -29,6 +29,7 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
     public const string CambioPrecios = "preparar_cambio_precios";
     public const string AltaArticulos = "preparar_alta_articulos";
     public const string RutaArticulos = "/articulos";
+    public const string RutaBorradorPrecios = "/articulos/borrador-precios";
     internal const int MaxAltas = 100;
     private const int PaginaBusqueda = 200;
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
@@ -519,7 +520,11 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         var r = await articulos.AplicarLoteAsync(pedido, ct);
         var partes = new List<string> { $"Listo: se actualizaron {r.Actualizados} artículo(s)." };
         if (r.PreciosAlBorrador)
+        {
             partes.Add($"Los precios nuevos de {Math.Max(r.ArticulosAlBorrador, 1)} artículo(s) quedaron en el Borrador de precios: se aplican desde Artículos › Borrador de precios.");
+            if (await menu.GetNodeByRouteAsync(RutaBorradorPrecios, ct) is null)
+                partes.Add("Tu usuario no tiene acceso al Borrador de precios: avisale a quien lo maneja para que los aplique.");
+        }
         if (r.ProductosRecalculados > 0)
             partes.Add($"Se recalcularon {r.ProductosRecalculados} producto(s) que los usan en su fórmula.");
         if (r.Observaciones.Count > 0)

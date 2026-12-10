@@ -48,6 +48,11 @@
         {
             <AlfaEmptyState Loading="true" Title="Leyendo el borrador…" />
         }
+        else if (_pagina is null && _errorCarga is { } errorCarga)
+        {
+            @* El aviso de arriba se cierra solo: sin esto la pantalla quedaba en blanco (p. ej. sin permiso D010508). *@
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se pudo abrir el borrador de precios" Message="@errorCarga" />
+        }
         else if (_pagina is { } p)
         {
             @if (p.Filas.Count == 0)
@@ -131,6 +136,7 @@
     private AppUiMessage? _feedback;
     private bool _cargando, _procesando, _disposed;
     private string? _confirmar;
+    private string? _errorCarga;
 
     private bool TodaLaPaginaElegida => _pagina is { Filas.Count: > 0 } p && p.Filas.All(f => _elegidas.Contains(f.Id));
 
@@ -151,11 +157,13 @@
         if (r.Success && r.Value is { } pagina)
         {
             _pagina = pagina;
+            _errorCarga = null;
             _elegidas.IntersectWith(pagina.IdsFiltrados);
         }
         else
         {
             _feedback = r.Feedback;
+            _errorCarga = r.Feedback?.Message is { Length: > 0 } m ? m : "Volvé a intentar con Actualizar.";
         }
         UpdateHeader();
     }

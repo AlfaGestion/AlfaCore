@@ -1081,7 +1081,7 @@
         m.Herramientas[indice].Tarea = r.Value;
     }
 
-    private void IrABorradorPrecios() => Nav.NavigateTo(RouteContext.BuildRoute("/articulos/borrador-precios"));
+    private void IrABorradorPrecios() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaBorradorPrecios));
     private void IrAArticulos() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaArticulos));
 
     // ---- diálogos ------------------------------------------------------------------------------------------------
