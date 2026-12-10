@@ -72,6 +72,8 @@ Muestra, para cada cuenta, saldo anterior, debe y haber del período y saldo fin
 
 Si el período tiene asientos que no balancean, aparece un aviso amarillo con la diferencia total. Tocalo para ver cuáles son, identificados por asiento, subdiario y comprobante. El legacy puede reutilizar el mismo número de asiento para distintos comprobantes: cada uno se controla por separado, sin atribuir a uno la diferencia de otro.
 
+Las diferencias chicas suelen ser redondeos (por ejemplo, compras importadas de ARCA donde neto + IVA difiere del total en un centavo). Si tu usuario puede modificar asientos, dentro del aviso aparece **Ajustar redondeos**: agrega a cada asiento con diferencia de hasta la tolerancia configurada (*ToleranciaRedondeo*, por defecto $ 1) una línea por la diferencia en la cuenta de redondeo (*CuentaRedondeoAsientos* o, si no está, *CompraCuentaRedondeo*), con el detalle «Ajuste redondeo». Las diferencias mayores no se tocan: hay que revisar el comprobante. Tampoco se modifican asientos fuera de la fecha operativa ni de meses con el libro diario emitido.
+
 ## Balance general
 
 Muestra los saldos acumulados del ejercicio, con la apertura incluida, hasta una fecha.

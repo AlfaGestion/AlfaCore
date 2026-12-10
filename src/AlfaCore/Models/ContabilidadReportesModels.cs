@@ -78,7 +78,16 @@ public sealed class SumasSaldosResultado
     public decimal TotalHaber { get; set; }
     public decimal TotalSaldo => TotalSaldoAnterior + TotalDebe - TotalHaber;
     public IReadOnlyList<AsientoDesbalanceado> Desbalanceados { get; set; } = [];
+    /// <summary>El usuario puede cargar y modificar asientos y la base tiene cuenta de redondeo: ofrece «Ajustar redondeos».</summary>
+    public bool PuedeAjustarRedondeos { get; set; }
+    /// <summary>Diferencia máxima que se ajusta sola (TA_CONFIGURACION ToleranciaRedondeo, por defecto 1).</summary>
+    public decimal ToleranciaRedondeo { get; set; } = 1m;
+    public int AjustablesPorRedondeo => Desbalanceados.Count(a => Math.Abs(a.Diferencia) <= ToleranciaRedondeo);
 }
+
+/// <summary>Resultado de «Ajustar redondeos»: asientos corregidos con una línea en la cuenta de redondeo y los que quedaron sin tocar.</summary>
+public sealed record AjusteRedondeoResultado(int Ajustados, decimal Total, string Cuenta, decimal Tolerancia, int FueraDeTolerancia,
+    int FueraDeFecha, IReadOnlyList<string> Rechazados);
 
 // ── Mayor ────────────────────────────────────────────────────────────────────────────────────────
 
