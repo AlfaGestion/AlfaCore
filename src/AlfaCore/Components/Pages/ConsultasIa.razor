@@ -686,12 +686,13 @@
     }
 
     // ---- navegación ----------------------------------------------------------------------------------------------
-    private Task NuevaConsulta()
+    // El botón está en la cabecera (MainLayout): sin StateHasChanged la página no se redibuja y parecía no hacer nada.
+    private async Task NuevaConsulta()
     {
         _actual = null; _mensajes = []; _frecuente = null; _pregunta = string.Empty; _tablasCompletas.Clear(); _documentos.Clear();
         _proyectoNueva = _filtroProyecto?.ToString() ?? string.Empty;
         UpdateHeader();
-        return Task.CompletedTask;
+        await InvokeAsync(StateHasChanged);
     }
 
     private void FiltrarProyecto(int? id) { _filtroProyecto = id; _proyectoNueva = id?.ToString() ?? string.Empty; }
