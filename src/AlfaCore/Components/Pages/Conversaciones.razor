@@ -2516,6 +2516,27 @@
                                 </div>
                             }
                             <div class="conversations-composer__actions conversations-composer__actions--reply">
+                                <div class="conversations-composer__toolbar desktop-only" role="toolbar" aria-label="Herramientas del mensaje">
+                                    <button type="button" class="btn btn--ghost @(_showComposerTools && _composerToolTab == ComposerToolTabs.Adjuntos ? "is-active" : string.Empty)" title="Adjuntar archivo, foto o audio" aria-label="Adjuntar" @onclick="() => OpenComposerToolAsync(ComposerToolTabs.Adjuntos)" @onclick:stopPropagation>
+                                        <i class="bi bi-paperclip"></i>
+                                    </button>
+                                    <button type="button" class="btn btn--ghost @(_showComposerTools && (_composerToolTab == ComposerToolTabs.Emojis || _composerToolTab == ComposerToolTabs.Stickers) ? "is-active" : string.Empty)" title="Emojis y stickers" aria-label="Emojis y stickers" @onclick="() => OpenComposerToolAsync(ComposerToolTabs.Emojis)" @onclick:stopPropagation>
+                                        <i class="bi bi-emoji-smile"></i>
+                                    </button>
+                                    @if (IsWhatsAppConversation)
+                                    {
+                                        <button type="button" class="btn btn--ghost" title="Enviar plantilla" aria-label="Enviar plantilla" @onclick="OpenTemplatePanel" disabled="@(!CanOpenTemplatePanel)">
+                                            <i class="bi bi-file-earmark-text"></i>
+                                        </button>
+                                        <button type="button" class="btn btn--ghost @(_showComposerTools && _composerToolTab == ComposerToolTabs.Programar ? "is-active" : string.Empty)" title="Programar mensaje" aria-label="Programar mensaje" @onclick="() => OpenComposerToolAsync(ComposerToolTabs.Programar)" @onclick:stopPropagation>
+                                            <i class="bi bi-clock-history"></i>
+                                        </button>
+                                    }
+                                    <button type="button" class="btn btn--ghost @(_showComposerTools && _composerToolTab == ComposerToolTabs.Tono ? "is-active" : string.Empty)" title="Cambiar el tono o traducir" aria-label="Tono" @onclick="() => OpenComposerToolAsync(ComposerToolTabs.Tono)" disabled="@(!HasReplyText || !AnalisisSvc.IsConfigured)" @onclick:stopPropagation>
+                                        <i class="bi bi-fonts"></i>
+                                    </button>
+                                </div>
+                                <span class="conversations-composer__spacer desktop-only"></span>
                                 <button type="button"
                                         class="btn btn--ghost conversations-improve-ai"
                                         title="Mejorar con IA"
@@ -2524,11 +2545,12 @@
                                         disabled="@(_improvingReplyWithAi || !HasReplyText || !AlfaKnowledgeSvc.IsConfigured)">
                                     <i class="bi @(_improvingReplyWithAi ? "bi-hourglass-split" : "bi-stars")"></i>
                                 </button>
-                                <button type="button" class="btn btn--primary" @onclick="SendReplyAsync" disabled="@(!_canSendReply)" title="@GetReplyButtonTitle()">
+                                <button type="button" class="btn btn--primary conversations-composer__send" @onclick="SendReplyAsync" disabled="@(!_canSendReply)" title="@GetReplyButtonTitle()">
                                     <i class="bi @(HasPendingAttachmentError ? "bi-arrow-clockwise" : "bi-send-fill")"></i>
+                                    <span class="desktop-only">@(HasPendingAttachmentError ? "Reintentar" : "Enviar")</span>
                                 </button>
                                 <button type="button"
-                                        class="btn btn--ghost"
+                                        class="btn btn--ghost mobile-only"
                                         title="Más opciones"
                                         @onclick="ToggleComposerTools"
                                         @onclick:stopPropagation>
@@ -2723,8 +2745,9 @@
                                       ></textarea>
                         </div>
                         <div class="conversations-composer__actions conversations-composer__actions--note">
-                            <button type="button" class="btn btn--ghost" @onclick="() => AddInternalNoteAsync()" disabled="@(_busyAction || _selectedConversation is null)" title="Guardar nota interna">
-                                <i class="bi bi-journal-text"></i>
+                            <button type="button" class="btn btn--primary conversations-composer__send" @onclick="() => AddInternalNoteAsync()" disabled="@(_busyAction || _selectedConversation is null)" title="Guardar nota interna">
+                                <i class="bi bi-lock"></i>
+                                <span class="desktop-only">Guardar nota</span>
                             </button>
                         </div>
                     </div>
@@ -2735,12 +2758,12 @@
         </div>
         </div>
 
-        <div class="conversations-column-resizer conversations-column-resizer--ai @(_showAiSuggestionPanel ? "is-visible" : string.Empty)"
+        <div class="conversations-column-resizer conversations-column-resizer--ai @(IsSidePanelVisible ? "is-visible" : string.Empty)"
              data-conversations-resizer="ai"
              role="separator"
              aria-label="Cambiar ancho de AlfaKnowledge"
              aria-orientation="vertical"
-             tabindex="@(_showAiSuggestionPanel ? "0" : "-1")"></div>
+             tabindex="@(IsSidePanelVisible ? "0" : "-1")"></div>
 
         <aside class="panel-card conversations-context conversations-context-drawer conversations-ai-suggestion-drawer conversations-side @(IsSidePanelVisible ? "is-open" : string.Empty)" aria-label="Detalle de la conversación">
                 <div class="conversations-side__tabs" role="tablist">
@@ -12345,6 +12368,22 @@
     {
         _reactionEmojiMessageId = null;
         _showComposerTools = !_showComposerTools;
+    }
+
+    private async Task OpenComposerToolAsync(string tab)
+    {
+        _reactionEmojiMessageId = null;
+        if (_showComposerTools && (_composerToolTab == tab || (tab == ComposerToolTabs.Emojis && _composerToolTab == ComposerToolTabs.Stickers)))
+        {
+            _showComposerTools = false;
+            return;
+        }
+
+        _showComposerTools = true;
+        if (tab == ComposerToolTabs.Programar)
+            await SelectProgramarTabAsync();
+        else
+            _composerToolTab = tab;
     }
 
     private void MinimizeComposerTools()

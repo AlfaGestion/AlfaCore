@@ -2223,3 +2223,132 @@ html body #conversations-page .conversation-header-tools .conversations-context-
     right: 5px !important;
     margin: 0 !important;
 }
+
+/* ---------- Cuadro de mensaje como una caja (como el prototipo) ----------
+   Arriba el texto; abajo, en la misma caja, las herramientas y "Enviar". Solo en computadora. */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-composer.is-reply-mode,
+    html body #conversations-page .conversations-composer.is-note-mode {
+        grid-template-columns: minmax(0, 1fr) !important;
+        row-gap: 0 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__tabs,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__tabs {
+        margin-bottom: 8px !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__note {
+        grid-row: 2 !important;
+        grid-column: 1 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__reply textarea,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__note textarea {
+        border-bottom: 0 !important;
+        border-radius: var(--alfa-radius-md) var(--alfa-radius-md) 0 0 !important;
+        box-shadow: none !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__actions--reply,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__actions--note {
+        grid-row: 3 !important;
+        grid-column: 1 !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 2px !important;
+        width: auto !important;
+        padding: 4px 6px !important;
+        border: 1px solid var(--alfa-border-default) !important;
+        border-top: 0 !important;
+        border-radius: 0 0 var(--alfa-radius-md) var(--alfa-radius-md) !important;
+        background: var(--alfa-bg-input) !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-composer__actions--note {
+        border-color: color-mix(in srgb, var(--alfa-warning) 40%, var(--alfa-border-default)) !important;
+        background: color-mix(in srgb, var(--alfa-warning) 8%, var(--alfa-bg-input)) !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode:focus-within > .conversations-composer__actions--reply {
+        border-color: var(--alfa-accent) !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-pending-list,
+    html body #conversations-page .conversations-composer.is-note-mode > .conversations-pending-list {
+        grid-row: 4 !important;
+        margin-top: 8px !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account {
+        grid-row: 5 !important;
+        margin-top: 8px !important;
+    }
+
+    html body #conversations-page .conversations-composer__toolbar {
+        display: flex !important;
+        align-items: center !important;
+        gap: 2px !important;
+    }
+
+    html body #conversations-page .conversations-composer__spacer {
+        flex: 1 1 auto !important;
+    }
+
+    html body #conversations-page .conversations-composer__actions .btn--ghost {
+        width: 30px !important;
+        min-width: 30px !important;
+        height: 30px !important;
+        min-height: 30px !important;
+        border-color: transparent !important;
+        background: transparent !important;
+        color: var(--alfa-text-secondary) !important;
+    }
+
+    html body #conversations-page .conversations-composer__actions .btn--ghost:hover:not(:disabled),
+    html body #conversations-page .conversations-composer__actions .btn--ghost.is-active {
+        background: var(--alfa-state-hover) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    html body #conversations-page .conversations-composer__actions .conversations-composer__send {
+        width: auto !important;
+        min-width: 0 !important;
+        height: 30px !important;
+        min-height: 30px !important;
+        margin-left: 4px !important;
+        padding: 0 12px !important;
+        gap: 6px !important;
+        font-size: var(--alfa-font-body) !important;
+        font-weight: 600 !important;
+    }
+}
+
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-chat__header > .conversation-header-state {
+        flex-wrap: wrap !important;
+        justify-content: flex-end !important;
+        max-width: 100% !important;
+        row-gap: 6px !important;
+    }
+}
+
+/* Con el panel derecho abierto y pantalla no muy ancha: Asistente y Cerrar quedan solo con su
+   ícono (el texto sigue en el aviso al pasar el mouse), así el encabezado no crece de más. */
+@media (min-width: 769px) and (max-width: 1699px) {
+    html body #conversations-page.conversations-page--ai-open .conversation-asistente-toggle > span,
+    html body #conversations-page.conversations-page--ai-open .conversation-header-state__close > span {
+        display: none !important;
+    }
+
+    html body #conversations-page.conversations-page--ai-open .conversation-asistente-toggle,
+    html body #conversations-page.conversations-page--ai-open .conversation-header-state__close {
+        width: 34px !important;
+        min-width: 34px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+    }
+}
