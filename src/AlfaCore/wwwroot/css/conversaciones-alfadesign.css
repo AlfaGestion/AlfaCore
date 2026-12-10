@@ -816,6 +816,34 @@ html body #conversations-page .conversations-window-banner {
     }
 }
 
+/* Computadora: si no entran nombre y botones (por ejemplo con el asistente abierto),
+   los botones bajan a la segunda línea en lugar de apretar el nombre. */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-chat__header {
+        display: flex !important;
+        flex-wrap: wrap !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversations-chat__identity {
+        flex: 1 1 260px !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversation-header-state {
+        flex: 0 1 auto !important;
+        margin-left: auto !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversations-chat__tagsrow {
+        flex: 0 0 calc(100% - 46px) !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 900px) {
+    html body #conversations-page .conversations-chat__header > .conversations-chat__tagsrow {
+        flex-basis: 100% !important;
+    }
+}
+
 /* ---------- Mensajes ---------- */
 html body #conversations-page {
     --cv-bub-in: var(--alfa-bg-surface-raised) !important;
@@ -1299,4 +1327,417 @@ html body #conversations-page .conversations-tools-panel__search {
         grid-column: 1 / -1 !important;
         justify-self: start !important;
     }
+}
+
+/* ---------- Panel del asistente (Base de conocimiento) ---------- */
+html body #conversations-page .conversations-ai-suggestion-drawer {
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+@media (min-width: 901px) {
+    html body #conversations-page .conversations-ai-suggestion-drawer.conversations-ai-suggestion-drawer {
+        top: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        border: 0 !important;
+        border-left: 1px solid var(--alfa-border-default) !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+    }
+}
+
+html body #conversations-page .conversations-ai-suggestion-drawer .conversations-ai-header {
+    position: relative !important;
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 12px 48px 12px 14px !important;
+    gap: 8px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-header__avatar {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 14%, transparent) !important;
+    color: var(--alfa-accent) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-header .panel-card__title {
+    margin: 0 !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .conversations-ai-header .panel-card__subtitle {
+    margin: 1px 0 0 !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body #conversations-page .conversations-ai-header .panel-card__subtitle > span {
+    background: var(--alfa-success) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-full-link {
+    align-self: flex-start !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-full-link:hover {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversations-ai-suggestion-drawer .conversations-drawer-close {
+    position: absolute !important;
+    top: 12px !important;
+    right: 12px !important;
+    width: 30px !important;
+    height: 30px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-suggestion-drawer .conversations-drawer-close:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-ai-suggestion-drawer > .conversations-ai-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 12px 14px 0 !important;
+    gap: 10px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+/* Bloques del panel: tarjetas planas con borde fino */
+html body #conversations-page .conversations-ai-body .conversations-ai-analysis,
+html body #conversations-page .conversations-ai-body .conversations-ai-context,
+html body #conversations-page .conversations-ai-body .conversations-ai-focus,
+html body #conversations-page .conversations-ai-body .context-card,
+html body #conversations-page .conversations-ai-body .conversations-ai-sources {
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-analysis__head strong,
+html body #conversations-page .conversations-ai-context label,
+html body #conversations-page .conversations-ai-body .context-card__label,
+html body #conversations-page .conversations-ai-focus > span {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .conversations-ai-analysis__head .btn {
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-analysis__head .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-ai-body .muted,
+html body #conversations-page .conversations-ai-context small,
+html body #conversations-page .conversations-ai-analysis__resumen {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body #conversations-page .conversations-ai-analysis__resumen {
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body #conversations-page .conv-analisis-tag,
+html body #conversations-page .conv-analisis-sent {
+    height: 22px !important;
+    padding: 0 8px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conv-analisis-sent--positivo { color: var(--alfa-success) !important; }
+html body #conversations-page .conv-analisis-sent--negativo { color: var(--alfa-danger) !important; }
+
+html body #conversations-page .conversations-ai-context select,
+html body #conversations-page .conversations-ai-composer textarea {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-context select {
+    height: var(--alfa-control-sm) !important;
+    font-size: var(--alfa-font-body) !important;
+}
+
+html body #conversations-page .conversations-ai-context select:focus,
+html body #conversations-page .conversations-ai-composer textarea:focus {
+    border-color: var(--alfa-accent) !important;
+    outline: none !important;
+}
+
+html body #conversations-page .conversations-ai-image-context {
+    color: var(--alfa-accent) !important;
+}
+
+/* Avisos de la sugerencia */
+html body #conversations-page .conversations-ai-body .context-card--azul {
+    border-color: color-mix(in srgb, var(--alfa-accent) 45%, transparent) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 10%, var(--alfa-bg-surface)) !important;
+}
+
+html body #conversations-page .conversations-ai-body .context-card--ambar {
+    border-color: color-mix(in srgb, var(--alfa-warning) 45%, transparent) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 10%, var(--alfa-bg-surface)) !important;
+}
+
+html body #conversations-page .conversations-ai-body .context-card strong {
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .conversations-ai-body .context-card a {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversations-ai-body .conversations-empty {
+    margin: 0 !important;
+    padding: 14px 12px !important;
+    border: 1px dashed var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-body .conversations-ai-stale {
+    border-style: solid !important;
+    border-color: color-mix(in srgb, var(--alfa-warning) 45%, transparent) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 10%, var(--alfa-bg-surface)) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-ai-typing__dots span {
+    background: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conv-confianza {
+    margin: 0 !important;
+    padding: 6px 10px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-text-secondary) 10%, transparent) !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conv-confianza--alta {
+    background: color-mix(in srgb, var(--alfa-success) 12%, transparent) !important;
+    color: var(--alfa-success) !important;
+}
+
+html body #conversations-page .conv-confianza--baja {
+    background: color-mix(in srgb, var(--alfa-warning) 12%, transparent) !important;
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conv-confianza--escalar {
+    background: color-mix(in srgb, var(--alfa-danger) 12%, transparent) !important;
+    color: var(--alfa-danger) !important;
+}
+
+/* Botones del panel */
+html body #conversations-page .conversations-ai-body .btn {
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-body .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversations-ai-body .btn--primary {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+}
+
+html body #conversations-page .conversations-ai-body .btn--primary:hover:not(:disabled) {
+    background: var(--alfa-accent-hover) !important;
+}
+
+html body #conversations-page .conversations-ai-body .btn:disabled {
+    opacity: .5 !important;
+}
+
+html body #conversations-page .conversations-ai-suggestion-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+}
+
+/* Fuentes */
+html body #conversations-page .conversations-ai-sources__toggle {
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-source-count {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-ai-source-link {
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-accent) !important;
+    font-size: var(--alfa-font-small) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-source-link:hover {
+    background: var(--alfa-state-hover) !important;
+}
+
+/* Charla con la IA */
+html body #conversations-page .conversations-ai-chat__message {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-chat__message--user {
+    border-color: transparent !important;
+    background: color-mix(in srgb, var(--alfa-accent) 14%, var(--alfa-bg-surface)) !important;
+}
+
+html body #conversations-page .conversations-ai-chat__message > span {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+}
+
+/* "Hablá con la IA": fijo abajo, dentro del panel */
+html body #conversations-page .conversations-ai-body .conversations-ai-composer {
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 2 !important;
+    margin: auto -14px 0 !important;
+    padding: 10px 14px 12px !important;
+    border: 0 !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-ai-composer label {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .conversations-ai-body .conversations-ai-composer .btn {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    align-self: end !important;
+    justify-content: center !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    font-size: 0 !important;
+}
+
+html body #conversations-page .conversations-ai-body .conversations-ai-composer .btn i {
+    font-size: 14px !important;
+}
+
+/* Si se abre "Contexto" con el asistente abierto, va por encima */
+html body #conversations-page .conversations-context-drawer.ctx.is-open {
+    z-index: 1960 !important;
+}
+
+/* Aviso de observaciones en el botón "Contexto" */
+html body #conversations-page .conversations-context-button__dot {
+    display: inline-block !important;
+    width: 7px !important;
+    height: 7px !important;
+    margin-left: 3px !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-warning) !important;
 }
