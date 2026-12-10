@@ -167,7 +167,7 @@
 </style>
 
 <section id="conversations-page"
-         class="page-grid conversations-page conversations-page--odoo @GetChannelCssClass() @(IsMobileChatView ? "conversations-page--chat-active" : string.Empty) @(IsAiSuggestionDrawerVisible ? "conversations-page--ai-open" : string.Empty) @(_showParteHorasDialog ? "conversations-page--hours-open" : string.Empty)"
+         class="page-grid conversations-page conversations-page--odoo @GetChannelCssClass() @(IsMobileChatView ? "conversations-page--chat-active" : string.Empty) @(IsSidePanelVisible ? "conversations-page--ai-open" : string.Empty) @(_showParteHorasDialog ? "conversations-page--hours-open" : string.Empty)"
          @onclick="DismissConversationNoticesAsync">
     @if (_loadError is not null)
     {
@@ -437,7 +437,7 @@
             </div>
 
             <div class="conversations-module-actions">
-                <button type="button" class="btn btn--ghost btn--sm conversations-context-button" @onclick="ToggleContextPanel" disabled="@(_selectedConversation is null)" title="Contexto">
+                <button type="button" class="btn btn--ghost btn--sm conversations-context-button @(IsSidePanelVisible ? "is-active" : string.Empty)" @onclick="ToggleContextPanel" disabled="@(_selectedConversation is null)" title="Mostrar u ocultar el panel del cliente">
                     <i class="bi bi-layout-sidebar-inset-reverse"></i>
                     @if (HasContextNotes)
                     {
@@ -466,15 +466,12 @@
                 }
                 @if (_alfaKnowledgeModuloActivo)
                 {
-                    <button type="button" class="btn btn--ghost btn--sm conversations-ai-suggestion-button @(_showAiSuggestionPanel ? "is-active" : string.Empty)" @onclick="ToggleAiSuggestionPanel" disabled="@(_selectedConversation is null)" title="Sugerencia IA">
+                    <button type="button" class="btn btn--ghost btn--sm conversations-ai-suggestion-button @(IsSidePanelVisible && _sideTab == SideTabs.Asistente ? "is-active" : string.Empty)" @onclick="ToggleAiSuggestionPanel" disabled="@(_selectedConversation is null)" title="Sugerencia IA">
                         <i class="bi bi-stars"></i>
                     </button>
                 }
                 <button type="button" class="btn btn--ghost btn--sm conversations-message-search-button @(_showMessageSearch ? "is-active" : string.Empty)" @onclick="ToggleMessageSearchAsync" disabled="@(_selectedConversation is null)" title="Buscar en esta conversación">
                     <i class="bi bi-search"></i>
-                </button>
-                <button type="button" class="btn btn--ghost btn--sm conversations-wait-time-button @(EsColaEspera ? "is-active" : string.Empty)" @onclick="ToggleColaEsperaAsync" title="Ordenar por tiempo de espera y prioridad, en vez de por actividad reciente">
-                    <i class="bi bi-hourglass-split"></i>
                 </button>
             </div>
 
@@ -774,11 +771,6 @@
             </section>
         }
 
-        @if (_showContextPanel)
-        {
-            <button type="button" class="conversations-panel-backdrop" aria-label="Cerrar paneles" @onclick="CloseFloatingPanels"></button>
-        }
-
         <div class="conversations-layout">
             <aside class="panel-card conversations-list">
                 @if (_loadingInbox && _inbox.Count > 0)
@@ -923,6 +915,13 @@
                             @mode.Label
                         </button>
                     }
+                    <button type="button"
+                            class="conversations-mode-sort @(EsColaEspera ? "is-active" : string.Empty)"
+                            @onclick="ToggleColaEsperaAsync"
+                            title="@(EsColaEspera ? "Orden: prioridad del cliente y tiempo de espera (tocá para ver las más recientes primero)" : "Orden: más recientes primero (tocá para ordenar por prioridad del cliente y tiempo de espera)")"
+                            aria-label="Cambiar orden">
+                        <i class="bi @(EsColaEspera ? "bi-hourglass-split" : "bi-sort-down")"></i>
+                    </button>
                 </div>
 
                 @if (_loadingInbox && _inbox.Count == 0)
@@ -2733,14 +2732,37 @@
                 }
             </section>
 
-            <aside class="panel-card conversations-context conversations-context-drawer ctx @(_showContextPanel ? "is-open" : string.Empty)">
-                <header class="ctx__header">
-                    <div class="ctx__heading">
-                        <h3>Contexto</h3>
-                        <p>Cliente, contacto y gestión</p>
-                    </div>
-                    <AlfaIconButton Icon="bi-x-lg" Label="Cerrar contexto" Size="AlfaSize.Sm" OnClick="ToggleContextPanel" />
-                </header>
+            </div>
+        </div>
+        </div>
+
+        <div class="conversations-column-resizer conversations-column-resizer--ai @(_showAiSuggestionPanel ? "is-visible" : string.Empty)"
+             data-conversations-resizer="ai"
+             role="separator"
+             aria-label="Cambiar ancho de AlfaKnowledge"
+             aria-orientation="vertical"
+             tabindex="@(_showAiSuggestionPanel ? "0" : "-1")"></div>
+
+        <aside class="panel-card conversations-context conversations-context-drawer conversations-ai-suggestion-drawer conversations-side @(IsSidePanelVisible ? "is-open" : string.Empty)" aria-label="Detalle de la conversación">
+                <div class="conversations-side__tabs" role="tablist">
+                    @foreach (var tab in SideTabOptions)
+                    {
+                        var isCurrentTab = _sideTab == tab.Key;
+                        <button type="button"
+                                role="tab"
+                                class="conversations-side__tab @(isCurrentTab ? "is-active" : string.Empty)"
+                                aria-selected="@(isCurrentTab ? "true" : "false")"
+                                @onclick="() => SetSideTabAsync(tab.Key)">
+                            @tab.Label
+                        </button>
+                    }
+                    <span class="conversations-side__spacer"></span>
+                    <AlfaIconButton Icon="bi-x-lg" Label="Cerrar panel" Size="AlfaSize.Sm" OnClick="ToggleSidePanelAsync" />
+                </div>
+
+                @if (_sideTab == SideTabs.Cliente)
+                {
+                <div class="conversations-side__body ctx-scope">
 
                 @if (_selectedConversation is null)
                 {
@@ -2866,39 +2888,126 @@
                         </section>
                     }
 
-                    <section class="ctx-card">
+                }
+                </div>
+                }
+                else if (_sideTab == SideTabs.Gestion)
+                {
+                <div class="conversations-side__body ctx-scope">
+                    @if (_selectedConversation is not null)
+                    {
+                        @if (HeaderStatusOptions.Any())
+                        {
+                            <section class="ctx-card">
+                                <span class="ctx-card__label"><i class="bi bi-flag" aria-hidden="true"></i> Estado</span>
+                                <div class="conversations-side__seg" role="group" aria-label="Estado de la conversación">
+                                    @foreach (var state in HeaderStatusOptions)
+                                    {
+                                        var isCurrentState = string.Equals(state.CodigoEstado, _statusCode, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="@(isCurrentState ? "is-active" : string.Empty)"
+                                                aria-pressed="@(isCurrentState ? "true" : "false")"
+                                                disabled="@_busyAction"
+                                                @onclick="() => SelectStatusAsync(state.CodigoEstado)">
+                                            @state.Descripcion
+                                        </button>
+                                    }
+                                </div>
+                            </section>
+                        }
+                        <section class="ctx-card">
                         <span class="ctx-card__label"><i class="bi bi-person-check" aria-hidden="true"></i> Asignación</span>
                         <AlfaSelect Id="conv-tech" Label="Técnico" Options="AssignmentOptions" Disabled="@_busyAction"
                                     Value="@_assignmentTechnicianId"
                                     ValueChanged="@((string? v) => OnAssignmentChangedAsync(new ChangeEventArgs { Value = v ?? string.Empty }))" />
                     </section>
 
+
+                        <section class="ctx-card">
+                            <span class="ctx-card__label"><i class="bi bi-clock-history" aria-hidden="true"></i> Mensajes programados</span>
+                            @if (_mensajesProgramados.Count == 0)
+                            {
+                                <p class="ctx-muted">No hay mensajes programados. Se programan desde el botón + del cuadro de mensaje.</p>
+                            }
+                            else
+                            {
+                                <ul class="conversations-side__list">
+                                    @foreach (var m in _mensajesProgramados)
+                                    {
+                                        <li>
+                                            <div>
+                                                <strong>@m.FechaProgramada.ToString("dd/MM HH:mm") · @ProgramadoEstadoLabel(m.Estado)</strong>
+                                                <span>@(m.TipoEnvio == "PLANTILLA" ? $"Plantilla: {m.PlantillaNombre}" : TruncarUi(m.Texto, 80))</span>
+                                            </div>
+                                            @if (m.Estado == "PENDIENTE")
+                                            {
+                                                <button type="button" class="conversations-side__link" @onclick="() => CancelarProgramadoAsync(m.IdProgramado)">Cancelar</button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </section>
                     @if (_actionMessage is not null)
-                    {
-                        <div class="ctx-notice ctx-notice--ok conversations-notice @GetConversationNoticeLeavingClass()" role="status">
-                            <i class="bi bi-check-circle" aria-hidden="true"></i><span>@_actionMessage</span>
-                        </div>
+                        {
+                            <div class="ctx-notice ctx-notice--ok conversations-notice @GetConversationNoticeLeavingClass()" role="status">
+                                <i class="bi bi-check-circle" aria-hidden="true"></i><span>@_actionMessage</span>
+                            </div>
+                        }
+                        @if (_actionError is not null)
+                        {
+                            <div class="ctx-notice ctx-notice--error conversations-notice @GetConversationNoticeLeavingClass()" role="alert">
+                                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>@_actionError</span>
+                            </div>
+                        }
                     }
-                    @if (_actionError is not null)
-                    {
-                        <div class="ctx-notice ctx-notice--error conversations-notice @GetConversationNoticeLeavingClass()" role="alert">
-                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>@_actionError</span>
-                        </div>
-                    }
+                </div>
                 }
-            </aside>
-            </div>
-        </div>
-        </div>
-
-        <div class="conversations-column-resizer conversations-column-resizer--ai @(_showAiSuggestionPanel ? "is-visible" : string.Empty)"
-             data-conversations-resizer="ai"
-             role="separator"
-             aria-label="Cambiar ancho de AlfaKnowledge"
-             aria-orientation="vertical"
-             tabindex="@(_showAiSuggestionPanel ? "0" : "-1")"></div>
-
-        <aside class="panel-card conversations-context conversations-context-drawer conversations-ai-suggestion-drawer @(IsAiSuggestionDrawerVisible ? "is-open" : string.Empty)">
+                else if (_sideTab == SideTabs.Archivos)
+                {
+                <div class="conversations-side__body ctx-scope">
+                    <section class="ctx-card">
+                        <span class="ctx-card__label"><i class="bi bi-paperclip" aria-hidden="true"></i> Archivos de la conversación</span>
+                        <div class="conversations-side__seg" role="group" aria-label="Qué archivos mostrar">
+                            <button type="button" class="@(_sideFilesOnlyClient ? "is-active" : string.Empty)" @onclick="() => _sideFilesOnlyClient = true">Del cliente (@SideFiles(true).Count)</button>
+                            <button type="button" class="@(!_sideFilesOnlyClient ? "is-active" : string.Empty)" @onclick="() => _sideFilesOnlyClient = false">Todos (@SideFiles(false).Count)</button>
+                        </div>
+                        @{ var sideFiles = SideFiles(_sideFilesOnlyClient); }
+                        @if (sideFiles.Count == 0)
+                        {
+                            <p class="ctx-muted">No hay archivos en los mensajes cargados.</p>
+                        }
+                        else
+                        {
+                            <ul class="conversations-side__files">
+                                @foreach (var item in sideFiles)
+                                {
+                                    var adj = item.Adjunto;
+                                    <li>
+                                        <button type="button" disabled="@(!IsAttachmentAvailable(adj))" @onclick="() => OpenAttachmentPreview(adj)" title="@GetAttachmentLabel(adj)">
+                                            @if (IsImageAttachment(adj) && IsAttachmentAvailable(adj))
+                                            {
+                                                <img src="@GetAttachmentPreviewUrl(adj)" alt="" loading="lazy" decoding="async" />
+                                            }
+                                            else
+                                            {
+                                                <span class="conversations-side__file-icon"><i class="bi @(IsAudioAttachment(adj) ? "bi-mic" : "bi-file-earmark")" aria-hidden="true"></i></span>
+                                            }
+                                            <span class="conversations-side__file-text">
+                                                <strong>@GetAttachmentLabel(adj)</strong>
+                                                <small>@item.Fecha.ToString("dd/MM HH:mm") · @(item.DelCliente ? "lo envió el cliente" : "lo enviamos nosotros")</small>
+                                            </span>
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <p class="ctx-muted">Muestra los archivos de los mensajes cargados en pantalla.</p>
+                    </section>
+                </div>
+                }
+                else
+                {
                 <div class="conversations-context__section conversations-ai-header">
                     <div class="conversations-ai-header__identity">
                         <span class="conversations-ai-header__avatar"><i class="bi bi-stars"></i></span>
@@ -2916,9 +3025,6 @@
                             <i class="bi bi-box-arrow-up-right"></i> Abrir base completa
                         </a>
                     }
-                    <button type="button" class="conversations-drawer-close" title="Cerrar sugerencia IA" aria-label="Cerrar asistente" @onclick="ToggleAiSuggestionPanel">
-                        <i class="bi bi-x-lg"></i>
-                    </button>
                 </div>
 
                 <div class="conversations-ai-body">
@@ -3147,6 +3253,7 @@
                     </div>
                 }
                 </div>
+                }
             </aside>
     }
 </section>
@@ -4253,7 +4360,6 @@
     private bool _loadingNewWhatsAppConversationSearch;
     private string? _newWhatsAppConversationError;
     private CancellationTokenSource? _newWhatsAppConversationSearchCts;
-    private bool _showContextPanel;
     private bool _showMobileAdvancedFilters;
     private bool _showTemplatePanel;
     private bool _showAiSuggestionPanel;
@@ -4261,6 +4367,120 @@
 
     private bool IsAiSuggestionDrawerVisible
         => _showAiSuggestionPanel && _selectedConversationId is not null && _selectedConversation is not null;
+
+    // Panel derecho fijo con solapas (Cliente / Asistente / Gestión / Archivos). En computadora
+    // arranca abierto; en el celular se abre desde el menú. La solapa Asistente es la única que
+    // consulta a la IA, y solo cuando el operador la abre (igual que antes el botón ✨).
+    private static class SideTabs
+    {
+        public const string Cliente = "cliente";
+        public const string Asistente = "asistente";
+        public const string Gestion = "gestion";
+        public const string Archivos = "archivos";
+    }
+
+    private const string SidePanelOpenStorageKey = "alfacore.conversaciones.sidePanelOpen";
+    private bool _sidePanelOpen;
+    private string _sideTab = SideTabs.Cliente;
+    private bool _sideFilesOnlyClient = true;
+
+    private bool IsSidePanelVisible
+        => _sidePanelOpen && _selectedConversationId is not null && _selectedConversation is not null;
+
+    private IEnumerable<(string Key, string Label)> SideTabOptions
+    {
+        get
+        {
+            yield return (SideTabs.Cliente, "Cliente");
+            if (_alfaKnowledgeModuloActivo)
+                yield return (SideTabs.Asistente, "Asistente");
+            yield return (SideTabs.Gestion, "Gestión");
+            yield return (SideTabs.Archivos, "Archivos");
+        }
+    }
+
+    private sealed record SideFileItem(ConversacionAdjuntoDto Adjunto, DateTime Fecha, bool DelCliente);
+
+    private List<SideFileItem> SideFiles(bool soloCliente)
+    {
+        var items = new List<SideFileItem>();
+        foreach (var message in _messages)
+        {
+            if (!message.TieneAdjuntos || !_adjuntosPorMensaje.TryGetValue(message.IdMensaje, out var adjuntos))
+                continue;
+
+            var delCliente = string.Equals(message.Direction, "ENTRANTE", StringComparison.OrdinalIgnoreCase);
+            if (soloCliente && !delCliente)
+                continue;
+
+            foreach (var adjunto in adjuntos)
+                items.Add(new SideFileItem(adjunto, message.FechaHora, delCliente));
+        }
+
+        items.Reverse();
+        return items;
+    }
+
+    private async Task SetSideTabAsync(string tab)
+    {
+        if (tab == SideTabs.Asistente && !_alfaKnowledgeModuloActivo)
+            tab = SideTabs.Cliente;
+
+        _sidePanelOpen = true;
+        _sideTab = tab;
+        await SaveSidePanelPreferenceAsync();
+
+        if (tab == SideTabs.Asistente)
+        {
+            if (!_showAiSuggestionPanel)
+            {
+                _showAiSuggestionPanel = true;
+                await SaveAiPanelPreferenceAsync(true);
+                if (_selectedConversationId is not null && _selectedConversation is not null)
+                    await OpenAiSuggestionPanelAsync();
+            }
+            return;
+        }
+
+        await LeaveAiTabAsync();
+        if (tab == SideTabs.Gestion)
+            await LoadProgramadosAsync();
+    }
+
+    private async Task ToggleSidePanelAsync()
+    {
+        if (_sidePanelOpen)
+        {
+            _sidePanelOpen = false;
+            await LeaveAiTabAsync();
+            await SaveSidePanelPreferenceAsync();
+            return;
+        }
+
+        await SetSideTabAsync(_sideTab);
+    }
+
+    private async Task LeaveAiTabAsync()
+    {
+        if (!_showAiSuggestionPanel)
+            return;
+
+        _showAiSuggestionPanel = false;
+        CancelAiSuggestionRequest();
+        await SaveAiPanelPreferenceAsync(false);
+    }
+
+    private async Task SaveSidePanelPreferenceAsync()
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SidePanelOpenStorageKey, _sidePanelOpen ? "1" : "0"); }
+        catch { }
+    }
+
+    private async Task SaveAiPanelPreferenceAsync(bool open)
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", AiPanelOpenStorageKey, open ? "1" : "0"); }
+        catch { }
+    }
     private bool _aiSuggestionStale;
     private bool _improvingReplyWithAi;
     private bool _transformandoReply;
@@ -5068,7 +5288,23 @@
             // El asistente arranca CERRADO (no auto-analiza ni sugiere para no gastar tokens en
             // conversaciones que el operador no necesita). Solo se reabre solo si el operador lo
             // había dejado abierto la última vez (respeta su elección). Si no, lo abre con el ✨.
-            if (!_showAiSuggestionPanel && _alfaKnowledgeModuloActivo)
+            // Panel derecho: en computadora arranca abierto salvo que el operador lo haya cerrado.
+            {
+                string? sidePref = null;
+                var wide = false;
+                try { sidePref = await JS.InvokeAsync<string>("localStorage.getItem", SidePanelOpenStorageKey); }
+                catch { }
+                try { wide = await JS.InvokeAsync<bool>("conversacionesUi.isWideScreen"); }
+                catch { }
+
+                if (wide && sidePref != "0")
+                {
+                    _sidePanelOpen = true;
+                    StateHasChanged();
+                }
+            }
+
+            if (!_showAiSuggestionPanel && _alfaKnowledgeModuloActivo && _sidePanelOpen)
             {
                 string? pref = null;
                 try { pref = await JS.InvokeAsync<string>("localStorage.getItem", AiPanelOpenStorageKey); }
@@ -5077,6 +5313,7 @@
                 if (pref == "1")
                 {
                     _showAiSuggestionPanel = true;
+                    _sideTab = SideTabs.Asistente;
                     if (_selectedConversationId is not null)
                         await OpenAiSuggestionPanelAsync();
                     StateHasChanged();
@@ -7267,8 +7504,8 @@
             ? _contextNotes.OtherSections
             : _contextNotes.ObservationSections;
 
-    private void OpenContextPanel()
-        => _showContextPanel = true;
+    private async Task OpenContextPanel()
+        => await SetSideTabAsync(SideTabs.Cliente);
 
     private async Task OpenPendingTicketsFromHeader()
     {
@@ -7278,7 +7515,7 @@
             return;
         }
 
-        OpenContextPanel();
+        await OpenContextPanel();
     }
 
     private void OpenContextNotesModal()
@@ -10087,10 +10324,10 @@
         await action();
     }
 
-    private void OpenMobileContextPanel()
+    private async Task OpenMobileContextPanel()
     {
         _showMobileChatActions = false;
-        OpenContextPanel();
+        await OpenContextPanel();
     }
 
     private void StartMobileTicketSelection()
@@ -10281,12 +10518,19 @@
             await SelectConversationAsync(general.IdConversacion, showMobileChat: false, updateUrl: false);
     }
 
-    private void ToggleContextPanel()
-        => _showContextPanel = !_showContextPanel;
+    private async Task ToggleContextPanel()
+    {
+        if (IsSidePanelVisible)
+        {
+            await ToggleSidePanelAsync();
+            return;
+        }
+
+        await SetSideTabAsync(_sideTab);
+    }
 
     private void CloseFloatingPanels()
     {
-        _showContextPanel = false;
         _showMobileAdvancedFilters = false;
         _showContextNotesModal = false;
     }
@@ -10295,34 +10539,20 @@
 
     private async Task ToggleAiSuggestionPanel()
     {
-        _showAiSuggestionPanel = !_showAiSuggestionPanel;
-
-        try
+        if (IsSidePanelVisible && _sideTab == SideTabs.Asistente)
         {
-            await JS.InvokeVoidAsync("localStorage.setItem", AiPanelOpenStorageKey, _showAiSuggestionPanel ? "1" : "0");
-        }
-        catch
-        {
-        }
-
-        if (!_showAiSuggestionPanel)
-        {
-            CancelAiSuggestionRequest();
+            await ToggleSidePanelAsync();
             return;
         }
 
         if (_selectedConversationId is null || _selectedConversation is null)
-        {
-            _showAiSuggestionPanel = false;
             return;
-        }
 
-        await OpenAiSuggestionPanelAsync();
+        await SetSideTabAsync(SideTabs.Asistente);
     }
 
     private async Task OpenAiSuggestionPanelAsync()
     {
-        _showContextPanel = false;
 
         if (_selectedConversationId is { } conversationId
             && (_aiSuggestion is null || _aiSuggestionConversationId != conversationId))
@@ -10937,7 +11167,8 @@
         _aiFocusedMessageId = message.IdMensaje;
         _aiContextScope = AiContextScopes.FocusedMessage;
         _showAiSuggestionPanel = true;
-        _showContextPanel = false;
+        _sidePanelOpen = true;
+        _sideTab = SideTabs.Asistente;
         ResetAiConversation(clearFocus: false);
         await RequestAiSuggestionAsync();
     }
@@ -11236,7 +11467,6 @@
         if (!IsWhatsAppConversation)
             return;
 
-        _showContextPanel = false;
         _templateSendFeedback = null;
         _showTemplatePanel = true;
         ClearTemplateSelection();
@@ -12243,7 +12473,7 @@
         CloseQuotedPreview();
         InvalidateWhatsAppSendWindow();
         CancelAiSuggestionRequest();
-        _showAiSuggestionPanel = false;
+        _showAiSuggestionPanel = _sidePanelOpen && _sideTab == SideTabs.Asistente;
         _selectedConversationId = null;
         _selectedConversation = null;
         _messages = [];
@@ -12257,7 +12487,6 @@
         _internalNoteText = string.Empty;
         _pendingAttachments = [];
         _assignmentTechnicianId = string.Empty;
-        _showContextPanel = false;
         _showMobileAdvancedFilters = false;
         _showTemplatePanel = false;
         _showContextNotesModal = false;

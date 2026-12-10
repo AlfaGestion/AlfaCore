@@ -139,6 +139,8 @@ window.conversacionesAudio = (function () {
 })();
 
 window.conversacionesUi = {
+    // Panel derecho fijo: solo arranca abierto en pantallas anchas (computadora).
+    isWideScreen: () => window.matchMedia('(min-width: 901px)').matches,
     _threadWatchers: new WeakMap(),
     _fileDropWatchers: new WeakMap(),
     _columnResizerWatchers: new Map(),
