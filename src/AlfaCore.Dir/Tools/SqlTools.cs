@@ -28,6 +28,8 @@ public sealed class SqlTools(ToolRunner runner, SqlExecutor ejecutor)
                            "dir.vw_Compras = una fila por comprobante del libro de IVA compras (+ proformas), con signo. dir.vw_ComprasDetalle = líneas de artículos de esas compras. " +
                            "dir.vw_CuentaCorrienteProveedores = saldos abiertos con proveedores (Saldo < 0 = crédito a favor). " +
                            "dir.vw_UnidadesNegocio = nombre de cada unidad de negocio (unir UnidadNegocio = UnidadCodigo); usar siempre el nombre, no solo el código. " +
+                           "Contabilidad: dir.vw_PlanCuentas = plan de cuentas; dir.vw_MayorContable = un renglón por línea de asiento (Debe/Haber e Importe con signo, Debe +); " +
+                           "dir.vw_ExtractoBancario = movimientos de extractos importados en Conciliación bancaria (Importe > 0 crédito) y si están conciliados; preferir mayor_cuenta y extracto_bancario. " +
                            "Soporte: dir.vw_Tickets, dir.vw_TicketsHistorial, dir.vw_Conversaciones, dir.vw_ConversacionesMensajes (InicioConsulta / MinutosHastaRespuesta), " +
                            "dir.vw_Encuestas (Calificacion 3 = Muy bien, 1 = Mal) y dir.vw_PartesHoras; preferir las herramientas soporte_*, tickets_*, conversacion* y encuestas_satisfaccion."
             };
@@ -41,7 +43,8 @@ public sealed class SqlTools(ToolRunner runner, SqlExecutor ejecutor)
         }, ct);
 
     [McpServerTool(Name = "consultar_sql", Title = "Consulta SQL de solo lectura", ReadOnly = true, Idempotent = true)]
-    [Description("Ejecuta una consulta SELECT de T-SQL propia SOLO sobre las vistas del esquema dir (dir.vw_Ventas, dir.vw_Articulos, dir.vw_Clientes, dir.vw_CuentaCorriente, dir.vw_Stock, dir.vw_Proveedores, dir.vw_Compras, dir.vw_ComprasDetalle, dir.vw_CuentaCorrienteProveedores, dir.vw_UnidadesNegocio, dir.vw_Tickets, dir.vw_TicketsHistorial, dir.vw_Conversaciones, dir.vw_ConversacionesMensajes, dir.vw_Encuestas, dir.vw_PartesHoras). " +
+    [Description("Ejecuta una consulta SELECT de T-SQL propia SOLO sobre las vistas del esquema dir (dir.vw_Ventas, dir.vw_Articulos, dir.vw_Clientes, dir.vw_CuentaCorriente, dir.vw_Stock, dir.vw_Proveedores, dir.vw_Compras, dir.vw_ComprasDetalle, dir.vw_CuentaCorrienteProveedores, dir.vw_UnidadesNegocio, dir.vw_PlanCuentas, dir.vw_MayorContable, dir.vw_ExtractoBancario, dir.vw_Tickets, dir.vw_TicketsHistorial, dir.vw_Conversaciones, dir.vw_ConversacionesMensajes, dir.vw_Encuestas, dir.vw_PartesHoras). " +
+                 "En dir.vw_MayorContable filtrar siempre por CuentaCodigo y Fecha (tiene millones de renglones). " +
                  "Usarla únicamente cuando ninguna otra herramienta responda la pregunta. Una sola sentencia, sin variables, sin funciones de tabla; CTEs permitidas. " +
                  "Compatible con SQL Server 2008: sin LAG/LEAD, IIF, CONCAT, FORMAT ni OFFSET/FETCH. Los literales de fecha se interpretan como AAAA-MM-DD. " +
                  "Las ventas ya vienen con signo y neto sin IVA en dir.vw_Ventas (columnas NetoSinIva, CostoTotal, Margen): sumarlas sin volver a aplicar signo; para contar comprobantes usar COUNT(DISTINCT Tc + Comprobante), no COUNT(*). " +

@@ -127,6 +127,9 @@ OAuth: `IA_MCP_OAUTH_ACCESS_TOKEN_MIN`, `_REFRESH_DIAS`, `_CODIGO_SEG`, `_MAX_IN
 | `deuda_proveedores(minimo, top)` | a quién le debemos: facturas impagas, créditos a favor, deuda neta, vencido |
 | `ficha_proveedor(proveedor)` | datos, deuda, compras 12 meses y comprobantes abiertos |
 | `compras_articulo(articulo, desde, hasta, top)` | historial de compras de un artículo: proveedor, costo unitario, último costo, promedio ponderado |
+| `buscar_cuentas(texto, solo_bancos, top)` | código exacto de una cuenta del plan de cuentas (update 2026-12-10-001) |
+| `mayor_cuenta(cuenta, desde, hasta)` | mayor de una cuenta: saldo anterior, renglones con saldo acumulado y conciliado, totales; avisa si la cuenta no tiene asientos en el período |
+| `extracto_bancario(cuenta, desde, hasta, estado: todos\|pendientes\|conciliados)` | movimientos de los extractos importados en Conciliación bancaria, con clasificación y si están conciliados |
 | `soporte_resumen(desde, hasta)` | tablero de atención: tickets creados/cerrados/abiertos, consultas, % y mediana de respuesta, esperando ahora, encuestas y horas (update 2026-11-30-041) |
 | `soporte_por_tecnico(desde, hasta)` | por persona: tickets cerrados y asignados, mensajes enviados, horas y encuestas |
 | `tickets_listado(estado: abiertos\|cerrados\|todos, desde, hasta, cliente, tecnico, texto, top)` / `ticket_detalle(numero)` | tickets y la línea de tiempo de uno (actividad, estados, mensajes, partes de horas) |
