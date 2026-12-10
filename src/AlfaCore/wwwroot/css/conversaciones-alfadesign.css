@@ -396,3 +396,422 @@ html body #conversations-page .conversations-list__pager-range {
         padding: 0 10px !important;
     }
 }
+
+/* ---------- Barra de la pantalla (canal, herramientas, técnico) ---------- */
+html body #conversations-page .conversations-filters.desktop-only {
+    min-height: var(--alfa-toolbar-height) !important;
+    padding: 4px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-filter-pill {
+    height: var(--alfa-control-sm) !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-filter-pill:hover {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversations-filter-pill.is-active {
+    border-color: var(--alfa-accent) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+}
+
+html body #conversations-page .conversations-module-actions .btn {
+    width: var(--alfa-control-sm) !important;
+    min-width: var(--alfa-control-sm) !important;
+    height: var(--alfa-control-sm) !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 1px solid transparent !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-module-actions .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-module-actions .btn.is-active {
+    border-color: var(--alfa-accent) !important;
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-module-actions .btn:disabled {
+    opacity: .45 !important;
+}
+
+html body #conversations-page .conversations-popover-menu {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+/* ---------- Encabezado de la conversación ---------- */
+html body #conversations-page .conversations-chat {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-canvas) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-chat__header {
+    position: relative !important;
+    z-index: 30 !important;
+    overflow: visible !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    align-items: center !important;
+    column-gap: 12px !important;
+    row-gap: 6px !important;
+    padding: 10px 16px 8px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--alfa-border-default) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-chat__identity {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversations-chat__identity > div:not(.conversation-profile-avatar) {
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversation-profile-avatar {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    font-size: 13px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-title-editor {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversation-title-editor .panel-card__title {
+    margin: 0 !important;
+    overflow: hidden !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+}
+
+html body #conversations-page .conversation-title-editor__button {
+    width: 26px !important;
+    min-width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-title-editor__button:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-title-editor__input {
+    height: 30px !important;
+    border: 1px solid var(--alfa-accent) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-chat__header .panel-card__subtitle,
+html body #conversations-page .conversations-chat__header .conversation-social-profile {
+    margin: 1px 0 0 !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 500 !important;
+}
+
+html body #conversations-page .conversations-chat__header .conversation-social-profile a {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversations-chat__assigned {
+    margin-left: 4px !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-chat__assigned strong {
+    color: var(--technician-color, var(--alfa-text-primary)) !important;
+    font-weight: 600 !important;
+}
+
+/* Acciones de la derecha */
+html body #conversations-page .conversation-header-state {
+    flex-direction: row !important;
+    width: auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+}
+
+html body #conversations-page .conversation-header-state .btn,
+html body #conversations-page .conversation-header-state__trigger {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    width: auto !important;
+    height: var(--alfa-control-sm) !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: transparent !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversation-header-state .btn:hover:not(:disabled),
+html body #conversations-page .conversation-header-state__trigger:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversation-header-state .conversation-assign-to-me {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-accent) !important;
+    color: var(--alfa-on-accent) !important;
+}
+
+html body #conversations-page .conversation-header-state .conversation-assign-to-me:hover:not(:disabled) {
+    background: var(--alfa-accent-hover) !important;
+}
+
+html body #conversations-page .conversation-asistente-toggle.is-activo {
+    color: var(--alfa-success) !important;
+}
+
+html body #conversations-page .conversation-asistente-toggle.is-pausado {
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversation-header-state__row {
+    flex-direction: row !important;
+    width: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0 !important;
+    position: relative !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .conversation-header-state__caption {
+    display: none !important;
+}
+
+html body #conversations-page .conversation-header-state__menu {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+}
+
+html body #conversations-page .conversation-header-state__option {
+    border-radius: var(--alfa-radius-sm) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-header-state__option:hover {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversation-header-state__option.is-active {
+    background: color-mix(in srgb, var(--alfa-accent) 12%, transparent) !important;
+}
+
+html body #conversations-page .conversation-header-state__closed {
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 600 !important;
+}
+
+/* Segunda línea: ventana, cliente, tickets y etiquetas */
+html body #conversations-page .conversations-chat__tagsrow {
+    overflow: visible !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    grid-column: 1 / -1 !important;
+    min-width: 0 !important;
+    margin: 0 0 0 46px !important;
+    padding: 0 !important;
+}
+
+html body #conversations-page .conversations-chat__tagsrow .conversation-badge,
+html body #conversations-page .conversation-etiquetas__chip,
+html body #conversations-page .conversation-etiquetas__agregar {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    height: 22px !important;
+    padding: 0 8px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    max-width: none !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+    cursor: default !important;
+}
+
+html body #conversations-page .conversations-chat__tagsrow button.conversation-badge,
+html body #conversations-page .conversation-etiquetas__agregar {
+    cursor: pointer !important;
+}
+
+html body #conversations-page .conversations-chat__tagsrow button.conversation-badge:hover,
+html body #conversations-page .conversation-etiquetas__agregar:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-chat__tagsrow .conversation-badge[data-variante="observaciones"] {
+    border-color: color-mix(in srgb, var(--alfa-warning) 60%, transparent) !important;
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversations-chat__tagsrow .conversation-badge--sin-identificar {
+    border-color: color-mix(in srgb, var(--alfa-warning) 60%, transparent) !important;
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversation-etiquetas {
+    display: inline-flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    position: relative !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .conversation-etiquetas__chip {
+    border-color: color-mix(in srgb, var(--etiqueta-color, var(--alfa-border-strong)) 60%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-etiquetas__chip i.bi-tag-fill {
+    color: var(--etiqueta-color, var(--alfa-text-secondary)) !important;
+}
+
+html body #conversations-page .conversation-etiquetas__chip button {
+    display: inline-grid !important;
+    place-items: center !important;
+    width: 14px !important;
+    height: 14px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: inherit !important;
+}
+
+html body #conversations-page .conversation-etiquetas__agregar {
+    border-style: dashed !important;
+}
+
+html body #conversations-page .conversation-etiquetas__popover {
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversation-etiquetas__nueva input {
+    height: 30px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+/* Aviso de la ventana de 24 h */
+html body #conversations-page .conversations-window-banner {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin: 0 !important;
+    padding: 8px 16px !important;
+    border: 0 !important;
+    border-bottom: 1px solid color-mix(in srgb, var(--alfa-warning) 35%, transparent) !important;
+    border-radius: 0 !important;
+    background: color-mix(in srgb, var(--alfa-warning) 10%, var(--alfa-bg-surface)) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+}
+
+@media (max-width: 900px) {
+    html body #conversations-page .conversations-chat__tagsrow {
+        margin-left: 0 !important;
+    }
+}
+
+/* Celular (hasta 768px, mismo corte que la pantalla): las acciones van en el menú ⋯ propio;
+   de la segunda línea quedan solo las etiquetas, como antes. */
+@media (max-width: 768px) {
+    html body #conversations-page .conversation-header-state {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-chat__header {
+        grid-template-columns: minmax(0, 1fr) auto !important;
+    }
+
+    html body #conversations-page .conversations-chat__tagsrow > .conversation-badge {
+        display: none !important;
+    }
+}

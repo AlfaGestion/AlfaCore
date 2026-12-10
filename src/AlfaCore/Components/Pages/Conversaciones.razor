@@ -1274,27 +1274,6 @@
                                     else
                                     {
                                         <h3 class="panel-card__title">@GetConversationHeader(_selectedConversation)</h3>
-                                        @if (HasContextNotes)
-                                        {
-                                            <button type="button"
-                                                    class="conversation-badge"
-                                                    data-variante="observaciones"
-                                                    title="Hay observaciones del cliente o contacto. Abrir contexto."
-                                                    @onclick="OpenContextPanel">
-                                                <i class="bi bi-info-circle"></i> Observaciones
-                                            </button>
-                                        }
-                                        @if (_contextTicketMatches.Count > 0)
-                                        {
-                                            <button type="button"
-                                                    class="conversation-badge"
-                                                    data-variante="tickets"
-                                                    title="Este cliente tiene tickets pendientes. Click para abrir."
-                                                    @onclick="OpenPendingTicketsFromHeader">
-                                                <i class="bi bi-life-preserver"></i>
-                                                @(_contextTicketMatches.Count == 1 ? "1 ticket pendiente" : $"{_contextTicketMatches.Count} tickets pendientes")
-                                            </button>
-                                        }
                                         <button type="button"
                                                 class="btn btn--ghost btn--sm conversation-title-editor__button"
                                                 title="Editar nombre"
@@ -1407,55 +1386,19 @@
                                 }
                                 else if (_selectedConversation.Canal != "INTERNO" && !string.IsNullOrWhiteSpace(_selectedConversation.TelefonoWhatsApp))
                                 {
-                                    <p class="panel-card__subtitle">@_selectedConversation.TelefonoWhatsApp</p>
+                                    <p class="panel-card__subtitle">@_selectedConversation.TelefonoWhatsApp
+                                    @if (!string.IsNullOrWhiteSpace(_selectedConversation.TecnicoNombre))
+                                    {
+                                        <span class="conversations-chat__assigned" title="Técnico asignado">· Asignada a <strong style="@GetSelectedConversationTechnicianStyle(_selectedConversation)">@_selectedConversation.TecnicoNombre</strong></span>
+                                    }</p>
                                 }
-                            </div>
-                            <div class="conversations-chat__chips">
-                            @if (_selectedConversation.Canal == "WHATSAPP")
-                            {
-                                @if (IsWhatsAppQr(_selectedConversation))
+                                else if (!string.IsNullOrWhiteSpace(_selectedConversation.TecnicoNombre))
                                 {
-                                    <span class="conversation-badge conversation-badge--whatsapp-qr" title="WhatsApp Business conectado por QR">
-                                        <i class="bi bi-qr-code"></i> WhatsApp QR
-                                    </span>
+                                    <p class="panel-card__subtitle">@if (!string.IsNullOrWhiteSpace(_selectedConversation.TecnicoNombre))
+                                    {
+                                        <span class="conversations-chat__assigned" title="Técnico asignado">Asignada a <strong style="@GetSelectedConversationTechnicianStyle(_selectedConversation)">@_selectedConversation.TecnicoNombre</strong></span>
+                                    }</p>
                                 }
-                                @if (!IsWhatsAppQr(_selectedConversation))
-                                {
-                                    <span class="conversation-badge">@GetWhatsAppWindowLabel()</span>
-                                }
-                            }
-                            @if (!string.IsNullOrWhiteSpace(_selectedConversation.TecnicoNombre))
-                            {
-                                <span class="conversation-badge conversation-badge--technician conversation-badge--technician-prominent"
-                                      style="@GetSelectedConversationTechnicianStyle(_selectedConversation)">
-                                    <i class="bi bi-person-fill"></i>
-                                    @_selectedConversation.TecnicoNombre
-                                </span>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo))
-                            {
-                                @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClasificacionDescripcion))
-                                {
-                                    <span class="conversation-badge conversation-badge--state" title="Clasificación del cliente">
-                                        <i class="bi bi-tag-fill"></i> @_selectedConversation.ClasificacionDescripcion
-                                    </span>
-                                }
-                                <span class="conversation-badge @GetAbonoBadgeClass(_selectedConversation.EstadoAbono)" title="Estado de abono al mantenimiento">
-                                    <i class="bi @GetAbonoBadgeIcon(_selectedConversation.EstadoAbono)"></i> @GetAbonoBadgeLabel(_selectedConversation.EstadoAbono)
-                                </span>
-                            }
-                            else if (_selectedConversation.IdContacto.HasValue)
-                            {
-                                <span class="conversation-badge conversation-badge--sin-cuenta" title="Contacto guardado, sin cuenta de cliente asociada">
-                                    <i class="bi bi-person-vcard"></i> Contacto conocido, sin cuenta
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="conversation-badge conversation-badge--sin-identificar" title="No está en Clientes ni en Contactos">
-                                    <i class="bi bi-person-fill-exclamation"></i> Sin identificar
-                                </span>
-                            }
                             </div>
                         </div>
                         <div class="conversations-mobile-chat-actions mobile-only" @onclick:stopPropagation>
@@ -1592,6 +1535,7 @@
                                         disabled="@_busyAction"
                                         title="Asignarme · Tomar esta conversación">
                                     <i class="bi bi-person-check-fill"></i>
+                                    <span>Asignarme</span>
                                 </button>
                             }
                             @if (MuestraBotonAsistente)
@@ -1603,7 +1547,7 @@
                                         title="@TituloBotonAsistente"
                                         aria-label="@TextoBotonAsistente">
                                     <i class="bi @(_estadoAsistente == ConversacionAsistenteEstado.Activo ? "bi-robot" : "bi-pause-circle-fill")"></i>
-                                    <span>@(_estadoAsistente == ConversacionAsistenteEstado.Activo ? "Asistente activo" : "Asistente pausado")</span>
+                                    <span>@(_estadoAsistente == ConversacionAsistenteEstado.Activo ? "Asistente" : "En pausa")</span>
                                 </button>
                             }
                             <div class="conversation-header-state__row @(_showStatusMenu ? "is-open" : string.Empty)" @onclick:stopPropagation="true">
@@ -1638,7 +1582,8 @@
                             @if (!IsSelectedConversationClosed)
                             {
                                 <button type="button" class="btn btn--ghost btn--sm conversation-header-state__close" @onclick="CloseConversationAsync" disabled="@_busyAction" title="Cerrar conversación">
-                                    <i class="bi bi-lock-fill"></i>
+                                    <i class="bi bi-check2"></i>
+                                    <span>Cerrar</span>
                                 </button>
                             }
                             else
@@ -1648,63 +1593,122 @@
                                 </span>
                             }
                         </div>
-                    </header>
-
-                    @if (_selectedConversation is not null && _selectedConversation.Canal != "INTERNO")
-                    {
-                        var etiquetasSeleccionada = GetEtiquetasConversacion(_selectedConversation.IdConversacion);
-                        <div class="conversation-etiquetas" @onclick:stopPropagation="true">
-                            @foreach (var etiqueta in etiquetasSeleccionada)
+                        <div class="conversations-chat__chips conversations-chat__tagsrow">
+                            @if (_selectedConversation.Canal == "WHATSAPP")
                             {
-                                <span class="conversation-etiquetas__chip" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);">
-                                    <i class="bi bi-tag-fill"></i> @etiqueta.Nombre
-                                    <button type="button" title="Quitar etiqueta" aria-label="Quitar etiqueta @etiqueta.Nombre"
-                                            disabled="@_guardandoEtiquetas"
-                                            @onclick="() => QuitarEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta)">
-                                        <i class="bi bi-x"></i>
-                                    </button>
+                                @if (IsWhatsAppQr(_selectedConversation))
+                                {
+                                    <span class="conversation-badge conversation-badge--whatsapp-qr" title="WhatsApp Business conectado por QR">
+                                        <i class="bi bi-qr-code"></i> WhatsApp QR
+                                    </span>
+                                }
+                                @if (!IsWhatsAppQr(_selectedConversation))
+                                {
+                                    <span class="conversation-badge">@GetWhatsAppWindowLabel()</span>
+                                }
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo))
+                            {
+                                @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClasificacionDescripcion))
+                                {
+                                    <span class="conversation-badge conversation-badge--state" title="Clasificación del cliente">
+                                        <i class="bi bi-tag-fill"></i> @_selectedConversation.ClasificacionDescripcion
+                                    </span>
+                                }
+                                <span class="conversation-badge @GetAbonoBadgeClass(_selectedConversation.EstadoAbono)" title="Estado de abono al mantenimiento">
+                                    <i class="bi @GetAbonoBadgeIcon(_selectedConversation.EstadoAbono)"></i> @GetAbonoBadgeLabel(_selectedConversation.EstadoAbono)
                                 </span>
                             }
-                            <button type="button" class="conversation-etiquetas__agregar" @onclick="ToggleEtiquetasPicker"
-                                    aria-haspopup="dialog" aria-expanded="@_showEtiquetasPicker" disabled="@_guardandoEtiquetas">
-                                <i class="bi bi-tags"></i> @(etiquetasSeleccionada.Count == 0 ? "Etiquetar" : string.Empty)
-                            </button>
-                            @if (_showEtiquetasPicker)
+                            else if (_selectedConversation.IdContacto.HasValue)
                             {
-                                <button type="button" class="conversation-etiquetas__fondo" aria-label="Cerrar etiquetas" @onclick="() => _showEtiquetasPicker = false"></button>
-                                <div class="conversation-etiquetas__popover" role="dialog" aria-label="Etiquetas de la conversación">
-                                    @foreach (var etiqueta in _etiquetasConversacion)
+                                <span class="conversation-badge conversation-badge--sin-cuenta" title="Contacto guardado, sin cuenta de cliente asociada">
+                                    <i class="bi bi-person-vcard"></i> Contacto conocido, sin cuenta
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="conversation-badge conversation-badge--sin-identificar" title="No está en Clientes ni en Contactos">
+                                    <i class="bi bi-person-fill-exclamation"></i> Sin identificar
+                                </span>
+                            }
+                            @if (HasContextNotes)
+                            {
+                                <button type="button"
+                                        class="conversation-badge"
+                                        data-variante="observaciones"
+                                        title="Hay observaciones del cliente o contacto. Abrir contexto."
+                                        @onclick="OpenContextPanel">
+                                    <i class="bi bi-info-circle"></i> Observaciones
+                                </button>
+                            }
+                            @if (_contextTicketMatches.Count > 0)
+                            {
+                                <button type="button"
+                                        class="conversation-badge"
+                                        data-variante="tickets"
+                                        title="Este cliente tiene tickets pendientes. Click para abrir."
+                                        @onclick="OpenPendingTicketsFromHeader">
+                                    <i class="bi bi-life-preserver"></i>
+                                    @(_contextTicketMatches.Count == 1 ? "1 ticket pendiente" : $"{_contextTicketMatches.Count} tickets pendientes")
+                                </button>
+                            }
+                            @if (_selectedConversation is not null && _selectedConversation.Canal != "INTERNO")
+                            {
+                                var etiquetasSeleccionada = GetEtiquetasConversacion(_selectedConversation.IdConversacion);
+                                <div class="conversation-etiquetas" @onclick:stopPropagation="true">
+                                    @foreach (var etiqueta in etiquetasSeleccionada)
                                     {
-                                        var marcada = etiquetasSeleccionada.Any(x => x.IdEtiqueta == etiqueta.IdEtiqueta);
-                                        <label class="conversation-etiquetas__opcion">
-                                            <input type="checkbox" checked="@marcada" disabled="@_guardandoEtiquetas"
-                                                   @onchange="args => ToggleEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta, args)" />
-                                            <span class="conversation-etiquetas__punto" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);"></span>
-                                            <span>@etiqueta.Nombre</span>
-                                        </label>
+                                        <span class="conversation-etiquetas__chip" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);">
+                                            <i class="bi bi-tag-fill"></i> @etiqueta.Nombre
+                                            <button type="button" title="Quitar etiqueta" aria-label="Quitar etiqueta @etiqueta.Nombre"
+                                                    disabled="@_guardandoEtiquetas"
+                                                    @onclick="() => QuitarEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta)">
+                                                <i class="bi bi-x"></i>
+                                            </button>
+                                        </span>
                                     }
-                                    @if (_etiquetasConversacion.Count == 0)
+                                    <button type="button" class="conversation-etiquetas__agregar" @onclick="ToggleEtiquetasPicker"
+                                            aria-haspopup="dialog" aria-expanded="@_showEtiquetasPicker" disabled="@_guardandoEtiquetas">
+                                        <i class="bi bi-tags"></i> @(etiquetasSeleccionada.Count == 0 ? "Etiquetar" : string.Empty)
+                                    </button>
+                                    @if (_showEtiquetasPicker)
                                     {
-                                        <span class="conversation-etiquetas__vacio">Todavía no hay etiquetas. Creá la primera:</span>
-                                    }
-                                    <div class="conversation-etiquetas__nueva">
-                                        <input type="text" maxlength="60" placeholder="Nueva etiqueta"
-                                               value="@_nuevaEtiquetaNombre"
-                                               @oninput="args => _nuevaEtiquetaNombre = args.Value?.ToString() ?? string.Empty"
-                                               @onkeydown="HandleNuevaEtiquetaKeyDownAsync" />
-                                        <button type="button" class="btn btn--primary btn--sm" @onclick="CrearYAplicarEtiquetaAsync"
-                                                disabled="@(_guardandoEtiquetas || string.IsNullOrWhiteSpace(_nuevaEtiquetaNombre))">
-                                            <i class="bi bi-plus-lg"></i> Crear
-                                        </button>
-                                    </div>
-                                    @if (!string.IsNullOrWhiteSpace(_etiquetasError))
-                                    {
-                                        <span class="conversation-etiquetas__error">@_etiquetasError</span>
+                                        <button type="button" class="conversation-etiquetas__fondo" aria-label="Cerrar etiquetas" @onclick="() => _showEtiquetasPicker = false"></button>
+                                        <div class="conversation-etiquetas__popover" role="dialog" aria-label="Etiquetas de la conversación">
+                                            @foreach (var etiqueta in _etiquetasConversacion)
+                                            {
+                                                var marcada = etiquetasSeleccionada.Any(x => x.IdEtiqueta == etiqueta.IdEtiqueta);
+                                                <label class="conversation-etiquetas__opcion">
+                                                    <input type="checkbox" checked="@marcada" disabled="@_guardandoEtiquetas"
+                                                           @onchange="args => ToggleEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta, args)" />
+                                                    <span class="conversation-etiquetas__punto" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);"></span>
+                                                    <span>@etiqueta.Nombre</span>
+                                                </label>
+                                            }
+                                            @if (_etiquetasConversacion.Count == 0)
+                                            {
+                                                <span class="conversation-etiquetas__vacio">Todavía no hay etiquetas. Creá la primera:</span>
+                                            }
+                                            <div class="conversation-etiquetas__nueva">
+                                                <input type="text" maxlength="60" placeholder="Nueva etiqueta"
+                                                       value="@_nuevaEtiquetaNombre"
+                                                       @oninput="args => _nuevaEtiquetaNombre = args.Value?.ToString() ?? string.Empty"
+                                                       @onkeydown="HandleNuevaEtiquetaKeyDownAsync" />
+                                                <button type="button" class="btn btn--primary btn--sm" @onclick="CrearYAplicarEtiquetaAsync"
+                                                        disabled="@(_guardandoEtiquetas || string.IsNullOrWhiteSpace(_nuevaEtiquetaNombre))">
+                                                    <i class="bi bi-plus-lg"></i> Crear
+                                                </button>
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(_etiquetasError))
+                                            {
+                                                <span class="conversation-etiquetas__error">@_etiquetasError</span>
+                                            }
+                                        </div>
                                     }
                                 </div>
                             }
                         </div>
-                    }
+                    </header>
 
                     @if (_showMessageSearch)
                     {
