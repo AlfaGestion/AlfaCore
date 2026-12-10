@@ -38,7 +38,7 @@ public sealed record DefinicionHerramienta(
 public static class CatalogoHerramientas
 {
     /// <summary>Herramientas de negocio (ventas, compras, fichas, stock, deudas y cheques). NO incluye soporte ni SQL libre.</summary>
-    public static readonly IReadOnlyList<Type> TiposNegocio = [typeof(NegocioTools), typeof(FichaTools), typeof(ComprasTools), typeof(ChequesTools)];
+    public static readonly IReadOnlyList<Type> TiposNegocio = [typeof(NegocioTools), typeof(FichaTools), typeof(ComprasTools), typeof(ChequesTools), typeof(StockTools)];
 
     public static IReadOnlyList<DefinicionHerramienta> Leer(IEnumerable<Type> tipos) =>
         tipos.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance)

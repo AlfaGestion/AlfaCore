@@ -122,6 +122,11 @@ OAuth: `IA_MCP_OAUTH_ACCESS_TOKEN_MIN`, `_REFRESH_DIAS`, `_CODIGO_SEG`, `_MAX_IN
 | `clientes_top(desde, hasta, top, articulo)` | mejores clientes (opcional: de un artículo); nombre del maestro y aviso si el código junta varios compradores (Consumidor Final) |
 | `deuda_clientes(minimo, top)` | saldos deudores, vencido y vencido a más de 90 días |
 | `stock_critico(top)` | artículos en o bajo su punto de pedido |
+| `stock_saldos(buscar, rubro, deposito, fecha, mostrar: distinto_cero\|positivos\|negativos\|todos, agrupar_por: articulo\|articulo_deposito\|deposito\|rubro, incluir_suspendidos, top)` | stock actual o a una fecha, total o por depósito; avisa los negativos (update 2026-12-10-003) |
+| `stock_valorizado(valorizar_con: costo\|precio1\|precio2\|precio3, agrupar_por: rubro\|deposito\|articulo, rubro, deposito, fecha, top)` | stock positivo × costo actual o precio de lista, con total; avisa sin costo, otra moneda y negativos no valorizados |
+| `ficha_stock(articulo, desde, hasta, deposito)` | ficha de un artículo: saldo anterior, movimientos con saldo acumulado, ingresos, egresos y saldo final (hasta un año) |
+| `stock_sin_movimiento(dias, rubro, deposito, top)` | artículos con stock sin salidas en N días, por valor inmovilizado, con la última salida |
+| `stock_cobertura(dias_venta, maximo_dias, rubro, deposito, top)` | días que alcanza el stock según las salidas promedio; cuenta los agotados con salidas |
 | `buscar_proveedores(texto, top)` | código exacto de un proveedor (requiere script 013) |
 | `compras_resumen(desde, hasta, agrupar_por: mes\|dia\|proveedor\|tipo\|comprobante, proveedor)` | libro de IVA compras + proformas: neto, IVA, percepciones, total |
 | `deuda_proveedores(minimo, top)` | a quién le debemos: facturas impagas, créditos a favor, deuda neta, vencido |
