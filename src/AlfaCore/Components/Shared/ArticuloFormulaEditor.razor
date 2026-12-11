@@ -16,7 +16,7 @@
             <i class="bi bi-percent"></i> Insumos por porcentaje
         </AlfaCheckbox>
         <AlfaCheckbox Value="@Formula.DescuentaSoloPorProduccion" ValueChanged="v => Formula.DescuentaSoloPorProduccion = v == true">
-            <i class="bi bi-gear"></i> Los insumos descuentan stock solo al producir
+            <i class="bi bi-gear"></i> Artículo de producción: los insumos descuentan stock solo al producir
         </AlfaCheckbox>
         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-files" Disabled="@_ocupado" OnClick="_ => AbrirBuscador(-2)">
             Copiar de…
@@ -29,6 +29,14 @@
     else if (Formula.CalcularCostoAutomatico)
     {
         <p class="formula__ayuda"><i class="bi bi-info-circle"></i> Sin insumos ni tareas el costo no se calcula: se mantiene el que tiene el artículo.</p>
+    }
+    @if (Formula.DescuentaSoloPorProduccion)
+    {
+        <p class="formula__ayuda"><i class="bi bi-exclamation-triangle"></i> <strong>Artículo de producción</strong> (ej. medialuna con harina, manteca y azúcar): tiene stock propio, que entra al producirlo. Al venderlo baja solo su stock; los insumos no se descuentan en la venta. Si es un combo o pack que se arma al vender (ej. 1 café + 2 medialunas), destildá esta opción.</p>
+    }
+    else if (Formula.Insumos.Count > 0)
+    {
+        <p class="formula__ayuda"><i class="bi bi-info-circle"></i> <strong>Se arma al vender</strong> (ej. combo): cada venta descuenta del stock los insumos de esta fórmula y el artículo no lleva stock propio. Solo se abre un nivel: si un insumo tiene su propia fórmula, sus insumos no se descuentan. Si este artículo se fabrica antes de venderlo (ej. medialuna), tildá "Artículo de producción".</p>
     }
     @if (Formula.PorPorcentaje)
     {
