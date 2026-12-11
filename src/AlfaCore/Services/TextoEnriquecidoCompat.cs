@@ -31,13 +31,38 @@ public static class TextoEnriquecidoCompat
             return string.Empty;
 
         var normalized = valor.Trim();
+        var limpiar = false;
         if (EsRtf(normalized))
-            return LimpiarEspaciado(ExtraerTextoRtf(normalized));
+        {
+            normalized = ExtraerTextoRtf(normalized);
+            limpiar = true;
+        }
 
-        if (EsHtml(normalized))
-            return LimpiarEspaciado(ExtraerTextoHtml(normalized));
+        // Hay notas guardadas con el HTML escapado dentro de otro HTML (o de un RTF):
+        // al sacar una capa vuelven a aparecer etiquetas. Se limpian hasta tres capas.
+        for (var capa = 0; capa < 3; capa++)
+        {
+            if (EsHtml(normalized))
+            {
+                normalized = ExtraerTextoHtml(normalized);
+                limpiar = true;
+                continue;
+            }
 
-        return normalized;
+            if (limpiar && normalized.Contains("&lt;", StringComparison.Ordinal))
+            {
+                var decodificado = WebUtility.HtmlDecode(normalized);
+                if (EsHtml(decodificado))
+                {
+                    normalized = decodificado;
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        return limpiar ? LimpiarEspaciado(normalized) : normalized;
     }
 
     public static bool EsRtf(string? valor)

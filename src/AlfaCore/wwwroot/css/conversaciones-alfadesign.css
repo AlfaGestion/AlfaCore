@@ -3513,3 +3513,314 @@ html body #conversations-page .conversation-header-state__menu {
     z-index: 60 !important;
     min-width: 180px !important;
 }
+
+/* ==========================================================================
+   Adjuntos como el prototipo: el globo se ajusta a la foto o al video (sin
+   espacio vacío al costado), el audio sin una caja dentro de otra, el sticker
+   sin globo y la reacción como una burbujita sobre el borde de abajo.
+   ========================================================================== */
+html body #conversations-page .message-card:has(.message-attachment--image, .message-attachment--video, .message-attachment--audio) {
+    width: fit-content !important;
+    max-width: min(100%, 360px) !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image, .message-attachment--video) {
+    max-width: min(100%, 520px) !important;
+}
+
+/* Foto: solo la imagen; se descarga desde el visor o el menú "Más" (como el prototipo). */
+html body #conversations-page .message-attachment--image {
+    display: block !important;
+    position: relative !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .message-attachment--image:not(.message-attachment--sticker) > a.btn {
+    display: none !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image, .message-attachment--video) .message-attachments {
+    display: block !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+}
+
+html body #conversations-page .message-attachment--image .attachment-preview-button {
+    display: block !important;
+    width: fit-content !important;
+    max-width: min(100%, 340px) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .message-attachment--image:not(.message-attachment--sticker) img {
+    display: block !important;
+    width: auto !important;
+    max-width: 100% !important;
+    max-height: 320px !important;
+    border-radius: 7px !important;
+}
+
+/* Sombra suave abajo de la foto para que la hora se lea sobre cualquier imagen. */
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)):not(:has(.message-attachment--sticker)) .message-attachment--image::after {
+    content: "" !important;
+    position: absolute !important;
+    inset: auto 0 0 0 !important;
+    height: 34px !important;
+    border-radius: 0 0 7px 7px !important;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .5)) !important;
+    pointer-events: none !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)):not(:has(.message-attachment--sticker)) > .message-card__stamp {
+    right: 9px !important;
+    bottom: 6px !important;
+}
+
+/* Sticker: sin globo, más chico, la hora abajo en gris. */
+html body #conversations-page .message-card:has(.message-attachment--sticker):not(:has(.message-card__text)) {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-attachment--sticker img {
+    display: block !important;
+    width: auto !important;
+    max-width: 140px !important;
+    max-height: 140px !important;
+    border-radius: 0 !important;
+}
+
+html body #conversations-page .message-attachment--sticker > .btn {
+    position: absolute !important;
+    top: 2px !important;
+    right: -34px !important;
+    width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    opacity: 0 !important;
+}
+
+html body #conversations-page .message-row:hover .message-attachment--sticker > .btn,
+html body #conversations-page .message-attachment--sticker > .btn:focus-visible {
+    opacity: 1 !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--sticker):not(:has(.message-card__text)) > .message-card__stamp {
+    position: static !important;
+    justify-content: flex-end !important;
+    padding: 2px 2px 0 !important;
+    color: var(--alfa-text-secondary) !important;
+    text-shadow: none !important;
+}
+
+/* Video: el globo ajustado al video; el peso del archivo no hace falta a la vista. */
+html body #conversations-page .message-card:has(.message-attachment--video):not(:has(.message-card__text)) {
+    padding: 3px !important;
+}
+
+html body #conversations-page .message-attachment--video {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .message-video-preview {
+    width: fit-content !important;
+    max-width: 100% !important;
+    border-radius: 7px !important;
+    overflow: hidden !important;
+}
+
+html body #conversations-page .message-video-preview video {
+    display: block !important;
+    width: 320px !important;
+    max-width: 100% !important;
+    max-height: 320px !important;
+    border-radius: 7px !important;
+    background: #000 !important;
+}
+
+html body #conversations-page .message-attachment--video .attachment-video-meta {
+    display: none !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--video):not(:has(.message-card__text)) > .message-card__stamp {
+    padding: 3px 6px 1px !important;
+}
+
+/* Audio: una sola línea, sin caja dentro del globo. */
+html body #conversations-page .wa-audio-player {
+    min-width: 230px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    gap: 8px !important;
+}
+
+html body #conversations-page .wa-audio-player__play {
+    width: 32px !important;
+    height: 32px !important;
+}
+
+html body #conversations-page .wa-audio-player__speed {
+    min-width: 34px !important;
+    height: 22px !important;
+    min-height: 0 !important;
+    align-self: center !important;
+    line-height: 1 !important;
+    padding: 0 6px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .wa-audio-player__speed::after {
+    content: "x";
+}
+
+html body #conversations-page .wa-audio-player__download {
+    width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    border-color: transparent !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .wa-audio-player__download:hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+/* Reacción: burbujita montada sobre el borde de abajo del globo. */
+html body #conversations-page .message-row:has(.message-reactions) {
+    margin-bottom: 12px !important;
+}
+
+html body #conversations-page .message-bubble-shell:has(> .message-reactions) {
+    position: relative !important;
+}
+
+html body #conversations-page .message-reactions {
+    position: absolute !important;
+    left: 8px !important;
+    right: auto !important;
+    bottom: -12px !important;
+    z-index: 2 !important;
+    display: flex !important;
+    gap: 2px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+html body #conversations-page .message-row--outgoing .message-reactions {
+    left: auto !important;
+    right: 8px !important;
+}
+
+html body #conversations-page .message-reactions span {
+    display: inline-flex !important;
+    align-items: center !important;
+    min-width: 0 !important;
+    height: 20px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+    line-height: 18px !important;
+}
+
+/* Cargando una conversación: aviso centrado y sobrio, sin la caja con borde y
+   sin el texto repetido arriba a la izquierda. */
+html body #conversations-page .conversations-loading-overlay--chat {
+    inset: 0 !important;
+    gap: 8px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: color-mix(in srgb, var(--alfa-bg-canvas) 70%, transparent) !important;
+    backdrop-filter: none !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .conversations-loading-overlay--chat i {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversations-chat > .loading {
+    display: none !important;
+}
+
+/* Pantallas medianas: la lista se angosta y el panel del cliente también, para
+   que la charla no quede apretada. En las más chicas (hasta 1024) el panel flota
+   encima de la charla, como en el prototipo, y se cierra con la X. */
+@media (min-width: 769px) and (max-width: 1280px) {
+    html body #conversations-page .conversations-layout,
+    html body #conversations-page .conversations-layout:has(.conversations-context-drawer.is-open) {
+        grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) !important;
+    }
+
+    html body #conversations-page:has(> .conversations-side.is-open) {
+        grid-template-columns: minmax(0, 1fr) 320px !important;
+    }
+
+    html body #conversations-page > .conversations-side.is-open {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    html body #conversations-page .conversations-filters .conversations-toolbar__title {
+        display: none !important;
+    }
+    /* Los tiradores para cambiar el ancho de las columnas quedaban en la posición
+       vieja, como rayas sobre la charla. En pantallas medianas el ancho es fijo. */
+    html body #conversations-page .conversations-column-resizer {
+        display: none !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+    html body #conversations-page,
+    html body #conversations-page:has(> .conversations-side.is-open) {
+        position: relative !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    html body #conversations-page > .conversations-side.is-open {
+        position: absolute !important;
+        inset: 44px 0 0 auto !important;
+        z-index: 40 !important;
+        width: min(340px, 92vw) !important;
+        height: auto !important;
+        border-left: 1px solid var(--alfa-border-default) !important;
+        box-shadow: -12px 0 30px rgba(0, 0, 0, .35) !important;
+    }
+}
+
+/* Foto sola: el globo mide lo mismo que la foto (340 + el marquito de 3 px). */
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)):not(:has(.message-attachment--sticker)) {
+    max-width: min(100%, 348px) !important;
+}
+
+@media (min-width: 769px) and (max-width: 1280px) {
+    html body #conversations-page .conversations-side__tabs {
+        gap: 0 !important;
+        padding-inline: 8px !important;
+    }
+
+    html body #conversations-page .conversations-side__tab {
+        padding-inline: 8px !important;
+        font-size: 13px !important;
+    }
+}
