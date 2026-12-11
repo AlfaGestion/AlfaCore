@@ -5,7 +5,8 @@
     position: fixed;
     right: 24px;
     bottom: var(--asis-bottom, 24px);
-    z-index: 1080;
+    /* Por encima de las ventanas (AlfaDialog 2100-2300): si no, en un "Nuevo parte" la guía quedaba tapada. */
+    z-index: 2400;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -47,7 +48,7 @@
     display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 52px; border: 0; border-radius: 10px 0 0 10px;
     background: var(--asis-azul); color: var(--alfa-on-accent, #fff); opacity: .75;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, .25); z-index: 1080;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .25); z-index: 2400;
 }
 .asis-pestana:hover { opacity: 1; width: 32px; }
 
@@ -169,7 +170,7 @@
     50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--alfa-accent, #2f6fed) 0%, transparent); }
 }
 .asis-globo {
-    position: fixed; z-index: 1085; max-width: 280px; padding: 10px 12px; border-radius: 10px;
+    position: fixed; z-index: 2410; max-width: 280px; padding: 10px 12px; border-radius: 10px;
     background: var(--alfa-accent, #2f6fed); color: var(--alfa-on-accent, #fff);
     font-size: 14px; line-height: 1.35; box-shadow: 0 10px 26px rgba(15, 23, 42, .28); pointer-events: none;
 }

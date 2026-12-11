@@ -140,6 +140,15 @@ En **Configurar modelo** podés ajustar el ancho y alto en milímetros, usar hoj
 
 Si el borrador de precios está activo, al editar un artículo existente el costo se graba enseguida pero los precios nuevos quedan pendientes en el **Borrador de precios** (ver más abajo). Un artículo nuevo se da de alta con sus precios directamente.
 
+### Cambiar el precio de un artículo
+
+1. En **Archivos → Artículos**, buscá el artículo y hacé doble clic sobre él (en la lista o en su tarjeta) para abrir la ficha.
+2. Tocá la pestaña **Precios**.
+3. En **Precios de venta** cambiá el precio de la clase que quieras. Si el precio se calcula con la **Política de precios**, cambiá el **Costo** o la **Utilidad %** en **Costo y configuración**: [[bi:eye]] **Ver cómo quedan los precios** muestra el resultado.
+4. Tocá [[bi:floppy]] **Guardar**.
+
+Si el borrador de precios está activo, los precios nuevos quedan pendientes en el **Borrador de precios** hasta que se apliquen. Para cambiar muchos artículos a la vez, usá **Aumentar o redondear precios de varios artículos**.
+
 ### Equivalencias de unidades
 
 Abrí la ficha del artículo y entrá en **Equivalencias**. Tocá **Agregar equivalencia**, elegí las unidades de origen y destino e ingresá el multiplicador. Por ejemplo, para un bulto de 6 botellas, elegí **Bulto** como origen, **Unidad** como destino y escribí **6**.

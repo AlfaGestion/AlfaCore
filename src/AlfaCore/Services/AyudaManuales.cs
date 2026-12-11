@@ -129,6 +129,8 @@ public static class AyudaManuales
         ("/articulos/etiquetas","archivos","Imprimir etiquetas de artículos y góndolas"),
         ("/articulos/configuracion","archivos","Configuración de artículos"),
         ("/articulos","archivos","Dar de alta un artículo"),
+        // Sólo para el camino y la guía de este artículo: la ayuda de la pantalla abre el de arriba.
+        ("/articulos","archivos","Cambiar el precio de un artículo"),
         ("/clientes","archivos","Dar de alta un cliente"),
         ("/proveedores","archivos","Dar de alta un proveedor"),
         ("/tecnicos","archivos","Dar de alta un técnico"),

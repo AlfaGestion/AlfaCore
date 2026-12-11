@@ -139,10 +139,31 @@
         });
     }
 
+    // Cada paso nuevo invalida la espera del anterior.
+    let turno = 0;
+
+    // Si el botón todavía no está (aparece después de hacer algo, como abrir una ficha), devuelve false pero lo
+    // sigue buscando unos minutos: cuando aparece lo ilumina y avisa a la burbuja.
     async function resaltar(selector, texto) {
         quitarResaltado();
-        const el = await buscar(selector, 10000);
-        if (!el) return false;
+        const mio = ++turno;
+        let el = await buscar(selector, 4000);
+        if (mio !== turno) return false;
+        if (!el) {
+            (async () => {
+                const tarde = await buscar(() => mio === turno ? (typeof selector === "function" ? selector()
+                    : Array.from(document.querySelectorAll(selector)).find(visible)) || null : document.body, 10 * 60 * 1000);
+                if (mio !== turno || !tarde || tarde === document.body) return;
+                iluminar(tarde, texto);
+                estado && estado.dotnet.invokeMethodAsync("BotonAparecio");
+            })();
+            return false;
+        }
+        iluminar(el, texto);
+        return true;
+    }
+
+    function iluminar(el, texto) {
         el.scrollIntoView({ block: "center", behavior: "smooth" });
         el.classList.add("asis-resaltado");
         const globo = document.createElement("div");
@@ -169,7 +190,6 @@
         window.addEventListener("scroll", ubicar, true);
         requestAnimationFrame(ubicar);
         setTimeout(ubicar, 400);
-        return true;
     }
 
     window.asistenteBurbuja = {
@@ -196,9 +216,9 @@
         guardar(nombre, valor) { guardar(nombre, valor); },
         resaltar,
         resaltarBoton(icono, etiqueta, texto) { return resaltar(() => botonPorNombre(icono, etiqueta), texto); },
-        quitarResaltado,
+        quitarResaltado() { turno++; quitarResaltado(); },
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },
-        desconectar() { quitarResaltado(); estado = null; }
+        desconectar() { turno++; quitarResaltado(); estado = null; }
     };
 })();

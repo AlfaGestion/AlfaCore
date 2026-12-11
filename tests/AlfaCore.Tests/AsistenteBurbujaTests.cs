@@ -124,10 +124,30 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
-    public void LosBotonesSalenDeLosPasosNumeradosSiLosHay()
+    public void LaGuiaSigueLosPasosNumeradosDelManual()
     {
-        var botones = AyudaGuias.Botones("- [[bi:pencil]] **Abrir** la ficha.\n1. Tocá [[bi:plus-circle]] **Nuevo**.\n2. Tocá [[bi:floppy]] (**Guardar**).");
-        Assert.Equal([("plus-circle", "Nuevo"), ("floppy", "Guardar")], botones);
+        var pasos = AyudaGuias.PasosDelManual("- [[bi:pencil]] **Abrir** la ficha.\n1. Hacé doble clic en la fila.\n2. Tocá [[bi:floppy]] (**Guardar**).");
+        Assert.Equal(2, pasos.Count);
+        Assert.Equal("Hacé doble clic en la fila.", pasos[0].Texto);
+        Assert.Null(pasos[0].Etiqueta);
+        Assert.Equal(("floppy", "Guardar", "Tocá (Guardar)."), (pasos[1].Icono, pasos[1].Etiqueta, pasos[1].Texto));
+        Assert.Equal("Con el botón al lado del CUIT se consulta ARCA.", AyudaGuias.TextoPaso("5. Con [[bi:search]] al lado del CUIT se consulta ARCA."));
+        Assert.Equal("La prioridad va con las estrellas.", AyudaGuias.TextoPaso("3. La prioridad va con las estrellas [[bi:star]]."));
+        Assert.Equal("Guardar", AyudaGuias.PasosDelManual("1. Pulsá **Guardar**.")[0].Etiqueta);
+        // Sin pasos numerados, los botones que nombra.
+        Assert.Equal("Abrir", Assert.Single(AyudaGuias.PasosDelManual("- [[bi:pencil]] **Abrir** la ficha.")).Etiqueta);
+    }
+
+    [Fact]
+    public void CambiarElPrecioDeUnArticuloTieneGuia()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/articulos", ModuloNombre = "Archivos", SeccionNombre = "Maestros", Nombre = "Artículos" } };
+        var guia = AyudaGuias.Automatica(new AyudaFuente("archivos", "cambiar-el-precio-de-un-articulo", "x", ""), menu);
+        Assert.NotNull(guia);
+        Assert.Equal("/articulos", guia!.Ruta);
+        Assert.Contains("doble clic", guia.Pasos[1].Texto);
+        Assert.Equal("Precios", guia.Pasos[2].Etiqueta);
+        Assert.Equal("Guardar", guia.Pasos[^2].Etiqueta);
     }
 
     private static string FindRepoRoot()

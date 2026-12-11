@@ -181,7 +181,9 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 Devolvé SOLO JSON: {"respuesta":"...","fuentes":["id exacto del fragmento usado"]}.
                 Citá únicamente IDs recibidos que respalden la respuesta. Si los fragmentos no alcanzan, devolvé fuentes vacías.
                 """.Replace("{{FORMATO}}",breve ? FormatoBreve : FormatoCompleto);
-            var datos=new {pregunta,tema,ubicacion_usuario=navegacion?.Ubicacion,
+            // En la respuesta corta no va dónde está el usuario: "Guiame" lo lleva, y con ese dato la IA comentaba
+            // "no desde la pantalla de Cotizaciones" o "tu menú no muestra esa pantalla" (2026-12-11).
+            var datos=new {pregunta,tema,ubicacion_usuario=breve ? null : navegacion?.Ubicacion,
                 historial=historial.TakeLast(4).Select(t=>new {pregunta=Recortar(t.Pregunta,2000),respuesta=Recortar(t.Respuesta,3000)}),
                 documentos=fuentes.Select(f=>new {id=f.Id,titulo=f.Titulo,como_llegar=navegacion is null ? null : ComoLlegar(f,navegacion.Menu),texto=f.Contenido})};
             var payload=new Dictionary<string,object>{["model"]=modelo,["store"]=false,["max_completion_tokens"]=2200,["response_format"]=new {type="json_object"},
@@ -214,7 +216,7 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     }
     private const string FormatoCompleto="En \"respuesta\" podés usar Markdown simple: listas numeradas para los pasos y **negrita** para los nombres de menús y botones. Sin HTML, sin enlaces y sin títulos.";
     // Burbuja del Asistente Alfa (2026-12-11): respuesta corta; "Ver los pasos" muestra el artículo del manual y "Guiame" lleva a la pantalla.
-    private const string FormatoBreve="En \"respuesta\" escribí un resumen corto de 1 a 3 oraciones (60 palabras como máximo) que diga qué hacer y en qué pantalla, sin lista de pasos: el usuario ve los pasos completos del manual aparte. Podés usar **negrita** para menús y botones. Sin HTML, sin enlaces, sin títulos. En \"fuentes\" poné primero el fragmento que explica la tarea.";
+    private const string FormatoBreve="En \"respuesta\" escribí un resumen corto de 1 a 3 oraciones (60 palabras como máximo) que diga qué hacer y en qué pantalla, sin lista de pasos: el usuario ve los pasos completos del manual aparte y un botón lo lleva a la pantalla. No comentes en qué pantalla está ahora ni dónde no se hace. Podés usar **negrita** para menús y botones. Sin HTML, sin enlaces, sin títulos. En \"fuentes\" poné primero el fragmento que explica la tarea.";
     internal static AyudaRespuesta ValidarRespuesta(JsonElement json,IReadOnlyList<AyudaFuente> permitidas)
     {
         var texto=json.GetProperty("respuesta").GetString();

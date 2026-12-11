@@ -49,13 +49,16 @@ public static class AyudaGuias
 
     // "[[bi:plus-circle]] **Nueva oportunidad**" o "[[bi:graph-up-arrow]] (**Crear oportunidad…**)": botón del manual.
     private static readonly Regex BotonDelManual=new(@"\[\[bi:([a-z0-9-]{1,60})\]\]\s*\(?\*\*([^*\n]{2,80})\*\*",RegexOptions.Compiled);
+    // "Pulsá **Guardar**" sin ícono en el manual: igual es un botón.
+    private static readonly Regex BotonSinIcono=new(@"\b(?:[Tt]ocá|[Pp]ulsá)\s+(?:(?:la|el)\s+(?:pestaña|solapa|botón)\s+)?\*\*([^*\n]{2,60})\*\*",RegexOptions.Compiled);
     private static readonly Regex PasoNumerado=new(@"^\s*\d+\.\s",RegexOptions.Compiled|RegexOptions.Multiline);
     internal const int MaximoBotones=3;
 
     /// <summary>
     /// Guía armada con el artículo del manual (2026-12-11, "igual no me guía" en CRM): lleva a la pantalla del
-    /// artículo e ilumina, en orden, los botones que nombra (los de la lista numerada si la hay). Null si el
-    /// artículo no tiene pantalla en el menú del usuario o no nombra botones.
+    /// artículo y sigue sus pasos numerados de a uno (iluminando el botón que nombra cada paso, si nombra uno).
+    /// Sin pasos numerados, ilumina en orden los botones que nombra. Null si el artículo no tiene pantalla en el
+    /// menú del usuario o no da nada para guiar.
     /// </summary>
     public static AyudaGuia? Automatica(AyudaFuente fuente,IReadOnlyList<ShellMenuSearchItemDto> menu)
     {
@@ -65,23 +68,40 @@ public static class AyudaGuias
         if(ruta is null || AyudaIaService.ItemMenu(ruta,menu) is not { } item || AyudaIaService.CaminoMenu(ruta,menu) is not { } camino)return null;
         // Las rutas del mapa que no empiezan con "/" son pedazos ("cobranzas"): se va a la opción del menú.
         var destino=ruta.StartsWith('/') ? AyudaIaService.RutaRelativa(ruta) : AyudaIaService.RutaRelativa(item.RutaWeb);
-        var botones=Botones(articulo.Contenido);
-        if(botones.Count==0)return null;
-        var pasos=new List<AyudaGuiaPaso>{new($"Entrá a {camino}.",destino)};
-        pasos.AddRange(botones.Select(b=>new AyudaGuiaPaso($"Tocá «{b.Etiqueta}».",Icono:b.Icono,Etiqueta:b.Etiqueta)));
-        pasos.Add(new("Seguí con lo que explica el manual. Si querés tenerlo a mano, tocá «Ver los pasos» en mi respuesta."));
-        return new AyudaGuia("auto:"+fuente.Id,articulo.Titulo,fuente.Tema,fuente.Articulo,destino,pasos);
+        var pasos=PasosDelManual(articulo.Contenido);
+        if(pasos.Count==0)return null;
+        return new AyudaGuia("auto:"+fuente.Id,articulo.Titulo,fuente.Tema,fuente.Articulo,destino,
+            [new($"Entrá a {camino}.",destino),..pasos,new("Listo. Si querés tener todo a mano, tocá «Ver los pasos» en mi respuesta.")]);
+    }
+
+    internal const int MaximoPasos=6;
+
+    internal static IReadOnlyList<AyudaGuiaPaso> PasosDelManual(string contenido)
+    {
+        var numerados=contenido.Split('\n').Where(l=>PasoNumerado.IsMatch(l)).Take(MaximoPasos).ToArray();
+        if(numerados.Length>0)
+            return numerados.Select(l=>BotonDelManual.Match(l) is { Success: true } m
+                ? new AyudaGuiaPaso(TextoPaso(l),Icono:m.Groups[1].Value,Etiqueta:m.Groups[2].Value.Trim())
+                : BotonSinIcono.Match(l) is { Success: true } b
+                    ? new AyudaGuiaPaso(TextoPaso(l),Etiqueta:b.Groups[1].Value.Trim())
+                    : new AyudaGuiaPaso(TextoPaso(l))).ToArray();
+        return Botones(contenido).Select(b=>new AyudaGuiaPaso($"Tocá «{b.Etiqueta}».",Icono:b.Icono,Etiqueta:b.Etiqueta)).ToArray();
+    }
+
+    /// <summary>"2. Tocá [[bi:floppy]] **Guardar**." → "Tocá Guardar." (el ícono lo dibuja el botón iluminado).</summary>
+    internal static string TextoPaso(string linea)
+    {
+        var t=PasoNumerado.Replace(linea,"");
+        // Con nombre ("[[bi:floppy]] **Guardar**") el ícono sobra; solo ("Con [[bi:search]] al lado") es "el botón".
+        t=Regex.Replace(t,@"(?<=\b(?:[Cc]on|[Tt]ocá|[Pp]ulsá|[Uu]sá)\s+)\[\[bi:[a-z0-9-]{1,60}\]\](?!\s*\(?\*\*)","el botón");
+        t=AyudaManuales.MarcaIcono.Replace(t,"").Replace("**","");
+        t=Regex.Replace(Regex.Replace(t,@"\s+"," "),@"\s+([.,;:)])","$1").Trim();
+        return t.Length>260 ? t[..257].TrimEnd()+"…" : t;
     }
 
     internal static IReadOnlyList<(string Icono,string Etiqueta)> Botones(string contenido)
-    {
-        // Si hay pasos numerados, los botones de esos pasos: los demás suelen ser opciones sueltas de la pantalla.
-        var lineas=contenido.Split('\n');
-        var numeradas=lineas.Where(l=>PasoNumerado.IsMatch(l)).ToArray();
-        var texto=numeradas.Any(l=>BotonDelManual.IsMatch(l)) ? string.Join("\n",numeradas) : contenido;
-        return BotonDelManual.Matches(texto).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim()))
+        => BotonDelManual.Matches(contenido).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim()))
             .DistinctBy(b=>b.Item2,StringComparer.OrdinalIgnoreCase).Take(MaximoBotones).ToArray();
-    }
 
     /// <summary>
     /// La guía de la respuesta: la del primer artículo citado que tenga guía. Sólo si el usuario ve esa pantalla

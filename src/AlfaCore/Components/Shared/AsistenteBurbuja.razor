@@ -247,7 +247,7 @@
                 <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@guia.Pasos[_pasoGuia].Texto</p>
                 @if (_pasoNoEncontrado)
                 {
-                    <p><small>No veo ese botón en esta pantalla. Puede que lo tengas más abajo o que tu usuario no lo tenga habilitado.</small></p>
+                    <p><small>Todavía no lo veo en la pantalla: puede que aparezca después de hacer lo anterior. Cuando aparezca te lo marco; si no, tocá «Siguiente».</small></p>
                 }
                 <div class="asis-msg__acciones">
                     @if (_pasoGuia < guia.Pasos.Count - 1)
@@ -533,6 +533,12 @@
             }
             StateHasChanged();
         });
+    }
+
+    [JSInvokable]
+    public async Task BotonAparecio()
+    {
+        await InvokeAsync(() => { _pasoNoEncontrado = false; StateHasChanged(); });
     }
 
     private async Task SiguientePasoAsync()
