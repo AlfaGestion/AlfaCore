@@ -59,4 +59,12 @@ public sealed class ArticuloEtiquetasTests
         ArticuloEtiquetasService.ValidarFiltro(filtro);
         Assert.ThrowsAny<InvalidOperationException>(() => ArticuloEtiquetasService.ValidarFiltro(filtro with { Hasta = desde }));
     }
+
+    [Theory]
+    [InlineData("SI", true)]
+    [InlineData("1", true)]
+    [InlineData("NO", false)]
+    [InlineData("", false)]
+    public void LaBaseUsaListasSoloSiLaConfiguracionLoIndica(string valor, bool esperado)
+        => Assert.Equal(esperado, ArticuloEtiquetasService.UsaListas(new Dictionary<string, string> { ["USALISTASDEPRECIOS"] = valor }));
 }

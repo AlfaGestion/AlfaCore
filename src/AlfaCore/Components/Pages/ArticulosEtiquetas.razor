@@ -24,6 +24,11 @@
         <section class="etiquetas__panel" aria-label="Filtros de etiquetas">
             <div class="etiquetas__filtros">
                 <AlfaSelect Label="Modelo" Value="@_modelo.ToString()" Options="@Modelos" ValueChanged="CambiarModelo" Disabled="@_ocupado" />
+                @if (_contexto.Listas.Count > 0)
+                {
+                    <AlfaSelect Label="Precio de" Value="@_filtro.Lista" Options="@OpcionesLista" Placeholder="Maestro de artículos"
+                                ValueChanged="v => _filtro.Lista = v ?? string.Empty" Disabled="@_ocupado" />
+                }
                 <AlfaSelect Label="Clase de precio" Value="@_filtro.ClasePrecio.ToString()" Options="@Clases"
                             ValueChanged="v => _filtro.ClasePrecio = Numero(v)" Disabled="@_ocupado" />
                 <AlfaInput Label="Código exacto de artículo" Value="@_filtro.Codigo" MaxLength="25"
@@ -59,7 +64,7 @@
                             <input class="form-control" type="datetime-local" @bind="_filtro.Hasta" @bind:format="yyyy-MM-ddTHH:mm" disabled="@_ocupado" />
                         </label>
                     </div>
-                    <small>Se incluye el inicio y se excluye la hora de corte. La etiqueta lleva el precio vigente del maestro para la clase elegida.</small>
+                    <small>Se incluye el inicio y se excluye la hora de corte. La etiqueta lleva el precio vigente @(_filtro.Lista.Length == 0 ? "del maestro" : "de la lista") para la clase elegida.</small>
                 }
             </div>
         </section>
@@ -88,7 +93,7 @@
                     <div class="etiquetas__tabla">
                         <table class="gd-table">
                             <thead><tr>
-                                <th>Artículo</th><th>Código de barras</th><th>Precio del maestro</th>
+                                <th>Artículo</th><th>Código de barras</th><th>@(_aplicado?.Lista.Length > 0 ? "Precio de la lista" : "Precio del maestro")</th>
                                 @if (_aplicado?.SoloCambios == true) { <th>Último cambio en la tanda</th> }
                                 <th>Etiqueta</th>
                             </tr></thead>
@@ -179,6 +184,7 @@
     private string NombreModelo => Modelos[(int)_modelo].Label;
     private long CantidadEtiquetas => (long)Math.Max(0, _copias) * (_resultado?.Imprimibles ?? 0);
     private int Paginas => Math.Max(1, ((_resultado?.Total ?? 0) + ArticuloEtiquetasService.TamanoPagina - 1) / ArticuloEtiquetasService.TamanoPagina);
+    private IReadOnlyList<AlfaSelectOption> OpcionesLista => _contexto?.Listas.Select(l => new AlfaSelectOption(l.Codigo, l.Nombre)).ToList() ?? [];
     private IReadOnlyList<AlfaSelectOption> Clases => ArticuloPrecioVista.Clases.Select(c =>
     {
         var nombre = _lookups.NombresPrecios.ElementAtOrDefault(c - 1);

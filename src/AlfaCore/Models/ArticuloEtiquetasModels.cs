@@ -42,6 +42,8 @@ public sealed record ArticuloEtiquetaFiltro
     public DateTime? Desde { get; set; }
     public DateTime? Hasta { get; set; }
     public int ClasePrecio { get; set; } = 1;
+    /// <summary>Código de la lista de precios de venta; vacío = precio del maestro de artículos.</summary>
+    public string Lista { get; set; } = "";
 }
 
 public sealed class ArticuloEtiquetaFila
@@ -54,7 +56,11 @@ public sealed class ArticuloEtiquetaFila
     public bool Imprimible { get; set; }
 }
 
+public sealed record ArticuloEtiquetaLista(string Codigo, string Nombre);
+
+/// <param name="Listas">Listas de precios de venta; vacía si la base no usa listas (UsaListasDePrecios).</param>
 public sealed record ArticuloEtiquetasContexto(bool PuedeConfigurar, DateTime FechaBase,
-    IReadOnlyDictionary<ArticuloEtiquetaModelo, ArticuloEtiquetaFormato> Formatos);
+    IReadOnlyDictionary<ArticuloEtiquetaModelo, ArticuloEtiquetaFormato> Formatos,
+    IReadOnlyList<ArticuloEtiquetaLista> Listas);
 
 public sealed record ArticuloEtiquetasPagina(IReadOnlyList<ArticuloEtiquetaFila> Filas, int Total, int Imprimibles);

@@ -19,10 +19,11 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
     public Task<ArticuloEtiquetasContexto> LeerContextoAsync(CancellationToken ct = default)
         => EjecutarAsync("Contexto", async cn =>
         {
-            var cfg = await ConfiguracionSql.LeerAsync(cn, null, Modelos.Select(Clave), ct);
+            var cfg = await ConfiguracionSql.LeerAsync(cn, null, Modelos.Select(Clave).Append(ClaveUsaListas), ct);
             var fecha = await cn.ExecuteScalarAsync<DateTime>(new CommandDefinition("SELECT GETDATE();", cancellationToken: ct));
+            var listas = UsaListas(cfg) ? await LeerListasAsync(cn, ct) : [];
             return new ArticuloEtiquetasContexto(await permissions.HasAccessAsync(PermisosWebCatalogo.ArticulosEtiquetasConfigurar, ct),
-                fecha, Modelos.ToDictionary(m => m, m => LeerFormato(cfg, m)));
+                fecha, Modelos.ToDictionary(m => m, m => LeerFormato(cfg, m)), listas);
         }, ct);
 
     public Task GuardarFormatoAsync(ArticuloEtiquetaModelo modelo, ArticuloEtiquetaFormato formato, CancellationToken ct = default)
@@ -79,6 +80,19 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
         return formato;
     }
 
+    private const string ClaveUsaListas = "UsaListasDePrecios";
+
+    /// <summary>Misma regla que el cotizador (ArticuloPrecioResolverService): la base usa listas si UsaListasDePrecios está prendida.</summary>
+    internal static bool UsaListas(IReadOnlyDictionary<string, string> cfg)
+        => ConfiguracionSql.Valor(cfg, ClaveUsaListas).Trim().ToUpperInvariant() is "1" or "S" or "SI" or "SÍ" or "TRUE" or "T" or "Y";
+
+    private static async Task<IReadOnlyList<ArticuloEtiquetaLista>> LeerListasAsync(SqlConnection cn, CancellationToken ct)
+        => (await cn.QueryAsync<ArticuloEtiquetaLista>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(IdLista)) AS Codigo,
+                   LTRIM(RTRIM(IdLista)) + CASE WHEN LTRIM(RTRIM(ISNULL(Nombre, N''))) = N'' THEN N'' ELSE N' · ' + LTRIM(RTRIM(Nombre)) END AS Nombre
+            FROM dbo.V_MA_PRECIOSCAB WHERE TipoLista = 'V' ORDER BY Nombre, IdLista;
+            """, cancellationToken: ct))).AsList();
+
     private static string Clave(ArticuloEtiquetaModelo modelo) => modelo switch
     {
         ArticuloEtiquetaModelo.Articulo => "ARTICULOS-ETIQUETAS-ARTICULO",
@@ -99,8 +113,14 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
         ArticuloEtiquetaFormato formato, int pagina, bool paraImpresion, CancellationToken ct)
     {
         ValidarFiltro(filtro);
+        var lista = (filtro.Lista ?? "").Trim();
+        if (lista.Length > 0 && !await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.V_MA_PRECIOSCAB WHERE TipoLista = 'V' AND LTRIM(RTRIM(IdLista)) = @Lista) THEN 1 ELSE 0 END);
+            """, new { Lista = lista }, cancellationToken: ct)))
+            throw new ReglaException("La lista de precios elegida no existe. Elegí otra o usá el maestro de artículos.");
         var historial = new HistorialPrecioFiltro
         {
+            Origen = lista,
             Campo = $"PRECIO{filtro.ClasePrecio}",
             Texto = filtro.Texto,
             RubroCodigo = filtro.Rubro,
@@ -125,6 +145,11 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
             historialSql = HistorialPreciosService.SqlBase(historial, historial.Campo, historial.Campo, lecturaSinBloqueo: false);
         }
 
+        // Con lista: precio de la clase en esa lista y solo los artículos que están en ella (V_MA_PRECIOS puede tener un renglón por unidad).
+        var precioSql = lista.Length == 0 ? $"ISNULL(a.{historial.Campo}, 0)"
+            : $"ISNULL((SELECT MAX(p.{historial.Campo}) FROM dbo.V_MA_PRECIOS p WHERE p.TipoLista = 'V' AND p.IdArticulo = a.IDARTICULO AND LTRIM(RTRIM(p.IdLista)) = @Lista), 0)";
+        var enLista = lista.Length == 0 ? ""
+            : "AND EXISTS (SELECT 1 FROM dbo.V_MA_PRECIOS p WHERE p.TipoLista = 'V' AND p.IdArticulo = a.IDARTICULO AND LTRIM(RTRIM(p.IdLista)) = @Lista)";
         var origenCambios = filtro.SoloCambios
             ? "INNER JOIN (SELECT IdArticulo, MAX(FechaHora) AS UltimoCambio FROM #c GROUP BY IdArticulo) c ON c.IdArticulo = a.IDARTICULO"
             : "";
@@ -141,7 +166,7 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
             SELECT LTRIM(RTRIM(a.IDARTICULO)) AS Codigo,
                    LTRIM(RTRIM(ISNULL(a.DESCRIPCION, N''))) AS Descripcion,
                    b.CodigoBarra,
-                   ISNULL(a.{historial.Campo}, 0) AS Precio,
+                   {precioSql} AS Precio,
                    {fechaCambio} AS UltimoCambio,
                    CONVERT(bit, CASE WHEN @MostrarBarras = 0 OR
                         (b.CodigoBarra <> N'' AND b.CodigoBarra COLLATE Latin1_General_BIN2 NOT LIKE N'%[^ -~]%')
@@ -156,7 +181,8 @@ public sealed class ArticuloEtiquetasService(ISessionService sessions, IAppUserS
                    OR a.IDARTICULO LIKE @TextoLike OR b.CodigoBarra LIKE @TextoLike)
               AND (@Rubro = N'' OR LTRIM(RTRIM(a.IDRUBRO)) = @Rubro)
               AND (@Marca = N'' OR LTRIM(RTRIM(a.IDTIPO)) = @Marca)
-              AND (@Proveedor = N'' OR LTRIM(RTRIM(a.CUENTAPROVEEDOR)) = @Proveedor);
+              AND (@Proveedor = N'' OR LTRIM(RTRIM(a.CUENTAPROVEEDOR)) = @Proveedor)
+              {enLista};
 
             SELECT COUNT(*) AS Total, ISNULL(SUM(CONVERT(int, Imprimible)), 0) AS Imprimibles FROM #etiquetas;
             {filasSql}
