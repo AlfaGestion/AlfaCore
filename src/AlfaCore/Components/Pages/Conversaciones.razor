@@ -7148,6 +7148,8 @@
         if (conversationChanged)
         {
             CloseQuotedPreview();
+            // La cita ("Respondiendo a...") es de la charla anterior: no se arrastra a la nueva.
+            ClearQuotedMessage();
             _replyText = string.Empty;
             _syncReplyTextAfterRender = true;
             _overrideWhatsAppSendNumeroId = null;
