@@ -426,6 +426,102 @@
     </Footer>
 </AlfaDialog>
 
+<AlfaDialog Open="@(_mostrarCfg && AppUserSession.CurrentUser?.SuperAdmin == true)" Title="Configurar controles por cliente y base"
+            Description="Elegí qué bases se controlan y qué controles aplican en cada una. Lo que apagás deja de aparecer en el tablero y de avisar al chat."
+            Size="AlfaDialogSize.Xl" CloseOnBackdrop="false" OnClose="CerrarCfg">
+    <ChildContent>
+        <div class="mon__cfg-filtros">
+            <AlfaInput Id="mon-cfg-buscar" Label="Buscar" Placeholder="Cliente, código, base o equipo" Value="@_buscarCfg" ValueChanged="@((string? v) => CambiarFiltroCfg(() => _buscarCfg = v ?? string.Empty))" />
+            <AlfaSelect Id="mon-cfg-abono" Label="Clientes" Options="AbonoCfgOptions" Value="@_abonoCfg" ValueChanged="@((string? v) => CambiarFiltroCfg(() => _abonoCfg = v ?? "con"))" />
+            <AlfaSelect Id="mon-cfg-control" Label="Bases" Options="ControlCfgOptions" Value="@_controlCfg" ValueChanged="@((string? v) => CambiarFiltroCfg(() => _controlCfg = v ?? string.Empty))" />
+            <AlfaButton Icon="bi-arrow-clockwise" Loading="_cargandoCfg" OnClick="CargarCfgAsync">Actualizar lista</AlfaButton>
+        </div>
+        <p class="mon__hint">Abono = el mismo criterio de Conversaciones y Tickets (abono de mantenimiento activo con movimiento en los últimos 3 meses). Solo aparecen las bases que ya reportaron al monitor.</p>
+        @if (_errorCfg is not null)
+        {
+            <p class="mon__hint is-warning">@_errorCfg</p>
+        }
+        @if (_cargandoCfg && _basesCfg.Count == 0)
+        {
+            <p role="status" aria-live="polite">Consultando clientes y bases…</p>
+        }
+        else if (ClientesCfg is { Count: 0 })
+        {
+            <AlfaEmptyState Title="Sin resultados" Message="Probá con otro filtro: por ejemplo «Todos» en Clientes, o borrá la búsqueda." />
+        }
+        else
+        {
+            var clientes = ClientesCfg;
+            var paginas = Math.Max(1, (clientes.Count + ClientesPorPaginaCfg - 1) / ClientesPorPaginaCfg);
+            var pagina = Math.Min(_paginaCfg, paginas);
+            <div class="mon__cfg-lista">
+                @foreach (var cliente in clientes.Skip((pagina - 1) * ClientesPorPaginaCfg).Take(ClientesPorPaginaCfg))
+                {
+                    var primera = cliente.First();
+                    <section class="mon__cfg-cliente">
+                        <header class="mon__cfg-cliente-head">
+                            @if (!string.IsNullOrEmpty(primera.PrioridadCodigo))
+                            {
+                                <span class="mon__prio mon__prio--@PrioridadClase(primera.PrioridadCodigo)">P@(primera.PrioridadCodigo)</span>
+                            }
+                            <strong>@(string.IsNullOrWhiteSpace(primera.RazonSocial) ? primera.ClienteCodigo : primera.RazonSocial)</strong>
+                            <small>@primera.ClienteCodigo</small>
+                            <AlfaTag Tone="@ToneAbono(primera)">@TextoAbono(primera)</AlfaTag>
+                        </header>
+                        @foreach (var b in cliente)
+                        {
+                            var abierta = _expandidasCfg.Contains(b.IdOrigen);
+                            <div class="mon__cfg-base @(b.Controlada ? null : "is-apagada")">
+                                <div class="mon__cfg-base-fila">
+                                    <AlfaCheckbox Value="@b.Controlada" Disabled="@_guardando"
+                                                  AriaLabel="@($"Controlar la base {b.DbNombre}")"
+                                                  ValueChanged="@((bool? v) => GuardarControlCfgAsync(b, null, v == true))">Controlar</AlfaCheckbox>
+                                    <span class="mon__cfg-base-nombre">
+                                        <strong>@b.DbNombre</strong>
+                                        <small>@b.DbServidor@(string.IsNullOrWhiteSpace(b.HostCliente) ? string.Empty : $" · {b.HostCliente}") · último reporte @b.UltimoReporte.ToString("dd/MM HH:mm", Es)</small>
+                                    </span>
+                                    @if (!b.Controlada)
+                                    {
+                                        <AlfaTag Tone="AlfaTagTone.Neutral">Sin controlar</AlfaTag>
+                                    }
+                                    else if (b.ControlesApagados.Count > 0)
+                                    {
+                                        <AlfaTag Tone="AlfaTagTone.Warning">@(b.ControlesApagados.Count == 1 ? "1 control apagado" : $"{b.ControlesApagados.Count} controles apagados")</AlfaTag>
+                                    }
+                                    @if (b.Controlada)
+                                    {
+                                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="@(abierta ? "bi-chevron-up" : "bi-sliders")" OnClick="() => AlternarExpandidaCfg(b.IdOrigen)">@(abierta ? "Ocultar" : "Controles")</AlfaButton>
+                                    }
+                                </div>
+                                @if (abierta && b.Controlada)
+                                {
+                                    <div class="mon__cfg-tipos">
+                                        @foreach (var t in TiposCfg)
+                                        {
+                                            <AlfaCheckbox Value="@(!b.ControlesApagados.Contains(t.Codigo))" Disabled="@_guardando"
+                                                          ValueChanged="@((bool? v) => GuardarControlCfgAsync(b, t.Codigo, v == true))">@t.Nombre</AlfaCheckbox>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @{
+            var totalClientesCfg = ClientesCfg.Count;
+            var paginasCfg = Math.Max(1, (totalClientesCfg + ClientesPorPaginaCfg - 1) / ClientesPorPaginaCfg);
+        }
+        <span class="mon__hint">@(totalClientesCfg == 1 ? "1 cliente" : $"{totalClientesCfg} clientes") · Página @Math.Min(_paginaCfg, paginasCfg) de @paginasCfg</span>
+        <AlfaButton Disabled="@(_paginaCfg <= 1)" OnClick="() => _paginaCfg--">Anterior</AlfaButton>
+        <AlfaButton Disabled="@(_paginaCfg >= paginasCfg)" OnClick="() => _paginaCfg++">Siguiente</AlfaButton>
+        <AlfaButton OnClick="CerrarCfg">Cerrar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
 <AlfaDialog Open="@(_mostrarSinReporte && AppUserSession.CurrentUser?.SuperAdmin == true)" Title="Clientes sin reporte del monitor"
             Size="AlfaDialogSize.Lg" CloseOnBackdrop="false" OnClose="CerrarSinReporte">
     <ChildContent>
@@ -1029,6 +1125,7 @@
         TopNavigationItems = ModuleTopNavPresets.BuildAdministrar(RouteContext, Nav, "monitor-clientes"),
         Actions =
         [
+            new PageHeaderAction { Key = "configurar", Label = "Configurar controles", Icon = "bi-sliders", Disabled = AppUserSession.CurrentUser?.SuperAdmin != true, OnClick = () => InvokeAsync(AbrirCfgAsync) },
             new PageHeaderAction { Key = "sin-reporte", Label = "Clientes sin reporte", Icon = "bi-person-exclamation", Disabled = AppUserSession.CurrentUser?.SuperAdmin != true, OnClick = () => InvokeAsync(AbrirSinReporteAsync) },
             new PageHeaderAction { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, OnClick = () => InvokeAsync(async () => { await CargarAsync(); StateHasChanged(); }) }
         ]

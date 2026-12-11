@@ -28,6 +28,15 @@ public interface IMonitorClientesService
     /// <summary>Clientes activos e imputables del padrón central que nunca reportaron al monitor.</summary>
     Task<IReadOnlyList<MonitorClienteSinReporteDto>> GetClientesSinReporteAsync(CancellationToken ct = default);
 
+    /// <summary>Todas las bases que reportaron (también las apagadas), con su abono y los controles apagados de cada una.</summary>
+    Task<IReadOnlyList<MonitorBaseConfigDto>> GetBasesConfigAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Enciende o apaga el control de una base. Con <paramref name="tipoCodigo"/> vacío afecta a la base entera
+    /// (deja de aparecer en el tablero y de avisar); con un tipo (BACKUP, DISCO, TAREA...) solo a ese control.
+    /// </summary>
+    Task GuardarControlBaseAsync(int idOrigen, string? tipoCodigo, bool controlar, string usuario, CancellationToken ct = default);
+
     /// <summary>Tomar / soltar, silenciar o anotar una fila del tablero.</summary>
     Task GuardarSeguimientoAsync(MonitorSeguimientoRequest request, CancellationToken ct = default);
 

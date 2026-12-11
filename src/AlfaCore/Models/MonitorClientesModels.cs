@@ -124,6 +124,32 @@ public sealed class MonitorClienteSinReporteDto
     public string ClasificacionDescripcion { get; init; } = string.Empty;
 }
 
+/// <summary>Una base (origen) de un cliente en la pantalla "Configurar controles": si se controla y qué controles tiene apagados.</summary>
+public sealed class MonitorBaseConfigDto
+{
+    public int IdOrigen { get; init; }
+    public string ClienteCodigo { get; init; } = string.Empty;
+    public string RazonSocial { get; init; } = string.Empty;
+    public string PrioridadCodigo { get; init; } = string.Empty;
+
+    /// <summary>'Abonado', 'Suspendido' o vacío (sin abono). Misma definición que Conversaciones y Tickets.</summary>
+    public string EstadoAbono { get; init; } = string.Empty;
+
+    public string DbServidor { get; init; } = string.Empty;
+    public string DbNombre { get; init; } = string.Empty;
+    public string? HostCliente { get; init; }
+    public string? VersionSistema { get; init; }
+    public DateTime UltimoReporte { get; init; }
+
+    /// <summary>False = la base entera está apagada (MON_ORIGEN.Desactivado): no aparece en el tablero ni avisa.</summary>
+    public bool Controlada { get; set; } = true;
+
+    /// <summary>Códigos de control apagados solo para esta base (MON_CONTROL_ORIGEN).</summary>
+    public HashSet<string> ControlesApagados { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool TieneAbono => string.Equals(EstadoAbono, "Abonado", StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Cambio de seguimiento de una fila desde el tablero.</summary>
 public sealed class MonitorSeguimientoRequest
 {

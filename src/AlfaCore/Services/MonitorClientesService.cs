@@ -232,6 +232,8 @@ public sealed class MonitorClientesService(
 
             SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo, Destino, TomadoPor, TomadoFecha, SilenciadoHasta, SilenciadoPor, Nota
             FROM dbo.MON_SEGUIMIENTO;
+
+            SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo FROM dbo.MON_CONTROL_ORIGEN;
             """, cancellationToken: ct)).ConfigureAwait(false);
 
         var tipos = (await multi.ReadAsync<MonitorTipoControlDto>().ConfigureAwait(false)).ToList();
@@ -239,13 +241,16 @@ public sealed class MonitorClientesService(
         var origenes = (await multi.ReadAsync<OrigenFila>().ConfigureAwait(false)).ToList();
         var estados = (await multi.ReadAsync<EstadoFila>().ConfigureAwait(false)).ToList();
         var seguimientos = (await multi.ReadAsync<SeguimientoFila>().ConfigureAwait(false)).ToList();
+        var apagados = (await multi.ReadAsync<(int IdOrigen, string TipoCodigo)>().ConfigureAwait(false))
+            .Select(a => (a.IdOrigen, Tipo: a.TipoCodigo.ToUpperInvariant()))
+            .ToHashSet();
 
         if (tipos.Any(t => t.Activo && (string.Equals(t.Codigo, TipoBackupNube, StringComparison.OrdinalIgnoreCase)
                                         || string.Equals(t.Codigo, TipoDisco, StringComparison.OrdinalIgnoreCase))))
             estados.AddRange(await EstadosBackupNubeAsync(origenes, ct).ConfigureAwait(false));
 
         var ahora = DateTime.Now;
-        var filas = Evaluar(ahora, tipos, limites, origenes, estados);
+        var filas = Evaluar(ahora, tipos, limites, origenes, estados, apagados);
         AplicarSeguimiento(filas, seguimientos, ahora);
         return new MonitorTableroDto
         {
@@ -392,6 +397,92 @@ public sealed class MonitorClientesService(
                 "No se pudieron consultar los clientes sin reporte del monitor.", ct: ct).ConfigureAwait(false);
             throw;
         }
+    }
+
+    public async Task<IReadOnlyList<MonitorBaseConfigDto>> GetBasesConfigAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await using var cn = await AbrirAsync(ct).ConfigureAwait(false);
+            using var multi = await cn.QueryMultipleAsync(new CommandDefinition(
+                $"""
+                SELECT o.IdOrigen, LTRIM(RTRIM(o.ClienteCodigo)) AS ClienteCodigo,
+                       ISNULL(LTRIM(RTRIM(c.RAZON_SOCIAL)), N'') AS RazonSocial,
+                       ISNULL(LTRIM(RTRIM(c.Clasificacion)), N'') AS PrioridadCodigo,
+                       ISNULL(ab.Estado, N'') AS EstadoAbono,
+                       o.DbServidor, o.DbNombre, o.HostCliente, o.VersionSistema, o.UltimoReporte,
+                       CASE WHEN o.Desactivado = 0 THEN 1 ELSE 0 END AS Controlada
+                FROM dbo.MON_ORIGEN o
+                OUTER APPLY (
+                    SELECT TOP (1) v.RAZON_SOCIAL, v.Clasificacion
+                    FROM dbo.VT_CLIENTES v
+                    WHERE LTRIM(RTRIM(v.CODIGO)) = LTRIM(RTRIM(o.ClienteCodigo))
+                ) c
+                {ClienteAtencionSql.AbonoApply("o.ClienteCodigo", "ab")}
+                ORDER BY ISNULL(c.RAZON_SOCIAL, o.ClienteCodigo), o.ClienteCodigo, o.DbNombre;
+
+                SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo FROM dbo.MON_CONTROL_ORIGEN;
+                """, commandTimeout: 30, cancellationToken: ct)).ConfigureAwait(false);
+
+            var bases = (await multi.ReadAsync<MonitorBaseConfigDto>().ConfigureAwait(false)).ToList();
+            var apagados = (await multi.ReadAsync<(int IdOrigen, string TipoCodigo)>().ConfigureAwait(false)).ToLookup(a => a.IdOrigen);
+            foreach (var b in bases)
+                foreach (var a in apagados[b.IdOrigen])
+                    b.ControlesApagados.Add(a.TipoCodigo);
+            return bases;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            await appEvents.LogErrorAsync("MonitorClientes", "BasesConfig", ex,
+                "No se pudo cargar la configuración de controles por base.", ct: ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task GuardarControlBaseAsync(int idOrigen, string? tipoCodigo, bool controlar, string usuario, CancellationToken ct = default)
+    {
+        if (idOrigen <= 0)
+            throw new InvalidOperationException("Falta la base.");
+        var user = Recortar(usuario, 80);
+        if (user.Length == 0)
+            throw new InvalidOperationException("Falta el usuario.");
+        var tipo = Recortar(tipoCodigo, 30).ToUpperInvariant();
+
+        await using var cn = await AbrirAsync(ct).ConfigureAwait(false);
+        int filas;
+        if (tipo.Length == 0)
+        {
+            filas = await cn.ExecuteAsync(new CommandDefinition(
+                "UPDATE dbo.MON_ORIGEN SET Desactivado = @Desactivado WHERE IdOrigen = @IdOrigen;",
+                new { IdOrigen = idOrigen, Desactivado = !controlar }, cancellationToken: ct)).ConfigureAwait(false);
+        }
+        else if (controlar)
+        {
+            filas = await cn.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM dbo.MON_CONTROL_ORIGEN WHERE IdOrigen = @IdOrigen AND TipoCodigo = @Tipo;",
+                new { IdOrigen = idOrigen, Tipo = tipo }, cancellationToken: ct)).ConfigureAwait(false);
+            filas = 1;
+        }
+        else
+        {
+            filas = await cn.ExecuteAsync(new CommandDefinition(
+                """
+                IF EXISTS (SELECT 1 FROM dbo.MON_ORIGEN WHERE IdOrigen = @IdOrigen)
+                   AND EXISTS (SELECT 1 FROM dbo.MON_CONTROL_TIPO WHERE LTRIM(RTRIM(Codigo)) = @Tipo)
+                   AND NOT EXISTS (SELECT 1 FROM dbo.MON_CONTROL_ORIGEN WITH (UPDLOCK, HOLDLOCK) WHERE IdOrigen = @IdOrigen AND TipoCodigo = @Tipo)
+                    INSERT INTO dbo.MON_CONTROL_ORIGEN (IdOrigen, TipoCodigo, UsuarioModificacion) VALUES (@IdOrigen, @Tipo, @Usuario);
+                """,
+                new { IdOrigen = idOrigen, Tipo = tipo, Usuario = user }, cancellationToken: ct)).ConfigureAwait(false);
+            filas = 1;
+        }
+
+        if (filas == 0)
+            throw new InvalidOperationException("La base no existe.");
+
+        await appEvents.LogAuditAsync("MonitorClientes", "ControlBase", "MON_CONTROL_ORIGEN",
+            $"{idOrigen}|{tipo}", controlar ? "Control de base activado." : "Control de base desactivado.",
+            new { IdOrigen = idOrigen, Tipo = tipo.Length == 0 ? "BASE" : tipo, Controlar = controlar, Usuario = user }, ct).ConfigureAwait(false);
     }
 
     public async Task GuardarSeguimientoAsync(MonitorSeguimientoRequest request, CancellationToken ct = default)
@@ -845,8 +936,12 @@ public sealed class MonitorClientesService(
         IReadOnlyList<MonitorTipoControlDto> tipos,
         IReadOnlyList<LimiteCliente> limites,
         IReadOnlyList<OrigenFila> origenes,
-        IReadOnlyList<EstadoFila> estados)
+        IReadOnlyList<EstadoFila> estados,
+        ISet<(int IdOrigen, string Tipo)>? controlesApagados = null)
     {
+        bool Apagado(int idOrigen, string tipo)
+            => controlesApagados is not null && controlesApagados.Contains((idOrigen, tipo.ToUpperInvariant()));
+
         var tiposPorCodigo = tipos.ToDictionary(t => t.Codigo, StringComparer.OrdinalIgnoreCase);
         var limitesPorClave = limites
             .GroupBy(l => (Cliente: l.ClienteCodigo.ToUpperInvariant(), Tipo: l.TipoCodigo.ToUpperInvariant()))
@@ -858,7 +953,7 @@ public sealed class MonitorClientesService(
         {
             var reporteVencido = false;
             if (tiposPorCodigo.TryGetValue(TipoReporte, out var tipoReporte) && tipoReporte.Activo
-                && !Desactivado(limitesPorClave, origen.ClienteCodigo, TipoReporte))
+                && !Desactivado(limitesPorClave, origen.ClienteCodigo, TipoReporte) && !Apagado(origen.IdOrigen, TipoReporte))
             {
                 var (aviso, critico) = Limites(limitesPorClave, origen.ClienteCodigo, tipoReporte);
                 var edad = ahora - origen.UltimoReporte;
@@ -873,7 +968,7 @@ public sealed class MonitorClientesService(
             foreach (var e in estadosPorOrigen[origen.IdOrigen])
             {
                 if (!tiposPorCodigo.TryGetValue(e.TipoCodigo, out var tipo) || !tipo.Activo
-                    || Desactivado(limitesPorClave, origen.ClienteCodigo, tipo.Codigo))
+                    || Desactivado(limitesPorClave, origen.ClienteCodigo, tipo.Codigo) || Apagado(origen.IdOrigen, tipo.Codigo))
                     continue;
 
                 MonitorEstado estado;

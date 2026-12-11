@@ -278,6 +278,36 @@ public sealed class MonitorClientesTests
         Assert.True(cert.EsVencimiento);
     }
 
+    [Fact]
+    public void ControlApagadoParaUnaBase_NoAfectaALasOtrasBasesDelMismoCliente()
+    {
+        var origenes = new[] { Origen(1, "112010001", "1", Ahora.AddMinutes(-5)), Origen(2, "112010001", "1", Ahora.AddMinutes(-5)) };
+        var estados = new[]
+        {
+            Estado("BACKUP", "", null, "ERROR", idOrigen: 1),
+            Estado("BACKUP", "", null, "ERROR", idOrigen: 2),
+            Estado("TAREA", "ARCA", Ahora.AddHours(-1), "ERROR", idOrigen: 1)
+        };
+
+        var filas = MonitorClientesService.Evaluar(Ahora, Tipos, [], origenes, estados,
+            new HashSet<(int IdOrigen, string Tipo)> { (1, "BACKUP") });
+
+        Assert.DoesNotContain(filas, f => f.IdOrigen == 1 && f.TipoCodigo == "BACKUP");
+        Assert.Contains(filas, f => f.IdOrigen == 2 && f.TipoCodigo == "BACKUP");
+        Assert.Contains(filas, f => f.IdOrigen == 1 && f.TipoCodigo == "TAREA");
+    }
+
+    [Fact]
+    public void ReporteApagadoParaUnaBase_NoGeneraFilaDeReporteNiMarcaSinDatos()
+    {
+        var filas = MonitorClientesService.Evaluar(Ahora, Tipos, [],
+            [Origen(1, "112010001", "1", Ahora.AddHours(-10))],
+            [Estado("ENVIO_PDV", "LAPAPELERA", Ahora.AddHours(-10), "OK")],
+            new HashSet<(int IdOrigen, string Tipo)> { (1, "REPORTE") });
+
+        Assert.DoesNotContain(filas, f => f.TipoCodigo == "REPORTE");
+    }
+
     private static IReadOnlyList<MonitorFilaDto> Evaluar(
         IReadOnlyList<MonitorClientesService.EstadoFila> estados,
         DateTime? ultimoReporte = null,

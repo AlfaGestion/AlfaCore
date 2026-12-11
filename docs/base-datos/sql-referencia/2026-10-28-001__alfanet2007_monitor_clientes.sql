@@ -93,6 +93,22 @@ BEGIN
     );
 END;
 
+-- MON_CONTROL_ORIGEN (2026-12-11): controles que Alberto apaga para UNA base de un cliente (ej. la base de un
+-- punto de venta o de prueba). Una fila = ese tipo de control no se evalúa ni avisa para ese origen.
+-- Apagar la base entera es MON_ORIGEN.Desactivado.
+IF OBJECT_ID(N'dbo.MON_CONTROL_ORIGEN', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.MON_CONTROL_ORIGEN
+    (
+        IdOrigen int NOT NULL,
+        TipoCodigo nvarchar(30) NOT NULL,
+        FechaModificacion datetime NOT NULL CONSTRAINT DF_MON_CONTROL_ORIGEN_Fecha DEFAULT (GETDATE()),
+        UsuarioModificacion nvarchar(80) NULL,
+        CONSTRAINT PK_MON_CONTROL_ORIGEN PRIMARY KEY CLUSTERED (IdOrigen, TipoCodigo),
+        CONSTRAINT FK_MON_CONTROL_ORIGEN_ORIGEN FOREIGN KEY (IdOrigen) REFERENCES dbo.MON_ORIGEN (IdOrigen) ON DELETE CASCADE
+    );
+END;
+
 IF OBJECT_ID(N'dbo.MON_ESTADO', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.MON_ESTADO
