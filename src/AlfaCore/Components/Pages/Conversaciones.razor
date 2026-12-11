@@ -2856,6 +2856,10 @@
                                             <div>
                                                 <strong>@m.FechaProgramada.ToString("dd/MM HH:mm") · @ProgramadoEstadoLabel(m.Estado)</strong>
                                                 <span>@(m.TipoEnvio == "PLANTILLA" ? $"Plantilla: {m.PlantillaNombre}" : TruncarUi(m.Texto, 80))</span>
+                                                @if (m.Estado == "ERROR" && !string.IsNullOrWhiteSpace(m.MotivoError))
+                                                {
+                                                    <span class="conversations-side__motivo">@m.MotivoError</span>
+                                                }
                                             </div>
                                             @if (m.Estado == "PENDIENTE")
                                             {
@@ -3830,21 +3834,29 @@
 
 @if (_previewPendingAttachment is not null)
 {
+    @* Vista previa del adjunto por enviar: pantalla completa y oscura, igual que el visor de fotos
+       del chat (como WhatsApp al elegir una foto). Se puede quitar desde acá. *@
     <div class="attachment-preview-overlay" @onclick="ClosePendingAttachmentPreview">
-        <div class="attachment-preview-modal attachment-preview-modal--pending" @onclick:stopPropagation>
+        <div class="attachment-preview-modal attachment-preview-modal--viewer attachment-preview-modal--pending" @onclick:stopPropagation>
             <header class="attachment-preview-header">
-                <span>@_previewPendingAttachment.NombreArchivo</span>
+                <div class="attachment-preview-title">
+                    <span title="@_previewPendingAttachment.NombreArchivo">@_previewPendingAttachment.NombreArchivo</span>
+                    <small>@FormatFileSize(_previewPendingAttachment.TamanoBytes) · Se envía al apretar Enviar</small>
+                </div>
                 <div class="attachment-preview-actions">
-                    <button type="button" class="attachment-preview-action" @onclick="ClosePendingAttachmentPreview" title="Cerrar" aria-label="Cerrar">
+                    <button type="button" class="attachment-preview-action" @onclick="RemovePreviewPendingAttachment" title="Quitar adjunto" aria-label="Quitar adjunto" disabled="@_previewPendingAttachment.IsUploading">
+                        <i class="bi bi-trash3"></i>
+                    </button>
+                    <span class="attachment-preview-sep" aria-hidden="true"></span>
+                    <button type="button" class="attachment-preview-action" @onclick="ClosePendingAttachmentPreview" title="Cerrar (Esc)" aria-label="Cerrar">
                         <i class="bi bi-x-lg"></i>
                     </button>
                 </div>
             </header>
-            <div class="attachment-preview-body attachment-preview-body--pending" style="display:block;min-height:0;">
-                <div class="attachment-preview-canvas" style="display:flex;align-items:center;justify-content:center;height:min(72vh,680px);min-height:min(72vh,680px);max-height:calc(92vh - 5.5rem);overflow:hidden;cursor:default;">
+            <div class="attachment-preview-body">
+                <div class="attachment-preview-canvas attachment-preview-canvas--pending">
                     <img src="@_previewPendingAttachment.PreviewDataUrl"
                          alt="@_previewPendingAttachment.NombreArchivo"
-                         style="display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;transform:none;"
                          draggable="false" />
                 </div>
             </div>
@@ -5590,7 +5602,7 @@
             }
         }
 
-        if (_bindPreviewKeyboardAfterRender && _previewAttachment is not null)
+        if (_bindPreviewKeyboardAfterRender && (_previewAttachment is not null || _previewPendingAttachment is not null))
         {
             _bindPreviewKeyboardAfterRender = false;
             _dotNetRef ??= DotNetObjectReference.Create(this);
@@ -12143,10 +12155,20 @@
             return;
 
         _previewPendingAttachment = attachment;
+        _bindPreviewKeyboardAfterRender = true;
     }
 
     private void ClosePendingAttachmentPreview()
         => _previewPendingAttachment = null;
+
+    private void RemovePreviewPendingAttachment()
+    {
+        if (_previewPendingAttachment is null)
+            return;
+        var id = _previewPendingAttachment.Id;
+        _previewPendingAttachment = null;
+        RemovePendingAttachment(id);
+    }
 
     private async Task ToggleRecordingAsync()
     {
@@ -14769,6 +14791,12 @@
     [JSInvokable]
     public Task CloseAttachmentPreviewFromKeyboard()
     {
+        if (_previewPendingAttachment is not null)
+        {
+            ClosePendingAttachmentPreview();
+            return InvokeAsync(StateHasChanged);
+        }
+
         if (_previewAttachment is null)
             return Task.CompletedTask;
 

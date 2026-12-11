@@ -2896,8 +2896,21 @@ public sealed partial class ConversacionesService(
             }, token);
 
             // Si nadie tenía la conversación, el primer técnico que responde queda asignado.
+            // La asignación es un efecto secundario: si falla, el mensaje ya está grabado y se tiene que
+            // enviar igual (antes quedaba trabado en "Enviando" para siempre).
             if (!isInternal && !string.IsNullOrWhiteSpace(request.IdTecnicoAutor))
-                await AutoAssignIfUnassignedAsync(request.IdConversacion, request.IdTecnicoAutor.Trim(), request.UsuarioAccion, request.SistemaAccion, token);
+            {
+                try
+                {
+                    await AutoAssignIfUnassignedAsync(request.IdConversacion, request.IdTecnicoAutor.Trim(), request.UsuarioAccion, request.SistemaAccion, token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    await _appEvents.LogErrorAsync("Conversaciones", "AutoAsignarAlResponder", ex,
+                        "No se pudo auto-asignar la conversación al responder; el mensaje se envía igual.",
+                        null, AppEventSeverity.Warning, token).ConfigureAwait(false);
+                }
+            }
 
             string whatsAppMessageId = string.Empty;
             string externalMessageId = string.Empty;
@@ -9003,7 +9016,21 @@ public sealed partial class ConversacionesService(
                 histCmd.Parameters.AddWithValue("@IdTecnico", technicianId);
                 histCmd.Parameters.AddWithValue("@UsuarioAccion", DbNullable(usuarioAccion));
                 histCmd.Parameters.AddWithValue("@SistemaAccion", DbNullable(sistemaAccion));
-                await histCmd.ExecuteNonQueryAsync(ct);
+                try
+                {
+                    await histCmd.ExecuteNonQueryAsync(ct);
+                }
+                catch (SqlException ex) when (ex.Number == 547 && !string.IsNullOrWhiteSpace(usuarioAccion))
+                {
+                    // UsuarioAccion + SistemaAccion tienen FK a TA_USUARIOS (NOMBRE, SISTEMA). Los envíos
+                    // automáticos (programados, bot...) usan un sistema propio ("PROGRAMADO") que no está
+                    // en TA_USUARIOS: se graba sin usuario y el nombre queda en Observaciones.
+                    histCmd.Parameters["@UsuarioAccion"].Value = DBNull.Value;
+                    histCmd.CommandText = histCmd.CommandText.Replace(
+                        "N'Auto-asignada al responder'", "@Observaciones", StringComparison.Ordinal);
+                    histCmd.Parameters.AddWithValue("@Observaciones", $"Auto-asignada al responder ({usuarioAccion.Trim()})");
+                    await histCmd.ExecuteNonQueryAsync(ct);
+                }
             }
 
             await tx.CommitAsync(ct);

@@ -4419,3 +4419,35 @@ html body #conversations-page button.conversation-etiquetas__chip:hover {
         margin-left: auto !important;
     }
 }
+
+/* Vista previa del adjunto por enviar: mismo visor oscuro a pantalla completa. */
+html body .attachment-preview-modal--viewer.attachment-preview-modal--pending .attachment-preview-canvas--pending {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    padding: 24px !important;
+    overflow: hidden !important;
+    cursor: default !important;
+}
+
+html body .attachment-preview-modal--viewer.attachment-preview-modal--pending .attachment-preview-canvas--pending img {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: calc(100vh - 110px) !important;
+    object-fit: contain !important;
+    transform: none !important;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .5) !important;
+}
+
+/* Mensaje programado con error: el motivo, chico y en rojo. */
+html body #conversations-page .conversations-side__list .conversations-side__motivo {
+    display: block !important;
+    margin-top: 2px !important;
+    color: var(--alfa-danger, #ef4444) !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+}
