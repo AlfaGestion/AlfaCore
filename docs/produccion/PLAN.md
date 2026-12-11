@@ -1,0 +1,111 @@
+# Producción: pedidos, planificación y órdenes de producción
+
+Estado: **análisis y diseño, sin programar** (11/12/2026). Pedido del cliente de confitería (La Nueva): un informe de consumo del día contra el stock mínimo, órdenes de producción y que los pedidos entren en el cálculo.
+
+Pantallas de referencia: artefacto "Producción: pedidos, planificación y órdenes de producción (diseño)".
+
+## 1. Qué hay hoy (verificado)
+
+**Legacy (FrmOProduccion.frm, ClsCmnCptes.ActualizaStock):**
+- Existe el comprobante `OP` (Orden de producción, ES = E, sistema Producción) y `OT`. La pantalla tiene dos modos: *carga* y *confirmación*.
+- Al **confirmar** una OP se graba stock en dos pasadas: entra el producto terminado (+) y salen los insumos de la fórmula (−). Después se marca `FINALIZADA = 1` y `FECHAFINALIZACION`. Hay una opción "Invierte OP" (revierte los signos) y otra para generar OP de subproductos.
+- Una OP no confirmada es una **OP pendiente**: el legacy la cuenta como producción en camino.
+- **Cantidad sugerida** del legacy (por artículo): `stock − comprometido + OP pendientes`; si hay stock mínimo (`PuntoPedido`) sugiere llegar a ese mínimo. **Comprometido** = saldo de los pedidos sin entregar (`VT_V_MV_INSUMOS_SALDOSRM`).
+- Claves: `MODULOORDENDEPRODUCCION`, `TITORDENDEPRODUCCION` (menú D4020), `CARGAINSUMOSPRODUCCION`, `DESCARGAINSUMOSPRODUCCION`.
+
+**LANUEVA_PRUEBAS (base de pruebas del cliente):**
+- Ninguna OP cargada; `MODULOORDENDEPRODUCCION = NO`.
+- **Ningún artículo tiene stock mínimo** (`PuntoPedido` = 0 en los 2.819 activos). Nadie usa esa función hoy.
+- 103 artículos con fórmula; solo 1 con la marca de producción.
+- **El stock de los artículos producidos es muy negativo** (ej. artículo 224: −600.375; 225: −453.568) porque nunca se les dio ingreso. Un planificador que compara stock contra mínimo va a pedir fabricar todo hasta que se ordene el stock. La OP confirmada es justamente lo que lo corrige.
+- Pedidos (`NP`): 54 pendientes, 18 con fecha de entrega. Estados reales hoy: pendiente, finalizada (`FINALIZADA = 1`), anulada. Existen columnas sin uso: `FechaPreparacion` y, por línea, `CANTIDADPREPARADA`.
+- Mayor demanda en pedidos pendientes: Triples Jamón y Queso (71 u), Triples Surtidos (31), Triples Crudo y Queso (21), Pan Francés (15,6 kg), Promo Café + 2 Medialunas (13).
+
+## 2. Decisión de fondo: usar el comprobante OP del legacy
+
+**Recomendación:** la orden de producción de AlfaCore es el comprobante `OP` de siempre (`V_MV_CPTE` + `V_MV_CPTEINSUMOS` + `V_MV_STOCK`), con la misma numeración y la misma lógica de stock.
+- Alfa Gestión (VB6) las ve, las lista y las puede confirmar.
+- Los stocks y los informes existentes siguen siendo correctos.
+- Lo que el legacy no tiene (estados finos, vínculo con pedidos, sector, hora) va en tablas propias `PROD_*`, sin tocar columnas del legacy y sin FKs (criterio ya usado en `POS_*`).
+
+## 3. Cómo se calcula qué producir
+
+Por artículo y fecha de producción D (solo artículos con la marca de producción; los combos no se producen, se arman al vender):
+
+```
+Necesidad = pedidos que entregan en D (y días siguientes elegidos)
+          + venta esperada del mostrador
+          + reposición hasta el stock mínimo
+          − stock actual
+          − OP pendientes (ya planificadas)
+A producir = max(0, Necesidad), redondeado hacia arriba a la tanda del artículo
+```
+
+- **Pedidos:** líneas de NP no finalizadas ni anuladas con fecha de entrega. Un pedido de combo se abre en sus componentes (un nivel).
+- **Venta esperada:** promedio del mismo día de la semana en las últimas N semanas (ventas directas + unidades dentro de combos, que ya calcula el informe de estadística). Configurable y desactivable.
+- **Reposición:** stock mínimo (`PuntoPedido`, el mismo campo que ya usa el legacy) y máximo (`PuntoMaximo`).
+- **Insumos:** cada OP abre la fórmula y calcula las materias primas. El plan suma todas las OP del día y las compara con el stock de materias primas para avisar qué falta comprar.
+
+## 4. Estados
+
+**Pedido (NP)** — estado visible, guardado en `PROD_PEDIDO_ESTADO` (historial con usuario y hora). El legacy sigue con `FINALIZADA`/`ANULADA`:
+
+| Estado | Cuándo | Legacy |
+|---|---|---|
+| Nuevo | Recién cargado | pendiente |
+| Planificado | Todas sus líneas están cubiertas por stock o por una OP | pendiente |
+| En producción | Alguna OP que lo cubre está en curso | pendiente |
+| Listo | Producido y apartado para entregar | pendiente |
+| Entregado | Se facturó o retiró | `FINALIZADA = 1` |
+| Atrasado | La fecha/hora de entrega pasó y no está listo | (calculado) |
+| Anulado | | `ANULADA = 1` |
+
+**Orden de producción (OP):** Borrador (propuesta del planificador) → Planificada (OP pendiente) → En producción → Confirmada (graba stock, `FINALIZADA = 1`) → Anulada. Una OP confirmada con diferencias guarda cantidad pedida y cantidad real (merma).
+
+## 5. Tablas nuevas (prefijo `PROD_`)
+
+- `PROD_ARTICULO`: por artículo, unidades por tanda, sector, minutos de producción (opcional). El stock mínimo y máximo usan los campos del legacy.
+- `PROD_PLAN` / `PROD_PLAN_LINEA`: cada corrida del planificador (fecha, parámetros, propuesta y lo que el usuario cambió).
+- `PROD_OP`: una fila por OP del legacy con sector, estado fino, responsable, hora de inicio y fin, cantidad real.
+- `PROD_OP_PEDIDO`: qué pedidos (NP) y qué cantidad cubre cada OP.
+- `PROD_PEDIDO_ESTADO`: historial de estados del pedido.
+
+Claves de configuración (`TA_CONFIGURACION`, sin valores fijos en código): `PROD_SEMANAS_VENTA_ESPERADA`, `PROD_USA_VENTA_ESPERADA`, `PROD_DIAS_ANTICIPO_PLAN`, `PROD_HORA_CIERRE_PLAN`, `PROD_AVISO_LISTO_WHATSAPP`.
+
+## 6. Pantallas
+
+1. **Tablero de pedidos:** tablero por estado, filtro por fecha de entrega, tarjeta con cliente, hora, ítems, anticipo/saldo y señal de faltante de producción.
+2. **Plan de producción:** fecha, tabla por artículo (pedidos, venta esperada, mínimo, stock, OP en curso, a producir editable), panel de materias primas y botón "Generar órdenes". Incluye la pestaña **Consumo vs stock mínimo** (el informe pedido).
+3. **Orden de producción:** cabecera, productos, insumos calculados, pedidos que cubre, acciones Iniciar y Confirmar producción con cantidad real.
+4. **Obrador (tablet):** lista de OP del día con botones grandes: iniciar, terminar, cantidad real.
+
+## 7. Fases sugeridas
+
+| Fase | Entrega | Para qué |
+|---|---|---|
+| 0 | Reunión con el cliente (ver preguntas) y ordenar el stock | Sin stock confiable el plan no sirve |
+| 1 | Configuración por artículo + **informe de consumo vs stock mínimo** (solo lectura) | Primera entrega, pedida por el cliente, sin riesgo |
+| 2 | Tablero de pedidos con estados | Los pedidos pasan a ser visibles y gestionables |
+| 3 | Plan de producción (cálculo y propuesta) | Responde "cuántas unidades fabricar" |
+| 4 | OP: alta, confirmación y stock (mismo motor que el legacy) + vínculo con pedidos | Cierra el circuito y corrige el stock |
+| 5 | Pantalla de obrador, hoja impresa y aviso "pedido listo" por WhatsApp | Uso diario en la cocina |
+| 6 | Mejoras: merma, rendimiento, insumos a Compras, OP de subproductos | Según uso real |
+
+## 8. Preguntas para el cliente
+
+1. ¿La necesidad se calcula solo con pedidos y mínimo, o también con la venta esperada del mostrador?
+2. ¿Cuántos sectores u obradores hay (panadería, confitería, sándwiches) y quién produce en cada uno?
+3. ¿Tienen una tanda fija por producto (una bandeja de 24, un lote de 10 kg)?
+4. ¿Al confirmar la OP se descuentan las materias primas, o solo entra el producto?
+5. ¿Hasta qué hora se reciben pedidos para el día siguiente?
+6. ¿Quién confirma lo producido y desde qué dispositivo (tablet en la cocina)?
+7. ¿Qué hacemos con los artículos que hoy se fabrican al vender (pan francés descarga harina en la venta)? ¿Pasan a producción previa o quedan como están?
+8. ¿Quieren avisar al cliente por WhatsApp cuando el pedido está listo?
+9. ¿Hay un inventario inicial para dejar el stock en orden antes de arrancar?
+
+## 9. Riesgos
+
+- **Stock sucio:** sin inventario inicial el plan pide producir de más. Es el riesgo principal.
+- **Unidades:** hay fórmulas en kg y gramos; la unidad de la OP y la de los insumos deben convertirse con las equivalencias existentes.
+- **Un solo nivel de fórmula:** una OP que produce un artículo con subproducto necesita la OP de subproductos del legacy (fase 6).
+- **Convivencia con el POS:** los artículos con la marca de producción solo bajan stock propio al venderse; si no entra producción, el stock vuelve a quedar negativo.
