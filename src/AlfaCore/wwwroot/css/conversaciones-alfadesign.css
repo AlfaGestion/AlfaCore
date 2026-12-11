@@ -3420,3 +3420,85 @@ html body #conversations-page > .conversations-core-workspace {
     align-self: stretch !important;
     min-height: 0 !important;
 }
+
+/* Crear ticket: el pie (Guardar / Cancelar) fijo abajo de lado a lado; se desplaza solo el contenido.
+   Antes el pie era "pegajoso" sobre un diálogo que se desplazaba entero y tapaba el comentario. */
+html body .conversations-ticket-dialog {
+    padding: 20px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+
+html body .conversations-ticket-dialog > .panel-card__header {
+    position: static !important;
+    flex: none !important;
+}
+
+html body .conversations-ticket-dialog > .conversations-ticket-duplicates {
+    flex: 0 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+}
+
+html body .conversations-ticket-dialog > .tickets-from-conversation-form {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+}
+
+html body .conversations-ticket-dialog > .actions {
+    position: static !important;
+    flex: none !important;
+    align-self: stretch !important;
+    justify-content: flex-end !important;
+    display: flex !important;
+    gap: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 -20px -20px !important;
+    padding: 12px 20px !important;
+    backdrop-filter: none !important;
+}
+
+/* Asistente dentro del panel derecho: el cuadro "Hablá con la IA" ya no se corre hacia los costados
+   (sus márgenes negativos eran del panel viejo y desbordaban: aparecía una barra horizontal). */
+html body #conversations-page .conversations-side .conversations-ai-body {
+    overflow-x: hidden !important;
+}
+
+html body #conversations-page .conversations-side .conversations-ai-body .conversations-ai-composer {
+    margin: auto 0 0 !important;
+    padding: 10px 0 12px !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 34px !important;
+    gap: 6px 8px !important;
+}
+
+html body #conversations-page .conversations-side .conversations-ai-composer label {
+    grid-column: 1 / -1 !important;
+}
+
+html body #conversations-page .conversations-side .conversations-ai-composer textarea {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Charla con la IA: globos más anchos y sin mayúsculas en "Vos" / "IA". */
+html body #conversations-page .conversations-ai-chat__message {
+    max-width: 92% !important;
+    padding: 8px 10px !important;
+}
+
+html body #conversations-page .conversations-ai-chat__message > span {
+    text-transform: none !important;
+}
+
+/* Encabezado: los botones no se encogen por debajo de su texto (con poco ancho, "Asignarme" quedaba
+   con el texto pegado al borde); si no entran, bajan al renglón siguiente. */
+@media (min-width: 769px) {
+    html body #conversations-page .conversation-header-state > *,
+    html body #conversations-page .conversation-header-tools > * {
+        flex-shrink: 0 !important;
+    }
+}
