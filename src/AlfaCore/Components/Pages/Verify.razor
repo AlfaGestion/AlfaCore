@@ -123,20 +123,27 @@
                                 }
                             </div>
 
-                            @if (!string.IsNullOrWhiteSpace(_pruebaFeedback))
-                            {
-                                <p class="public-verify__feedback">@_pruebaFeedback</p>
-                            }
+                        }
 
-                            <div class="public-verify__actions">
+                        @if (!string.IsNullOrWhiteSpace(_pruebaFeedback))
+                        {
+                            <p class="public-verify__feedback" role="status">@_pruebaFeedback</p>
+                        }
+
+                        <div class="public-verify__actions">
+                            @if (_modulos.Count > 0)
+                            {
                                 <button type="button" class="btn btn--primary" disabled="@(_pruebaEnCurso || TotalSeleccionados == 0)" @onclick="IniciarPruebaAsync">
                                     @(_pruebaEnCurso ? "Activando..." : TotalSeleccionados == 0 ? "Elegí al menos un módulo" : $"Empezar prueba gratis ({TotalSeleccionados})")
                                 </button>
-                                <button type="button" class="btn btn--ghost" disabled="@_pruebaEnCurso" @onclick="() => _pruebaFinalizada = true">
-                                    Elegir más tarde
-                                </button>
-                            </div>
-                        }
+                            }
+                            @if (!_pruebaEnCurso)
+                            {
+                                <a href="/login" class="btn @(_modulos.Count > 0 ? "btn--ghost" : "btn--primary")">
+                                    @(_modulos.Count > 0 && string.IsNullOrWhiteSpace(_pruebaFeedback) ? "Elegir más tarde e iniciar sesión" : "Iniciar sesión")
+                                </a>
+                            }
+                        </div>
                     </div>
                 }
                 else
@@ -281,7 +288,7 @@
 
             if (mensajesError.Count > 0)
             {
-                _pruebaFeedback = string.Join(" ", mensajesError);
+                _pruebaFeedback = string.Join(" ", mensajesOk.Concat(mensajesError));
             }
             else
             {
