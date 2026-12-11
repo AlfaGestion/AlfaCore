@@ -10,6 +10,7 @@ public sealed class CarritoComprasService(
     ISessionService sessionService,
     IAppUserSessionService appUserSession,
     IInterfacesCatalogosService catalogosService,
+    IPedidosEmailService pedidosEmailService,
     CatalogoPedidoProcessingGuard pedidoProcessingGuard,
     ISaaSTenantRouteGuard tenantRouteGuard,
     IAppEventService appEvents) : ICarritoComprasService
@@ -445,6 +446,32 @@ public sealed class CarritoComprasService(
                         resultado.Total
                     },
                     token);
+
+                var emailAviso = (await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+                    "SELECT TOP (1) NULLIF(LTRIM(RTRIM(VALOR)), '') FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'PORTALCLIENTE_EMAIL_PEDIDOS';",
+                    cancellationToken: token)))?.Trim();
+                if (!string.IsNullOrWhiteSpace(emailAviso))
+                {
+                    try
+                    {
+                        var envio = await pedidosEmailService.EnviarConfirmacionPedidoAsync(new CatalogoPedidoEmailRequestDto
+                        {
+                            Pedido = resultado,
+                            EmailDestino = emailAviso,
+                            IdBase = request.IdBase,
+                            EsNotificacionInterna = true,
+                            UsarCuentaGlobal = true
+                        }, token);
+                        if (!envio.Enviado)
+                            await appEvents.LogErrorAsync(ModuleName, "NotificarNuevoPedido", new InvalidOperationException(envio.MensajeError ?? "No se pudo enviar el aviso."),
+                                "El pedido se registró, pero no se pudo enviar el aviso interno por email.", new { resultado.IdComprobanteTexto, Destinatario = emailAviso }, AppEventSeverity.Warning, token);
+                    }
+                    catch (Exception ex)
+                    {
+                        await appEvents.LogErrorAsync(ModuleName, "NotificarNuevoPedido", ex,
+                            "El pedido se registró, pero no se pudo enviar el aviso interno por email.", new { resultado.IdComprobanteTexto, Destinatario = emailAviso }, AppEventSeverity.Warning, token);
+                    }
+                }
 
                 return resultado;
             }

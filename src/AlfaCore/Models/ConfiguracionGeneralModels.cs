@@ -76,6 +76,7 @@ public sealed class ConfiguracionVentasPortalClienteDto
     public bool Catalogos { get; set; } = true;
     public bool Carrito { get; set; } = true;
     public bool Pedidos { get; set; } = true;
+    public string EmailNotificacionPedidos { get; set; } = string.Empty;
 }
 
 /// <summary>Catálogo de configuraciones ("Cfg") que usa el maestro de Artículos (Archivos > Maestros >

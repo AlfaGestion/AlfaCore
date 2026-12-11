@@ -14,11 +14,12 @@ namespace AlfaCore.Services;
 public sealed class PedidosEmailService(
     IConfiguration configuration,
     ISessionService sessionService,
+    ISaaSTenantRouteGuard tenantRouteGuard,
     IAppEventService appEvents) : IPedidosEmailService
 {
     private const string ModuleName = "CatalogosPedidoEmail";
 
-    private string ConnectionString => sessionService.GetConnectionString().Length > 0
+    private string SessionConnectionString => sessionService.GetConnectionString().Length > 0
         ? sessionService.GetConnectionString()
         : configuration.GetConnectionString("AlfaGestion")
           ?? throw new InvalidOperationException("No se configuró la cadena de conexión 'ConnectionStrings:AlfaGestion'.");
@@ -27,34 +28,34 @@ public sealed class PedidosEmailService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var to = (request.EmailDestino ?? string.Empty).Trim();
-        if (to.Length == 0)
+        var destinatarios = ParseDestinatarios(request.EmailDestino);
+        if (destinatarios.Count == 0)
             return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = "No se indicó un email de destino." };
 
-        try
+        foreach (var destinatario in destinatarios)
         {
-            _ = new MailAddress(to);
-        }
-        catch (FormatException)
-        {
-            return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = "El email indicado no tiene un formato válido." };
+            try { _ = new MailAddress(destinatario); }
+            catch (FormatException)
+            {
+                return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = $"El email '{destinatario}' no tiene un formato válido." };
+            }
         }
 
         IReadOnlyList<MailInfo> cuentas;
         string html;
         try
         {
-            await using var cn = new SqlConnection(ConnectionString);
+            await using var cn = new SqlConnection(ResolveConnectionString(request.IdBase));
             await cn.OpenAsync(ct);
 
-            cuentas = await ResolveMailAccountsAsync(cn, ct);
+            cuentas = await ResolveMailAccountsAsync(cn, request.UsarCuentaGlobal, ct);
             html = BuildPedidoHtml(request);
         }
         catch (InvalidOperationException ex)
         {
             await appEvents.LogErrorAsync(
                 ModuleName, "EnviarConfirmacionPedido", ex, ex.Message,
-                new { request.Pedido.IdComprobanteTexto, Destinatario = to },
+                new { request.Pedido.IdComprobanteTexto, Destinatario = string.Join(", ", destinatarios) },
                 AppEventSeverity.Warning, ct);
             return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = ex.Message };
         }
@@ -62,7 +63,7 @@ public sealed class PedidosEmailService(
         {
             await appEvents.LogErrorAsync(
                 ModuleName, "EnviarConfirmacionPedido", ex, "Fallo el envío de email de confirmación de pedido.",
-                new { request.Pedido.IdComprobanteTexto, Destinatario = to },
+                new { request.Pedido.IdComprobanteTexto, Destinatario = string.Join(", ", destinatarios) },
                 AppEventSeverity.Error, ct);
             return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = "No pudimos enviar el email de confirmación. Podés reintentar el envío más tarde." };
         }
@@ -81,7 +82,8 @@ public sealed class PedidosEmailService(
                     Body = html,
                     IsBodyHtml = true
                 };
-                message.To.Add(to);
+                foreach (var destinatario in destinatarios)
+                    message.To.Add(destinatario);
 
                 using var client = new SmtpClient(cuenta.Server, cuenta.Port)
                 {
@@ -99,7 +101,7 @@ public sealed class PedidosEmailService(
                 ultimoError = ex;
                 await appEvents.LogErrorAsync(
                     ModuleName, "EnviarConfirmacionPedido", ex, $"Fallo el envío con la cuenta {cuenta.From}.",
-                    new { request.Pedido.IdComprobanteTexto, Destinatario = to, Cuenta = cuenta.From },
+                    new { request.Pedido.IdComprobanteTexto, Destinatario = string.Join(", ", destinatarios), Cuenta = cuenta.From },
                     AppEventSeverity.Warning, ct);
             }
         }
@@ -107,10 +109,22 @@ public sealed class PedidosEmailService(
         await appEvents.LogErrorAsync(
             ModuleName, "EnviarConfirmacionPedido", ultimoError ?? new InvalidOperationException("Sin cuentas de envío disponibles."),
             "Fallo el envío de email de confirmación de pedido con todas las cuentas configuradas.",
-            new { request.Pedido.IdComprobanteTexto, Destinatario = to },
+            new { request.Pedido.IdComprobanteTexto, Destinatario = string.Join(", ", destinatarios) },
             AppEventSeverity.Error, ct);
         return new CatalogoPedidoEmailResultDto { Enviado = false, MensajeError = "No pudimos enviar el email de confirmación. Podés reintentar el envío más tarde." };
     }
+
+    private static IReadOnlyList<string> ParseDestinatarios(string? valor)
+        => (valor ?? string.Empty)
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private string ResolveConnectionString(int? idBase)
+        => idBase is > 0
+            ? tenantRouteGuard.GetRequiredConnection(idBase, "PedidosEmail").ConnectionString
+            : SessionConnectionString;
 
     public async Task<bool> EnviarRecuperacionClaveAsync(
         string emailDestino,
@@ -136,9 +150,9 @@ public sealed class PedidosEmailService(
         IReadOnlyList<MailInfo> cuentas;
         try
         {
-            await using var cn = new SqlConnection(ConnectionString);
+            await using var cn = new SqlConnection(SessionConnectionString);
             await cn.OpenAsync(ct);
-            cuentas = await ResolveMailAccountsAsync(cn, ct);
+            cuentas = await ResolveMailAccountsAsync(cn, false, ct);
         }
         catch (Exception ex)
         {
@@ -223,7 +237,9 @@ public sealed class PedidosEmailService(
     {
         var p = request.Pedido;
         var empresa = string.IsNullOrWhiteSpace(request.NombreEmpresa) ? string.Empty : $" - {request.NombreEmpresa.Trim()}";
-        return $"Pedido {p.Tc} {p.IdComprobanteTexto}{empresa}";
+        return request.EsNotificacionInterna
+            ? $"Nuevo pedido desde el Portal Cliente: {p.Tc} {p.IdComprobanteTexto}{empresa}"
+            : $"Pedido {p.Tc} {p.IdComprobanteTexto}{empresa}";
     }
 
     private static async Task<string> ReadConfigAsync(SqlConnection cn, string clave, CancellationToken ct)
@@ -251,10 +267,15 @@ public sealed class PedidosEmailService(
         return new MailInfo(server, smtpPort, account, password, enableSsl);
     }
 
-    private async Task<IReadOnlyList<MailInfo>> ResolveMailAccountsAsync(SqlConnection cn, CancellationToken ct)
+    private async Task<IReadOnlyList<MailInfo>> ResolveMailAccountsAsync(SqlConnection cn, bool usarCuentaGlobal, CancellationToken ct)
     {
-        var primaria = await ResolveMailConfigAsync(cn, ct);
+        var primaria = usarCuentaGlobal
+            ? ResolveGlobalMailConfig()
+            : await ResolveMailConfigAsync(cn, ct);
         var cuentas = new List<MailInfo> { primaria };
+
+        if (usarCuentaGlobal)
+            return cuentas;
 
         var cuenta2 = Fallback(await ReadConfigAsync(cn, "EMAIL_CTA_2", ct), "EMAIL_CTA_2");
         var password2 = Fallback(await ReadConfigAsync(cn, "EMAIL_PASS_2", ct), "EMAIL_PASS_2");
@@ -262,6 +283,26 @@ public sealed class PedidosEmailService(
             cuentas.Add(primaria with { From = cuenta2.Trim(), Password = password2.Trim() });
 
         return cuentas;
+    }
+
+    private MailInfo ResolveGlobalMailConfig()
+    {
+        var server = Fallback(string.Empty, "EMAIL_SERVER");
+        var port = Fallback(string.Empty, "EMAIL_PORT");
+        var account = Fallback(string.Empty, "EMAIL_CTA");
+        var password = Fallback(string.Empty, "EMAIL_PASS");
+        var ssl = Fallback(string.Empty, "EMAIL_SSL");
+
+        if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(port)
+            || string.IsNullOrWhiteSpace(account) || string.IsNullOrWhiteSpace(password))
+            throw new InvalidOperationException("Falta configurar la cuenta SMTP global (RegistroPublico:EmailServer, EmailPort, EmailAccount, EmailPassword).");
+        if (!int.TryParse(port, out var smtpPort) || smtpPort <= 0)
+            throw new InvalidOperationException("RegistroPublico:EmailPort no tiene un valor válido.");
+
+        var enableSsl = ssl.Equals("SI", StringComparison.OrdinalIgnoreCase)
+            || ssl.Equals("TRUE", StringComparison.OrdinalIgnoreCase)
+            || ssl.Equals("1", StringComparison.OrdinalIgnoreCase);
+        return new MailInfo(server, smtpPort, account, password, enableSsl);
     }
 
     // Mismas claves que usa CentralRegistrationService para el email de verificación de cuenta
@@ -307,13 +348,19 @@ public sealed class PedidosEmailService(
         if (!string.IsNullOrWhiteSpace(request.LogoUrlAbsoluta))
             sb.Append("<img src=\"").Append(E(request.LogoUrlAbsoluta)).Append("\" alt=\"").Append(E(request.NombreEmpresa))
               .Append("\" style=\"max-height:44px;max-width:220px;display:block;margin-bottom:10px;\" />");
-        sb.Append("<div style=\"font-size:20px;font-weight:700;\">Pedido recibido</div>");
+        sb.Append("<div style=\"font-size:20px;font-weight:700;\">")
+          .Append(request.EsNotificacionInterna ? "Nuevo pedido recibido" : "Pedido recibido")
+          .Append("</div>");
         sb.Append("<div style=\"font-size:13px;opacity:.9;margin-top:4px;\">Pedido ").Append(E(p.Tc)).Append(' ').Append(E(p.IdComprobanteTexto))
           .Append(" &middot; ").Append(p.Fecha.ToString("dd/MM/yyyy", ar)).Append("</div>");
         sb.Append("</div>");
 
         sb.Append("<div style=\"padding:20px 24px;\">");
-        sb.Append("<p style=\"font-size:14px;line-height:1.5;margin:0 0 16px;\">Recibimos tu pedido correctamente. A continuación encontrarás el detalle.</p>");
+        sb.Append("<p style=\"font-size:14px;line-height:1.5;margin:0 0 16px;\">")
+          .Append(request.EsNotificacionInterna
+              ? "Se registró un nuevo pedido desde el Portal Cliente. A continuación encontrarás el detalle."
+              : "Recibimos tu pedido correctamente. A continuación encontrarás el detalle.")
+          .Append("</p>");
         sb.Append("<div style=\"font-size:14px;margin-bottom:16px;\"><strong>Cliente:</strong> ").Append(E(p.RazonSocial)).Append(" (").Append(E(p.CodigoCliente)).Append(")</div>");
 
         sb.Append("<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;font-size:13px;\">");

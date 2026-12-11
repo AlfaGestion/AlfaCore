@@ -257,7 +257,8 @@ public sealed class ConfiguracionGeneralService(
                 ListaPrecios = MuestraSeccion(valores, "PORTALCLIENTE_MUESTRA_LISTAPRECIOS"),
                 Catalogos = MuestraSeccion(valores, "PORTALCLIENTE_MUESTRA_CATALOGOS"),
                 Carrito = MuestraSeccion(valores, "PORTALCLIENTE_MUESTRA_CARRITO"),
-                Pedidos = MuestraSeccion(valores, "PORTALCLIENTE_MUESTRA_PEDIDOS")
+                Pedidos = MuestraSeccion(valores, "PORTALCLIENTE_MUESTRA_PEDIDOS"),
+                EmailNotificacionPedidos = Get(valores, "PORTALCLIENTE_EMAIL_PEDIDOS")
             };
         }, "No se pudo cargar la configuración del Portal Cliente.", ct);
 
@@ -272,6 +273,7 @@ public sealed class ConfiguracionGeneralService(
             await SetConfigAsync(cn, "PORTALCLIENTE_MUESTRA_CATALOGOS", dto.Catalogos ? "SI" : "NO", token);
             await SetConfigAsync(cn, "PORTALCLIENTE_MUESTRA_CARRITO", dto.Carrito ? "SI" : "NO", token);
             await SetConfigAsync(cn, "PORTALCLIENTE_MUESTRA_PEDIDOS", dto.Pedidos ? "SI" : "NO", token);
+            await SetConfigAsync(cn, "PORTALCLIENTE_EMAIL_PEDIDOS", (dto.EmailNotificacionPedidos ?? string.Empty).Trim(), token);
         }, "No se pudo guardar la configuración del Portal Cliente.", ct);
 
     /// <summary>Sin configurar (clave inexistente/vacía) se interpreta "mostrar" -- así una
@@ -340,7 +342,7 @@ public sealed class ConfiguracionGeneralService(
     private static readonly string[] PortalClienteSeccionesClaves =
     [
         "PORTALCLIENTE_MUESTRA_CTACTE", "PORTALCLIENTE_MUESTRA_LISTAPRECIOS", "PORTALCLIENTE_MUESTRA_CATALOGOS",
-        "PORTALCLIENTE_MUESTRA_CARRITO", "PORTALCLIENTE_MUESTRA_PEDIDOS"
+        "PORTALCLIENTE_MUESTRA_CARRITO", "PORTALCLIENTE_MUESTRA_PEDIDOS", "PORTALCLIENTE_EMAIL_PEDIDOS"
     ];
 
     private static readonly string[] EmpresaClaves =

@@ -77,6 +77,17 @@
                 <i class="bi bi-receipt"></i> Pedidos
             </AlfaCheckbox>
         </div>
+        <div class="cfggral-grid" style="margin-top: 1rem;">
+            <div class="field cfggral-grid__wide">
+                <AlfaInput Label="Email para avisos de nuevos pedidos"
+                           Type="email"
+                           Value="@_portal.EmailNotificacionPedidos"
+                           ValueChanged="v => _portal.EmailNotificacionPedidos = v ?? string.Empty"
+                           MaxLength="150"
+                           Placeholder="pedidos@empresa.com, ventas@empresa.com" />
+                <small class="form-text">Recibe un aviso cada vez que un cliente confirma un pedido. Podés indicar varios emails separados por coma.</small>
+            </div>
+        </div>
     </section>
 
     <section class="panel-card cfgweb-preview-card">
@@ -169,6 +180,17 @@
         {
             try { _ = new System.Net.Mail.MailAddress(_empresa.EmailWeb.Trim()); }
             catch { _feedback = new AppUiMessage { Severity = AppUiFeedbackSeverity.Warning, Title = "Email inválido", Message = "Revisá el formato del email." }; return; }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_portal.EmailNotificacionPedidos))
+        {
+            var emails = _portal.EmailNotificacionPedidos
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var email in emails)
+            {
+                try { _ = new System.Net.Mail.MailAddress(email); }
+                catch { _feedback = new AppUiMessage { Severity = AppUiFeedbackSeverity.Warning, Title = "Email inválido", Message = $"Revisá el formato del email de avisos de pedidos: {email}." }; return; }
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(_empresa.SitioWeb) &&

@@ -23,6 +23,7 @@ public sealed class InterfacesCatalogosService(
     IHttpClientFactory httpClientFactory,
     CatalogoPedidoProcessingGuard pedidoProcessingGuard,
     ICompanyBrandingService companyBrandingService,
+    IPedidosEmailService pedidosEmailService,
     IArticuloPrecioResolverService? precioResolver = null) : IInterfacesCatalogosService
 {
     private const string ModuleName = "Interfaces";
@@ -1457,6 +1458,8 @@ public sealed class InterfacesCatalogosService(
                 },
                 ct);
 
+            await NotificarNuevoPedidoAsync(cn, request, resultado, ct);
+
             return resultado;
         }
         catch (InvalidOperationException)
@@ -1480,6 +1483,36 @@ public sealed class InterfacesCatalogosService(
         finally
         {
             pedidoProcessingGuard.Finish(request.IdInsert, codigoClienteSesion);
+        }
+    }
+
+    private async Task NotificarNuevoPedidoAsync(SqlConnection cn, CatalogoPedidoConfirmarRequestDto request,
+        CatalogoPedidoResultDto pedido, CancellationToken ct)
+    {
+        var emailAviso = (await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT TOP (1) NULLIF(LTRIM(RTRIM(VALOR)), '') FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'PORTALCLIENTE_EMAIL_PEDIDOS';",
+            cancellationToken: ct)))?.Trim();
+        if (string.IsNullOrWhiteSpace(emailAviso))
+            return;
+
+        try
+        {
+            var envio = await pedidosEmailService.EnviarConfirmacionPedidoAsync(new CatalogoPedidoEmailRequestDto
+            {
+                Pedido = pedido,
+                EmailDestino = emailAviso,
+                IdBase = request.IdBase,
+                EsNotificacionInterna = true,
+                UsarCuentaGlobal = true
+            }, ct);
+            if (!envio.Enviado)
+                await appEvents.LogErrorAsync(ModuleName, "NotificarNuevoPedido", new InvalidOperationException(envio.MensajeError ?? "No se pudo enviar el aviso."),
+                    "El pedido se registró, pero no se pudo enviar el aviso interno por email.", new { pedido.IdComprobanteTexto, Destinatario = emailAviso }, AppEventSeverity.Warning, ct);
+        }
+        catch (Exception ex)
+        {
+            await appEvents.LogErrorAsync(ModuleName, "NotificarNuevoPedido", ex,
+                "El pedido se registró, pero no se pudo enviar el aviso interno por email.", new { pedido.IdComprobanteTexto, Destinatario = emailAviso }, AppEventSeverity.Warning, ct);
         }
     }
 
