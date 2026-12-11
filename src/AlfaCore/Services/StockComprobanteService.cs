@@ -116,6 +116,7 @@ public sealed class StockComprobanteService : IStockComprobanteService
             var (insumos, pe) = filas > 0
                 ? await InsertarInsumosAsync(cn, tx, tc, id, ct)
                 : (0, "");
+            if (filas > 0) await QuitarStockPropioDeCombosAsync(cn, tx, tc, id, ct);
 
             if (transaccion is null) await tx.CommitAsync(ct);
             return new StockComprobanteResultado(filas > 0, filas > 0 ? "" : "El comprobante no tiene artículos que muevan stock.", filas, insumos, pe);
@@ -138,6 +139,7 @@ public sealed class StockComprobanteService : IStockComprobanteService
         if (!StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, clave, ct, tx), false))
             return StockComprobanteResultado.Omitido($"{clave} no está en SI.");
         var (insumos, pe) = await InsertarInsumosAsync(cn, tx, (tc ?? "").Trim(), (idComprobante ?? "").Trim(), ct);
+        await QuitarStockPropioDeCombosAsync(cn, tx, (tc ?? "").Trim(), (idComprobante ?? "").Trim(), ct);
         return insumos > 0
             ? new StockComprobanteResultado(true, "", 0, insumos, pe)
             : StockComprobanteResultado.Omitido("Ningún artículo del comprobante descarga insumos.");
@@ -199,6 +201,27 @@ public sealed class StockComprobanteService : IStockComprobanteService
                     @TcOrigen, @ComprobanteOrigen, @Origen, @UnidadNegocio, @Moneda, @Cotizacion);
             """, filasPe, tx, ct));
         return (filasPe.Count, pe);
+    }
+
+    /// <summary>
+    /// Un combo (rubro de COMBOS-RUBROS) cuyos componentes ya bajaron en el PE no lleva stock propio: se quita su fila del comprobante
+    /// para que no quede con saldo negativo. Solo si el PE de esa venta lo tiene como origen (ControladoPor); sin PE conserva su fila.
+    /// </summary>
+    private static async Task<int> QuitarStockPropioDeCombosAsync(SqlConnection cn, SqlTransaction tx, string tc, string id, CancellationToken ct)
+    {
+        var rubros = string.Join(",", ((await LeerConfigAsync(cn, StockComprobanteReglas.ClaveCombosRubros, ct, tx)) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (rubros.Length == 0) return 0;
+        return await cn.ExecuteAsync(Cmd("""
+            DELETE s
+            FROM dbo.V_MV_STOCK s
+            INNER JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = s.IDArticulo
+            WHERE s.TC = @Tc AND s.IDCOMPROBANTE = @Id
+              AND ',' + @Rubros + ',' LIKE '%,' + LTRIM(RTRIM(CONVERT(varchar(50), a.IDRUBRO))) + ',%'
+              AND EXISTS (SELECT 1 FROM dbo.V_MV_STOCK pe
+                          WHERE pe.TC = @TcPe AND pe.TC_Origen = @Tc AND pe.IdComprobante_Origen = @Id
+                            AND LTRIM(RTRIM(pe.ControladoPor)) = LTRIM(RTRIM(s.IDArticulo)));
+            """, new { Tc = tc, Id = id, Rubros = rubros, TcPe = StockComprobanteReglas.TcInsumos }, tx, ct));
     }
 
     private static async Task<string?> LeerConfigAsync(SqlConnection cn, string clave, CancellationToken ct, SqlTransaction? tx = null)

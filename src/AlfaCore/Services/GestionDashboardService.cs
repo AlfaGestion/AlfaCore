@@ -1999,14 +1999,14 @@ public sealed partial class GestionDashboardService(
     /// <summary>
     /// Unidades de cada componente que bajaron del stock porque se vendió un combo/pack: el PE de insumos que graba la venta
     /// (TC = PE, TC_Origen/IdComprobante_Origen = la venta, cantidad con el signo del comprobante, así que una NC resta).
-    /// Solo cuentan los PE de artículos cuyo rubro figura en ESTADISTICA-COMBOS-RUBROS: así la harina de una receta no se confunde
+    /// Solo cuentan los PE de artículos cuyo rubro figura en COMBOS-RUBROS: así la harina de una receta no se confunde
     /// con una venta. Los filtros son los mismos que los de las líneas de venta del ranking. Sin clave configurada devuelve vacío.
     /// </summary>
     private async Task<List<ConsumoEnCombo>> QueryVentasEnCombosAsync(SqlConnection cn, VentasDashboardFilters filters, CancellationToken ct)
     {
         var items = new List<ConsumoEnCombo>();
         string? rubros;
-        await using (var cfg = new SqlCommand("SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(varchar(max), ValorAux), ''), VALOR))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'ESTADISTICA-COMBOS-RUBROS'", cn))
+        await using (var cfg = new SqlCommand("SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(varchar(max), ValorAux), ''), VALOR))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'" + StockComprobanteReglas.ClaveCombosRubros + "'", cn))
             rubros = (await cfg.ExecuteScalarAsync(ct)) as string;
         rubros = string.Join(",", (rubros ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (rubros.Length == 0) return items;
