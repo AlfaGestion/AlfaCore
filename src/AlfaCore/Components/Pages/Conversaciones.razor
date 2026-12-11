@@ -5354,16 +5354,14 @@
             // El asistente arranca CERRADO (no auto-analiza ni sugiere para no gastar tokens en
             // conversaciones que el operador no necesita). Solo se reabre solo si el operador lo
             // había dejado abierto la última vez (respeta su elección). Si no, lo abre con el ✨.
-            // Panel derecho: en computadora arranca abierto salvo que el operador lo haya cerrado.
+            // Panel derecho (contexto): en computadora SIEMPRE arranca abierto (pedido 11/12/2026).
+            // Si el operador lo cierra con la X, queda cerrado solo hasta que vuelva a entrar.
             {
-                string? sidePref = null;
                 var wide = false;
-                try { sidePref = await JS.InvokeAsync<string>("localStorage.getItem", SidePanelOpenStorageKey); }
-                catch { }
                 try { wide = await JS.InvokeAsync<bool>("conversacionesUi.isWideScreen"); }
                 catch { }
 
-                if (wide && sidePref != "0")
+                if (wide)
                 {
                     _sidePanelOpen = true;
                     StateHasChanged();
