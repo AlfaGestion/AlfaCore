@@ -346,96 +346,53 @@
         </section>
 
         <section class="panel-card conversations-filters desktop-only" @onclick:stopPropagation style="position:relative;z-index:500;">
-            <div class="conversations-canal">
+            @* Barra como el prototipo: "Bandeja" + buscador a la izquierda; cuentas, técnico, actualizar y
+               "Nueva conversación" a la derecha. Los canales pasaron a solapas arriba de la lista. *@
+            <h2 class="conversations-toolbar__title">Bandeja</h2>
+            @RenderInboxTools("conv-inbox-search", "conversations-toolbar__search")
+            <span class="conversations-toolbar__spacer" aria-hidden="true"></span>
+            @if (AccessibleWhatsAppInboxNumeros.Count > 0 && (_canalActivo == "SOCIAL" || _canalActivo == "WHATSAPP"))
+            {
+                var cuentaActual = AccessibleWhatsAppInboxNumeros.FirstOrDefault(x => x.IdNumero == _whatsAppInboxNumeroId);
                 <div class="conversations-mode-select">
                     <button type="button"
-                            popovertarget="conversations-canal-menu"
-                            onclick="conversacionesUi.positionCanalMenu(this)"
-                            class="conversations-filter-pill conversations-filter-pill--dropdown @(IsSocialCanalActive ? "is-active" : string.Empty)"
+                            popovertarget="conversations-cuentas-menu"
+                            onclick="conversacionesUi.positionFilterMenu(this, 'conversations-cuentas-menu')"
+                            class="conversations-filter-pill conversations-filter-pill--dropdown @(cuentaActual is not null ? "is-active" : string.Empty)"
                             aria-haspopup="listbox"
-                            aria-label="Filtro de mensajes">
-                        <i class="bi @GetCurrentCanalSocialIcon()"></i>
-                        @GetCurrentCanalSocialLabel()
+                            title="Cuenta de WhatsApp">
+                        <i class="bi bi-chat"></i>
+                        @(cuentaActual is null ? "Todas las cuentas" : ShortenWhatsAppNumeroName(GetWhatsAppSendNumeroLabel(cuentaActual)))
                         <i class="bi bi-chevron-down conversations-mode-caret" style="display:inline-flex;"></i>
                     </button>
-                    <div id="conversations-canal-menu" popover="auto" role="listbox" class="conversations-popover-menu">
-                        @foreach (var canal in _canalSocialOptions)
+                    <div id="conversations-cuentas-menu" popover="auto" role="listbox" class="conversations-popover-menu">
+                        <button type="button"
+                                popovertarget="conversations-cuentas-menu"
+                                popovertargetaction="hide"
+                                class="conversation-header-state__option @(_whatsAppInboxNumeroId is null ? "is-active" : string.Empty)"
+                                @onclick='() => _canalActivo == "WHATSAPP" ? SelectWhatsAppInboxNumeroAsync(null) : Task.CompletedTask'
+                                role="option"
+                                aria-selected="@(_whatsAppInboxNumeroId is null)">
+                            <i class="bi bi-chat"></i> Todas las cuentas
+                        </button>
+                        @foreach (var numero in AccessibleWhatsAppInboxNumeros)
                         {
-                            var isCurrent = canal.Value == _canalActivo;
-                            if (canal.Value == "WHATSAPP")
-                            {
-                                <button type="button"
-                                        popovertarget="conversations-canal-menu"
-                                        popovertargetaction="hide"
-                                        class="conversation-header-state__option @(isCurrent && _whatsAppInboxNumeroId is null ? "is-active" : string.Empty)"
-                                        @onclick="() => SelectWhatsAppInboxNumeroAsync(null)"
-                                        role="option"
-                                        aria-selected="@(isCurrent && _whatsAppInboxNumeroId is null)"
-                                        title="WhatsApp - todas las cuentas">
-                                    <i class="bi @canal.Icono"></i> WhatsApp
-                                </button>
-                                @if (AccessibleWhatsAppInboxNumeros.Count > 0)
-                                {
-                                    <div class="conversations-canal-suboptions" role="group" aria-label="Cuentas de WhatsApp">
-                                        @foreach (var numero in AccessibleWhatsAppInboxNumeros)
-                                        {
-                                            var isNumeroCurrent = _canalActivo == "WHATSAPP" && _whatsAppInboxNumeroId == numero.IdNumero;
-                                            <button type="button"
-                                                    popovertarget="conversations-canal-menu"
-                                                    popovertargetaction="hide"
-                                                    class="conversation-header-state__option conversations-canal-suboption @(isNumeroCurrent ? "is-active" : string.Empty)"
-                                                    @onclick="() => SelectWhatsAppInboxNumeroAsync(numero.IdNumero)"
-                                                    role="option"
-                                                    aria-selected="@isNumeroCurrent"
-                                                    title="@GetWhatsAppSendNumeroLabel(numero)">
-                                                <i class="bi @(IsWhatsAppWebNumero(numero) ? "bi-qr-code" : "bi-cloud-check")"></i>
-                                                @ShortenWhatsAppNumeroName(GetWhatsAppSendNumeroLabel(numero))
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                            }
-                            else
-                            {
-                                <button type="button"
-                                        popovertarget="conversations-canal-menu"
-                                        popovertargetaction="hide"
-                                        class="conversation-header-state__option @(isCurrent ? "is-active" : string.Empty)"
-                                        @onclick="() => ChangeCanalAsync(canal.Value)"
-                                        role="option"
-                                        aria-selected="@isCurrent">
-                                    <i class="bi @canal.Icono"></i> @canal.Label
-                                </button>
-                            }
+                            var isNumeroCurrent = _whatsAppInboxNumeroId == numero.IdNumero;
+                            <button type="button"
+                                    popovertarget="conversations-cuentas-menu"
+                                    popovertargetaction="hide"
+                                    class="conversation-header-state__option @(isNumeroCurrent ? "is-active" : string.Empty)"
+                                    @onclick="() => SelectWhatsAppInboxNumeroAsync(numero.IdNumero)"
+                                    role="option"
+                                    aria-selected="@isNumeroCurrent"
+                                    title="@GetWhatsAppSendNumeroLabel(numero)">
+                                <i class="bi @(IsWhatsAppWebNumero(numero) ? "bi-qr-code" : "bi-whatsapp")"></i>
+                                @ShortenWhatsAppNumeroName(GetWhatsAppSendNumeroLabel(numero))
+                            </button>
                         }
                     </div>
                 </div>
-                <button type="button"
-                        class="conversations-filter-pill conversations-filter-pill--mercadolibre @(_canalActivo == "MERCADOLIBRE" ? "is-active" : string.Empty)"
-                        @onclick='() => ChangeCanalAsync("MERCADOLIBRE")'
-                        title="Mercado Libre">
-                    <i class="bi bi-bag-fill"></i>
-                </button>
-                <button type="button"
-                        class="conversations-filter-pill @(_canalActivo == "INTERNO" ? "is-active" : string.Empty)"
-                        @onclick='() => ChangeCanalAsync("INTERNO")'
-                        title="Chat interno">
-                    <i class="bi bi-people-fill"></i>
-                </button>
-                @if (_canalActivo == "INTERNO")
-                {
-                    <button type="button" class="btn btn--primary btn--sm" @onclick='() => _showNuevoHilo = true'>
-                        <i class="bi bi-plus-circle-fill"></i> Nuevo hilo
-                    </button>
-                }
-                @if (_canalActivo == "MERCADOLIBRE")
-                {
-                    <button type="button" class="btn btn--primary btn--sm conversations-sync-meli-button" @onclick="SyncMercadoLibreQuestionsAsync" disabled="@(_syncingMercadoLibre || _loadingInbox)">
-                        <i class="bi bi-arrow-repeat"></i> Sincronizar
-                    </button>
-                }
-            </div>
-
+            }
             <div class="conversations-mode-select">
                 <button type="button"
                         popovertarget="conversations-mode-menu"
@@ -463,6 +420,28 @@
                     </select>
                 </div>
             </div>
+
+            <button type="button" class="conversations-toolbar__icon" @onclick="RecargarAsync" disabled="@(_loadingInbox || _loadingConversation)" title="Actualizar" aria-label="Actualizar">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+            @if (_canalActivo == "INTERNO")
+            {
+                <button type="button" class="btn btn--primary btn--sm conversations-toolbar__new" @onclick='() => _showNuevoHilo = true'>
+                    <i class="bi bi-plus-lg"></i> Nuevo hilo
+                </button>
+            }
+            else if (_canalActivo == "MERCADOLIBRE")
+            {
+                <button type="button" class="btn btn--primary btn--sm conversations-toolbar__new conversations-sync-meli-button" @onclick="SyncMercadoLibreQuestionsAsync" disabled="@(_syncingMercadoLibre || _loadingInbox)">
+                    <i class="bi bi-arrow-repeat"></i> Sincronizar
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn btn--primary btn--sm conversations-toolbar__new" @onclick="OpenNewWhatsAppConversation">
+                    <i class="bi bi-plus-lg"></i> Nueva conversación
+                </button>
+            }
 
             <div class="conversations-filters__fields">
                 <div class="field">
@@ -752,117 +731,35 @@
                     </div>
                 </div>
 
-                <div class="conversations-inbox-tools @(_etiquetasConversacion.Count > 0 ? "has-tag-filter" : string.Empty)" @onclick:stopPropagation>
-                    <div class="conversations-inbox-search">
-                        <div class="conversations-inbox-searchbox">
-                            <i class="bi bi-search"></i>
-                            <input id="conv-inbox-search"
-                                   type="text"
-                                   placeholder="Buscar conversación o mensaje..."
-                                   value="@_filters.Search"
-                                   @oninput="HandleSearchInputAsync"
-                                   @onkeydown="HandleSearchEnter"
-                                   @onfocus="HandleSearchFocusAsync" />
-                        </div>
+                @* El buscador va en la barra de arriba en la computadora (como el prototipo); acá queda para el celular. *@
+                @RenderInboxTools("conv-inbox-search-movil", "mobile-only")
 
-                        @if (_showContactSuggestions)
-                        {
-                            <button type="button"
-                                    class="conversations-contact-suggest-backdrop"
-                                    aria-label="Cerrar sugerencias"
-                                    @onclick="CloseContactSuggestions"></button>
-                            <div class="conversations-contact-suggest">
-                                @if (_loadingContactSuggestions)
-                                {
-                                    <div class="conversations-contact-suggest__state">
-                                        <i class="bi bi-hourglass-split"></i>
-                                        <span>Buscando contactos...</span>
-                                    </div>
-                                }
-                                else if (_conversationSuggestions.Count > 0 || _contactSuggestions.Count > 0)
-                                {
-                                    @if (_conversationSuggestions.Count > 0)
-                                    {
-                                        <div class="conversations-contact-suggest__header">
-                                            <span>Coincidencias encontradas</span>
-                                        </div>
-                                        @foreach (var conversation in _conversationSuggestions)
-                                        {
-                                            <div class="conversations-contact-suggest__item">
-                                                <div class="conversations-contact-suggest__main">
-                                                    <strong>@GetDisplayName(conversation)</strong>
-                                                    <small>@DisplayOrFallback(conversation.TelefonoWhatsApp)</small>
-                                                </div>
-                                                <div class="conversations-contact-suggest__actions">
-                                                    <button type="button" class="btn btn--primary btn--sm" @onclick="() => SelectConversationFromSuggestionAsync(conversation.IdConversacion)">
-                                                        <i class="bi bi-chat-dots"></i> Conversar
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        }
-                                    }
-                                    @if (_contactSuggestions.Count > 0)
-                                    {
-                                        <div class="conversations-contact-suggest__header">
-                                            <span>Contactos encontrados</span>
-                                        </div>
-                                        @foreach (var contact in _contactSuggestions)
-                                        {
-                                            var phone = GetContactPhone(contact);
-                                            <div class="conversations-contact-suggest__item">
-                                                <div class="conversations-contact-suggest__main">
-                                                    <strong>@contact.NombreApellido</strong>
-                                                    <span>@DisplayOrFallback(contact.Cargo)</span>
-                                                    <small>@DisplayOrFallback(phone, contact.Email)</small>
-                                                </div>
-                                                <div class="conversations-contact-suggest__actions">
-                                                    <button type="button" class="btn btn--primary btn--sm" disabled="@string.IsNullOrWhiteSpace(phone)" @onclick="() => OpenWhatsAppForContactAsync(contact)">
-                                                        <i class="bi bi-chat-dots"></i> Conversar
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    <div class="conversations-contact-suggest__state">
-                                        <i class="bi bi-search"></i>
-                                        <span>No encontramos coincidencias para esa búsqueda.</span>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    </div>
-                    @if (_etiquetasConversacion.Count > 0)
+                @* Solapas de canal arriba de la lista (como el prototipo). *@
+                <div class="conversations-channel-tabs" role="tablist" aria-label="Canal">
+                    @foreach (var canal in _canalSocialOptions)
                     {
-                        // Botón chico al lado del buscador: solo el ícono, o el nombre de la etiqueta elegida con una X para quitarla.
-                        // El select queda transparente encima, así se abre la lista nativa al tocarlo.
-                        var etiquetaFiltro = _etiquetasConversacion.FirstOrDefault(x => x.IdEtiqueta == _filters.IdEtiqueta);
-                        <div class="conversations-tag-filter @(etiquetaFiltro is not null ? "is-active" : string.Empty)"
-                             title="@(etiquetaFiltro is null ? "Filtrar por etiqueta" : $"Filtrando por {etiquetaFiltro.Nombre}")"
-                             style="@(etiquetaFiltro is null ? null : $"--etiqueta-color:{GetEtiquetaColor(etiquetaFiltro)}")">
-                            <i class="bi bi-tags"></i>
-                            @if (etiquetaFiltro is not null)
+                        var canalValue = canal.Value;
+                        var esActual = _canalActivo == canalValue;
+                        <button type="button" role="tab" aria-selected="@esActual" title="@canal.Label"
+                                class="conversations-channel-tab conversations-channel-tab--@canalValue.ToLowerInvariant() @(esActual ? "is-active" : string.Empty)"
+                                @onclick="() => ChangeCanalAsync(canalValue)">
+                            <i class="bi @canal.Icono"></i>
+                            @if (canalValue == "SOCIAL")
                             {
-                                <span class="conversations-tag-filter__nombre">@etiquetaFiltro.Nombre</span>
+                                <span>@canal.Label</span>
                             }
-                            <select aria-label="Filtrar por etiqueta"
-                                    value="@(_filters.IdEtiqueta?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)"
-                                    @onchange="HandleEtiquetaFilterChangedAsync">
-                                <option value="">Todas las etiquetas</option>
-                                @foreach (var etiqueta in _etiquetasConversacion)
-                                {
-                                    <option value="@etiqueta.IdEtiqueta">@etiqueta.Nombre</option>
-                                }
-                            </select>
-                            @if (etiquetaFiltro is not null)
-                            {
-                                <button type="button" class="conversations-tag-filter__quitar" aria-label="Quitar filtro de etiqueta" title="Quitar filtro"
-                                        @onclick="ClearEtiquetaFilterAsync"><i class="bi bi-x-lg"></i></button>
-                            }
-                        </div>
+                        </button>
                     }
+                    <button type="button" role="tab" aria-selected="@(_canalActivo == "MERCADOLIBRE")" title="Mercado Libre"
+                            class="conversations-channel-tab conversations-channel-tab--mercadolibre @(_canalActivo == "MERCADOLIBRE" ? "is-active" : string.Empty)"
+                            @onclick='() => ChangeCanalAsync("MERCADOLIBRE")'>
+                        <i class="bi bi-bag-fill"></i>
+                    </button>
+                    <button type="button" role="tab" aria-selected="@(_canalActivo == "INTERNO")" title="Chat interno"
+                            class="conversations-channel-tab conversations-channel-tab--interno @(_canalActivo == "INTERNO" ? "is-active" : string.Empty)"
+                            @onclick='() => ChangeCanalAsync("INTERNO")'>
+                        <i class="bi bi-people-fill"></i>
+                    </button>
                 </div>
 
                 <div class="conversations-mode-chips desktop-only" role="group" aria-label="Filtro de conversaciones">
@@ -1068,11 +965,9 @@
                     @if (_inboxTotal > 0)
                     {
                         <div class="conversations-list__pager" aria-label="Paginación de conversaciones">
-                            <span class="conversations-list__pager-range desktop-only">
-                                @InboxRangeStart–@InboxRangeEnd de @_inboxTotal
-                            </span>
-                            <span class="conversations-list__pager-range mobile-only">
-                                Página @InboxPageNumber de @InboxTotalPages
+                            @* Como el prototipo: cuántas hay a la izquierda; "‹ Página 1 de 3 ›" a la derecha. *@
+                            <span class="conversations-list__pager-range" title="Mostrando @InboxRangeStart–@InboxRangeEnd">
+                                @(_inboxTotal == 1 ? "1 conversación" : $"{_inboxTotal:N0} conversaciones")
                             </span>
                             <div class="conversations-list__pager-actions">
                                 <button type="button"
@@ -1082,15 +977,14 @@
                                         @onclick="GoToPreviousInboxPageAsync"
                                         disabled="@(!InboxHasPrevPage || _loadingInbox)">
                                     <i class="bi bi-chevron-left"></i>
-                                    <span class="desktop-only">Anterior</span>
                                 </button>
+                                <span class="conversations-list__pager-page">Página @InboxPageNumber de @InboxTotalPages</span>
                                 <button type="button"
                                         class="btn btn--ghost btn--sm"
                                         title="Página siguiente"
                                         aria-label="Página siguiente"
                                         @onclick="GoToNextInboxPageAsync"
                                         disabled="@(!InboxHasNextPage || _loadingInbox)">
-                                    <span class="desktop-only">Siguiente</span>
                                     <i class="bi bi-chevron-right"></i>
                                 </button>
                             </div>
@@ -1234,6 +1128,10 @@
                                     else
                                     {
                                         <h3 class="panel-card__title">@GetConversationHeader(_selectedConversation)</h3>
+                                        @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo))
+                                        {
+                                            <span class="conversation-title-editor__code" title="Código de cliente">@_selectedConversation.ClienteCodigo.Trim()</span>
+                                        }
                                         <button type="button"
                                                 class="btn btn--ghost btn--sm conversation-title-editor__button"
                                                 title="Editar nombre"
@@ -1519,6 +1417,7 @@
                                         aria-haspopup="listbox"
                                         aria-expanded="@_showStatusMenu"
                                         aria-label="Cambiar estado">
+                                    <span class="conversation-header-state__dot" data-tono="@GetStatusTone(_statusCode)" aria-hidden="true"></span>
                                     <span>@GetCurrentStatusDescription()</span>
                                     <i class="bi bi-chevron-down"></i>
                                 </button>
@@ -3828,17 +3727,13 @@
 @if (_previewAttachment is not null)
 {
     <div class="attachment-preview-overlay" @onclick="CloseAttachmentPreview">
-        <div class="attachment-preview-modal" @onclick:stopPropagation>
+        <div class="attachment-preview-modal attachment-preview-modal--viewer" @onclick:stopPropagation>
             <header class="attachment-preview-header">
-                <span>@GetAttachmentLabel(_previewAttachment)</span>
+                <div class="attachment-preview-title">
+                    <span>@GetAttachmentLabel(_previewAttachment)</span>
+                    <small>@GetPreviewSubtitle(_previewAttachment)</small>
+                </div>
                 <div class="attachment-preview-actions">
-                    <a class="attachment-preview-action"
-                       href="@GetAttachmentDownloadUrl(_previewAttachment)"
-                       download="@GetAttachmentDownloadName(_previewAttachment)"
-                       title="Descargar"
-                       aria-label="Descargar">
-                        <i class="bi bi-download"></i>
-                    </a>
                     @if (IsPreviewZoomableAttachment(_previewAttachment))
                     {
                         <button type="button" class="attachment-preview-action" @onclick="ZoomPreviewOut" title="Alejar" aria-label="Alejar">
@@ -3859,7 +3754,15 @@
                                 <i class="bi bi-arrow-clockwise"></i>
                             </button>
                         }
+                        <span class="attachment-preview-sep" aria-hidden="true"></span>
                     }
+                    <a class="attachment-preview-action"
+                       href="@GetAttachmentDownloadUrl(_previewAttachment)"
+                       download="@GetAttachmentDownloadName(_previewAttachment)"
+                       title="Descargar"
+                       aria-label="Descargar">
+                        <i class="bi bi-download"></i>
+                    </a>
                     <button type="button" class="attachment-preview-action" @onclick="CloseAttachmentPreview" title="Cerrar" aria-label="Cerrar">
                         <i class="bi bi-x-lg"></i>
                     </button>
@@ -4419,6 +4322,147 @@
         }
     }
 
+    /// <summary>
+    /// Buscador de la bandeja con sus sugerencias y el filtro de etiqueta. Se dibuja en la barra de arriba
+    /// (computadora, como el prototipo) y dentro de la lista (celular).
+    /// </summary>
+    private RenderFragment RenderInboxTools(string inputId, string extraClass) => __builder =>
+    {
+        <div class="conversations-inbox-tools @extraClass @(_etiquetasConversacion.Count > 0 ? "has-tag-filter" : string.Empty)" @onclick:stopPropagation>
+            <div class="conversations-inbox-search">
+                <div class="conversations-inbox-searchbox">
+                    <i class="bi bi-search"></i>
+                    <input id="@inputId"
+                           type="text"
+                           placeholder="Buscar conversación o mensaje..."
+                           value="@_filters.Search"
+                           @oninput="HandleSearchInputAsync"
+                           @onkeydown="HandleSearchEnter"
+                           @onfocus="HandleSearchFocusAsync" />
+                </div>
+
+                @if (_showContactSuggestions)
+                {
+                    <button type="button"
+                            class="conversations-contact-suggest-backdrop"
+                            aria-label="Cerrar sugerencias"
+                            @onclick="CloseContactSuggestions"></button>
+                    <div class="conversations-contact-suggest">
+                        @if (_loadingContactSuggestions)
+                        {
+                            <div class="conversations-contact-suggest__state">
+                                <i class="bi bi-hourglass-split"></i>
+                                <span>Buscando contactos...</span>
+                            </div>
+                        }
+                        else if (_conversationSuggestions.Count > 0 || _contactSuggestions.Count > 0)
+                        {
+                            @if (_conversationSuggestions.Count > 0)
+                            {
+                                <div class="conversations-contact-suggest__header">
+                                    <span>Coincidencias encontradas</span>
+                                </div>
+                                @foreach (var conversation in _conversationSuggestions)
+                                {
+                                    <div class="conversations-contact-suggest__item">
+                                        <div class="conversations-contact-suggest__main">
+                                            <strong>@GetDisplayName(conversation)</strong>
+                                            <small>@DisplayOrFallback(conversation.TelefonoWhatsApp)</small>
+                                        </div>
+                                        <div class="conversations-contact-suggest__actions">
+                                            <button type="button" class="btn btn--primary btn--sm" @onclick="() => SelectConversationFromSuggestionAsync(conversation.IdConversacion)">
+                                                <i class="bi bi-chat-dots"></i> Conversar
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            }
+                            @if (_contactSuggestions.Count > 0)
+                            {
+                                <div class="conversations-contact-suggest__header">
+                                    <span>Contactos encontrados</span>
+                                </div>
+                                @foreach (var contact in _contactSuggestions)
+                                {
+                                    var phone = GetContactPhone(contact);
+                                    <div class="conversations-contact-suggest__item">
+                                        <div class="conversations-contact-suggest__main">
+                                            <strong>@contact.NombreApellido</strong>
+                                            <span>@DisplayOrFallback(contact.Cargo)</span>
+                                            <small>@DisplayOrFallback(phone, contact.Email)</small>
+                                        </div>
+                                        <div class="conversations-contact-suggest__actions">
+                                            <button type="button" class="btn btn--primary btn--sm" disabled="@string.IsNullOrWhiteSpace(phone)" @onclick="() => OpenWhatsAppForContactAsync(contact)">
+                                                <i class="bi bi-chat-dots"></i> Conversar
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        }
+                        else
+                        {
+                            <div class="conversations-contact-suggest__state">
+                                <i class="bi bi-search"></i>
+                                <span>No encontramos coincidencias para esa búsqueda.</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @if (_etiquetasConversacion.Count > 0)
+            {
+                // Botón chico al lado del buscador: solo el ícono, o el nombre de la etiqueta elegida con una X para quitarla.
+                // El select queda transparente encima, así se abre la lista nativa al tocarlo.
+                var etiquetaFiltro = _etiquetasConversacion.FirstOrDefault(x => x.IdEtiqueta == _filters.IdEtiqueta);
+                <div class="conversations-tag-filter @(etiquetaFiltro is not null ? "is-active" : string.Empty)"
+                     title="@(etiquetaFiltro is null ? "Filtrar por etiqueta" : $"Filtrando por {etiquetaFiltro.Nombre}")"
+                     style="@(etiquetaFiltro is null ? null : $"--etiqueta-color:{GetEtiquetaColor(etiquetaFiltro)}")">
+                    <i class="bi bi-tags"></i>
+                    @if (etiquetaFiltro is not null)
+                    {
+                        <span class="conversations-tag-filter__nombre">@etiquetaFiltro.Nombre</span>
+                    }
+                    <select aria-label="Filtrar por etiqueta"
+                            value="@(_filters.IdEtiqueta?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)"
+                            @onchange="HandleEtiquetaFilterChangedAsync">
+                        <option value="">Todas las etiquetas</option>
+                        @foreach (var etiqueta in _etiquetasConversacion)
+                        {
+                            <option value="@etiqueta.IdEtiqueta">@etiqueta.Nombre</option>
+                        }
+                    </select>
+                    @if (etiquetaFiltro is not null)
+                    {
+                        <button type="button" class="conversations-tag-filter__quitar" aria-label="Quitar filtro de etiqueta" title="Quitar filtro"
+                                @onclick="ClearEtiquetaFilterAsync"><i class="bi bi-x-lg"></i></button>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    /// <summary>Debajo del nombre en el visor: quién lo mandó, cuándo y "3 de 5" (como el prototipo).</summary>
+    private string GetPreviewSubtitle(ConversacionAdjuntoDto adjunto)
+    {
+        var partes = new List<string>();
+        var mensaje = _messages.FirstOrDefault(m => m.IdMensaje == adjunto.IdMensaje);
+        if (mensaje is not null)
+        {
+            partes.Add(string.Equals(mensaje.Direction, "ENTRANTE", StringComparison.OrdinalIgnoreCase)
+                ? "Lo envió el cliente"
+                : $"Lo envió {GetMessageAuthor(mensaje)}");
+            partes.Add(FormatShortDate(mensaje.FechaHora));
+        }
+
+        var galeria = PreviewGallery;
+        var posicion = galeria.ToList().FindIndex(x => x.IdAdjunto == adjunto.IdAdjunto);
+        if (galeria.Count > 1 && posicion >= 0)
+            partes.Add($"{posicion + 1} de {galeria.Count}");
+
+        return string.Join(" · ", partes);
+    }
+
     private sealed record SideFileItem(ConversacionAdjuntoDto Adjunto, DateTime Fecha, bool DelCliente);
 
     private List<SideFileItem> SideFiles(bool soloCliente)
@@ -4894,6 +4938,15 @@
             : _inbox;
     private bool ShouldShowMercadoLibreThreadPicker
         => false;
+    /// <summary>Color del puntito del estado (como el prototipo): abierta azul, cerrada gris, el resto amarillo.</summary>
+    private string GetStatusTone(string codigoEstado)
+    {
+        var estado = _states.FirstOrDefault(x => string.Equals(x.CodigoEstado, codigoEstado, StringComparison.OrdinalIgnoreCase));
+        if (estado?.EsCerrado == true)
+            return "cerrada";
+        return string.Equals(codigoEstado, "ABIERTA", StringComparison.OrdinalIgnoreCase) ? "abierta" : "gestion";
+    }
+
     private IReadOnlyList<ConversacionEstadoOptionDto> HeaderStatusOptions
         => _states
             .Where(x => !x.EsCerrado || string.Equals(x.CodigoEstado, _statusCode, StringComparison.OrdinalIgnoreCase))

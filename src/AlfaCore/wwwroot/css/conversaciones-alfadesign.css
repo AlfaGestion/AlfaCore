@@ -2283,9 +2283,47 @@ html body #conversations-page .conversation-header-tools .conversations-context-
         margin-top: 8px !important;
     }
 
+    /* "Enviar desde" en el mismo renglón que Responder / Nota interna, a la derecha (como el prototipo). */
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-composer__tabs {
+        grid-row: 1 !important;
+        justify-self: start !important;
+        width: auto !important;
+    }
+
     html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account {
-        grid-row: 5 !important;
-        margin-top: 8px !important;
+        grid-row: 1 !important;
+        grid-column: 1 !important;
+        justify-self: end !important;
+        align-self: start !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        max-width: 55% !important;
+        height: 28px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: none !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account > i {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account label {
+        margin: 0 !important;
+        white-space: nowrap !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode > .conversations-send-account select {
+        min-width: 0 !important;
+        max-width: 260px !important;
+        height: 26px !important;
+        padding: 0 24px 0 8px !important;
+        font-size: 12px !important;
     }
 
     html body #conversations-page .conversations-composer__toolbar {
@@ -2333,23 +2371,6 @@ html body #conversations-page .conversation-header-tools .conversations-context-
         justify-content: flex-end !important;
         max-width: 100% !important;
         row-gap: 6px !important;
-    }
-}
-
-/* Con el panel derecho abierto y pantalla no muy ancha: Asistente y Cerrar quedan solo con su
-   ícono (el texto sigue en el aviso al pasar el mouse), así el encabezado no crece de más. */
-@media (min-width: 769px) and (max-width: 1699px) {
-    html body #conversations-page.conversations-page--ai-open .conversation-asistente-toggle > span,
-    html body #conversations-page.conversations-page--ai-open .conversation-header-state__close > span {
-        display: none !important;
-    }
-
-    html body #conversations-page.conversations-page--ai-open .conversation-asistente-toggle,
-    html body #conversations-page.conversations-page--ai-open .conversation-header-state__close {
-        width: 34px !important;
-        min-width: 34px !important;
-        padding: 0 !important;
-        justify-content: center !important;
     }
 }
 
@@ -2711,5 +2732,683 @@ html body #conversations-page .conversations-contact-suggest__state {
     /* Las tildes ya no van en la esquina: no hace falta reservarles lugar. */
     html body #conversations-page .message-card--outgoing {
         padding-right: .55rem !important;
+    }
+}
+
+/* ==========================================================================
+   Hilo como el prototipo: avisos centrados, botón redondo para bajar,
+   carga sin tapar la lista.
+   ========================================================================== */
+html body #conversations-page .conversation-event-divider {
+    align-self: center !important;
+    justify-content: center !important;
+    max-width: 90% !important;
+    margin: 4px auto !important;
+    text-align: center !important;
+}
+
+html body #conversations-page .conversation-event-divider__text {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+}
+
+html body #conversations-page .conversation-event-divider__text::before {
+    content: "\F431" !important; /* bi-info-circle */
+    display: inline-block !important;
+    margin-right: 6px !important;
+    font-family: "bootstrap-icons" !important;
+    font-size: 12px !important;
+    vertical-align: -1px !important;
+}
+
+html body #conversations-page .conversations-thread {
+    padding: 14px 18px 20px !important;
+}
+
+html body #conversations-page .conversations-latest-button {
+    right: 18px !important;
+    bottom: 14px !important;
+    left: auto !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    display: grid !important;
+    place-items: center !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: 50% !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    color: var(--alfa-text-primary) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+    transform: none !important;
+}
+
+html body #conversations-page .conversations-latest-button > span {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+}
+
+html body #conversations-page .conversations-latest-button > strong {
+    position: absolute !important;
+    top: -6px !important;
+    right: -6px !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    padding: 0 5px !important;
+    display: grid !important;
+    place-items: center !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-success) !important;
+    color: #fff !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .conversations-latest-button > i {
+    font-size: 16px !important;
+}
+
+/* Al actualizar la lista: una rayita arriba, sin tapar ni desenfocar las conversaciones. */
+html body #conversations-page .conversations-loading-overlay:not(.conversations-loading-overlay--chat) {
+    inset: 0 0 auto 0 !important;
+    height: 2px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--alfa-accent) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    animation: cv-carga 1.2s ease-in-out infinite !important;
+}
+
+html body #conversations-page .conversations-loading-overlay:not(.conversations-loading-overlay--chat) > * {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+}
+
+@keyframes cv-carga {
+    0%, 100% { opacity: .25; }
+    50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html body #conversations-page .conversations-loading-overlay:not(.conversations-loading-overlay--chat) {
+        animation: none !important;
+    }
+}
+
+/* ==========================================================================
+   Visor de fotos a pantalla completa (como el prototipo). Va siempre oscuro,
+   en los dos temas, para que la foto se vea bien: por eso los colores fijos.
+   ========================================================================== */
+html body .attachment-preview-overlay:has(.attachment-preview-modal--viewer) {
+    padding: 0 !important;
+    background: rgba(8, 9, 12, .985) !important;
+    backdrop-filter: none !important;
+}
+
+html body .attachment-preview-modal--viewer {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100vh !important;
+    max-height: none !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #f5f5f7 !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    min-height: 0 !important;
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #333640 !important;
+    background: #16181d !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-title {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    margin-right: auto !important;
+    padding-right: 12px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-title span {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-title small {
+    color: #a6abb5 !important;
+    font-size: 12px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-action {
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 6px !important;
+    color: #cfd3da !important;
+    font-size: 15px !important;
+    transform: none !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-action:hover,
+html body .attachment-preview-modal--viewer .attachment-preview-action:focus-visible {
+    background: #2a2e36 !important;
+    color: #fff !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-zoom-button {
+    width: auto !important;
+    min-width: 42px !important;
+    color: #a6abb5 !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-sep {
+    width: 1px !important;
+    height: 20px !important;
+    margin: 0 6px !important;
+    background: #333640 !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-body {
+    position: relative !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 0 !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-canvas {
+    height: 100% !important;
+    max-height: none !important;
+    background: transparent !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-canvas img {
+    max-height: calc(100vh - 160px) !important;
+    border-radius: 4px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-nav {
+    position: absolute !important;
+    top: 50% !important;
+    z-index: 4 !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    border-radius: 50% !important;
+    background: rgba(40, 44, 52, .9) !important;
+    color: #fff !important;
+    transform: translateY(-50%) !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-nav:not(:disabled):hover {
+    background: #3a3f4a !important;
+    transform: translateY(-50%) !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-nav:disabled {
+    display: none !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-nav--prev {
+    left: 16px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-nav--next {
+    right: 16px !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-strip {
+    display: flex !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    padding: 10px !important;
+    border-top: 1px solid #333640 !important;
+    background: #16181d !important;
+    overflow-x: auto !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-thumb {
+    border: 2px solid transparent !important;
+    border-radius: 6px !important;
+    background: #252830 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+html body .attachment-preview-modal--viewer .attachment-preview-thumb.is-active {
+    border-color: #4f9efa !important;
+    box-shadow: none !important;
+}
+
+/* ==========================================================================
+   Encabezado de la charla como el prototipo: nombre y datos arriba; abajo, a la
+   izquierda, estado (con su puntito), Asignarme, asistente, Cerrar y las herramientas.
+   ========================================================================== */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-chat__header {
+        row-gap: 6px !important;
+        padding: 8px 12px !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversations-chat__identity {
+        flex: 1 1 100% !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversation-header-state {
+        flex: 1 1 100% !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        margin-left: 0 !important;
+    }
+
+    html body #conversations-page .conversations-chat__header > .conversations-chat__tagsrow {
+        flex: 1 1 100% !important;
+        margin-left: 0 !important;
+    }
+
+    html body #conversations-page .conversation-header-state__row { order: -2 !important; }
+    html body #conversations-page .conversation-header-state .conversation-assign-to-me { order: -1 !important; }
+
+    html body #conversations-page .conversation-header-state .btn,
+    html body #conversations-page .conversation-header-state__trigger {
+        height: 30px !important;
+        padding: 0 8px !important;
+        font-size: 12px !important;
+    }
+
+    html body #conversations-page .conversation-header-state__trigger {
+        margin-right: 2px !important;
+        background: var(--alfa-bg-surface-raised) !important;
+    }
+
+    html body #conversations-page .conversation-header-state .conversation-assign-to-me {
+        border-color: var(--alfa-border-default) !important;
+        background: var(--alfa-bg-surface-raised) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    html body #conversations-page .conversation-header-state .conversation-assign-to-me:hover:not(:disabled) {
+        border-color: var(--alfa-border-strong) !important;
+        background: var(--alfa-bg-surface-raised) !important;
+    }
+
+    html body #conversations-page .conversation-header-state .conversation-asistente-toggle,
+    html body #conversations-page .conversation-header-state .conversation-header-state__close {
+        border-color: transparent !important;
+        background: transparent !important;
+        color: var(--alfa-text-secondary) !important;
+    }
+
+    html body #conversations-page .conversation-header-state .conversation-asistente-toggle.is-activo {
+        color: var(--alfa-success) !important;
+    }
+
+    html body #conversations-page .conversation-header-state .conversation-asistente-toggle:hover:not(:disabled),
+    html body #conversations-page .conversation-header-state .conversation-header-state__close:hover:not(:disabled) {
+        background: var(--alfa-state-hover) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    html body #conversations-page .conversation-header-tools {
+        margin-left: 0 !important;
+        padding-left: 0 !important;
+        border-left: 0 !important;
+    }
+}
+
+html body #conversations-page .conversation-header-state__dot {
+    width: 8px !important;
+    height: 8px !important;
+    flex: none !important;
+    border-radius: 50% !important;
+    background: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversation-header-state__dot[data-tono="abierta"] {
+    background: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversation-header-state__dot[data-tono="cerrada"] {
+    background: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversation-title-editor__code {
+    flex: none !important;
+    padding: 1px 7px !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+}
+
+/* ==========================================================================
+   Panel derecho como el prototipo: títulos normales (no en mayúsculas),
+   "Ver cliente" / "Ver contacto" como enlace de texto, observaciones en amarillo.
+   ========================================================================== */
+html body #conversations-page .ctx-card {
+    gap: 6px !important;
+    padding: 12px !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface) !important;
+}
+
+html body #conversations-page .ctx-card__label {
+    gap: 6px !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+}
+
+html body #conversations-page .ctx-card__title,
+html body #conversations-page .ctx-entity__text strong {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .ctx-entity__text span {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+}
+
+html body #conversations-page .ctx-link-button {
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--alfa-accent) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .ctx-link-button i {
+    display: none !important;
+}
+
+html body #conversations-page .ctx-link-button:hover {
+    background: none !important;
+    text-decoration: underline !important;
+}
+
+html body #conversations-page .ctx-card--accent {
+    border-color: color-mix(in srgb, var(--alfa-warning) 40%, transparent) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 10%, var(--alfa-bg-surface)) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .ctx-card--accent .ctx-card__label {
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .ctx-card--accent .ctx-card__title {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    white-space: normal !important;
+}
+
+html body #conversations-page .ctx-card--accent .ctx-muted {
+    color: var(--alfa-accent) !important;
+    font-weight: 600 !important;
+}
+
+/* Pie de la lista: "N conversaciones" y "‹ Página 1 de 3 ›" (como el prototipo). */
+html body #conversations-page .conversations-list__pager {
+    min-height: 34px !important;
+    padding: 0 8px 0 12px !important;
+}
+
+html body #conversations-page .conversations-list__pager-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+}
+
+html body #conversations-page .conversations-list__pager-actions .btn {
+    width: 26px !important;
+    min-width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-list__pager-actions .btn:hover:not(:disabled) {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-list__pager-page {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    white-space: nowrap !important;
+}
+
+/* ==========================================================================
+   Barra de arriba como el prototipo: "Bandeja" + buscador ancho a la izquierda;
+   cuentas, técnico, actualizar y "Nueva conversación" a la derecha.
+   ========================================================================== */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-core-workspace > .conversations-filters.desktop-only {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 12px !important;
+    }
+
+    html body #conversations-page .conversations-filters.desktop-only > * {
+        grid-column: auto !important;
+        justify-self: auto !important;
+    }
+
+    html body #conversations-page .conversations-filters.desktop-only .conversations-filters__fields {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__title {
+        flex: none !important;
+        margin: 0 6px 0 0 !important;
+        color: var(--alfa-text-primary) !important;
+        font-size: 15px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+    }
+
+    html body #conversations-page .conversations-inbox-tools.conversations-toolbar__search {
+        position: relative !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 1 520px !important;
+        min-width: 200px !important;
+        padding: 0 !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__search .conversations-inbox-search {
+        position: relative !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__search .conversations-inbox-searchbox {
+        height: 32px !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__search .conversations-contact-suggest {
+        top: calc(100% + 4px) !important;
+        width: 100% !important;
+        max-height: 440px !important;
+        z-index: 1999 !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__spacer {
+        flex: 1 1 auto !important;
+    }
+
+    html body #conversations-page .conversations-filters.desktop-only .conversations-filter-pill {
+        height: 32px !important;
+        background: var(--alfa-bg-surface-raised) !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__icon {
+        flex: none !important;
+        width: 32px !important;
+        height: 32px !important;
+        display: inline-grid !important;
+        place-items: center !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: none !important;
+        color: var(--alfa-text-secondary) !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__icon:hover:not(:disabled) {
+        background: var(--alfa-state-hover) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    html body #conversations-page .conversations-toolbar__new {
+        flex: none !important;
+        height: 32px !important;
+        padding: 0 12px !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        font-size: var(--alfa-font-body) !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+    }
+}
+
+/* Solapas de canal arriba de la lista (como el prototipo). */
+html body #conversations-page .conversations-channel-tabs {
+    display: flex !important;
+    gap: 2px !important;
+    padding: 8px 8px 0 !important;
+    border-bottom: 1px solid var(--alfa-border-default) !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    flex: none !important;
+}
+
+html body #conversations-page .conversations-channel-tab {
+    flex: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 7px 10px 9px !important;
+    border: 0 !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: none !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+}
+
+html body #conversations-page .conversations-channel-tab:hover {
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-channel-tab.is-active {
+    border-bottom-color: var(--alfa-accent) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-channel-tab:focus-visible {
+    outline: 2px solid var(--alfa-accent) !important;
+    outline-offset: -2px !important;
+}
+
+/* Colores de cada canal, como el prototipo */
+html body #conversations-page .conversations-channel-tab--whatsapp i { color: #25d366 !important; }
+html body #conversations-page .conversations-channel-tab--instagram i { color: #e1306c !important; }
+html body #conversations-page .conversations-channel-tab--facebook i { color: #1877f2 !important; }
+html body #conversations-page .conversations-channel-tab--webchat i { color: #8b7cf6 !important; }
+html body #conversations-page .conversations-channel-tab--mercadolibre i { color: #f5c400 !important; }
+
+html body #conversations-page .conversations-list .conversations-mode-chips {
+    padding-top: 8px !important;
+}
+
+/* En la computadora el buscador está en la barra de arriba: el de la lista es solo para el celular. */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-list > .conversations-inbox-tools.mobile-only {
+        display: none !important;
+    }
+}
+
+/* Celular: de la barra de arriba quedan solo las cuentas y el técnico; el buscador, actualizar y
+   "Nueva conversación" ya están en la cabecera propia del celular y en la lista. */
+@media (max-width: 768px) {
+    html body #conversations-page .conversations-filters.desktop-only .conversations-toolbar__title,
+    html body #conversations-page .conversations-filters.desktop-only .conversations-toolbar__search,
+    html body #conversations-page .conversations-filters.desktop-only .conversations-toolbar__spacer,
+    html body #conversations-page .conversations-filters.desktop-only .conversations-toolbar__icon,
+    html body #conversations-page .conversations-filters.desktop-only .conversations-toolbar__new {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-filters.desktop-only > .conversations-mode-select {
+        margin-left: 0 !important;
+    }
+}
+
+/* Menú de cuentas: del ancho de su contenido, abierto bajo el botón. */
+html body #conversations-page #conversations-cuentas-menu {
+    width: max-content !important;
+    min-width: 220px !important;
+    max-width: 340px !important;
+    padding: 6px !important;
+}
+
+html body #conversations-page #conversations-cuentas-menu .conversation-header-state__option {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    padding: 7px 10px !important;
+    white-space: nowrap !important;
+}
+
+/* Encabezado: "Asignarme" del ancho de su texto, así entra todo en un renglón. */
+@media (min-width: 769px) {
+    html body #conversations-page .conversation-header-state .conversation-assign-to-me {
+        min-width: 0 !important;
     }
 }
