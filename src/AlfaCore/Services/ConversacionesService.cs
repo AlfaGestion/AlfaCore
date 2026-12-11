@@ -6305,6 +6305,9 @@ public sealed partial class ConversacionesService(
             await cn.OpenAsync(token);
             await EnsureConversationAttachmentsDurableColumnsOnceAsync(cn, token);
             var supportsDurableContent = await ColumnExistsAsync(cn, "CONV_ADJUNTOS", "ArchivoContenido", token);
+            var transcripcionSql = await ColumnExistsAsync(cn, "CONV_ADJUNTOS", "Transcripcion", token)
+                ? "ISNULL(a.Transcripcion, N'')"
+                : "CAST(N'' AS nvarchar(max))";
             var messageFilterSql = filteredMessageIds is { Length: > 0 }
                 ? $" AND a.IdMensaje IN ({string.Join(", ", filteredMessageIds.Select((_, index) => $"@MessageId{index}"))})"
                 : string.Empty;
@@ -6324,7 +6327,8 @@ public sealed partial class ConversacionesService(
                         ISNULL(m.PayloadJson, ''),
                         m.FechaHora,
                         CASE WHEN a.ArchivoContenido IS NOT NULL OR a.AlmacenamientoEstado = N'{{SharedSqlContentState}}' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END,
-                        ISNULL(a.AlmacenamientoEstado, '')
+                        ISNULL(a.AlmacenamientoEstado, ''),
+                        {{transcripcionSql}}
                     FROM dbo.CONV_ADJUNTOS a
                     INNER JOIN dbo.CONV_MENSAJES m ON m.IdMensaje = a.IdMensaje
                     WHERE m.IdConversacion = @IdConversacion
@@ -6346,7 +6350,8 @@ public sealed partial class ConversacionesService(
                         ISNULL(m.PayloadJson, ''),
                         m.FechaHora,
                         CAST(0 AS bit),
-                        CAST('' AS nvarchar(20))
+                        CAST('' AS nvarchar(20)),
+                        {{transcripcionSql}}
                     FROM dbo.CONV_ADJUNTOS a
                     INNER JOIN dbo.CONV_MENSAJES m ON m.IdMensaje = a.IdMensaje
                     WHERE m.IdConversacion = @IdConversacion
@@ -6402,7 +6407,8 @@ public sealed partial class ConversacionesService(
                     TamanoBytes = rd.IsDBNull(8) ? 0 : rd.GetInt64(8),
                     ArchivoDisponible = (!string.IsNullOrWhiteSpace(rutaLocal) && File.Exists(rutaLocal)) || hasSqlContent,
                     PuedeRecuperarse = IsAttachmentRecoveryCandidate(record, hasSqlContent, rutaLocal, estadoAlmacenamiento),
-                    EstadoAlmacenamiento = estadoAlmacenamiento
+                    EstadoAlmacenamiento = estadoAlmacenamiento,
+                    Transcripcion = GetString(rd, 14)
                 });
             }
 
@@ -9736,6 +9742,83 @@ public sealed partial class ConversacionesService(
         adjuntos.Reverse();
         return adjuntos;
     }
+
+    /// <summary>
+    /// Transcribe un audio a pedido del operador (botón "Transcribir"). Es interna: no se manda al cliente.
+    /// Si ya estaba transcripto devuelve lo guardado (no se paga dos veces). Respeta el tope mensual de IA.
+    /// </summary>
+    public Task<string> TranscribirAdjuntoAsync(long idAdjunto, string? usuario, CancellationToken ct = default)
+        => ExecuteLoggedAsync("Conversaciones", "TranscribirAudio", async token =>
+        {
+            if (idAdjunto <= 0)
+                throw new InvalidOperationException("El audio no es válido.");
+
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token).ConfigureAwait(false);
+            var guarda = await ColumnExistsAsync(cn, "CONV_ADJUNTOS", "Transcripcion", token).ConfigureAwait(false);
+            var contenidoSql = await AttachmentContentSqlAsync(cn, "a", token).ConfigureAwait(false);
+            var sql = $"""
+                SELECT TOP (1) ISNULL(a.NombreArchivo, N''), ISNULL(a.MimeType, N''), ISNULL(a.RutaLocal, N''),
+                       ISNULL(a.TipoArchivo, N''), {(guarda ? "ISNULL(a.Transcripcion, N'')" : "N''")}, {contenidoSql}
+                FROM dbo.CONV_ADJUNTOS a
+                WHERE a.IdAdjunto = @Id;
+                """;
+            string nombre, mime, ruta, tipo, existente;
+            byte[]? bytes;
+            await using (var cmd = new SqlCommand(sql, cn))
+            {
+                cmd.Parameters.AddWithValue("@Id", idAdjunto);
+                await using var rd = await cmd.ExecuteReaderAsync(token).ConfigureAwait(false);
+                if (!await rd.ReadAsync(token).ConfigureAwait(false))
+                    throw new InvalidOperationException("No se encontró el audio.");
+                nombre = rd.GetString(0);
+                mime = rd.GetString(1);
+                ruta = rd.GetString(2);
+                tipo = rd.GetString(3);
+                existente = rd.GetString(4);
+                bytes = rd.IsDBNull(5) ? null : (byte[])rd.GetValue(5);
+            }
+
+            if (!string.IsNullOrWhiteSpace(existente))
+                return existente;
+
+            if (!string.Equals(tipo, "AUDIO", StringComparison.OrdinalIgnoreCase)
+                && !mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Solo se pueden transcribir audios.");
+
+            if (!asistenteService.IsConfigured)
+                throw new InvalidOperationException("La IA no está configurada en este servidor.");
+            if (iaConsumo is { Disponible: true }
+                && await iaConsumo.GetTopeEstadoBaseActivaAsync(token).ConfigureAwait(false) is { Alcanzado: true })
+                throw new InvalidOperationException("Se alcanzó el tope mensual de créditos de IA.");
+
+            if (!string.IsNullOrWhiteSpace(ruta) && File.Exists(ruta))
+                bytes = await File.ReadAllBytesAsync(ruta, token).ConfigureAwait(false);
+            if (bytes is not { Length: > 0 })
+                throw new InvalidOperationException("El archivo del audio no está disponible para transcribirlo.");
+
+            var texto = (await asistenteService.TranscribirAudioAsync(bytes, nombre, mime, token).ConfigureAwait(false))?.Trim();
+            if (string.IsNullOrWhiteSpace(texto))
+                throw new InvalidOperationException("No se pudo transcribir el audio. Probá de nuevo en un rato.");
+
+            if (guarda)
+            {
+                await using var upd = new SqlCommand("""
+                    UPDATE dbo.CONV_ADJUNTOS
+                    SET Transcripcion = @Texto, TranscripcionFecha = GETDATE(), TranscripcionUsuario = @Usuario
+                    WHERE IdAdjunto = @Id;
+                    """, cn);
+                upd.Parameters.AddWithValue("@Texto", texto);
+                upd.Parameters.AddWithValue("@Usuario", DbNullable(Truncar(usuario ?? string.Empty, 100)));
+                upd.Parameters.AddWithValue("@Id", idAdjunto);
+                await upd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            }
+
+            await _appEvents.LogAuditAsync("Conversaciones", "TranscribirAudio", "CONV_ADJUNTOS",
+                idAdjunto.ToString(CultureInfo.InvariantCulture), "Se transcribió un audio a pedido del operador.",
+                new { idAdjunto, caracteres = texto.Length, guardada = guarda }, token).ConfigureAwait(false);
+            return texto;
+        }, "No se pudo transcribir el audio.", ct);
 
     /// <summary>Mensaje que es sólo una nota de voz/audio, sin texto propio ("[audio]").</summary>
     internal static bool EsAudioSinTexto(string? texto)

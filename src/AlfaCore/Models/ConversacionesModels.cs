@@ -475,6 +475,8 @@ public sealed class ConversacionAdjuntoDto
     public bool ArchivoDisponible { get; set; }
     public bool PuedeRecuperarse { get; set; }
     public string EstadoAlmacenamiento { get; set; } = string.Empty;
+    /// <summary>Transcripción interna del audio (botón "Transcribir"); vacía si no se pidió.</summary>
+    public string Transcripcion { get; set; } = string.Empty;
 }
 
 public sealed class ConversacionStickerFavoritoDto

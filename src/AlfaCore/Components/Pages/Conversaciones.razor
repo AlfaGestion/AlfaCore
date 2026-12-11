@@ -1926,6 +1926,11 @@
                                                                 Tu navegador no puede reproducir este audio.
                                                             </audio>
                                                             <div class="wa-audio-player" data-audio-player>
+                                                                @* Como WhatsApp: la foto (iniciales) con el micrófono; mientras suena, ahí va la velocidad. *@
+                                                                <span class="wa-audio-player__avatar" aria-hidden="true">
+                                                                    @GetAudioAvatarInitials(message)
+                                                                    <i class="bi bi-mic-fill wa-audio-player__mic"></i>
+                                                                </span>
                                                                 <button type="button" class="wa-audio-player__play" data-audio-play title="Reproducir audio" aria-label="Reproducir audio">
                                                                     <i class="bi bi-play-fill" data-audio-play-icon></i>
                                                                 </button>
@@ -1951,6 +1956,39 @@
                                                                     <i class="bi bi-download"></i>
                                                                 </a>
                                                             </div>
+                                                            @* Transcripción interna (la hace la IA a pedido; el cliente no la ve). *@
+                                                            var transcripcion = GetAudioTranscripcion(adj);
+                                                            @if (!string.IsNullOrWhiteSpace(transcripcion))
+                                                            {
+                                                                <div class="wa-audio-transcripcion">
+                                                                    <span class="wa-audio-transcripcion__label"><i class="bi bi-lock-fill" aria-hidden="true"></i> Transcripción · solo el equipo</span>
+                                                                    <p>@transcripcion</p>
+                                                                </div>
+                                                            }
+                                                            else
+                                                            {
+                                                                var adjId = adj.IdAdjunto;
+                                                                <button type="button"
+                                                                        class="wa-audio-transcribir"
+                                                                        disabled="@_transcribiendo.Contains(adjId)"
+                                                                        title="La IA pasa el audio a texto. Solo lo ve el equipo."
+                                                                        @onclick="() => TranscribirAudioAsync(adjId)">
+                                                                    @if (_transcribiendo.Contains(adjId))
+                                                                    {
+                                                                        <span class="wa-audio-transcribir__spinner" aria-hidden="true"></span>
+                                                                        <span>Transcribiendo…</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <i class="bi bi-text-paragraph" aria-hidden="true"></i>
+                                                                        <span>Transcribir</span>
+                                                                    }
+                                                                </button>
+                                                                @if (_transcripcionErrores.TryGetValue(adjId, out var transcripcionError))
+                                                                {
+                                                                    <span class="wa-audio-transcripcion__error">@transcripcionError</span>
+                                                                }
+                                                            }
                                                         }
                                                         else
                                                         {
@@ -12153,6 +12191,50 @@
                 TipoArchivo = string.IsNullOrWhiteSpace(forcedType) ? InferTipoArchivo(file.ContentType) : forcedType
             })
             .ToList();
+
+    // ===================== Transcripción de audios (interna) =====================
+    private readonly Dictionary<long, string> _transcripcionesLocales = new();
+    private readonly HashSet<long> _transcribiendo = new();
+    private readonly Dictionary<long, string> _transcripcionErrores = new();
+
+    private string GetAudioTranscripcion(ConversacionAdjuntoDto adj)
+        => _transcripcionesLocales.TryGetValue(adj.IdAdjunto, out var local) ? local : adj.Transcripcion;
+
+    private async Task TranscribirAudioAsync(long idAdjunto)
+    {
+        if (!_transcribiendo.Add(idAdjunto))
+            return;
+        _transcripcionErrores.Remove(idAdjunto);
+        StateHasChanged();
+        try
+        {
+            var texto = await ConversacionesSvc.TranscribirAdjuntoAsync(idAdjunto, CurrentUserNameForAudit);
+            _transcripcionesLocales[idAdjunto] = texto;
+        }
+        catch (Exception ex)
+        {
+            _transcripcionErrores[idAdjunto] = string.IsNullOrWhiteSpace(ex.Message) ? "No se pudo transcribir el audio." : ex.Message;
+        }
+        finally
+        {
+            _transcribiendo.Remove(idAdjunto);
+        }
+    }
+
+    // Iniciales para la "foto" del audio: el contacto si lo mandó el cliente, el autor si lo mandamos nosotros.
+    private string GetAudioAvatarInitials(ConversacionMensajeDto message)
+    {
+        if (IsIncomingMessage(message) && _selectedConversation is not null)
+            return GetConversationInitials(_selectedConversation);
+
+        var palabras = (GetMessageAuthor(message) ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(p => p.Length > 0 && char.IsLetterOrDigit(p[0]))
+            .Take(2)
+            .Select(p => char.ToUpperInvariant(p[0]));
+        var iniciales = string.Concat(palabras);
+        return string.IsNullOrWhiteSpace(iniciales) ? "?" : iniciales;
+    }
 
     private static bool CanPreviewPendingAttachment(PendingAttachment attachment)
         => !string.IsNullOrWhiteSpace(attachment.PreviewDataUrl);

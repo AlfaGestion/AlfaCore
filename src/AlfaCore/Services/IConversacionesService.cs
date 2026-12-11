@@ -160,4 +160,7 @@ public interface IConversacionesService
     /// </summary>
     string ResolveStoredAttachmentPath(string rutaLocal);
     string GetAttachmentScopeKey();
+
+    /// <summary>Transcribe un audio a pedido del operador (interna, para el equipo). Guarda el resultado.</summary>
+    Task<string> TranscribirAdjuntoAsync(long idAdjunto, string? usuario, CancellationToken ct = default);
 }

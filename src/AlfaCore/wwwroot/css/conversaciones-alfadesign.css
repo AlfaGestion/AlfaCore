@@ -4789,3 +4789,256 @@ html body #conversations-page .message-card:has(.message-card__text):has(.messag
     order: 6 !important;
     margin: 4px 6px 2px !important;
 }
+
+/* ==========================================================================
+   Audio como WhatsApp: "foto" con micrófono, play, barras con el punto, la
+   duración abajo a la izquierda y la hora en el mismo renglón a la derecha.
+   Mientras suena, en lugar de la foto va la velocidad (1x, 1,5x, 2x).
+   ========================================================================== */
+html body #conversations-page .message-attachment--audio {
+    min-width: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .wa-audio-player {
+    display: grid !important;
+    grid-template-columns: 46px 30px minmax(150px, 1fr) !important;
+    grid-template-areas: "av play body" !important;
+    align-items: center !important;
+    gap: 0 8px !important;
+    width: 300px !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 2px 4px 0 2px !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .wa-audio-player__avatar {
+    grid-area: av !important;
+    position: relative !important;
+    display: inline-grid !important;
+    place-items: center !important;
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 50% !important;
+    background: color-mix(in srgb, var(--alfa-accent) 22%, var(--alfa-bg-surface-raised)) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .wa-audio-player__mic {
+    position: absolute !important;
+    right: -3px !important;
+    bottom: -2px !important;
+    color: var(--alfa-accent) !important;
+    font-size: 15px !important;
+    text-shadow: 0 0 2px var(--alfa-bg-surface), 0 0 4px var(--alfa-bg-surface) !important;
+}
+
+html body #conversations-page .wa-audio-player__speed {
+    grid-area: av !important;
+    justify-self: center !important;
+    display: none !important;
+    min-width: 40px !important;
+    height: 26px !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: color-mix(in srgb, var(--alfa-text-primary) 14%, transparent) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .wa-audio-player.is-playing .wa-audio-player__avatar {
+    display: none !important;
+}
+
+html body #conversations-page .wa-audio-player.is-playing .wa-audio-player__speed {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+html body #conversations-page .wa-audio-player__play {
+    grid-area: play !important;
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .wa-audio-player__play .bi {
+    font-size: 28px !important;
+}
+
+html body #conversations-page .wa-audio-player__body {
+    grid-area: body !important;
+    display: grid !important;
+    gap: 2px !important;
+    padding-top: 14px !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .wa-audio-player__seek {
+    height: 24px !important;
+    background:
+        radial-gradient(circle at var(--audio-progress) 50%, var(--alfa-accent) 0 6px, transparent 6.5px),
+        linear-gradient(90deg, var(--alfa-accent) 0 var(--audio-progress), color-mix(in srgb, var(--alfa-text-secondary) 55%, transparent) var(--audio-progress) 100%) !important;
+    -webkit-mask-image:
+        radial-gradient(circle at var(--audio-progress) 50%, #000 0 6.5px, transparent 7px),
+        repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px) !important;
+    mask-image:
+        radial-gradient(circle at var(--audio-progress) 50%, #000 0 6.5px, transparent 7px),
+        repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px) !important;
+}
+
+/* Solo la duración (o lo que va sonando), abajo a la izquierda; la hora va a la derecha. */
+html body #conversations-page .wa-audio-player__meta {
+    justify-content: flex-start !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    min-height: 14px !important;
+}
+
+html body #conversations-page .wa-audio-player:not(.is-playing) [data-audio-current],
+html body #conversations-page .wa-audio-player.is-playing [data-audio-duration] {
+    display: none !important;
+}
+
+/* Descargar: sigue estando, pero aparece solo al pasar el mouse por el audio. */
+html body #conversations-page .wa-audio-player__download {
+    position: absolute !important;
+    top: 4px !important;
+    right: 4px !important;
+    opacity: 0 !important;
+    transition: opacity .15s ease !important;
+}
+
+html body #conversations-page .message-attachment--audio {
+    position: relative !important;
+}
+
+html body #conversations-page .message-attachment--audio:hover .wa-audio-player__download,
+html body #conversations-page .wa-audio-player__download:focus-visible {
+    opacity: 1 !important;
+}
+
+/* La hora del globo sube al renglón de la duración. */
+html body #conversations-page .message-card:has(.message-attachment--audio):not(:has(.message-card__text)) > .message-card__stamp {
+    margin-top: -18px !important;
+}
+
+/* Transcribir (interno). */
+html body #conversations-page .wa-audio-transcribir {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    margin: 6px 0 2px 56px !important;
+    padding: 2px 8px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: transparent !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page .wa-audio-transcribir:hover:not(:disabled) {
+    border-color: var(--alfa-accent) !important;
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .wa-audio-transcribir:disabled {
+    cursor: default !important;
+    opacity: .8 !important;
+}
+
+html body #conversations-page .wa-audio-transcribir__spinner {
+    width: 11px !important;
+    height: 11px !important;
+    border: 2px solid currentColor !important;
+    border-right-color: transparent !important;
+    border-radius: 50% !important;
+    animation: wa-audio-spin .8s linear infinite !important;
+}
+
+@keyframes wa-audio-spin {
+    to { transform: rotate(360deg); }
+}
+
+html body #conversations-page .wa-audio-transcripcion__error {
+    display: block !important;
+    margin: 2px 0 0 56px !important;
+    color: var(--alfa-danger) !important;
+    font-size: 11.5px !important;
+}
+
+html body #conversations-page .wa-audio-transcripcion {
+    width: 300px !important;
+    max-width: 100% !important;
+    margin: 8px 0 0 !important;
+    padding: 6px 8px !important;
+    border-left: 3px solid var(--alfa-warning) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: color-mix(in srgb, var(--alfa-warning) 8%, transparent) !important;
+}
+
+html body #conversations-page .wa-audio-transcripcion__label {
+    display: block !important;
+    margin-bottom: 2px !important;
+    color: var(--alfa-warning) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .wa-audio-transcripcion p {
+    margin: 0 !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    white-space: pre-wrap !important;
+}
+
+/* Con transcripción, la hora va abajo, en su renglón. */
+html body #conversations-page .message-card:has(.wa-audio-transcripcion) > .message-card__stamp {
+    margin-top: 2px !important;
+}
+
+html body #conversations-page .wa-audio-player {
+    position: relative !important;
+}
+
+html body #conversations-page .wa-audio-player__download {
+    top: auto !important;
+    right: 0 !important;
+    bottom: -6px !important;
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 13px !important;
+}
+
+/* La hora del audio no tapa el botón "Transcribir" que queda en su mismo renglón. */
+html body #conversations-page .message-card:has(.message-attachment--audio) > .message-card__stamp {
+    width: fit-content !important;
+    margin-left: auto !important;
+    pointer-events: none !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--audio) > .message-card__stamp .message-delivery {
+    pointer-events: auto !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--audio):has(.wa-audio-transcripcion) > .message-card__stamp {
+    margin-top: 3px !important;
+}
