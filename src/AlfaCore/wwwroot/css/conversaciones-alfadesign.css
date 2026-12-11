@@ -2352,3 +2352,364 @@ html body #conversations-page .conversation-header-tools .conversations-context-
         justify-content: center !important;
     }
 }
+
+/* ==========================================================================
+   Mensajes como el prototipo: hora abajo a la derecha, foto sin marco grueso,
+   barrita de acciones al pasar el mouse y reacciones en una píldora.
+   ========================================================================== */
+html body #conversations-page .message-card:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-card {
+    position: relative !important;
+    min-width: 0 !important;
+}
+
+html body #conversations-page .message-card__meta {
+    display: flex !important;
+    justify-content: flex-start !important;
+}
+
+html body #conversations-page .message-card__stamp {
+    float: right !important;
+    position: relative !important;
+    top: 4px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3px !important;
+    margin-left: 12px !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    line-height: 16px !important;
+    white-space: nowrap !important;
+}
+
+/* Si el mensaje no tiene texto (adjuntos, plantillas), la hora queda en su propio renglón a la derecha. */
+html body #conversations-page .message-card > .message-card__stamp {
+    float: none !important;
+    top: 0 !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    margin: 2px 0 0 !important;
+}
+
+html body #conversations-page .message-card__stamp .message-delivery {
+    display: inline-flex !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .message-card__stamp .message-delivery.is-read {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .message-card__stamp .message-delivery.is-error {
+    color: var(--alfa-danger) !important;
+}
+
+html body #conversations-page .message-card__stamp .message-delivery i {
+    color: inherit !important;
+    font-size: 14px !important;
+}
+
+/* Foto sola: borde finito y la hora encima de la foto, abajo a la derecha. */
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)) {
+    padding: 3px !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)) .message-card__meta {
+    padding: 2px 5px 4px !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)) .message-attachments {
+    margin: 0 !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)) .message-attachment--image img {
+    border-radius: 7px !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)):not(:has(.message-attachment--sticker)) > .message-card__stamp {
+    position: absolute !important;
+    top: auto !important;
+    right: 10px !important;
+    bottom: 7px !important;
+    z-index: 1 !important;
+    margin: 0 !important;
+    color: #fff !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .75) !important;
+    pointer-events: none !important;
+}
+
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)):not(:has(.message-card__problema)) > .message-card__stamp .message-delivery,
+html body #conversations-page .message-card:has(.message-attachment--image):not(:has(.message-card__text)) > .message-card__stamp .message-delivery.is-read {
+    color: #fff !important;
+}
+
+/* Barrita de acciones: aparece arriba del globo al pasar el mouse (antes era un "⋯" fijo al costado). */
+@media (min-width: 769px) {
+    html body #conversations-page .message-row {
+        position: relative !important;
+    }
+
+    html body #conversations-page .message-row .message-actions {
+        position: absolute !important;
+        top: -18px !important;
+        left: 0 !important;
+        right: auto !important;
+        z-index: 30 !important;
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        opacity: 1 !important;
+        pointer-events: none !important;
+    }
+
+    html body #conversations-page .message-row--outgoing .message-actions {
+        left: auto !important;
+        right: 0 !important;
+    }
+
+    html body #conversations-page .message-row--internal .message-actions {
+        left: auto !important;
+        right: 8px !important;
+    }
+
+    html body #conversations-page .message-row:has(.message-ticket-selector) .message-actions {
+        display: none !important;
+    }
+
+    html body #conversations-page .message-actions__popout {
+        position: static !important;
+        display: none !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 4px !important;
+        padding: 2px !important;
+        border: 1px solid var(--alfa-border-default) !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: var(--alfa-bg-surface-raised) !important;
+        box-shadow: var(--alfa-shadow-flotante) !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: none !important;
+        pointer-events: auto !important;
+    }
+
+    html body #conversations-page .message-row:hover .message-actions__popout,
+    html body #conversations-page .message-actions:focus-within .message-actions__popout,
+    html body #conversations-page .message-actions.is-open .message-actions__popout {
+        display: flex !important;
+    }
+
+    html body #conversations-page .message-row:has(.message-reaction-picker) .message-actions__popout {
+        display: none !important;
+    }
+
+    html body #conversations-page .message-actions__menu {
+        display: flex !important;
+        gap: 2px !important;
+    }
+
+    html body #conversations-page .message-action-button {
+        width: 26px !important;
+        min-width: 26px !important;
+        height: 26px !important;
+        min-height: 26px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: none !important;
+        color: var(--alfa-text-secondary) !important;
+        box-shadow: none !important;
+        font-size: 13px !important;
+    }
+
+    html body #conversations-page .message-action-button:hover {
+        background: var(--alfa-state-hover) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    html body #conversations-page .message-action-button:focus {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    html body #conversations-page .message-action-button:focus-visible {
+        outline: 2px solid var(--alfa-accent) !important;
+        outline-offset: -2px !important;
+    }
+
+    html body #conversations-page .message-action-button.is-active,
+    html body #conversations-page .message-action-button--marca-pendiente.is-active {
+        color: var(--alfa-accent) !important;
+        background: none !important;
+    }
+
+    html body #conversations-page .message-action-button--marca-pendiente.is-active {
+        color: var(--alfa-warning) !important;
+    }
+
+    html body #conversations-page .message-action-button--marca-completada.is-active {
+        color: var(--alfa-success) !important;
+    }
+
+    html body #conversations-page .message-actions__popout .anydesk-prompt {
+        padding: 4px !important;
+    }
+}
+
+/* Reacciones: píldora con los emojis grandes, sin cuadraditos (como el prototipo). */
+html body #conversations-page .message-reaction-picker {
+    gap: 2px !important;
+    padding: 4px 6px !important;
+    animation: none !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji {
+    display: grid !important;
+    place-items: center !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: none !important;
+    box-shadow: none !important;
+    font-size: 22px !important;
+    line-height: 1 !important;
+    transition: transform .12s ease !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji:hover:not(:disabled) {
+    transform: scale(1.2) !important;
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji:focus {
+    outline: none !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji:focus-visible {
+    outline: 2px solid var(--alfa-accent) !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji.is-active {
+    background: var(--alfa-state-selected) !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .message-reaction-picker__emoji:last-child {
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    margin-left: 2px !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 14px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html body #conversations-page .message-reaction-picker__emoji {
+        transition: none !important;
+    }
+}
+
+/* Resultados del buscador: filas compactas con un botón chico (como el prototipo). */
+html body #conversations-page .conversations-inbox-search .conversations-contact-suggest {
+    padding: 6px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-md) !important;
+    background: var(--alfa-bg-surface-raised) !important;
+    box-shadow: var(--alfa-shadow-flotante) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__header {
+    padding: 6px 10px 2px !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    text-transform: none !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__item + .conversations-contact-suggest__header {
+    margin-top: 4px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid var(--alfa-border-default) !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__item {
+    gap: 6px !important;
+    padding: 7px 6px 7px 10px !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: none !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__item + .conversations-contact-suggest__item {
+    margin-top: 0 !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__item:hover {
+    background: var(--alfa-state-hover) !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__main {
+    gap: 1px !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__main strong {
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-body) !important;
+    font-weight: 600 !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__main span,
+html body #conversations-page .conversations-contact-suggest__main small {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 11.5px !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__actions .btn {
+    min-height: 26px !important;
+    height: 26px !important;
+    padding: 0 9px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__actions .btn:hover:not(:disabled) {
+    border-color: var(--alfa-accent) !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__actions .btn i {
+    display: none !important;
+}
+
+html body #conversations-page .conversations-contact-suggest__state {
+    padding: 10px !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+@media (max-width: 768px) {
+    /* Las tildes ya no van en la esquina: no hace falta reservarles lugar. */
+    html body #conversations-page .message-card--outgoing {
+        padding-right: .55rem !important;
+    }
+}

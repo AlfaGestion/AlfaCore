@@ -1938,10 +1938,14 @@
                                             </span>
                                         }
                                         <article class="message-card @GetMessageClass(message) @(_selectedTicketMessageIds.Contains(message.IdMensaje) ? "message-card--ticket-selected" : string.Empty) @(_aiFocusedMessageId == message.IdMensaje ? "message-card--ai-selected" : string.Empty)">
-                                    <div class="message-card__meta">
-                                        <span>@GetMessageAuthor(message)</span>
-                                        <span>@FormatShortDate(message.FechaHora)</span>
-                                    </div>
+                                    @* Como el prototipo: el nombre solo en lo que manda el equipo (o en notas); en lo del
+                                       cliente ya se sabe quién es. La hora va abajo a la derecha, junto a las tildes. *@
+                                    @if (!string.Equals(message.Direction, "ENTRANTE", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <div class="message-card__meta">
+                                            <span>@GetMessageAuthor(message)</span>
+                                        </div>
+                                    }
                                     @if (string.Equals(message.Direction, "ENTRANTE", StringComparison.OrdinalIgnoreCase)
                                          && AlfaCore.Services.WhatsAppAdReferral.TryParse(message.PayloadJson, out var adReferral))
                                     {
@@ -1981,7 +1985,7 @@
                                     }
                                     @if (ShouldShowMessageText(message))
                                     {
-                                        <p class="message-card__text">@RenderMessageText(message)</p>
+                                        <p class="message-card__text">@RenderMessageText(message)@if (!message.TieneAdjuntos) { @RenderMessageStamp(message) }</p>
                                         @if (IsUnsupportedMessage(message))
                                         {
                                             <div class="message-card__footer">
@@ -2177,14 +2181,12 @@
                                         }
                                     </div>
                                     }
+                                    @if (message.TieneAdjuntos || !ShouldShowMessageText(message))
+                                    {
+                                        @RenderMessageStamp(message)
+                                    }
                                     @if (IsOutgoingMessage(message))
                                     {
-                                        <div class="message-card__delivery">
-                                            <span class="message-delivery @GetDeliveryClass(message.EstadoEnvio)" title="@GetDeliveryLabel(message)">
-                                                <i class="bi @GetDeliveryIcon(message.EstadoEnvio)"></i>
-                                                <span>@GetDeliveryLabel(message.EstadoEnvio)</span>
-                                            </span>
-                                        </div>
                                         @* Mensaje que no llegó: el motivo a la vista (antes solo en el tooltip del ícono). *@
                                         @if (AlfaCore.Models.WhatsAppOutboundErrorClassifier.ClassifyDeliveryError(message.EstadoEnvio, message.PayloadJson) is { } problemaEnvio)
                                         {
@@ -2208,12 +2210,8 @@
                                             </div>
                                         }
                                     </div>
-                                    <details class="message-actions">
-                                        <summary class="message-actions__trigger"
-                                                 title="Más acciones"
-                                                 aria-label="Más acciones">
-                                            <i class="bi bi-three-dots"></i>
-                                        </summary>
+                                    @* Barrita que aparece al pasar el mouse sobre el mensaje (como el prototipo). *@
+                                    <div class="message-actions @(_anyDeskPromptMessageId == message.IdMensaje ? "is-open" : string.Empty)" role="toolbar" aria-label="Acciones del mensaje">
                                         <div class="message-actions__popout">
                                             <div class="message-actions__menu">
                                                 @if (CanUseMessageAsAiFocus(message))
@@ -2299,7 +2297,7 @@
                                                 </div>
                                             }
                                         </div>
-                                    </details>
+                                    </div>
                                 </div>
                             }
                         }
@@ -13608,6 +13606,23 @@
         => attachments
             .GroupBy(a => a.IdMensaje)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+    /// <summary>
+    /// Hora del mensaje abajo a la derecha (como el prototipo), con las tildes de entrega en los salientes.
+    /// El día ya lo dan los separadores de fecha; la fecha completa queda en el título.
+    /// </summary>
+    private RenderFragment RenderMessageStamp(ConversacionMensajeDto message) => __builder =>
+    {
+        <span class="message-card__stamp" title="@FormatShortDate(message.FechaHora)">
+            <time>@(message.FechaHora == DateTime.MinValue ? "--" : message.FechaHora.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture))</time>
+            @if (IsOutgoingMessage(message))
+            {
+                <span class="message-delivery @GetDeliveryClass(message.EstadoEnvio)" title="@GetDeliveryLabel(message)" aria-label="@GetDeliveryLabel(message.EstadoEnvio)">
+                    <i class="bi @GetDeliveryIcon(message.EstadoEnvio)"></i>
+                </span>
+            }
+        </span>
+    };
 
     private static string FormatShortDate(DateTime value)
     {
