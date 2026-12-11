@@ -1693,18 +1693,24 @@
 
                                 @if (IsInternalEventMessage(message))
                                 {
-                                    <div @key="message.IdMensaje" class="conversation-event-divider">
-                                        @if (TryGetTicketIdFromEvent(message, out var eventTicketId))
-                                        {
-                                            <button type="button" class="conversation-event-divider__text conversation-event-divider__link" @onclick="() => OpenTicket(eventTicketId)">
-                                                @message.Texto
-                                            </button>
-                                        }
-                                        else
-                                        {
-                                            <span class="conversation-event-divider__text">@message.Texto</span>
-                                        }
-                                        <time class="conversation-event-divider__time">@FormatShortDate(message.FechaHora)</time>
+                                    var eventKind = GetEventKind(message);
+                                    @* Aviso del sistema: pastilla centrada con ícono según el tipo (cierre, reapertura,
+                                       ticket, estado, error...). Los avisos seguidos quedan juntos, como un bloque. *@
+                                    <div @key="message.IdMensaje" class="conversation-event-divider conversation-event-divider--@eventKind.Modifier">
+                                        <span class="conversation-event-divider__pill">
+                                            <i class="bi @eventKind.Icon conversation-event-divider__icon" aria-hidden="true"></i>
+                                            @if (TryGetTicketIdFromEvent(message, out var eventTicketId))
+                                            {
+                                                <button type="button" class="conversation-event-divider__text conversation-event-divider__link" @onclick="() => OpenTicket(eventTicketId)">
+                                                    @GetEventDisplayText(message)
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="conversation-event-divider__text">@GetEventDisplayText(message)</span>
+                                            }
+                                            <time class="conversation-event-divider__time">@FormatShortDate(message.FechaHora)</time>
+                                        </span>
                                     </div>
                                     continue;
                                 }
@@ -13359,6 +13365,41 @@
                || text.StartsWith("sla el cliente espera respuesta hace", StringComparison.Ordinal)
                || text.StartsWith("⏰ sla: el cliente espera respuesta hace", StringComparison.Ordinal)
                || text.StartsWith("⏰ sla el cliente espera respuesta hace", StringComparison.Ordinal);
+    }
+
+    // Tipo de aviso del sistema, solo para mostrarlo (ícono y color); no cambia ningún comportamiento.
+    private static (string Modifier, string Icon) GetEventKind(ConversacionMensajeDto message)
+    {
+        var t = NormalizeSimpleText(message.Texto);
+        if (t.Contains("no se pudo") || t.Contains("fallo") || t.Contains("error"))
+            return ("error", "bi-exclamation-triangle-fill");
+        if (TryGetTicketIdFromEvent(message, out _))
+            return ("ticket", "bi-ticket-perforated");
+        if (IsSlaReminderMessage(message) || t.Contains("espera respuesta"))
+            return ("espera", "bi-hourglass-split");
+        if (t.Contains("reabrio") || t.Contains("reabierta"))
+            return ("reapertura", "bi-arrow-counterclockwise");
+        if (t.Contains("cerro") || t.Contains("ha cerrado") || t.Contains("cerrada"))
+            return ("cierre", "bi-lock");
+        if (t.Contains("programad"))
+            return ("programado", "bi-clock");
+        if (t.Contains("estado"))
+            return ("estado", "bi-flag");
+        if (t.Contains("asigno") || t.Contains("asignada") || t.Contains("asignado") || t.Contains("tomo la conversacion"))
+            return ("asignacion", "bi-person-check");
+        if (t.Contains("asistente") || t.Contains("bot"))
+            return ("asistente", "bi-robot");
+        return ("info", "bi-info-circle");
+    }
+
+    // El ícono ya dice el tipo: se saca el emoji del principio ("⏰ No se pudo...").
+    private static string GetEventDisplayText(ConversacionMensajeDto message)
+    {
+        var text = (message.Texto ?? string.Empty).Trim();
+        var i = 0;
+        while (i < text.Length && !char.IsLetterOrDigit(text[i]) && text[i] != '#' && text[i] != '"' && text[i] != '(' && text[i] != '«' && text[i] != '¿' && text[i] != '¡')
+            i++;
+        return i > 0 && i < text.Length ? text[i..] : text;
     }
 
     private static bool TryGetTicketIdFromEvent(ConversacionMensajeDto message, out long idTicket)

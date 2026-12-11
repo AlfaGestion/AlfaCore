@@ -4602,3 +4602,114 @@ html body #conversations-page .conversations-side .conversations-side__tabs {
     margin-left: 0 !important;
     margin-right: 0 !important;
 }
+
+/* ==========================================================================
+   Avisos del sistema como pastillas (como el separador de fecha): ícono según
+   el tipo, hora al final, y los avisos seguidos pegados, como un bloque.
+   ========================================================================== */
+html body #conversations-page .conversation-event-divider {
+    display: flex !important;
+    justify-content: center !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 10px 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html body #conversations-page .conversation-event-divider::before,
+html body #conversations-page .conversation-event-divider::after,
+html body #conversations-page .conversation-event-divider__text::before {
+    content: none !important;
+    display: none !important;
+}
+
+html body #conversations-page .conversation-event-divider + .conversation-event-divider {
+    margin-top: -6px !important;
+}
+
+html body #conversations-page .conversation-event-divider__pill {
+    display: inline-flex !important;
+    align-items: baseline !important;
+    gap: 6px !important;
+    max-width: min(560px, 86%) !important;
+    padding: 4px 12px !important;
+    border: 1px solid var(--alfa-border-subtle) !important;
+    border-radius: 12px !important;
+    background: var(--alfa-bg-surface) !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    text-align: left !important;
+}
+
+html body #conversations-page .conversation-event-divider__icon {
+    flex: none !important;
+    font-size: 12px !important;
+    color: var(--alfa-text-secondary) !important;
+    transform: translateY(1px) !important;
+}
+
+html body #conversations-page .conversation-event-divider__text {
+    min-width: 0 !important;
+    padding: 0 !important;
+    color: var(--alfa-text-secondary) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    text-align: left !important;
+}
+
+html body #conversations-page .conversation-event-divider__link {
+    border: 0 !important;
+    background: none !important;
+    color: var(--alfa-accent) !important;
+    text-decoration: none !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page .conversation-event-divider__link:hover {
+    text-decoration: underline !important;
+}
+
+html body #conversations-page .conversation-event-divider__time {
+    flex: none !important;
+    color: var(--alfa-text-secondary) !important;
+    opacity: .75 !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+}
+
+/* Colores por tipo: solo el ícono, salvo el error, que pinta toda la pastilla. */
+html body #conversations-page .conversation-event-divider--ticket .conversation-event-divider__icon,
+html body #conversations-page .conversation-event-divider--reapertura .conversation-event-divider__icon {
+    color: var(--alfa-accent) !important;
+}
+
+html body #conversations-page .conversation-event-divider--asignacion .conversation-event-divider__icon,
+html body #conversations-page .conversation-event-divider--asistente .conversation-event-divider__icon {
+    color: var(--alfa-success) !important;
+}
+
+html body #conversations-page .conversation-event-divider--espera .conversation-event-divider__icon,
+html body #conversations-page .conversation-event-divider--programado .conversation-event-divider__icon {
+    color: var(--alfa-warning) !important;
+}
+
+html body #conversations-page .conversation-event-divider--error .conversation-event-divider__pill {
+    border-color: color-mix(in srgb, var(--alfa-danger) 45%, transparent) !important;
+    background: color-mix(in srgb, var(--alfa-danger) 10%, var(--alfa-bg-surface)) !important;
+}
+
+html body #conversations-page .conversation-event-divider--error :is(.conversation-event-divider__icon, .conversation-event-divider__text) {
+    color: var(--alfa-danger) !important;
+}
+
+@media (max-width: 768px) {
+    html body #conversations-page .conversation-event-divider__pill {
+        max-width: 94% !important;
+        font-size: 11.5px !important;
+    }
+}
