@@ -3824,3 +3824,36 @@ html body #conversations-page .message-card:has(.message-attachment--image):not(
         font-size: 13px !important;
     }
 }
+
+/* Etiquetas en Gestión (como el prototipo): un botón por etiqueta, prendido si
+   está puesta, y "+" para crear una nueva. En el encabezado quedan solo las puestas. */
+html body #conversations-page .conversations-side__seg > button {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+
+html body #conversations-page .conversations-side__nueva-etiqueta {
+    width: 170px !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    border: 1px solid var(--alfa-border-strong) !important;
+    border-radius: var(--alfa-radius-full) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: var(--alfa-font-small) !important;
+}
+
+html body #conversations-page .conversations-side__error {
+    color: var(--alfa-danger) !important;
+}
+
+html body #conversations-page button.conversation-etiquetas__chip {
+    padding: 0 9px !important;
+    background: transparent !important;
+    cursor: pointer !important;
+}
+
+html body #conversations-page button.conversation-etiquetas__chip:hover {
+    background: color-mix(in srgb, var(--etiqueta-color) 12%, transparent) !important;
+}

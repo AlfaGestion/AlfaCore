@@ -1499,10 +1499,6 @@
                                         <i class="bi bi-qr-code"></i> WhatsApp QR
                                     </span>
                                 }
-                                @if (!IsWhatsAppQr(_selectedConversation))
-                                {
-                                    <span class="conversation-badge">@GetWhatsAppWindowLabel()</span>
-                                }
                             }
                             @if (!string.IsNullOrWhiteSpace(_selectedConversation.ClienteCodigo))
                             {
@@ -1538,71 +1534,21 @@
                                     <i class="bi bi-info-circle"></i> Observaciones
                                 </button>
                             }
-                            @if (_contextTicketMatches.Count > 0)
-                            {
-                                <button type="button"
-                                        class="conversation-badge"
-                                        data-variante="tickets"
-                                        title="Este cliente tiene tickets pendientes. Click para abrir."
-                                        @onclick="OpenPendingTicketsFromHeader">
-                                    <i class="bi bi-life-preserver"></i>
-                                    @(_contextTicketMatches.Count == 1 ? "1 ticket pendiente" : $"{_contextTicketMatches.Count} tickets pendientes")
-                                </button>
-                            }
+                            @* Los tickets, la ventana de 24 h y el selector de etiquetas se ven en el panel
+                               del costado (abierto por defecto). Acá quedan solo las etiquetas puestas;
+                               al tocarlas se abre Gestión, donde se agregan o quitan. *@
                             @if (_selectedConversation is not null && _selectedConversation.Canal != "INTERNO")
                             {
-                                var etiquetasSeleccionada = GetEtiquetasConversacion(_selectedConversation.IdConversacion);
-                                <div class="conversation-etiquetas" @onclick:stopPropagation="true">
-                                    @foreach (var etiqueta in etiquetasSeleccionada)
-                                    {
-                                        <span class="conversation-etiquetas__chip" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);">
-                                            <i class="bi bi-tag-fill"></i> @etiqueta.Nombre
-                                            <button type="button" title="Quitar etiqueta" aria-label="Quitar etiqueta @etiqueta.Nombre"
-                                                    disabled="@_guardandoEtiquetas"
-                                                    @onclick="() => QuitarEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta)">
-                                                <i class="bi bi-x"></i>
-                                            </button>
-                                        </span>
-                                    }
-                                    <button type="button" class="conversation-etiquetas__agregar" @onclick="ToggleEtiquetasPicker"
-                                            aria-haspopup="dialog" aria-expanded="@_showEtiquetasPicker" disabled="@_guardandoEtiquetas">
-                                        <i class="bi bi-tags"></i> @(etiquetasSeleccionada.Count == 0 ? "Etiquetar" : string.Empty)
+                                @foreach (var etiqueta in GetEtiquetasConversacion(_selectedConversation.IdConversacion))
+                                {
+                                    <button type="button"
+                                            class="conversation-etiquetas__chip"
+                                            style="--etiqueta-color:@GetEtiquetaColor(etiqueta);"
+                                            title="Etiqueta de la conversación · se cambia en Gestión"
+                                            @onclick="() => SetSideTabAsync(SideTabs.Gestion)">
+                                        <i class="bi bi-tag-fill"></i> @etiqueta.Nombre
                                     </button>
-                                    @if (_showEtiquetasPicker)
-                                    {
-                                        <button type="button" class="conversation-etiquetas__fondo" aria-label="Cerrar etiquetas" @onclick="() => _showEtiquetasPicker = false"></button>
-                                        <div class="conversation-etiquetas__popover" role="dialog" aria-label="Etiquetas de la conversación">
-                                            @foreach (var etiqueta in _etiquetasConversacion)
-                                            {
-                                                var marcada = etiquetasSeleccionada.Any(x => x.IdEtiqueta == etiqueta.IdEtiqueta);
-                                                <label class="conversation-etiquetas__opcion">
-                                                    <input type="checkbox" checked="@marcada" disabled="@_guardandoEtiquetas"
-                                                           @onchange="args => ToggleEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta, args)" />
-                                                    <span class="conversation-etiquetas__punto" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);"></span>
-                                                    <span>@etiqueta.Nombre</span>
-                                                </label>
-                                            }
-                                            @if (_etiquetasConversacion.Count == 0)
-                                            {
-                                                <span class="conversation-etiquetas__vacio">Todavía no hay etiquetas. Creá la primera:</span>
-                                            }
-                                            <div class="conversation-etiquetas__nueva">
-                                                <input type="text" maxlength="60" placeholder="Nueva etiqueta"
-                                                       value="@_nuevaEtiquetaNombre"
-                                                       @oninput="args => _nuevaEtiquetaNombre = args.Value?.ToString() ?? string.Empty"
-                                                       @onkeydown="HandleNuevaEtiquetaKeyDownAsync" />
-                                                <button type="button" class="btn btn--primary btn--sm" @onclick="CrearYAplicarEtiquetaAsync"
-                                                        disabled="@(_guardandoEtiquetas || string.IsNullOrWhiteSpace(_nuevaEtiquetaNombre))">
-                                                    <i class="bi bi-plus-lg"></i> Crear
-                                                </button>
-                                            </div>
-                                            @if (!string.IsNullOrWhiteSpace(_etiquetasError))
-                                            {
-                                                <span class="conversation-etiquetas__error">@_etiquetasError</span>
-                                            }
-                                        </div>
-                                    }
-                                </div>
+                                }
                             }
                         </div>
                     </header>
@@ -2840,6 +2786,54 @@
                                     Value="@_assignmentTechnicianId"
                                     ValueChanged="@((string? v) => OnAssignmentChangedAsync(new ChangeEventArgs { Value = v ?? string.Empty }))" />
                     </section>
+
+                        @if (_selectedConversation.Canal != "INTERNO")
+                        {
+                            var etiquetasPuestas = GetEtiquetasConversacion(_selectedConversation.IdConversacion);
+                            <section class="ctx-card">
+                                <span class="ctx-card__label"><i class="bi bi-tags" aria-hidden="true"></i> Etiquetas</span>
+                                <div class="conversations-side__seg conversations-side__seg--wrap" role="group" aria-label="Etiquetas de la conversación">
+                                    @foreach (var etiqueta in _etiquetasConversacion)
+                                    {
+                                        var puesta = etiquetasPuestas.Any(x => x.IdEtiqueta == etiqueta.IdEtiqueta);
+                                        <button type="button"
+                                                class="@(puesta ? "is-active" : string.Empty)"
+                                                aria-pressed="@(puesta ? "true" : "false")"
+                                                title="@(puesta ? "Quitar la etiqueta" : "Poner la etiqueta")"
+                                                disabled="@_guardandoEtiquetas"
+                                                @onclick="() => ToggleEtiquetaSeleccionadaAsync(etiqueta.IdEtiqueta, new ChangeEventArgs { Value = !puesta })">
+                                            <span class="conversation-etiquetas__punto" style="--etiqueta-color:@GetEtiquetaColor(etiqueta);"></span>
+                                            @etiqueta.Nombre
+                                        </button>
+                                    }
+                                    @if (_showEtiquetasPicker)
+                                    {
+                                        <input type="text"
+                                               class="conversations-side__nueva-etiqueta"
+                                               maxlength="60"
+                                               placeholder="Nueva etiqueta y Enter"
+                                               aria-label="Nueva etiqueta"
+                                               value="@_nuevaEtiquetaNombre"
+                                               @oninput="args => _nuevaEtiquetaNombre = args.Value?.ToString() ?? string.Empty"
+                                               @onkeydown="HandleNuevaEtiquetaKeyDownAsync" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" title="Crear etiqueta" aria-label="Crear etiqueta" disabled="@_guardandoEtiquetas" @onclick="ToggleEtiquetasPicker">
+                                            <i class="bi bi-plus-lg"></i>
+                                        </button>
+                                    }
+                                </div>
+                                @if (_etiquetasConversacion.Count == 0 && !_showEtiquetasPicker)
+                                {
+                                    <p class="ctx-muted">Todavía no hay etiquetas. Tocá + para crear la primera.</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(_etiquetasError))
+                                {
+                                    <p class="ctx-muted conversations-side__error">@_etiquetasError</p>
+                                }
+                            </section>
+                        }
 
 
                         <section class="ctx-card">
@@ -6481,6 +6475,11 @@
     {
         if (string.Equals(args.Key, "Enter", StringComparison.OrdinalIgnoreCase))
             await CrearYAplicarEtiquetaAsync();
+        else if (string.Equals(args.Key, "Escape", StringComparison.OrdinalIgnoreCase))
+        {
+            _showEtiquetasPicker = false;
+            _nuevaEtiquetaNombre = string.Empty;
+        }
     }
 
     private async Task CrearYAplicarEtiquetaAsync()
@@ -6493,6 +6492,7 @@
         {
             var nueva = await EtiquetasSvc.CrearEtiquetaAsync(_nuevaEtiquetaNombre, null, CurrentUserNameForAudit);
             _nuevaEtiquetaNombre = string.Empty;
+            _showEtiquetasPicker = false;
             await CargarEtiquetasConversacionAsync();
             var ids = GetEtiquetasConversacion(_selectedConversation.IdConversacion).Select(x => x.IdEtiqueta).ToList();
             if (!ids.Contains(nueva.IdEtiqueta))
