@@ -188,6 +188,61 @@ En **Conversaciones → Configuración** (pestaña de la barra de arriba; hace f
 
 Quién ve cada número y quién ve todos se define en **Archivos → Seguridad → Accesos a Conversaciones**. El estilo del informe mensual está en la pestaña **Informes**.
 
+Si ya usás WhatsApp Business en el celular, podés vincularlo por tu cuenta siguiendo **Vincular WhatsApp Business a AlfaCore**. Si todavía estás preparando el número, empezá por **Activación de chip y configuración de WhatsApp Business**.
+
+## Vincular WhatsApp Business a AlfaCore
+
+Si ya usás WhatsApp Business en el celular de tu empresa, podés vincular ese mismo número por tu cuenta y seguir atendiendo tanto desde la aplicación del celular como desde AlfaCore. Para hacerlo necesitás el permiso **Configurar Conversaciones** o ser administrador del sistema. Tené a mano el celular con la cuenta y usá una cuenta de Meta con acceso a la empresa.
+
+1. En AlfaCore, entrá a **Conversaciones → Configuración → Canales → WhatsApp**.
+2. En la sección **WhatsApp**, elegí **Conectar WhatsApp**. Si ya tenés otro número vinculado, elegí **Conectar otro WhatsApp**.
+3. Seleccioná **Ya uso WhatsApp Business** y tocá **Continuar**. Usá esta opción también si acabás de instalar WhatsApp Business y ya verificaste el número en el celular.
+4. En la ventana de Meta, iniciá sesión y seguí las indicaciones para autorizar la conexión. Cuando Meta te pida elegir la empresa o ingresar el número, usá los datos de la empresa y el mismo número de WhatsApp Business que tenés en el celular. Completá desde ese teléfono la confirmación que te indique Meta.
+5. Volvé a AlfaCore, esperá a que termine la conexión y comprobá que el número aparezca como conectado en **Canales → WhatsApp**. Si AlfaCore te pide asignar usuarios, usá **Asignar usuarios** en el detalle del número y elegí quiénes van a atenderlo.
+6. Desde otro teléfono, enviá un mensaje de prueba a ese número. Confirmá que aparezca en la bandeja de **Conversaciones** y respondelo desde AlfaCore para comprobar que la respuesta llegue.
+
+Si no ves **Conectar WhatsApp**, verificá que estés en la empresa correcta y que tengas permiso para configurar Conversaciones. Si la opción sigue sin aparecer, Meta no te deja completar el proceso o preferís que te acompañemos, contactá a soporte de ALFA NET por tu canal habitual. Indicá la empresa, el paso en el que te quedaste y el mensaje que aparece. Ingresá los códigos de verificación únicamente donde te los pida WhatsApp o Meta durante el proceso.
+
+## Activación de chip y configuración de WhatsApp Business
+
+Seguí estos pasos desde el celular en el que vas a usar el chip nuevo para preparar el número de WhatsApp de tu empresa.
+
+**1. Activá el chip telefónico**
+
+1. Apagá el celular y colocá el chip nuevo en la ranura correspondiente.
+2. Encendé el celular y esperá unos minutos hasta que reconozca la tarjeta SIM y tenga señal.
+3. Seguí las instrucciones de tu compañía telefónica (Personal, Claro, Movistar, etc.). Según la compañía, puede ser necesario registrar tus datos personales o realizar una llamada.
+4. Comprobá que el chip funcione. Hacé una llamada y pedile a alguien que te envíe un SMS.
+
+**Importante.** El número debe estar activo y poder recibir mensajes de texto o llamadas para verificarlo en WhatsApp.
+
+**2. Descargá WhatsApp Business**
+
+1. Abrí Google Play Store si usás Android o App Store si usás iPhone.
+2. Buscá **WhatsApp Business**. Podés identificar la aplicación por su ícono verde con una letra B.
+3. Descargá e instalá la aplicación.
+
+**3. Creá y verificá la cuenta**
+
+1. Abrí WhatsApp Business y aceptá las condiciones del servicio.
+2. Ingresá el número asignado al chip nuevo y revisá que sea correcto.
+3. Solicitá el código de confirmación e ingresá en la aplicación el código de 6 dígitos que recibas por SMS.
+
+Si el SMS no llega, esperá a que termine el contador y elegí recibir el código por llamada, si la opción está disponible.
+
+**4. Configurá el perfil de la empresa**
+
+Una vez verificado el número, completá el perfil comercial de WhatsApp Business.
+
+- **Nombre de la empresa.** Ingresá el nombre comercial.
+- **Categoría.** Seleccioná el rubro de la empresa.
+- **Foto de perfil.** Podés subir el logo de la empresa.
+- **Descripción.** Podés agregar una breve presentación del negocio.
+
+**5. Vinculá el número a AlfaCore**
+
+Cuando el chip esté activo y tengas la cuenta de WhatsApp Business verificada, podés completar la conexión por tu cuenta con la guía **Vincular WhatsApp Business a AlfaCore**. Si preferís que te ayudemos, contactá a soporte de ALFA NET por tu canal habitual, indicá el número asignado y confirmá que el chip está activo y que ya creaste la cuenta.
+
 ## Estadísticas
 
 En **Conversaciones → Estadísticas** (pestaña de la barra de arriba), elegí el período con los rangos rápidos (**Hoy**, **2 días**, **7 días**, **1 mes**…) o con **Desde** / **Hasta** y tocá [[bi:funnel]] **Aplicar**. Si querés ver solo lo de una persona, elegí el **Técnico**.
