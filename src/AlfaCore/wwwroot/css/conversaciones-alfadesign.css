@@ -4451,3 +4451,80 @@ html body #conversations-page .conversations-side__list .conversations-side__mot
     font-size: 12px !important;
     line-height: 1.35 !important;
 }
+
+/* Buscador dentro del chat: barra finita como el prototipo (ícono, campo, "1 de 3",
+   flechas y cerrar como íconos sueltos, sin recuadro). */
+html body #conversations-page .conversations-message-search {
+    flex: none !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    padding: 6px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--alfa-border-subtle) !important;
+    border-radius: 0 !important;
+    background: var(--alfa-bg-surface) !important;
+    box-shadow: none !important;
+    font-size: 12px !important;
+}
+
+html body #conversations-page .conversations-message-search > .bi-search {
+    color: var(--alfa-text-secondary) !important;
+    font-size: 14px !important;
+}
+
+html body #conversations-page .conversations-message-search input {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 28px !important;
+    margin: 0 !important;
+    padding: 0 8px !important;
+    border: 1px solid var(--alfa-border-default) !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: var(--alfa-bg-input) !important;
+    color: var(--alfa-text-primary) !important;
+    font-size: 13px !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+html body #conversations-page .conversations-message-search input:focus {
+    border-color: var(--alfa-accent) !important;
+}
+
+/* Sin la crucecita del navegador: ya está el botón de cerrar. */
+html body #conversations-page .conversations-message-search input::-webkit-search-cancel-button {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+}
+
+html body #conversations-page .conversations-message-search__count {
+    color: var(--alfa-text-secondary) !important;
+    white-space: nowrap !important;
+    font-size: 12px !important;
+}
+
+html body #conversations-page .conversations-message-search .btn {
+    display: inline-grid !important;
+    place-items: center !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: var(--alfa-radius-sm) !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--alfa-text-secondary) !important;
+}
+
+html body #conversations-page .conversations-message-search .btn:not(:disabled):hover {
+    background: var(--alfa-state-hover) !important;
+    color: var(--alfa-text-primary) !important;
+}
+
+html body #conversations-page .conversations-message-search .btn:disabled {
+    opacity: .4 !important;
+}
