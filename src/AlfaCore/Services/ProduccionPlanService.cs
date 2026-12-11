@@ -119,14 +119,15 @@ public sealed class ProduccionPlanService(
                 WHERE ISNULL(Anulado, 0) = 0 AND LTRIM(RTRIM(IDArticulo)) IN @Ids GROUP BY LTRIM(RTRIM(IDArticulo));
                 """, new { Ids = ids }, commandTimeout: 90, cancellationToken: token))).ToDictionary(x => x.Articulo, x => x.Saldo);
 
-            // OP pendientes: comprobantes OP sin confirmar ni anular; cada renglón es el producto que se va a fabricar.
-            var op = (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition("""
-                SELECT LTRIM(RTRIM(i.IDARTICULO)), SUM(ISNULL(i.CANTIDAD, 0))
-                FROM dbo.V_MV_CPTE c
-                JOIN dbo.V_MV_CPTEINSUMOS i ON LTRIM(RTRIM(i.TC)) = 'OP' AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                WHERE LTRIM(RTRIM(c.TC)) = 'OP' AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0 AND LTRIM(RTRIM(i.IDARTICULO)) IN @Ids
-                GROUP BY LTRIM(RTRIM(i.IDARTICULO));
-                """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token))).ToDictionary(x => x.Articulo, x => x.Cantidad);
+            // OP pendientes: órdenes propias (PROD_OP) planificadas o en producción; cuentan por su cantidad planificada.
+            var op = !await ExisteAsync(cn, "dbo.PROD_OP", token) || !await ExisteAsync(cn, "dbo.PROD_OP_LINEA", token)
+                ? new Dictionary<string, decimal>()
+                : (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition("""
+                    SELECT LTRIM(RTRIM(l.Articulo)), SUM(ISNULL(l.CantidadPlan, 0))
+                    FROM dbo.PROD_OP o JOIN dbo.PROD_OP_LINEA l ON l.IdOp = o.IdOp
+                    WHERE o.Estado IN (0, 1) AND LTRIM(RTRIM(l.Articulo)) IN @Ids
+                    GROUP BY LTRIM(RTRIM(l.Articulo));
+                    """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token))).ToDictionary(x => x.Articulo, x => x.Cantidad);
 
             foreach (var a in articulos)
             {

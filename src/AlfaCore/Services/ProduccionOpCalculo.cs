@@ -1,0 +1,38 @@
+using System.Security.Cryptography;
+using System.Text;
+using AlfaCore.Models;
+
+namespace AlfaCore.Services;
+
+/// <summary>Reglas puras de la orden de producción.</summary>
+public static class ProduccionOpCalculo
+{
+    public static bool PuedeIniciar(OpEstado e) => e == OpEstado.Planificada;
+    public static bool PuedeConfirmar(OpEstado e) => e is OpEstado.Planificada or OpEstado.EnProduccion;
+    public static bool PuedeAnular(OpEstado e) => e is OpEstado.Planificada or OpEstado.EnProduccion;
+    public static bool EstaAbierta(OpEstado e) => e is OpEstado.Planificada or OpEstado.EnProduccion;
+
+    public static string Texto(OpEstado e) => e switch
+    {
+        OpEstado.Planificada => "Planificada",
+        OpEstado.EnProduccion => "En producción",
+        OpEstado.Confirmada => "Confirmada",
+        _ => "Anulada"
+    };
+
+    /// <summary>
+    /// Identificador de operación del motor de Movimientos de stock: es siempre el mismo para la misma orden y movimiento
+    /// (ingreso / salida), así un reintento tras un corte no graba dos veces.
+    /// </summary>
+    public static Guid Operacion(int idOp, string movimiento)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"PROD_OP|{idOp}|{movimiento.ToUpperInvariant()}"));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    /// <summary>Cantidad que se confirma de una línea: la real si se informó, si no la planificada. Nunca negativa.</summary>
+    public static decimal CantidadAConfirmar(OpLinea l) => Math.Max(l.CantidadReal ?? l.CantidadPlan, 0m);
+
+    /// <summary>Merma o diferencia contra lo planificado (negativa = se produjo menos).</summary>
+    public static decimal Diferencia(OpLinea l) => (l.CantidadReal ?? l.CantidadPlan) - l.CantidadPlan;
+}

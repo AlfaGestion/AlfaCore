@@ -1,0 +1,194 @@
+@page "/stock/ordenes-produccion"
+@page "/{idweb}/{idbase:int}/stock/ordenes-produccion"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IProduccionOpService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Órdenes de producción | AlfaCore</PageTitle>
+<div class="gd-page gd op-page">
+    <AlfaNotification Message="@_feedback" />
+
+    <div class="op-filtros">
+        <label class="op-check"><input type="checkbox" checked="@_filtro.SoloAbiertas" @onchange="e => { _filtro.SoloAbiertas = (bool)(e.Value ?? true); return CargarAsync(); }" /> Solo abiertas</label>
+        @if (!_filtro.SoloAbiertas)
+        {
+            <label>Estado
+                <select @onchange="e => { _filtro.Estado = int.TryParse(e.Value?.ToString(), out var n) ? (OpEstado)n : null; return CargarAsync(); }">
+                    <option value="">Todos</option>
+                    @foreach (var s in Enum.GetValues<OpEstado>()) { <option value="@((int)s)">@ProduccionOpCalculo.Texto(s)</option> }
+                </select>
+            </label>
+        }
+        <label>Desde <input type="date" value="@Fecha(_filtro.Desde)" @onchange="e => { _filtro.Desde = Parse(e); return CargarAsync(); }" /></label>
+        <label>Hasta <input type="date" value="@Fecha(_filtro.Hasta)" @onchange="e => { _filtro.Hasta = Parse(e); return CargarAsync(); }" /></label>
+    </div>
+
+    <div class="op-cuerpo">
+        <div class="op-lista">
+            @if (_busy && _ops is null) { <AlfaEmptyState Loading="true" Title="Cargando órdenes…" /> }
+            else if (_ops is null || _ops.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay órdenes" Message="Se generan desde el Plan de producción." /> }
+            else
+            {
+                <table class="op-table">
+                    <thead><tr><th>N°</th><th>Fecha</th><th>Sector</th><th>Estado</th><th class="num">Ítems</th><th class="num">Total plan.</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in _ops)
+                        {
+                            <tr class="@(_sel?.Cabecera.IdOp == o.IdOp ? "is-sel" : "")" @onclick="() => AbrirAsync(o.IdOp)">
+                                <td>@o.IdOp</td><td>@o.Fecha.ToString("dd/MM/yyyy")</td><td>@(o.Sector.Length == 0 ? "—" : o.Sector)</td>
+                                <td><span class="op-estado op-estado--@o.Estado.ToString().ToLowerInvariant()">@ProduccionOpCalculo.Texto(o.Estado)</span></td>
+                                <td class="num">@o.Items</td><td class="num">@Num(o.TotalPlan)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @if (_sel is { } d)
+        {
+            var c = d.Cabecera;
+            <section class="op-detalle">
+                <header>
+                    <h3>Orden @c.IdOp · @ProduccionOpCalculo.Texto(c.Estado)</h3>
+                    <small>@c.Fecha.ToString("dd/MM/yyyy") · @(c.Sector.Length == 0 ? "sin sector" : c.Sector) · creada por @c.UsuarioAlta@(c.Responsable.Length > 0 ? " · resp. " + c.Responsable : "")</small>
+                </header>
+                <table class="op-table">
+                    <thead><tr><th>Artículo</th><th class="num">Planificado</th><th class="num">Real</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in d.Lineas)
+                        {
+                            <tr>
+                                <td>@l.Descripcion <small>@l.Articulo · @l.Unidad</small></td>
+                                <td class="num">@Num(l.CantidadPlan)</td>
+                                <td class="num">
+                                    @if (ProduccionOpCalculo.PuedeConfirmar(c.Estado))
+                                    {
+                                        <input type="number" min="0" step="any" class="op-in" value="@Num2(_reales.GetValueOrDefault(l.Articulo, l.CantidadPlan))"
+                                               @onchange="e => CambiarReal(l.Articulo, e)" />
+                                    }
+                                    else { @(l.CantidadReal is { } r ? Num(r) : "—") }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (d.Insumos.Count > 0)
+                {
+                    <h4>Materias primas</h4>
+                    <table class="op-table">
+                        <thead><tr><th>Insumo</th><th>Un.</th><th class="num">Necesario</th><th class="num">Stock</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in d.Insumos) { <tr class="@(i.Falta > 0 ? "is-falta" : "")"><td>@i.Descripcion</td><td>@i.Unidad</td><td class="num">@Num(i.Necesario)</td><td class="num">@Num(i.Stock)</td></tr> }
+                        </tbody>
+                    </table>
+                }
+                @if (c.CpteIngreso.Length > 0) { <p class="op-nota">Ingreso de stock: <b>@c.CpteIngreso</b></p> }
+                @if (c.CpteEgreso.Length > 0) { <p class="op-nota">Salida de materias primas: <b>@c.CpteEgreso</b></p> }
+                <div class="op-acciones">
+                    @if (ProduccionOpCalculo.PuedeIniciar(c.Estado)) { <button type="button" class="op-btn" disabled="@_busy" @onclick="IniciarAsync">Iniciar producción</button> }
+                    @if (ProduccionOpCalculo.PuedeConfirmar(c.Estado)) { <button type="button" class="op-btn is-primary" disabled="@_busy" @onclick="ConfirmarAsync">Confirmar producción</button> }
+                    @if (ProduccionOpCalculo.PuedeAnular(c.Estado)) { <button type="button" class="op-btn is-danger" disabled="@_busy" @onclick="AnularAsync">Anular</button> }
+                </div>
+                @if (ProduccionOpCalculo.PuedeConfirmar(c.Estado)) { <p class="op-ayuda">Al confirmar, la cantidad real ingresa al stock. Si no se confirma, no se mueve nada.</p> }
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Dictionary<string, decimal> _reales = new();
+    private OpFiltro _filtro = new();
+    private IReadOnlyList<OpResumen>? _ops;
+    private OpDetalle? _sel;
+    private AppUiMessage? _feedback;
+    private bool _busy;
+    private bool _disposed;
+    private int? _baseInicial;
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        UpdateHeader();
+    }
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(async () => { _sel = null; await CargarAsync(); });
+    }
+
+    private async Task CargarAsync()
+    {
+        if (_disposed) return;
+        _busy = true; UpdateHeader(); StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.ListarAsync(_filtro, _lifetime.Token), "Órdenes de producción", _lifetime.Token);
+        if (r.Success) { _ops = r.Value; _feedback = null; } else _feedback = r.Feedback;
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    private async Task AbrirAsync(int id)
+    {
+        var r = await UiOps.RunAsync(() => Service.GetAsync(id, _lifetime.Token), "Orden de producción", _lifetime.Token);
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _sel = r.Value; _reales.Clear();
+        foreach (var l in _sel!.Lineas) _reales[l.Articulo] = l.CantidadReal ?? l.CantidadPlan;
+    }
+
+    private void CambiarReal(string articulo, ChangeEventArgs e)
+        => _reales[articulo] = decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? Math.Max(v, 0m) : 0m;
+
+    private Task IniciarAsync() => AccionAsync("Iniciar producción", async () => { await Service.IniciarAsync(_sel!.Cabecera.IdOp, null, _lifetime.Token); return true; });
+    private Task AnularAsync() => AccionAsync("Anular la orden", async () => { await Service.AnularAsync(_sel!.Cabecera.IdOp, _lifetime.Token); return true; });
+    private Task ConfirmarAsync() => AccionAsync("Confirmar producción", async () => { await Service.ConfirmarAsync(_sel!.Cabecera.IdOp, _reales, _lifetime.Token); return true; });
+
+    private async Task AccionAsync(string nombre, Func<Task<bool>> accion)
+    {
+        if (_sel is null) return;
+        var id = _sel.Cabecera.IdOp;
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(accion, nombre, _lifetime.Token);
+        _busy = false;
+        if (!r.Success) _feedback = r.Feedback; else _feedback = null;
+        await CargarAsync();
+        await AbrirAsync(id);
+        StateHasChanged();
+    }
+
+    private static string Fecha(DateTime? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    private static DateTime? Parse(ChangeEventArgs e) => DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : null;
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+    private static string Num2(decimal v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Órdenes de producción",
+            Breadcrumb = ["Stock", "Órdenes de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "ordenes-produccion"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

@@ -955,6 +955,30 @@ Criterio aplicado:
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs`.
 
+### StockOrdenesProduccion
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockOrdenesProduccion.razor`
+- Propósito: lista y detalle de órdenes de producción; iniciar, confirmar con la cantidad real y anular.
+- Datos que usa: `IProduccionOpService`.
+- Observaciones: menú web `D80-PRODOP`; las órdenes se generan desde el Plan de producción (fase 4 de `docs/produccion/PLAN.md`).
+
+### ProduccionOpService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionOpService.cs`
+- Propósito: crea órdenes desde el plan y las gestiona; al confirmar graba ingreso (`IR`) y, opcional, salida de insumos (`VS`) con `IStockMovimientosService`.
+- Datos que usa: `PROD_OP`, `PROD_OP_LINEA`, `V_MA_INSUMOS`, `V_MA_ARTICULOS`, `V_MV_STOCK`, `TA_CONFIGURACION` (`PROD_DESCUENTA_INSUMOS`).
+- Observaciones: update `2026-12-11-006`; operación de stock fija por orden (reintento sin duplicar); no usa el comprobante `OP` del legacy.
+
+### ProduccionOpCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionOpCalculo.cs`
+- Propósito: transiciones de estado, cantidad a confirmar y operación determinística del motor de stock.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionOpCalculoTests.cs`.
+
 ### ArticuloStockBuscadorDialog
 
 - Tipo: Page

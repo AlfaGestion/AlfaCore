@@ -475,6 +475,7 @@ public class Program
         builder.Services.AddScoped<IStockReportesService, StockReportesService>();
         builder.Services.AddScoped<IPedidosTableroService, PedidosTableroService>();
         builder.Services.AddScoped<IProduccionPlanService, ProduccionPlanService>();
+        builder.Services.AddScoped<IProduccionOpService, ProduccionOpService>();
         builder.Services.AddScoped<CompraDocumentoMailService>();
         builder.Services.AddScoped<ProveedorAltaRapidaService>();
         builder.Services.AddScoped<IConciliacionIaModelo, ConciliacionIaModelo>();

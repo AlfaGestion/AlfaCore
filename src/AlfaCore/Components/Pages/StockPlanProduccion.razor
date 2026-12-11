@@ -4,6 +4,7 @@
 @using AlfaCore.Models
 @using AlfaCore.Services
 @inject IProduccionPlanService Service
+@inject IProduccionOpService OpService
 @inject IPageHeaderService PageHeader
 @inject IAppUiOperationService UiOps
 @inject ISessionService Sessions
@@ -61,6 +62,7 @@
         <div class="planprod-acciones">
             <button type="button" class="planprod-btn" @onclick="GuardarTandasAsync" disabled="@(_busy || _modificados.Count == 0)">Guardar tandas y sectores (@_modificados.Count)</button>
             <button type="button" class="planprod-btn" @onclick="RecalcularLineasAsync" disabled="@_busy">Recalcular propuesta con las tandas</button>
+            <button type="button" class="planprod-btn is-primary" @onclick="GenerarOrdenesAsync" disabled="@(_busy || !_plan.Lineas.Any(x => x.AProducir > 0))">Generar órdenes</button>
         </div>
 
         <section class="planprod-insumos">
@@ -158,6 +160,16 @@
         _busy = false;
         if (r.Success) { _modificados.Clear(); _feedback = null; } else _feedback = r.Feedback;
         StateHasChanged();
+    }
+
+    private async Task GenerarOrdenesAsync()
+    {
+        if (_plan is null) return;
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
+        Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));
     }
 
     private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
