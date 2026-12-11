@@ -29,6 +29,9 @@ public sealed class FacturaDocumentService(
     public Task<DocumentRenderResult> RenderAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null)
         => RenderCoreAsync(tc, idComprobante, uNegocio, null, ct, previewTemplate);
 
+    public Task<DocumentRenderResult> RenderPosAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default)
+        => RenderCoreAsync(tc, idComprobante, uNegocio, null, ct, null, prepararParaPdf: false);
+
     public Task<DocumentRenderResult> RenderAsync(string tc, string idComprobante, string? uNegocio, string tipoDocumento, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null)
         => RenderCoreAsync(tc, idComprobante, uNegocio, tipoDocumento, ct, previewTemplate);
 
@@ -41,7 +44,7 @@ public sealed class FacturaDocumentService(
             () => BuildDataAsync(cn, tx, (tc ?? string.Empty).Trim(), (idComprobante ?? string.Empty).Trim(), ct));
 
     private async Task<DocumentRenderResult> RenderCoreAsync(string tc, string idComprobante, string? uNegocio, string? tipoSolicitado, CancellationToken ct, DocumentTemplateDto? previewTemplate,
-        Func<Task<FacturaDocumentData?>>? cargarDatos = null)
+        Func<Task<FacturaDocumentData?>>? cargarDatos = null, bool prepararParaPdf = true)
     {
         try
         {
@@ -56,7 +59,8 @@ public sealed class FacturaDocumentService(
             var definition = templates.DeserializeAndValidate(template.TemplateJson, tipoDocumento);
             var theme = await templates.GetGeneralThemeAsync(ct);
             var html = renderer.RenderFactura(definition, data, template.CssCustom, theme, TiposDocumentoCore.EsFiscal(tipoDocumento) ? null : TiposDocumentoCore.NombrePredeterminado(tipoDocumento));
-            if (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80") html = await pdfService.PrepareHtmlAsync(html, ct);
+            if (prepararParaPdf && (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80"))
+                html = await pdfService.PrepareHtmlAsync(html, ct);
             var footer = BuildFooterOptions(definition, data.Empresa.Nombre);
             logger.LogInformation("Documentos: HTML de factura {Tc}/{IdComprobante}, plantilla {IdTemplate}, UNegocio {UNegocio}.", tc, idComprobante, template.IdTemplate, uNegocio ?? "GLOBAL");
             return new DocumentRenderResult { Html = html, IdTemplate = template.IdTemplate, TipoDocumento = template.TipoDocumento, UNegocio = template.UNegocio, Footer = footer };

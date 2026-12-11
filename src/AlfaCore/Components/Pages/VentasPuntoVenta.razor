@@ -14836,14 +14836,11 @@
             : _settings.CuentaConsumidorFinal;
         var contextoTask = PuntoVentaSvc.GetReceiptContextAsync(cuentaCliente);
         var qrTask = PrepareReceiptPublicQrAsync(result);
-        await Task.WhenAll(contextoTask, qrTask);
+        var previewTask = LoadReceiptDesignerPreviewAsync();
+        await Task.WhenAll(contextoTask, qrTask, previewTask);
         _receiptContext = await contextoTask;
         _receiptEmail = _receiptContext.EmailSugerido;
         await InvokeAsync(StateHasChanged);
-
-        // La vista previa del diseñador se carga al final y nunca bloquea la
-        // presentación inicial del comprobante recién grabado.
-        await LoadReceiptDesignerPreviewAsync();
     }
 
     /// <summary>
@@ -15119,7 +15116,7 @@
 
         try
         {
-            var rendered = await FacturaDocumentSvc.RenderAsync(
+            var rendered = await FacturaDocumentSvc.RenderPosAsync(
                 _lastSaleResult.TipoComprobante,
                 _lastSaleResult.IdComprobanteTexto,
                 PosUNegocio);

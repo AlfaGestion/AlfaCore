@@ -8,6 +8,8 @@ public interface IFacturaDocumentService
     /// (/comprobantes/viewer/{Tc}/{IdComprobante}) -- IdComprobante es el texto "SSSSNNNNNNNNL"
     /// (V_MV_Cpte.IDCOMPROBANTE), no el ID numérico interno.</summary>
     Task<DocumentRenderResult> RenderAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null);
+    /// <summary>Render rápido para el POS: devuelve el HTML sin pasar por el paginador Chromium.</summary>
+    Task<DocumentRenderResult> RenderPosAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default);
     Task<byte[]> GeneratePdfAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null);
     Task<DocumentRenderResult> RenderAsync(string tc, string idComprobante, string? uNegocio, string tipoDocumento, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null);
     /// <summary>Arma el comprobante con una transacción abierta (vista previa de un ensayo que se revierte).</summary>
