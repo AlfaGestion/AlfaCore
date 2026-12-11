@@ -233,6 +233,9 @@
     .pv-admin-catalog-modal__feedback { margin-top:.65rem; padding:.55rem .7rem; border-radius:.55rem; font-size:.86rem; }
     .pv-admin-catalog-modal__feedback.is-ok { color:var(--color-success); background:color-mix(in srgb, var(--color-success) 12%, transparent); }
     .pv-admin-catalog-modal__feedback.is-error { color:var(--color-danger); background:color-mix(in srgb, var(--color-danger) 12%, transparent); }
+    .pv-admin-catalog-modal__loading { display:flex; align-items:center; justify-content:center; gap:.55rem; min-height:10rem; padding:1.5rem; color:var(--color-muted); }
+    .pv-admin-catalog-modal__loading i { color:var(--color-primary); animation:pv-admin-catalog-spin .8s linear infinite; }
+    @@keyframes pv-admin-catalog-spin { to { transform:rotate(360deg); } }
     .pv-admin-catalog-modal__grid-wrap { max-height: min(48vh, 430px); overflow:auto; margin-top:.7rem; border:1px solid var(--color-border); border-radius:.65rem; }
     .pv-admin-catalog-modal__grid { width:100%; border-collapse:collapse; font-size:.86rem; }
     .pv-admin-catalog-modal__grid th, .pv-admin-catalog-modal__grid td { padding:.48rem .55rem; border-bottom:1px solid var(--color-border); text-align:left; }
@@ -1114,9 +1117,18 @@
                     <div class="pv-admin-catalog-modal__feedback @(_catalogoFeedbackOk ? "is-ok" : "is-error")">@_catalogoFeedback</div>
                 }
 
+                @if (_cargandoCatalogo)
+                {
+                    <div class="pv-admin-catalog-modal__loading" role="status" aria-live="polite">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                        <span>Cargando artículos y la lista Top...</span>
+                    </div>
+                }
+                else
+                {
                 <div class="pv-admin-catalog-modal__split">
                     <section class="pv-admin-catalog-modal__pane">
-                        <h4>Todos los artículos vendibles</h4>
+                        <h4>Todos los artículos vendibles @(_cargandoMetricas ? "(cargando ventas...)" : string.Empty)</h4>
                         <PosCatalogoSelector Items="_articulosVendibles"
                                              Seleccionados="_topSeleccionados"
                                              Criterio="@_topCriterio"
@@ -1173,6 +1185,7 @@
                         </div>
                     </section>
                 </div>
+                }
                 <small class="pv-admin-catalog-modal__note">Al guardar se actualiza la lista legacy global <code>GOUR_TOPVTAS</code>, que también utiliza Alfa Gestión.</small>
 
                 <footer class="pv-admin-quick-modal__actions">
@@ -1521,6 +1534,8 @@
     private bool _showMesasModal;
     private bool _showReciboAnticipoPreview;
     private bool _detectandoTop;
+    private bool _cargandoCatalogo;
+    private bool _cargandoMetricas;
     private bool _guardandoTop;
     private int _topLimiteDraft = 100;
     private PuntoVentaEntidadSaveRequest _puntoVentaForm = new();
@@ -1738,28 +1753,78 @@
     private async Task AbrirEditorCatalogo()
     {
         _catalogoFeedback = null;
+        _catalogoFeedbackOk = false;
+        _cargandoCatalogo = true;
+        _topArticulos = [];
+        _articulosVendibles = [];
         _showCatalogoModal = true;
-        var result = await UiOps.RunAsync(() => PosConfigSvc.GetTopArticulosAsync(), "No se pudo cargar la lista Top.");
-        if (result.Success && result.Value is not null)
-            _topArticulos = result.Value.ToList();
-        else if (!result.Success)
+        await InvokeAsync(StateHasChanged);
+
+        try
         {
-            _catalogoFeedbackOk = false;
-            _catalogoFeedback = result.Feedback?.Message ?? "No se pudo cargar la lista Top.";
+            var topTask = UiOps.RunAsync(() => PosConfigSvc.GetTopArticulosAsync(), "No se pudo cargar la lista Top.");
+            var criterioTask = UiOps.RunAsync(() => PosConfigSvc.GetTopCriterioAsync(), "No se pudo leer el criterio del Top.");
+            var vendiblesTask = UiOps.RunAsync(() => PosConfigSvc.GetArticulosVendiblesBasicosAsync(), "No se pudieron cargar los artículos.");
+            await Task.WhenAll(topTask, criterioTask, vendiblesTask);
+
+            var result = await topTask;
+            if (result.Success && result.Value is not null)
+                _topArticulos = result.Value.ToList();
+            else if (!result.Success)
+                _catalogoFeedback = result.Feedback?.Message ?? "No se pudo cargar la lista Top.";
+
+            ActualizarTopSeleccionados();
+
+            var criterio = await criterioTask;
+            if (criterio.Success && criterio.Value is not null)
+                _topCriterio = criterio.Value;
+            else if (!criterio.Success)
+                _catalogoFeedback ??= criterio.Feedback?.Message ?? "No se pudo leer el criterio del Top.";
+
+            var vendibles = await vendiblesTask;
+            if (vendibles.Success && vendibles.Value is not null)
+                _articulosVendibles = vendibles.Value.ToList();
+            else if (!vendibles.Success)
+                _catalogoFeedback ??= vendibles.Feedback?.Message ?? "No se pudieron cargar los artículos.";
         }
-        ActualizarTopSeleccionados();
-
-        var criterio = await UiOps.RunAsync(() => PosConfigSvc.GetTopCriterioAsync(), "No se pudo leer el criterio del Top.");
-        if (criterio.Success && criterio.Value is not null)
-            _topCriterio = criterio.Value;
-
-        var vendibles = await UiOps.RunAsync(() => PosConfigSvc.GetArticulosVendiblesAsync(), "No se pudieron cargar los artículos.");
-        if (vendibles.Success && vendibles.Value is not null)
-            _articulosVendibles = vendibles.Value.ToList();
-        else if (!vendibles.Success)
+        finally
         {
-            _catalogoFeedbackOk = false;
-            _catalogoFeedback = vendibles.Feedback?.Message ?? "No se pudieron cargar los artículos.";
+            _cargandoCatalogo = false;
+        }
+
+        if (_articulosVendibles.Count > 0)
+            _ = CargarMetricasCatalogoAsync();
+    }
+
+    private async Task CargarMetricasCatalogoAsync()
+    {
+        _cargandoMetricas = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await UiOps.RunAsync(() => PosConfigSvc.GetArticulosVendiblesAsync(), "No se pudieron cargar las métricas de ventas.");
+            if (result.Success && result.Value is not null)
+            {
+                var porCodigo = result.Value.ToDictionary(x => x.IdArticulo.Trim(), StringComparer.OrdinalIgnoreCase);
+                foreach (var articulo in _articulosVendibles)
+                {
+                    if (!porCodigo.TryGetValue(articulo.IdArticulo.Trim(), out var metrica))
+                        continue;
+                    articulo.Frecuencia = metrica.Frecuencia;
+                    articulo.CantidadVendida = metrica.CantidadVendida;
+                    articulo.TotalVendido = metrica.TotalVendido;
+                }
+            }
+            else if (!result.Success)
+            {
+                _catalogoFeedbackOk = false;
+                _catalogoFeedback = result.Feedback?.Message ?? "No se pudieron cargar las métricas de ventas.";
+            }
+        }
+        finally
+        {
+            _cargandoMetricas = false;
+            await InvokeAsync(StateHasChanged);
         }
     }
 

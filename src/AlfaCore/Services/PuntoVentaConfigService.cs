@@ -214,7 +214,7 @@ public sealed class PuntoVentaConfigService(
             var criterio = PuntoVentaTopCriterio.Normalizar(await LeerConfigAsync(cn, PuntoVentaTopCriterio.Clave, token));
 
             // Solo artículos vendibles que se vendieron en los últimos 12 meses, ordenados por el criterio configurado.
-            var vendibles = await LeerArticulosVendiblesAsync(cn, token);
+            var vendibles = await LeerArticulosVendiblesAsync(cn, token, incluirVentas: true);
             var elegidos = PuntoVentaTopCriterio.Ordenar(
                     vendibles.Where(x => x.Frecuencia > 0 || x.CantidadVendida > 0 || x.TotalVendido > 0), criterio)
                 .Take(cantidad)
@@ -265,7 +265,15 @@ public sealed class PuntoVentaConfigService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            return (IReadOnlyList<PuntoVentaArticuloVendibleDto>)await LeerArticulosVendiblesAsync(cn, token);
+            return (IReadOnlyList<PuntoVentaArticuloVendibleDto>)await LeerArticulosVendiblesAsync(cn, token, incluirVentas: true);
+        }, "No se pudieron cargar los artículos vendibles.", ct);
+
+    public Task<IReadOnlyList<PuntoVentaArticuloVendibleDto>> GetArticulosVendiblesBasicosAsync(CancellationToken ct = default)
+        => ExecuteLoggedAsync(ModuleName, "GetArticulosVendiblesBasicos", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            return (IReadOnlyList<PuntoVentaArticuloVendibleDto>)await LeerArticulosVendiblesAsync(cn, token, incluirVentas: false);
         }, "No se pudieron cargar los artículos vendibles.", ct);
 
     private static async Task<string> LeerConfigAsync(SqlConnection cn, string clave, CancellationToken ct)
@@ -280,7 +288,7 @@ public sealed class PuntoVentaConfigService(
     /// Frecuencia = en cuántos comprobantes se vendió (las notas de crédito no suman); cantidad e importe
     /// netean las notas de crédito. Los kilos y fracciones no distorsionan la frecuencia.
     /// </summary>
-    private static async Task<List<PuntoVentaArticuloVendibleDto>> LeerArticulosVendiblesAsync(SqlConnection cn, CancellationToken ct)
+    private static async Task<List<PuntoVentaArticuloVendibleDto>> LeerArticulosVendiblesAsync(SqlConnection cn, CancellationToken ct, bool incluirVentas)
     {
         var articulos = (await cn.QueryAsync<PuntoVentaArticuloVendibleDto>(new CommandDefinition("""
             SELECT LTRIM(RTRIM(a.IDARTICULO)) AS IdArticulo,
@@ -297,6 +305,9 @@ public sealed class PuntoVentaConfigService(
             WHERE ISNULL(a.Suspendido, 0) <> 1
               AND ISNULL(a.SuspendidoV, 0) <> 1;
             """, cancellationToken: ct))).ToList();
+
+        if (!incluirVentas)
+            return articulos;
 
         var vistaVentasDisponible = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
             SELECT CASE WHEN OBJECT_ID(N'dbo.VT_DETALLEIVAPROFORMA', N'V') IS NULL THEN 0 ELSE 1 END;

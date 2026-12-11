@@ -91,8 +91,8 @@
                 <div class="carta-familias">
                     @foreach (var familia in _carta.Familias)
                     {
-                        <button type="button" class="@(familia.IdFamilia == _familiaActual ? "activo" : string.Empty)"
-                                @onclick="() => _familiaActual = familia.IdFamilia">@familia.Descripcion</button>
+                        <button @key="familia.IdFamilia" type="button" class="@(familia.IdFamilia == _familiaActual ? "activo" : string.Empty)"
+                                @onclick="() => SeleccionarFamilia(familia.IdFamilia)">@familia.Descripcion</button>
                     }
                 </div>
             }
@@ -106,7 +106,7 @@
                 @foreach (var art in ProductosVisibles)
                 {
                     var cantidad = CantidadEnCarrito(art.IdArticulo);
-                    <li class="carta-producto">
+                    <li @key="art.IdArticulo" class="carta-producto">
                         @if (!string.IsNullOrWhiteSpace(art.ImagenUrl))
                         {
                             <img src="@art.ImagenUrl" alt="" loading="lazy" onerror="this.remove()" />
@@ -258,6 +258,8 @@
     private Vista _vista = Vista.Carta;
     private string? _familiaActual;
     private string? _buscar;
+    private string? _productosVisiblesKey;
+    private IReadOnlyList<PuntoVentaCartaArticuloDto> _productosVisiblesCache = [];
     private string? _pinIngresado;
     private string? _error;
     private string? _sesionError;
@@ -280,14 +282,30 @@
         {
             if (_carta is null)
                 return [];
+
             var texto = (_buscar ?? string.Empty).Trim();
-            if (texto.Length > 0)
-                return _carta.Familias.SelectMany(f => f.Articulos)
-                    .Where(a => a.Descripcion.Contains(texto, StringComparison.OrdinalIgnoreCase));
-            return _carta.Familias.FirstOrDefault(f => f.IdFamilia == _familiaActual)?.Articulos
+            var key = $"{_familiaActual}\u001f{texto}";
+            if (string.Equals(_productosVisiblesKey, key, StringComparison.Ordinal))
+                return _productosVisiblesCache;
+
+            _productosVisiblesKey = key;
+            _productosVisiblesCache = texto.Length > 0
+                ? _carta.Familias.SelectMany(f => f.Articulos)
+                    .Where(a => a.Descripcion.Contains(texto, StringComparison.OrdinalIgnoreCase))
+                    .ToList()
+                : (_carta.Familias.FirstOrDefault(f => f.IdFamilia == _familiaActual)?.Articulos
                    ?? _carta.Familias.FirstOrDefault()?.Articulos
-                   ?? [];
+                   ?? []);
+            return _productosVisiblesCache;
         }
+    }
+
+    private void SeleccionarFamilia(string idFamilia)
+    {
+        if (string.Equals(_familiaActual, idFamilia, StringComparison.Ordinal))
+            return;
+
+        _familiaActual = idFamilia;
     }
 
     protected override async Task OnInitializedAsync()

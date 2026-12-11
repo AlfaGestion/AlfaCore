@@ -16,6 +16,8 @@ public interface IPuntoVentaConfigService
     Task SaveTopCriterioAsync(string criterio, CancellationToken ct = default);
     /// <summary>Todos los artículos vendibles con familia, rubro y ventas de 12 meses.</summary>
     Task<IReadOnlyList<PuntoVentaArticuloVendibleDto>> GetArticulosVendiblesAsync(CancellationToken ct = default);
+    /// <summary>Artículos vendibles con familia y rubro, sin consultar el histórico de ventas.</summary>
+    Task<IReadOnlyList<PuntoVentaArticuloVendibleDto>> GetArticulosVendiblesBasicosAsync(CancellationToken ct = default);
     Task SaveTopArticulosAsync(IReadOnlyList<string> idsArticulo, CancellationToken ct = default);
     Task<PuntoVentaEntidadDto?> GetPuntoVentaByIdAsync(int id, CancellationToken ct = default);
     Task<int> SavePuntoVentaAsync(PuntoVentaEntidadSaveRequest request, CancellationToken ct = default);

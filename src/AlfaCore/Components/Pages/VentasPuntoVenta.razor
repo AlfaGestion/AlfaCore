@@ -6794,6 +6794,35 @@
         });
     };
 
+    // Una NP con anticipo genera dos recibos, pero en impresión automática deben salir
+    // en un solo trabajo para evitar dos diálogos/esperas consecutivos.
+    window.alfaPosPrintHtmlBatch = function (frameId, htmls) {
+        if (!Array.isArray(htmls) || htmls.length === 0) {
+            return Promise.resolve(false);
+        }
+
+        try {
+            const documentos = htmls
+                .filter(html => typeof html === "string" && html.trim().length > 0)
+                .map(html => new DOMParser().parseFromString(html, "text/html"));
+            if (documentos.length === 0) {
+                return Promise.resolve(false);
+            }
+
+            const head = documentos
+                .flatMap(doc => Array.from(doc.head.children).map(node => node.outerHTML))
+                .join("");
+            const body = documentos
+                .map(doc => `<section class="alfa-pos-print-document">${doc.body.innerHTML}</section>`)
+                .join("<div class=\"alfa-pos-print-page-break\"></div>");
+            const combinado = `<!doctype html><html><head>${head}<style>.alfa-pos-print-page-break{break-before:page;page-break-before:always;height:0}</style></head><body>${body}</body></html>`;
+            return window.alfaPosPrintHtml(frameId, combinado);
+        } catch (e) {
+            console.error("alfaPosPrintHtmlBatch", e);
+            return Promise.resolve(false);
+        }
+    };
+
     window.alfaPosPrintPdfBytes = function (frameId, base64Pdf) {
         const frame = document.getElementById(frameId);
         if (!frame) {
@@ -7288,7 +7317,7 @@
                         <div class="pos-catalog__rubros pos-catalog__rubros--mobile" aria-label="Rubros">
                             @if (HayBotonTop)
                             {
-                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">@EtiquetaTop @CantidadTop</button>
                             }
                             @foreach (var rubro in _rubros)
                             {
@@ -7677,7 +7706,7 @@
                     <div class="pos-catalog__grupos" aria-label="Grupos">
                         @if (HayBotonTop)
                         {
-                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                            <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">@EtiquetaTop @CantidadTop</button>
                         }
                         @foreach (var celda in CeldasGrupos())
                         {
@@ -7712,7 +7741,7 @@
                             }
                             else if (HayBotonTop)
                             {
-                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">TOP @CantidadTop</button>
+                                <button type="button" class="pos-catalog__rubro pos-catalog__rubro--top @(_filters.IdRubro == PuntoVentaCatalogoKeys.Top ? "is-active" : string.Empty)" @onclick="() => SeleccionarAsync(null, PuntoVentaCatalogoKeys.Top)">@EtiquetaTop @CantidadTop</button>
                             }
                             @foreach (var celda in CeldasRubros())
                             {
@@ -7781,7 +7810,7 @@
                                 continue;
                             }
                             var editable = _edicion is not null && _grillaArticulos is not null;
-                            <article @key="@($"A{posicion}")" class="pos-product @ClaseArticulo(article) @ClaseBoton("A", posicion)" style="@ArticuloStyle(article)" draggable="@(editable ? "true" : "false")"
+                            <article @key="@($"A-{article.IdArticulo.Trim()}")" class="pos-product @ClaseArticulo(article) @ClaseBoton("A", posicion)" style="@ArticuloStyle(article)" draggable="@(editable ? "true" : "false")"
                                      data-boton-tipo="@(editable ? "A" : null)" data-boton-pos="@(editable ? posicion.ToString() : null)"
                                      @onclick="() => TocarArticuloAsync(article, posicion)">
                                 <div class="pos-product__price">
@@ -10032,6 +10061,8 @@
     private bool _loading = true;
     private bool _catalogLoading;
     private bool _catalogLoadingMore;
+    private CancellationTokenSource? _catalogLoadCts;
+    private int _catalogLoadVersion;
     private bool _showPosMenu;
     private bool _showSettingsModal;
     private bool _showCashDetailModal;
@@ -10091,7 +10122,6 @@
     private string? _receiptPublicQrDataUrl;
     private string? _receiptPublicUrl;
     private bool _printReceiptAfterRender;
-    private bool _closeReceiptAfterPrint;
     private string? _selectedCartItemId;
     private string _descriptionBeingEdited = string.Empty;
     private string _lineObservationBeingEdited = string.Empty;
@@ -10563,8 +10593,11 @@
 
             _idPuntoVentaActual = _pedidoContexto?.IdPuntoVenta ?? IdPuntoVentaQuery ?? 0;
             await ActualizarPendientesPosAsync();
-            _familias = await PuntoVentaSvc.GetFamiliasAsync();
-            _rubros = await PuntoVentaSvc.GetRubrosAsync(_idPuntoVentaActual);
+            var familiasTask = PuntoVentaSvc.GetFamiliasAsync();
+            var rubrosTask = PuntoVentaSvc.GetRubrosAsync(_idPuntoVentaActual);
+            await Task.WhenAll(familiasTask, rubrosTask);
+            _familias = await familiasTask;
+            _rubros = await rubrosTask;
             await IniciarBotoneraAsync();
             // Igual que el catálogo gráfico de VB6: si existe una lista Top configurada,
             // se muestra al entrar al POS sin obligar al vendedor a volver a elegir el filtro.
@@ -10573,7 +10606,9 @@
             try
             {
                 _topConfigurado = await PosConfigSvc.GetTopArticulosAsync();
-                _topConfiguradoCount = await PosConfigSvc.GetTopArticulosConfiguradosCountAsync();
+                // El contador debe coincidir con los artículos que realmente puede mostrar
+                // el catálogo, no con la cantidad cruda de códigos guardados en legacy.
+                _topConfiguradoCount = _topConfigurado.Count;
             }
             catch (Exception ex)
             {
@@ -11032,23 +11067,12 @@
         if (_printReceiptAfterRender && _showReceiptModal && _lastSaleResult is not null)
         {
             _printReceiptAfterRender = false;
-            var closeAfterPrint = _closeReceiptAfterPrint;
-            _closeReceiptAfterPrint = false;
-            await PrintReceiptAsync();
             // Nota de pedido con seña: el recibo de anticipo sale a continuación del comprobante,
             // así se pegan juntos en el cuaderno sin un segundo clic.
             if (_anticipoReceiptData is not null && !string.IsNullOrWhiteSpace(_anticipoReceiptPreviewHtml))
-                await PrintAnticipoReceiptAsync();
-            if (closeAfterPrint && string.IsNullOrWhiteSpace(_receiptPreviewError))
-            {
-                CloseReceiptAfterAutomaticPrint();
-                if (_pedidoContexto is not null)
-                {
-                    VolverAlOrigenDelPedido();
-                    return;
-                }
-                await InvokeAsync(StateHasChanged);
-            }
+                await PrintAutomaticReceiptsAsync();
+            else
+                await PrintReceiptAsync();
         }
 
         if (firstRender)
@@ -11261,13 +11285,29 @@
 
     private async Task LoadCatalogAsync()
     {
+        var cts = new CancellationTokenSource();
+        var anterior = Interlocked.Exchange(ref _catalogLoadCts, cts);
+        anterior?.Cancel();
+        anterior?.Dispose();
+        var version = ++_catalogLoadVersion;
+
         try
         {
             _catalogLoading = true;
             _imageFallbacks.Clear();
-            await LeerBotoneraAsync();
+            // La botonera ya se carga al abrir el POS. Releerla en cada clic de
+            // familia/rubro agregaba una consulta completa antes del catálogo.
             if (!await CargarTodosDelGrupoAsync() && !await CargarGrillaArticulosAsync())
-                _catalog = await PuntoVentaSvc.SearchArticulosAsync(BuildCatalogFilters(1), _cuentaCliente);
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                _catalog = await PuntoVentaSvc.SearchArticulosAsync(BuildCatalogFilters(1), _cuentaCliente, cts.Token);
+            }
+            AplicarOrdenTopGeneral();
+            cts.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // El usuario cambió de familia/rubro antes de terminar la consulta.
         }
         catch (Exception ex)
         {
@@ -11275,7 +11315,8 @@
         }
         finally
         {
-            _catalogLoading = false;
+            if (version == _catalogLoadVersion)
+                _catalogLoading = false;
         }
     }
 
@@ -11318,6 +11359,7 @@
                 TieneMasResultados = result.TieneMasResultados,
                 PaginaActual = result.PaginaActual
             };
+            AplicarOrdenTopGeneral();
         }
         catch (Exception ex)
         {
@@ -11327,6 +11369,32 @@
         {
             _catalogLoadingMore = false;
         }
+    }
+
+    /// <summary>El TOP general siempre se presenta en el orden cargado en Administración.</summary>
+    private void AplicarOrdenTopGeneral()
+    {
+        if (EnTopPropio || !_filters.IdRubro.Equals(PuntoVentaCatalogoKeys.Top, StringComparison.OrdinalIgnoreCase)
+            || _topConfigurado.Count == 0 || _catalog.Articulos.Count < 2)
+            return;
+
+        var posiciones = _topConfigurado
+            .Select((x, i) => (Codigo: x.IdArticulo.Trim(), Posicion: i))
+            .ToDictionary(x => x.Codigo, x => x.Posicion, StringComparer.OrdinalIgnoreCase);
+        _catalog = new PuntoVentaCatalogDto
+        {
+            Articulos = _catalog.Articulos
+                .OrderBy(x => posiciones.TryGetValue(x.IdArticulo.Trim(), out var posicion) ? posicion : int.MaxValue)
+                .ThenBy(x => x.Descripcion, StringComparer.CurrentCultureIgnoreCase)
+                .ToList(),
+            ListaPrecioActual = _catalog.ListaPrecioActual,
+            NombreListaPrecioActual = _catalog.NombreListaPrecioActual,
+            ClasePrecioActual = _catalog.ClasePrecioActual,
+            ClasePrecioOfertaActual = _catalog.ClasePrecioOfertaActual,
+            UsaPrecioFallback = _catalog.UsaPrecioFallback,
+            TieneMasResultados = _catalog.TieneMasResultados,
+            PaginaActual = _catalog.PaginaActual
+        };
     }
 
     private PuntoVentaCatalogFiltersDto BuildCatalogFilters(int pagina)
@@ -14484,7 +14552,9 @@
 
             var result = await PuntoVentaSvc.CreateSaleAsync(saleRequest);
 
-            await ActualizarPendientesPosAsync();
+            // El comprobante ya está grabado. El contador de pendientes se actualiza
+            // en segundo plano para no demorar la apertura del recibo.
+            _ = ActualizarPendientesPosAsync();
 
             _lastSaleResult = result;
 
@@ -14571,7 +14641,6 @@
             await SetClienteConsumidorFinal();
             if (imprimir)
             {
-                _closeReceiptAfterPrint = true;
                 _printReceiptAfterRender = true;
             }
         }
@@ -14789,8 +14858,11 @@
 
         try
         {
-            var receipt = await PuntoVentaSvc.GetReceiptDataAsync(idCobranza);
-            var notaPedido = await AnticiposSvc.GetNotaPedidoAsync(idNotaPedido)
+            var receiptTask = PuntoVentaSvc.GetReceiptDataAsync(idCobranza);
+            var notaPedidoTask = AnticiposSvc.GetNotaPedidoAsync(idNotaPedido);
+            await Task.WhenAll(receiptTask, notaPedidoTask);
+            var receipt = await receiptTask;
+            var notaPedido = await notaPedidoTask
                 ?? throw new InvalidOperationException($"No se encontró la nota de pedido {idNotaPedido}.");
             var anticipoRecibo = receipt.Pagos.Sum(x => x.Importe);
             _anticipoReceiptData = receipt;
@@ -14842,6 +14914,40 @@
         }
     }
 
+    private async Task PrintAutomaticReceiptsAsync()
+    {
+        if (_lastSaleResult is null || _anticipoReceiptData is null)
+            return;
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_receiptPreviewHtml))
+                await LoadReceiptDesignerPreviewAsync();
+
+            if (string.IsNullOrWhiteSpace(_receiptPreviewHtml))
+                throw new InvalidOperationException(_receiptPreviewError ?? "No se pudo preparar el comprobante para imprimir.");
+            if (string.IsNullOrWhiteSpace(_anticipoReceiptPreviewHtml))
+                throw new InvalidOperationException(_anticipoReceiptPreviewError ?? "No se pudo preparar el recibo de anticipo para imprimir.");
+
+            await Task.WhenAll(
+                PuntoVentaSvc.MarkReceiptPrintedAsync(_lastSaleResult.IdComprobante),
+                PuntoVentaSvc.MarkReceiptPrintedAsync(_anticipoReceiptData.Resultado.IdComprobante));
+
+            var printed = await Js.InvokeAsync<bool>(
+                "alfaPosPrintHtmlBatch",
+                "pos-receipt-frame",
+                new[] { _receiptPreviewHtml, _anticipoReceiptPreviewHtml });
+            if (!printed)
+                throw new InvalidOperationException("No se encontró el visor de impresión de los comprobantes.");
+
+            _receiptIsReprint = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
     private async Task OpenAnticipoReceiptModalAsync(int idCobranza, bool imprimirAutomaticamente)
     {
         var receipt = await PuntoVentaSvc.GetReceiptDataAsync(idCobranza);
@@ -14864,7 +14970,6 @@
 
         if (imprimirAutomaticamente)
         {
-            _closeReceiptAfterPrint = true;
             _printReceiptAfterRender = true;
         }
     }
@@ -15029,6 +15134,8 @@
 
     public async ValueTask DisposeAsync()
     {
+        _catalogLoadCts?.Cancel();
+        _catalogLoadCts?.Dispose();
         StopNpMonitorRefresh();
         try { await Js.InvokeVoidAsync("alfaPosUnregisterShortcuts"); } catch { }
         try { await Js.InvokeVoidAsync("alfaPosBotonera.desactivar"); } catch { }
@@ -15057,18 +15164,6 @@
         {
             _error = ex.Message;
         }
-    }
-
-    private void CloseReceiptAfterAutomaticPrint()
-    {
-        _showReceiptModal = false;
-        _lastSaleResult = null;
-        _receiptItems.Clear();
-        _receiptPayments.Clear();
-        _receiptContext = null;
-        _receiptPreviewHtml = null;
-        _receiptPreviewError = null;
-        _receiptIsReprint = false;
     }
 
     private async Task SendReceiptEmailAsync()

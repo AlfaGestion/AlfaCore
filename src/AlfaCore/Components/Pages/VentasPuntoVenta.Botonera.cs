@@ -47,6 +47,7 @@ public partial class VentasPuntoVenta
     private bool _mostrarVista;
 
     private bool EnTopPropio => _vista.TopPropio && _filters.IdRubro == PuntoVentaCatalogoKeys.Top;
+    private string EtiquetaTop => _vista.TopPropio ? "TOP propio" : "TOP";
 
     private int CantidadTop => !_vista.TopPropio ? _topConfiguradoCount
         : _edicion?.Grillas.TryGetValue(PosBotonera.GrupoTopPropio, out var abierta) == true ? abierta.Count(x => x is not null)
@@ -193,9 +194,29 @@ public partial class VentasPuntoVenta
             return false;
         }
 
+        // Para el TOP general, la fuente de verdad del orden es la lista cargada en
+        // Administración. Reordenar también en memoria evita que una diferencia de
+        // orden del motor SQL o de la paginación vuelva a mostrarlo distinto.
+        if (!topPropio && grupo == PosBotonera.GrupoTop && _topConfigurado.Count > 0)
+        {
+            var porCodigo = articulos.ToDictionary(x => x.IdArticulo.Trim(), StringComparer.OrdinalIgnoreCase);
+            articulos = _topConfigurado
+                .Select(x => porCodigo.GetValueOrDefault(x.IdArticulo.Trim()))
+                .Where(x => x is not null)
+                .Cast<PuntoVentaArticleDto>()
+                .ToList();
+        }
+
         var baseGrupo = articulos.Select(x => x.IdArticulo.Trim()).ToList();
         List<string?> grilla;
-        if (_edicion is null)
+        if (!topPropio && grupo == PosBotonera.GrupoTop)
+        {
+            // El TOP general tiene un orden funcional propio: es el orden cargado
+            // en Administración → Cargar artículos destacados (GOUR_TOPVTAS).
+            // La distribución histórica @TOP@ no debe volver a ordenarlo.
+            grilla = baseGrupo.Select(x => (string?)x).ToList();
+        }
+        else if (_edicion is null)
         {
             grilla = PosBotonera.Armar(baseGrupo, _botonera.GetValueOrDefault(grupo));
         }
@@ -209,6 +230,9 @@ public partial class VentasPuntoVenta
             }
             grilla = abierta;
         }
+
+        if (topPropio && _topConfigurado.Count > 0)
+            grilla = OrdenarTopSegunCatalogo(grilla);
 
         foreach (var articulo in articulos)
             _articulosGrilla[articulo.IdArticulo.Trim()] = articulo;
@@ -227,6 +251,21 @@ public partial class VentasPuntoVenta
             PaginaActual = 1
         };
         return true;
+    }
+
+    private List<string?> OrdenarTopSegunCatalogo(IReadOnlyList<string?> grilla)
+    {
+        var posiciones = _topConfigurado
+            .Select((x, i) => (Codigo: x.IdArticulo.Trim(), Posicion: i))
+            .ToDictionary(x => x.Codigo, x => x.Posicion, StringComparer.OrdinalIgnoreCase);
+
+        return grilla
+            .Select((codigo, indice) => (codigo, indice))
+            .Where(x => !string.IsNullOrWhiteSpace(x.codigo))
+            .OrderBy(x => posiciones.TryGetValue(x.codigo!.Trim(), out var posicion) ? posicion : int.MaxValue)
+            .ThenBy(x => x.indice)
+            .Select(x => x.codigo)
+            .ToList();
     }
 
     /// <summary>Trae los artículos puestos a mano que no pertenecen al grupo.</summary>

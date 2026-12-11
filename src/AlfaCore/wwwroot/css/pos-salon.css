@@ -1127,6 +1127,8 @@
     display: flex;
     align-items: center;
     gap: 0.8rem;
+    content-visibility: auto;
+    contain-intrinsic-size: 104px;
     background: var(--carta-surface);
     border: 1px solid var(--carta-border);
     border-radius: 16px;
