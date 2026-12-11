@@ -139,6 +139,8 @@ window.conversacionesAudio = (function () {
 })();
 
 window.conversacionesUi = {
+    // Panel derecho fijo: solo arranca abierto en pantallas anchas (computadora).
+    isWideScreen: () => window.matchMedia('(min-width: 901px)').matches,
     _threadWatchers: new WeakMap(),
     _fileDropWatchers: new WeakMap(),
     _columnResizerWatchers: new Map(),
@@ -1150,12 +1152,24 @@ window.conversacionesUi = {
         this.unbindAttachmentPreviewKeyboard();
 
         const keydown = event => {
-            if (event.key !== 'Escape') return;
             const overlay = document.querySelector('.attachment-preview-overlay');
             if (!overlay) return;
 
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                dotNetRef.invokeMethodAsync('CloseAttachmentPreviewFromKeyboard').catch(() => {});
+                return;
+            }
+
+            // Flechas: foto anterior / siguiente. No se tocan si se está escribiendo o
+            // manejando un video o audio (ahí las flechas adelantan o atrasan).
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const active = document.activeElement;
+            if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(active.tagName))) return;
+
             event.preventDefault();
-            dotNetRef.invokeMethodAsync('CloseAttachmentPreviewFromKeyboard').catch(() => {});
+            dotNetRef.invokeMethodAsync('NavigateAttachmentPreviewFromKeyboard', event.key === 'ArrowLeft' ? -1 : 1).catch(() => {});
         };
 
         document.addEventListener('keydown', keydown);
