@@ -268,7 +268,9 @@ public sealed class WhatsAppEmbeddedSignupStore(IConfiguration configuration, IH
     {
         const string sql = """
             UPDATE dbo.WhatsAppEmbeddedOnboarding
-            SET ClaimedBy=NULL, ClaimExpiresAtUtc=NULL, NextAttemptUtc=@NextAttemptUtc, FechaModificacionUtc=SYSUTCDATETIME()
+            SET ClaimedBy=NULL, ClaimExpiresAtUtc=NULL,
+                NextAttemptUtc=CASE WHEN Estado='FAILED_RETRYABLE' THEN COALESCE(@NextAttemptUtc, NextAttemptUtc) ELSE @NextAttemptUtc END,
+                FechaModificacionUtc=SYSUTCDATETIME()
             WHERE IdOnboarding=@Id AND ClaimedBy=@WorkerId;
             """;
         await using var cn = new SqlConnection(ConnectionString);

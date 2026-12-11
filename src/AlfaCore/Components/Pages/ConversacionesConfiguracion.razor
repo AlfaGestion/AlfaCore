@@ -3734,18 +3734,23 @@ else
 
         _embeddedSignupStatus = await EmbeddedSignup.GetLatestStatusForBaseAsync(activeBaseId, _lifetimeCts.Token);
         _embeddedPendingConnections = await EmbeddedOperationalImport.GetPendingConnectionsAsync(_lifetimeCts.Token);
-        try
+        // La recuperación se ofrece en el estado vacío. Durante el polling de una activación,
+        // consultar a Meta por una conexión anterior compite con las llamadas del onboarding.
+        if (!_embeddedPendingConnections.Any() && !WhatsAppApiNumeros.Any())
         {
-            _embeddedRecoveryCandidate = await EmbeddedOperationalImport.GetRecoveryCandidateAsync(_lifetimeCts.Token);
-        }
-        catch (Exception ex)
-        {
-            await AppEvents.LogErrorAsync(
-                "ConversacionesConfiguracion",
-                "LoadEmbeddedWhatsAppRecovery",
-                ex,
-                "No se pudo verificar si existe un WhatsApp recuperable.",
-                new { IdBase = activeBaseId });
+            try
+            {
+                _embeddedRecoveryCandidate = await EmbeddedOperationalImport.GetRecoveryCandidateAsync(_lifetimeCts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await AppEvents.LogErrorAsync(
+                    "ConversacionesConfiguracion",
+                    "LoadEmbeddedWhatsAppRecovery",
+                    ex,
+                    "No se pudo verificar si existe un WhatsApp recuperable.",
+                    new { IdBase = activeBaseId });
+            }
         }
 
         try

@@ -387,8 +387,13 @@ public sealed class WhatsAppEmbeddedSignupOrchestrator(
                     "No se pudo completar la configuración pública de WhatsApp. Un administrador debe revisar la configuración de conexión.",
                     incident, WhatsAppEmbeddedErrorCodes.CallbackRoutingConfigurationInvalid, ct);
             else if (ex.IsTransient && item.RetryCount < _options.MaxRetryCount)
-                await store.MarkRetryableFailureAsync(item.IdOnboarding, ex.ErrorCode, "Meta no pudo completar temporalmente la configuración.", incident,
-                    WhatsAppEmbeddedSignupStateMachine.ScheduleRetry(DateTime.UtcNow, item.RetryCount, _options.RetryInitialDelaySeconds, _options.RetryMaxDelaySeconds), ct);
+            {
+                var now = DateTime.UtcNow;
+                var nextAttempt = ex.IsRateLimit
+                    ? WhatsAppEmbeddedSignupStateMachine.ScheduleRateLimitRetry(now, item.RetryCount, ex.RetryAfter, ex.EstimatedTimeToRegainAccess)
+                    : WhatsAppEmbeddedSignupStateMachine.ScheduleRetry(now, item.RetryCount, _options.RetryInitialDelaySeconds, _options.RetryMaxDelaySeconds);
+                await store.MarkRetryableFailureAsync(item.IdOnboarding, ex.ErrorCode, "Meta no pudo completar temporalmente la configuración.", incident, nextAttempt, ct);
+            }
             else
                 await store.MarkFinalFailureAsync(item.IdOnboarding, ex.ErrorCode, "No se pudo completar la configuración con Meta.", incident, item.CurrentStep, ct);
         }

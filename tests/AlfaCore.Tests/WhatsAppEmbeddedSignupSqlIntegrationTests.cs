@@ -12,7 +12,13 @@ namespace AlfaCore.Tests;
 public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
 {
     private static string ConnectionString => Environment.GetEnvironmentVariable(SqlIntegrationFactAttribute.EnvironmentVariable)!;
-    private static IConfiguration Configuration => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:AlfaCentral"] = ConnectionString }).Build();
+    private static IConfiguration Configuration => new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AlfaCentral"] = ConnectionString,
+            ["WhatsAppEmbeddedSignup:UseApplicationCentralConnection"] = "true"
+        })
+        .Build();
 
     [SqlIntegrationFact]
     public async Task Ownership_IsIdempotentCrossTenantSafeAndConcurrent()
@@ -357,6 +363,41 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
         finally
         {
             await CleanupOnboardingsAsync([claimable.IdOnboarding, .. terminal.Select(x => x.IdOnboarding)]);
+        }
+    }
+
+    [SqlIntegrationFact]
+    public async Task ReleasingClaim_PreservesRetryScheduledByOrchestrator()
+    {
+        var store = new WhatsAppEmbeddedSignupStore(Configuration);
+        var (baseA, _) = await GetTwoBaseIdsAsync();
+        var now = DateTime.UtcNow;
+        var item = NewOnboarding(baseA, WhatsAppEmbeddedOnboardingStatus.Authorized, now.AddHours(1));
+        // Aislamos la prueba de liberación de las filas procesables de otras pruebas SQL.
+        item.NextAttemptUtc = now.AddHours(1);
+        const string worker = "worker-release-retry";
+        try
+        {
+            await store.CreateAsync(item);
+            await using var connection = new SqlConnection(ConnectionString);
+            await connection.ExecuteAsync("""
+                UPDATE dbo.WhatsAppEmbeddedOnboarding
+                SET ClaimedBy=@Worker, ClaimExpiresAtUtc=@ClaimExpiresAtUtc
+                WHERE IdOnboarding=@IdOnboarding;
+                """, new { Worker = worker, ClaimExpiresAtUtc = now.AddMinutes(2), item.IdOnboarding });
+            await store.MarkRetryableFailureAsync(item.IdOnboarding, "80008", "Límite de Meta", "test", now.AddHours(2));
+            var scheduled = await store.GetAsync(item.IdOnboarding);
+            Assert.NotNull(scheduled?.NextAttemptUtc);
+
+            await store.ReleaseClaimAsync(item.IdOnboarding, worker, null);
+
+            var released = await store.GetAsync(item.IdOnboarding);
+            Assert.Equal(scheduled.NextAttemptUtc, released?.NextAttemptUtc);
+            Assert.Null(released?.ClaimExpiresAtUtc);
+        }
+        finally
+        {
+            await CleanupOnboardingsAsync([item.IdOnboarding]);
         }
     }
 
