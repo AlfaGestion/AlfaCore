@@ -97,11 +97,40 @@
         return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
     }
 
+    function normalizar(t) {
+        return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    }
+
+    // El botón que el manual nombra "[[bi:icono]] **Etiqueta**": por su texto (o su título), y si hay varios, el que
+    // tiene ese ícono. Sólo con el ícono, si en la pantalla hay uno solo. Nunca dentro de la propia burbuja.
+    function botonPorNombre(icono, etiqueta) {
+        const buscada = normalizar(etiqueta);
+        const candidatos = Array.from(document.querySelectorAll(
+            "button, a[href], [role=button], [role=tab], [role=menuitem], summary, label"))
+            .filter(el => visible(el) && !el.closest(".asis, .asis-globo"));
+        const conIcono = el => !!icono && !!el.querySelector(".bi-" + CSS.escape(icono));
+        let mejor = null, puntos = 0;
+        for (const el of candidatos) {
+            const texto = normalizar(el.innerText);
+            const titulo = normalizar((el.getAttribute("title") || "") + " " + (el.getAttribute("aria-label") || ""));
+            let p = 0;
+            if (texto === buscada) p = 4;
+            else if (buscada.length > 3 && (texto.includes(buscada) || titulo.includes(buscada))) p = 2;
+            if (p === 0) continue;
+            if (conIcono(el)) p += 2;
+            if (p > puntos) { mejor = el; puntos = p; }
+        }
+        if (mejor) return mejor;
+        const soloIcono = candidatos.filter(conIcono);
+        return soloIcono.length === 1 ? soloIcono[0] : null;
+    }
+
     function buscar(selector, msMax) {
         return new Promise(resolve => {
             const fin = Date.now() + msMax;
             const intentar = () => {
-                const el = Array.from(document.querySelectorAll(selector)).find(visible);
+                const el = typeof selector === "function" ? selector()
+                    : Array.from(document.querySelectorAll(selector)).find(visible);
                 if (el) return resolve(el);
                 if (Date.now() > fin) return resolve(null);
                 setTimeout(intentar, 200);
@@ -166,6 +195,7 @@
         },
         guardar(nombre, valor) { guardar(nombre, valor); },
         resaltar,
+        resaltarBoton(icono, etiqueta, texto) { return resaltar(() => botonPorNombre(icono, etiqueta), texto); },
         quitarResaltado,
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },

@@ -48,36 +48,7 @@
                 </header>
 
                 <div class="asis-panel__cuerpo" @ref="_cuerpo">
-                    @if (_guia is { } guia)
-                    {
-                        <div class="asis-guia" role="status">
-                            <strong>@guia.Titulo</strong>
-                            <div class="asis-guia__barra" aria-hidden="true">
-                                @for (var i = 0; i < guia.Pasos.Count; i++)
-                                {
-                                    <span class="@(i <= _pasoGuia ? "is-hecho" : null)"></span>
-                                }
-                            </div>
-                            <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@guia.Pasos[_pasoGuia].Texto</p>
-                            @if (_pasoNoEncontrado)
-                            {
-                                <p><small>No veo ese botón en esta pantalla. Puede que lo tengas más abajo o que tu usuario no lo tenga habilitado.</small></p>
-                            }
-                            <div class="asis-msg__acciones">
-                                @if (_pasoGuia < guia.Pasos.Count - 1)
-                                {
-                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">Siguiente</button>
-                                }
-                                else
-                                {
-                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="TerminarGuiaAsync">¡Listo!</button>
-                                }
-                                <button type="button" class="asis-btn" @onclick="() => VerManual(guia.Tema, guia.Articulo)">Ver en el manual</button>
-                                <button type="button" class="asis-btn" @onclick="CancelarGuiaAsync">Salir de la guía</button>
-                            </div>
-                        </div>
-                    }
-
+                    @TarjetaGuia
                     @if (!_enChat)
                     {
                         <div class="asis-msg asis-msg--asistente">
@@ -175,6 +146,11 @@
                 </footer>
             </section>
         }
+        else if (_guia is not null)
+        {
+            @* Durante la guía el panel se achica a esta tarjeta, para no tapar la pantalla en la que se trabaja. *@
+            <div class="asis-aviso asis-aviso--guia">@TarjetaGuia</div>
+        }
         else if (_mostrarAviso)
         {
             <div class="asis-aviso" role="status">
@@ -255,6 +231,40 @@
     private IReadOnlyList<AsistentePrimerPaso> PasosPendientes => _pasos.Where(p => !Hecho(p)).ToArray();
     private IReadOnlyList<string> Sugerencias => SugerenciasBase
         .Where(s => AyudaGuias.Obtener(GuiaDeSugerencia[s]) is { } g && AyudaGuias.Disponible(g, _menu)).ToArray();
+
+    private RenderFragment TarjetaGuia => __builder =>
+    {
+        @if (_guia is { } guia)
+        {
+            <div class="asis-guia" role="status">
+                <strong>@guia.Titulo</strong>
+                <div class="asis-guia__barra" aria-hidden="true">
+                    @for (var i = 0; i < guia.Pasos.Count; i++)
+                    {
+                        <span class="@(i <= _pasoGuia ? "is-hecho" : null)"></span>
+                    }
+                </div>
+                <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@guia.Pasos[_pasoGuia].Texto</p>
+                @if (_pasoNoEncontrado)
+                {
+                    <p><small>No veo ese botón en esta pantalla. Puede que lo tengas más abajo o que tu usuario no lo tenga habilitado.</small></p>
+                }
+                <div class="asis-msg__acciones">
+                    @if (_pasoGuia < guia.Pasos.Count - 1)
+                    {
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">Siguiente</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="TerminarGuiaAsync">¡Listo!</button>
+                    }
+                    <button type="button" class="asis-btn" @onclick="() => VerManual(guia.Tema, guia.Articulo)">Ver en el manual</button>
+                    <button type="button" class="asis-btn" @onclick="CancelarGuiaAsync">Salir de la guía</button>
+                </div>
+            </div>
+        }
+
+    };
 
     private static RenderFragment Icono(int tam) => __builder =>
     {
@@ -407,7 +417,7 @@
             }
             else
             {
-                _mensajes.Add(new Mensaje { Texto = respuesta.Texto, Fuente = respuesta.Fuentes[0], Guia = AyudaGuias.ParaRespuesta(respuesta, _menu) });
+                _mensajes.Add(new Mensaje { Texto = respuesta.Texto, Fuente = respuesta.Fuentes[0], Guia = AyudaGuias.ParaRespuesta(respuesta, _menu, _config.OcultaEn) });
             }
             await Historial.GuardarAsync(_conversacion, AyudaManuales.TemaParaRuta(Nav.Uri), pregunta, respuesta);
         }
@@ -471,6 +481,7 @@
     private async Task IniciarGuiaAsync(AyudaGuia guia)
     {
         _guia = guia;
+        _abierto = false;
         _pasoGuia = 0;
         await EjecutarPasoAsync();
     }
@@ -492,12 +503,14 @@
             }
             return;
         }
-        if (paso.Selector is { } selector)
+        if (paso.Selector is not null || paso.Etiqueta is not null)
         {
             StateHasChanged();
             try
             {
-                var encontrado = await JS.InvokeAsync<bool>("asistenteBurbuja.resaltar", selector, paso.Texto);
+                var encontrado = paso.Selector is { } selector
+                    ? await JS.InvokeAsync<bool>("asistenteBurbuja.resaltar", selector, paso.Texto)
+                    : await JS.InvokeAsync<bool>("asistenteBurbuja.resaltarBoton", paso.Icono, paso.Etiqueta, paso.Texto);
                 if (_guia == guia && guia.Pasos[_pasoGuia] == paso && !encontrado)
                 {
                     _pasoNoEncontrado = true;

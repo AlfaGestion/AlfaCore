@@ -73,17 +73,23 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     /// <summary>"Módulo → Sección → Opción" del menú para una ruta, o null si no está en el menú del usuario.</summary>
     internal static string? CaminoMenu(string ruta,IReadOnlyList<ShellMenuSearchItemDto> menu)
     {
-        var buscada="/"+ruta.Trim().TrimEnd('$').Trim('/').ToLowerInvariant();
-        if(buscada=="/")return null;
-        var item=menu.Where(m=>!string.IsNullOrWhiteSpace(m.RutaWeb))
-            .Select(m=>(m,r:RutaRelativa(m.RutaWeb)))
-            .Where(x=>x.r==buscada || buscada.StartsWith(x.r+"/",StringComparison.Ordinal) || x.r.EndsWith(buscada,StringComparison.Ordinal))
-            .OrderByDescending(x=>x.r==buscada).ThenByDescending(x=>buscada.StartsWith(x.r,StringComparison.Ordinal) ? x.r.Length : 0).ThenBy(x=>x.r.Length)
-            .Select(x=>x.m).FirstOrDefault();
+        var item=ItemMenu(ruta,menu);
         if(item is null)return null;
         var partes=new[]{item.ModuloNombre,item.SeccionNombre,item.Nombre}.Select(p=>(p ?? "").Trim()).Where(p=>p.Length>0)
             .Aggregate(new List<string>(),(acc,p)=>{ if(acc.Count==0 || !string.Equals(acc[^1],p,StringComparison.OrdinalIgnoreCase))acc.Add(p);return acc; });
         return partes.Count==0 ? null : string.Join(" → ",partes);
+    }
+
+    /// <summary>Opción del menú del usuario que lleva a esa ruta (o a la pantalla que la contiene), o null.</summary>
+    internal static ShellMenuSearchItemDto? ItemMenu(string ruta,IReadOnlyList<ShellMenuSearchItemDto> menu)
+    {
+        var buscada="/"+ruta.Trim().TrimEnd('$').Trim('/').ToLowerInvariant();
+        if(buscada=="/")return null;
+        return menu.Where(m=>!string.IsNullOrWhiteSpace(m.RutaWeb))
+            .Select(m=>(m,r:RutaRelativa(m.RutaWeb)))
+            .Where(x=>x.r==buscada || buscada.StartsWith(x.r+"/",StringComparison.Ordinal) || x.r.EndsWith(buscada,StringComparison.Ordinal))
+            .OrderByDescending(x=>x.r==buscada).ThenByDescending(x=>buscada.StartsWith(x.r,StringComparison.Ordinal) ? x.r.Length : 0).ThenBy(x=>x.r.Length)
+            .Select(x=>x.m).FirstOrDefault();
     }
 
     internal static string Ubicacion(string ruta,IReadOnlyList<ShellMenuSearchItemDto> menu)
@@ -93,18 +99,29 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     /// <summary>Camino del menú a la pantalla de un fragmento del manual (por el mapa pantalla → artículo de AyudaManuales).</summary>
     internal static string? ComoLlegar(AyudaFuente fuente,IReadOnlyList<ShellMenuSearchItemDto> menu)
     {
+        var (ruta,fueraDelMenu)=Pantalla(fuente,menu);
+        return ruta is not null ? CaminoMenu(ruta,menu) : fueraDelMenu ? FueraDelMenu : null;
+    }
+
+    /// <summary>
+    /// Pantalla del menú del usuario donde se hace lo que explica el fragmento (la usan "como_llegar" y "Guiame").
+    /// FueraDelMenu: el artículo tiene pantalla propia pero el usuario no la tiene en el menú.
+    /// </summary>
+    internal static (string? Ruta,bool FueraDelMenu) Pantalla(AyudaFuente fuente,IReadOnlyList<ShellMenuSearchItemDto> menu)
+    {
         // "¿Cómo cargo un contacto?" (2026-12-11): Contactos no estaba en el menú del usuario y caía en otra pantalla
         // del mismo manual (Archivos → Maestros → Artículos). Si el artículo tiene pantalla propia, sólo esa.
         var propias=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is not null && AyudaManuales.IdArticulo(p.Articulo)==fuente.Articulo)
-            .Select(p=>p.Ruta).ToArray();
+            .Select(p=>p.Ruta.TrimEnd('$')).ToArray();
         if(propias.Length>0)
-            return propias.Select(r=>CaminoMenu(r,menu)).FirstOrDefault(c=>c is not null) ?? FueraDelMenu;
+            return (propias.FirstOrDefault(r=>CaminoMenu(r,menu) is not null),propias.All(r=>CaminoMenu(r,menu) is null));
         var generales=(AyudaManuales.PantallaPrincipal.TryGetValue(fuente.Tema,out var principal) ? [principal] : Array.Empty<string>())
-            .Concat(AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is null).Select(p=>p.Ruta));
-        if(generales.Select(r=>CaminoMenu(r,menu)).FirstOrDefault(c=>c is not null) is { } camino)return camino;
+            .Concat(AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is null).Select(p=>p.Ruta.TrimEnd('$')));
+        if(generales.FirstOrDefault(r=>CaminoMenu(r,menu) is not null) is { } general)return (general,false);
         // Último recurso: cualquier pantalla del manual, pero sólo si todas llevan al mismo lugar (si no, sería adivinar).
-        var caminos=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema).Select(p=>CaminoMenu(p.Ruta,menu)).Where(c=>c is not null).Distinct().ToArray();
-        return caminos.Length==1 ? caminos[0] : null;
+        var candidatas=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema).Select(p=>p.Ruta.TrimEnd('$'))
+            .Select(r=>(r,c:CaminoMenu(r,menu))).Where(x=>x.c is not null).ToArray();
+        return (candidatas.Select(x=>x.c).Distinct().Count()==1 ? candidatas[0].r : null,false);
     }
     internal const string FueraDelMenu="NO_ESTA_EN_SU_MENU";
 

@@ -183,3 +183,7 @@
     .asis-resaltado, .asis-pensando span { animation: none; }
 }
 @media print { .asis, .asis-pestana, .asis-globo { display: none !important; } }
+
+/* Tarjeta de la guía con el panel achicado. */
+.asis-aviso--guia { max-width: 320px; padding: 0; }
+.asis-aviso--guia .asis-guia { border: 0; background: transparent; }

@@ -88,7 +88,46 @@ public sealed class AsistenteBurbujaTests
 
         Assert.Equal("facturar", AyudaGuias.ParaRespuesta(respuesta, conPantalla)?.Clave);
         Assert.Null(AyudaGuias.ParaRespuesta(respuesta, []));
-        Assert.Null(AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("ventas", "ver-comprobantes", "x", "")]), conPantalla));
+        // Otro artículo no usa la guía de facturar: a lo sumo la que se arma con su propio texto.
+        Assert.NotEqual("facturar", AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("ventas", "ver-comprobantes", "x", "")]), conPantalla)?.Clave);
+    }
+
+    // "Igual no me guía" (2026-12-11): sin guía escrita a mano, se arma con el artículo del manual.
+    [Fact]
+    public void SinGuiaEscritaSeArmaConElManual()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/crm", ModuloNombre = "CRM", Nombre = "CRM oportunidades" } };
+        var crm = new AyudaFuente("crm", "crear-y-trabajar-una-oportunidad", "Crear y trabajar una oportunidad", "");
+        var guia = AyudaGuias.Automatica(crm, menu);
+        Assert.NotNull(guia);
+        Assert.Equal("/crm", guia!.Pasos[0].Ruta);
+        Assert.Equal("Entrá a CRM → CRM oportunidades.", guia.Pasos[0].Texto);
+        Assert.Equal(("plus-circle", "Nueva oportunidad"), (guia.Pasos[1].Icono, guia.Pasos[1].Etiqueta));
+        Assert.True(guia.Pasos[^1].Ruta is null && guia.Pasos[^1].Etiqueta is null);
+        // Sin la pantalla en el menú, no hay guía.
+        Assert.Null(AyudaGuias.Automatica(crm, []));
+        Assert.Equal("auto:crm/crear-y-trabajar-una-oportunidad", AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [crm]), menu)?.Clave);
+    }
+
+    [Fact]
+    public void LaGuiaNoLlevaAPantallasSinBurbuja()
+    {
+        var menu = new[] {
+            new ShellMenuSearchItemDto { RutaWeb = "/conversaciones", ModuloNombre = "Conversaciones", Nombre = "Conversaciones" },
+            new ShellMenuSearchItemDto { RutaWeb = "/crm", ModuloNombre = "CRM", Nombre = "CRM oportunidades" } };
+        var desdeConversacion = AyudaManuales.Obtener("conversaciones").Articulos
+            .First(a => a.Contenido.Contains("Crear oportunidad de CRM desde esta conversación"));
+        var respuesta = new AyudaRespuesta("…", [
+            new AyudaFuente("conversaciones", desdeConversacion.Id, desdeConversacion.Titulo, ""),
+            new AyudaFuente("crm", "crear-y-trabajar-una-oportunidad", "Crear y trabajar una oportunidad", "")]);
+        Assert.Equal("/crm", AyudaGuias.ParaRespuesta(respuesta, menu, AsistenteConfig.PorDefecto.OcultaEn)?.Ruta);
+    }
+
+    [Fact]
+    public void LosBotonesSalenDeLosPasosNumeradosSiLosHay()
+    {
+        var botones = AyudaGuias.Botones("- [[bi:pencil]] **Abrir** la ficha.\n1. Tocá [[bi:plus-circle]] **Nuevo**.\n2. Tocá [[bi:floppy]] (**Guardar**).");
+        Assert.Equal([("plus-circle", "Nuevo"), ("floppy", "Guardar")], botones);
     }
 
     private static string FindRepoRoot()
