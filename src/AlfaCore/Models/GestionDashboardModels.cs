@@ -179,6 +179,9 @@ public sealed class VentasArticuloResumenDto
     public decimal TotalVendido { get; init; }
     public int CantidadComprobantes { get; init; }
     public DateTime? UltimaVenta { get; init; }
+    /// <summary>Unidades que salieron como componente de otro artículo (combo/fórmula), no como línea de venta propia.</summary>
+    public decimal CantidadEnCombos { get; init; }
+    public decimal CantidadTotal => CantidadVendida + CantidadEnCombos;
 }
 
 public sealed class VentasArticulosPageDto
@@ -186,6 +189,8 @@ public sealed class VentasArticulosPageDto
     public decimal TotalVendido { get; init; }
     public int ArticulosActivos { get; init; }
     public decimal CantidadVendida { get; init; }
+    /// <summary>Unidades de componentes descontadas por la venta de combos/fórmulas (PE de insumos con origen en una venta).</summary>
+    public decimal CantidadEnCombos { get; init; }
     public IReadOnlyList<CategoryTotalDto> TopPorTotal { get; init; } = [];
     public IReadOnlyList<CategoryTotalDto> TopPorCantidad { get; init; } = [];
     public IReadOnlyList<VentasArticuloResumenDto> Articulos { get; init; } = [];

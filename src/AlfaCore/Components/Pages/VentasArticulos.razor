@@ -30,6 +30,10 @@
             <KpiCard Titulo="Total vendido" Valor="@Moneda(_page.TotalVendido)" Icono="$" />
             <KpiCard Titulo="Artículos activos" Valor="@_page.ArticulosActivos.ToString("N0")" Icono="A" />
             <KpiCard Titulo="Cantidad vendida" Valor="@_page.CantidadVendida.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))" Icono="Q" />
+            @if (_page.CantidadEnCombos != 0)
+            {
+                <KpiCard Titulo="Unidades dentro de combos" Valor="@_page.CantidadEnCombos.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))" Icono="C" />
+            }
         </div>
 
         <div class="three-grid">
@@ -41,11 +45,16 @@
             </section>
         </div>
 
-        <DataTable Titulo="Listado de artículos" Subtitulo="Impacto económico y volumen vendido">
+        <DataTable Titulo="Listado de artículos" Subtitulo="@(_page.CantidadEnCombos != 0 ? "Impacto económico y volumen vendido; \"En combos\" suma lo que salió dentro de combos o fórmulas, sin importe propio (el importe está en la línea del combo)" : "Impacto económico y volumen vendido")">
             <Header>
                 <tr>
                     <th>Artículo</th>
                     <th style="text-align:right;">Cantidad</th>
+                    @if (_page.CantidadEnCombos != 0)
+                    {
+                        <th style="text-align:right;" title="Unidades que salieron como componente de un combo o fórmula (el combo ya figura con su propia línea).">En combos</th>
+                        <th style="text-align:right;">Total unidades</th>
+                    }
                     <th style="text-align:right;">Total</th>
                     <th style="text-align:right;">Comprobantes</th>
                     <th>Última venta</th>
@@ -57,6 +66,11 @@
                     <tr>
                         <td><strong>@item.Descripcion</strong><div class="text-muted">@item.IdArticulo</div></td>
                         <td style="text-align:right;">@item.CantidadVendida.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>
+                        @if (_page.CantidadEnCombos != 0)
+                        {
+                            <td style="text-align:right;">@item.CantidadEnCombos.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</td>
+                            <td style="text-align:right;"><strong>@item.CantidadTotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))</strong></td>
+                        }
                         <td style="text-align:right;">@Moneda(item.TotalVendido)</td>
                         <td style="text-align:right;">@item.CantidadComprobantes.ToString("N0")</td>
                         <td>@Fecha(item.UltimaVenta)</td>

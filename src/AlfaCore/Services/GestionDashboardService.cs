@@ -808,14 +808,18 @@ public sealed partial class GestionDashboardService(
                 ORDER BY SUM(d.ValorVenta) DESC
                 """, cn, cmd => BindVentasFilters(cmd, filters), token);
 
+            var enCombos = await QueryVentasEnCombosAsync(cn, filters, token);
+            var articulosConCombos = CombinarConConsumoEnCombos(articulos, enCombos);
+
             return new VentasArticulosPageDto
             {
                 TotalVendido = kpis.TotalVendido,
                 ArticulosActivos = kpis.ArticulosActivos,
                 CantidadVendida = kpis.CantidadVendida,
+                CantidadEnCombos = enCombos.Sum(e => e.Cantidad),
                 TopPorTotal = topTotal,
                 TopPorCantidad = topCantidad,
-                Articulos = articulos
+                Articulos = articulosConCombos
             };
         }, "No se pudo cargar la página de artículos de ventas.", ct);
     }
@@ -1988,6 +1992,84 @@ public sealed partial class GestionDashboardService(
         }
 
         return items;
+    }
+
+    private sealed record ConsumoEnCombo(string IdArticulo, string Descripcion, decimal Cantidad);
+
+    /// <summary>
+    /// Unidades de cada componente que bajaron del stock porque se vendió un combo/pack: el PE de insumos que graba la venta
+    /// (TC = PE, TC_Origen/IdComprobante_Origen = la venta, cantidad con el signo del comprobante, así que una NC resta).
+    /// Solo cuentan los PE de artículos cuyo rubro figura en ESTADISTICA-COMBOS-RUBROS: así la harina de una receta no se confunde
+    /// con una venta. Los filtros son los mismos que los de las líneas de venta del ranking. Sin clave configurada devuelve vacío.
+    /// </summary>
+    private async Task<List<ConsumoEnCombo>> QueryVentasEnCombosAsync(SqlConnection cn, VentasDashboardFilters filters, CancellationToken ct)
+    {
+        var items = new List<ConsumoEnCombo>();
+        string? rubros;
+        await using (var cfg = new SqlCommand("SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(varchar(max), ValorAux), ''), VALOR))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'ESTADISTICA-COMBOS-RUBROS'", cn))
+            rubros = (await cfg.ExecuteScalarAsync(ct)) as string;
+        rubros = string.Join(",", (rubros ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (rubros.Length == 0) return items;
+
+        const string sql = """
+            SELECT CONVERT(varchar(50), c.IdArticulo) AS IdArticulo, a.DESCRIPCION, c.Cantidad
+            FROM (
+                SELECT s.IDArticulo AS IdArticulo, -SUM(s.Cantidad) AS Cantidad
+                FROM dbo.V_MV_STOCK s
+                INNER JOIN dbo.V_MA_ARTICULOS p ON LTRIM(RTRIM(p.IDARTICULO)) = LTRIM(RTRIM(s.ControladoPor))
+                WHERE s.TC = 'PE'
+                  AND ',' + @RubrosCombo + ',' LIKE '%,' + LTRIM(RTRIM(CONVERT(varchar(50), p.IDRUBRO))) + ',%'
+                  AND ISNULL(s.Anulado, 0) = 0
+                  AND LTRIM(RTRIM(ISNULL(s.IDArticulo, ''))) NOT IN ('', '*')
+                  AND (@FechaDesde IS NULL OR s.FECHA >= @FechaDesde)
+                  AND (@FechaHastaExclusive IS NULL OR s.FECHA < @FechaHastaExclusive)
+                  AND EXISTS (
+                      SELECT 1 FROM dbo.Libro_VentasConFP l
+                      WHERE l.TC = s.TC_Origen
+                        AND l.IdComprobante = s.IdComprobante_Origen
+                        AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
+                        AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
+                        AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
+                        AND (@Usuario IS NULL OR l.USUARIO_LOGEADO = @Usuario)
+                        AND (@Sucursales IS NULL OR ',' + @Sucursales + ',' LIKE '%,' + LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))) + ',%')
+                        AND (@TipoComprobante IS NULL OR l.TC = @TipoComprobante))
+                GROUP BY s.IDArticulo
+            ) c
+            INNER JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = c.IdArticulo
+            WHERE c.Cantidad <> 0
+            """;
+        await using var cmd = new SqlCommand(sql, cn);
+        BindVentasFilters(cmd, filters);
+        cmd.Parameters.AddWithValue("@RubrosCombo", rubros);
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct))
+            items.Add(new ConsumoEnCombo(GetStringValue(rd, 0), GetStringValue(rd, 1), GetDecimal(rd, 2)));
+        return items;
+    }
+
+    /// <summary>Suma el consumo en combos a cada artículo del ranking y agrega los que solo salieron dentro de combos (sin venta propia en el período).</summary>
+    private static IReadOnlyList<VentasArticuloResumenDto> CombinarConConsumoEnCombos(IReadOnlyList<VentasArticuloResumenDto> articulos, List<ConsumoEnCombo> enCombos)
+    {
+        if (enCombos.Count == 0) return articulos;
+        var porCodigo = enCombos.ToDictionary(e => e.IdArticulo.Trim(), e => e, StringComparer.OrdinalIgnoreCase);
+        var resultado = new List<VentasArticuloResumenDto>(articulos.Count + enCombos.Count);
+        foreach (var a in articulos)
+        {
+            var clave = a.IdArticulo.Trim();
+            if (porCodigo.Remove(clave, out var combo))
+                resultado.Add(new VentasArticuloResumenDto
+                {
+                    IdArticulo = a.IdArticulo, Descripcion = a.Descripcion, CantidadVendida = a.CantidadVendida, TotalVendido = a.TotalVendido,
+                    CantidadComprobantes = a.CantidadComprobantes, UltimaVenta = a.UltimaVenta, CantidadEnCombos = combo.Cantidad
+                });
+            else
+                resultado.Add(a);
+        }
+        resultado.AddRange(porCodigo.Values.OrderByDescending(e => e.Cantidad).Select(e => new VentasArticuloResumenDto
+        {
+            IdArticulo = e.IdArticulo, Descripcion = e.Descripcion, CantidadEnCombos = e.Cantidad
+        }));
+        return resultado;
     }
 
     private async Task<IReadOnlyList<VentasArticuloResumenDto>> QueryVentasArticulosAsync(string sql, SqlConnection cn, Action<SqlCommand>? bind, CancellationToken ct)

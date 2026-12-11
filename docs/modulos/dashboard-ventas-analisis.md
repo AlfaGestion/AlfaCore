@@ -11,3 +11,12 @@ La comparación gráfica muestra hasta 15 participantes; la tabla incluye todos.
 Los errores de consulta pasan por el servicio central de eventos (`AUX_ERR`). La pantalla conserva filtros y datos en memoria ante fallos y ofrece reintento. Pruebas de UI cubren ambas dimensiones, selección sin asignar, paginación, filtros y navegación directa.
 
 El 28/10/2026 se verificó el incidente 7244 de GENESIS (base central 97): SQL Server 2008, compatibilidad 80, rechaza `OFFSET/FETCH`. El detalle analítico usa ahora `ROW_NUMBER`, con el mismo orden por fecha descendente, tipo e identificador y páginas de 50. Se ejecutaron las consultas de ambas dimensiones y las páginas 1 y 2 en esa base. La validación visual queda pendiente de publicar la aplicación.
+
+## Artículos: unidades dentro de combos
+
+`/ventas/articulos` suma a cada artículo las unidades que salieron como componente de un combo o pack armado al vender (café y medialuna de un "Combo Desayuno").
+- **Qué es un combo:** un artículo cuyo rubro figura en `TA_CONFIGURACION.ESTADISTICA-COMBOS-RUBROS` (grupo VENTAS, códigos de rubro separados por coma; vacío = sin desglose). Crea el script `2026-12-11-002__ventas_estadistica_combos_config.sql`.
+- **De dónde sale:** de los PE de insumos con origen en la venta (`V_MV_STOCK` TC = PE, `ControladoPor` = el combo). Las NC restan. Respeta los mismos filtros del ranking.
+- **Columnas:** Cantidad (venta propia), En combos, Total unidades. El importe queda solo en la línea del combo; los componentes no llevan importe.
+- **No sirve para recetas:** la harina de una receta no debe estar en un rubro de combos; si no, aparece como unidades "vendidas".
+- Código: `GestionDashboardService.QueryVentasEnCombosAsync`.
