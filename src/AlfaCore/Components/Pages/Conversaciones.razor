@@ -2401,7 +2401,7 @@
                             </div>
                             @if (_showComposerTools && !_reactionEmojiMessageId.HasValue)
                             {
-                                <div class="panel-card conversations-tools-panel conversations-tools-panel--composer" @onclick:stopPropagation>
+                                <div class="panel-card conversations-tools-panel conversations-tools-panel--composer conversations-tools-panel--tab-@_composerToolTab" @onclick:stopPropagation>
                                     <div class="conversations-composer__actions conversations-tools-panel__tabs">
                                         <button type="button" class="conversations-filter-pill @(_composerToolTab == ComposerToolTabs.Emojis ? "is-active" : string.Empty)" @onclick='() => _composerToolTab = ComposerToolTabs.Emojis'><i class="bi bi-emoji-smile"></i> Emojis</button>
                                         <button type="button" class="conversations-filter-pill @(_composerToolTab == ComposerToolTabs.Stickers ? "is-active" : string.Empty)" @onclick='() => _composerToolTab = ComposerToolTabs.Stickers'><i class="bi bi-star-fill"></i> Stickers</button>
@@ -2435,8 +2435,8 @@
                                     else if (_composerToolTab == ComposerToolTabs.Stickers)
                                     {
                                         <div @key="ComposerToolTabs.Stickers" class="conversations-tools-panel__actions">
-                                            <label class="btn btn--ghost conversations-tools-panel__tool" title="Cargar sticker WebP">
-                                                <i class="bi bi-plus-lg"></i> Crear
+                                            <label class="btn btn--ghost conversations-tools-panel__tool conversations-tools-panel__sticker-add" title="Agregar un sticker (archivo WebP)">
+                                                <i class="bi bi-plus-lg"></i> <span>Agregar</span>
                                                 <InputFile OnChange="HandleStickerSelectedAsync" style="display:none" multiple accept="image/webp,.webp" />
                                             </label>
                                     @if (_favoriteStickers.Count == 0)
@@ -2450,22 +2450,28 @@
                                                 title="@sticker.Nombre"
                                                 @onclick="() => SendFavoriteStickerAsync(sticker.IdFavorito)"
                                                 disabled="@_busyAction">
-                                            <img src="@GetFavoriteStickerUrl(sticker)" alt="@sticker.Nombre" />
+                                            <img src="@GetFavoriteStickerUrl(sticker)" alt="@sticker.Nombre" loading="lazy" onerror="this.parentElement.classList.add('is-broken')" />
                                         </button>
                                     }
                                         </div>
                                     }
                                     else if (_composerToolTab == ComposerToolTabs.Adjuntos)
                                     {
-                                        <div @key="ComposerToolTabs.Adjuntos" class="conversations-tools-panel__actions">
-                                            <label class="btn btn--ghost conversations-tools-panel__tool" title="Adjuntar archivo">
-                                                <i class="bi @(_uploadingFile ? "bi-hourglass-split" : "bi-paperclip")"></i>
-                                                <span>Archivo</span>
-                                                <InputFile OnChange="HandleFileSelectedAsync" style="display:none" multiple accept="image/*,audio/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.zip,.rar" />
+                                        @* Como WhatsApp: menú corto con íconos de color, uno por tipo de adjunto. *@
+                                        <div @key="ComposerToolTabs.Adjuntos" class="conversations-attach-menu" role="menu" aria-label="Adjuntar">
+                                            <label class="conversations-attach-menu__item" role="menuitem" title="PDF, Word, Excel, comprimidos…">
+                                                <span class="conversations-attach-menu__icon" data-tipo="documento"><i class="bi @(_uploadingFile ? "bi-hourglass-split" : "bi-file-earmark-text-fill")"></i></span>
+                                                <span>Documento</span>
+                                                <InputFile OnChange="HandleFileSelectedAsync" style="display:none" multiple accept="application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,audio/*" />
                                             </label>
-                                            <button type="button" class="btn btn--ghost conversations-tools-panel__tool @(_recording ? "is-recording" : string.Empty)" @onclick="ToggleRecordingAsync" title="@(_recording ? "Detener grabación" : "Grabar mensaje de voz")" disabled="@_uploadingAudio">
-                                                <i class="bi @(_recording ? "bi-stop-circle-fill" : "bi-mic-fill")"></i>
-                                                <span>Audio</span>
+                                            <label class="conversations-attach-menu__item" role="menuitem" title="Fotos y videos">
+                                                <span class="conversations-attach-menu__icon" data-tipo="media"><i class="bi bi-image-fill"></i></span>
+                                                <span>Fotos y videos</span>
+                                                <InputFile OnChange="HandleFileSelectedAsync" style="display:none" multiple accept="image/*,video/*" />
+                                            </label>
+                                            <button type="button" class="conversations-attach-menu__item @(_recording ? "is-recording" : string.Empty)" role="menuitem" @onclick="ToggleRecordingAsync" title="@(_recording ? "Detener grabación" : "Grabar mensaje de voz")" disabled="@_uploadingAudio">
+                                                <span class="conversations-attach-menu__icon" data-tipo="audio"><i class="bi @(_recording ? "bi-stop-fill" : "bi-mic-fill")"></i></span>
+                                                <span>@(_recording ? "Detener grabación" : "Grabar audio")</span>
                                             </button>
                                         </div>
                                     }
@@ -2530,7 +2536,7 @@
                                             {
                                                 <p class="panel-card__subtitle" style="color:var(--color-danger, #f87171);">@_programarError</p>
                                             }
-                                            <div class="conversations-composer__actions">
+                                            <div class="conversations-tools-panel__footer">
                                                 <button type="button" class="btn btn--primary btn--sm" @onclick="ConfirmarProgramarAsync" disabled="@_programarBusy">
                                                     <i class="bi bi-clock-history"></i> Programar
                                                 </button>

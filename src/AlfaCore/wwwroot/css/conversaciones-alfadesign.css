@@ -3857,3 +3857,565 @@ html body #conversations-page button.conversation-etiquetas__chip {
 html body #conversations-page button.conversation-etiquetas__chip:hover {
     background: color-mix(in srgb, var(--etiqueta-color) 12%, transparent) !important;
 }
+
+/* ==========================================================================
+   Herramientas del cuadro de mensaje como WhatsApp (11/12/2026): cada botón abre
+   su propio menú arriba del cuadro, a la izquierda. Sin la fila de solapas
+   (salvo Emojis / Stickers, que comparten panel) y sin X: se cierra tocando afuera.
+   ========================================================================== */
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-composer {
+        position: relative !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer {
+        position: absolute !important;
+        left: 16px !important;
+        right: auto !important;
+        top: auto !important;
+        bottom: calc(100% + 6px) !important;
+        z-index: 60 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        width: 360px !important;
+        max-width: calc(100% - 32px) !important;
+        max-height: min(420px, 60vh) !important;
+        margin: 0 !important;
+        padding: 10px !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer > .conversations-tools-panel__tabs {
+        position: sticky !important;
+        top: -10px !important;
+        z-index: 1 !important;
+        display: flex !important;
+        gap: 2px !important;
+        margin: -10px -10px 0 !important;
+        padding: 8px 10px 6px !important;
+        border: 0 !important;
+        background: var(--alfa-bg-surface-raised) !important;
+    }
+
+    /* Solo Emojis y Stickers; nada de solapas en los otros menús. */
+    html body #conversations-page .conversations-tools-panel--composer > .conversations-tools-panel__tabs > :nth-child(n+3),
+    html body #conversations-page .conversations-tools-panel--tab-adjuntos > .conversations-tools-panel__tabs,
+    html body #conversations-page .conversations-tools-panel--tab-tono > .conversations-tools-panel__tabs,
+    html body #conversations-page .conversations-tools-panel--tab-programar > .conversations-tools-panel__tabs {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer .conversations-tools-panel__tabs .conversations-filter-pill {
+        height: 28px !important;
+        padding: 0 12px !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: transparent !important;
+        color: var(--alfa-text-secondary) !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer .conversations-tools-panel__tabs .conversations-filter-pill i {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer .conversations-tools-panel__tabs .conversations-filter-pill.is-active {
+        background: var(--alfa-bg-input) !important;
+        color: var(--alfa-text-primary) !important;
+    }
+
+    /* Emojis: sueltos, sin cajita, como WhatsApp. */
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__search {
+        position: sticky !important;
+        top: 28px !important;
+        z-index: 1 !important;
+        flex: none !important;
+        height: 32px !important;
+        padding: 0 10px !important;
+        box-shadow: 0 -6px 0 var(--alfa-bg-surface-raised) !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__group {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__group > .context-card__label {
+        margin: 4px 2px 0 !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        letter-spacing: 0 !important;
+        text-transform: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__grid {
+        display: grid !important;
+        grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+        gap: 2px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__emoji {
+        width: auto !important;
+        min-width: 0 !important;
+        height: 38px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font-size: 24px !important;
+        line-height: 1 !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__emoji:hover {
+        background: var(--alfa-state-hover) !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-emojis .conversations-tools-panel__emoji img {
+        width: 26px !important;
+        height: 26px !important;
+    }
+
+    /* Stickers: grilla de miniaturas grandes, sin marco; "Agregar" como una más. */
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__actions {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker,
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker-add {
+        position: relative !important;
+        display: grid !important;
+        place-items: center !important;
+        width: auto !important;
+        height: 76px !important;
+        min-width: 0 !important;
+        padding: 4px !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-md) !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker:hover {
+        background: var(--alfa-state-hover) !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+        color: transparent !important;
+        font-size: 0 !important;
+    }
+
+    /* Si la imagen no carga: un ícono prolijo en lugar del texto cortado. */
+    html body #conversations-page .conversations-tools-panel__sticker.is-broken img {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel__sticker.is-broken::before {
+        content: "\F4D2";
+        font-family: "bootstrap-icons" !important;
+        color: var(--alfa-text-tertiary, var(--alfa-text-secondary)) !important;
+        font-size: 24px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker-add {
+        flex-direction: column !important;
+        gap: 2px !important;
+        border: 1px dashed var(--alfa-border-strong) !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__sticker-add:hover {
+        border-color: var(--alfa-accent) !important;
+        color: var(--alfa-accent) !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-stickers .conversations-tools-panel__actions > .context-card__muted {
+        grid-column: 2 / -1 !important;
+        align-self: center !important;
+        font-size: 12px !important;
+    }
+
+    /* Adjuntar: menú corto con íconos redondos de color (como WhatsApp). */
+    html body #conversations-page .conversations-tools-panel--tab-adjuntos {
+        width: 220px !important;
+        padding: 6px !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 2px !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__item {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        width: 100% !important;
+        height: 42px !important;
+        margin: 0 !important;
+        padding: 0 10px !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: transparent !important;
+        color: var(--alfa-text-primary) !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__item:hover:not(:disabled) {
+        background: var(--alfa-state-hover) !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__icon {
+        display: grid !important;
+        place-items: center !important;
+        width: 30px !important;
+        height: 30px !important;
+        flex: none !important;
+        border-radius: 50% !important;
+        color: #fff !important;
+        font-size: 14px !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="documento"] { background: #7f66ff !important; }
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="media"] { background: #007bfc !important; }
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="audio"] { background: #ff6b2c !important; }
+    html body #conversations-page .conversations-attach-menu__item.is-recording .conversations-attach-menu__icon { background: var(--alfa-danger) !important; }
+
+    /* Tono: lista simple. */
+    html body #conversations-page .conversations-tools-panel--tab-tono {
+        width: 220px !important;
+        padding: 6px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-tono .conversations-tone-menu {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-tono .conversations-tone-menu > strong {
+        margin: 6px 10px 2px !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0 !important;
+        text-transform: none !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-tono .conversations-tone-menu > button {
+        height: 34px !important;
+        padding: 0 10px !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: transparent !important;
+        color: var(--alfa-text-primary) !important;
+        font-size: 13px !important;
+        text-align: left !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-tono .conversations-tone-menu > button:hover:not(:disabled) {
+        background: var(--alfa-state-hover) !important;
+    }
+
+    /* Programar: fecha, aviso y el botón a la derecha (antes el botón salía aplastado). */
+    html body #conversations-page .conversations-tools-panel--tab-programar {
+        width: 340px !important;
+        padding: 12px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar .conversations-tools-panel__group {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar .field {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+        margin: 0 !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar .field > label {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        clip: auto !important;
+        overflow: visible !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar input,
+    html body #conversations-page .conversations-tools-panel--tab-programar select {
+        height: 34px !important;
+        padding: 0 10px !important;
+        border: 1px solid var(--alfa-border-default) !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: var(--alfa-bg-input) !important;
+        color: var(--alfa-text-primary) !important;
+        color-scheme: dark;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar .panel-card__subtitle {
+        margin: 0 !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        line-height: 1.45 !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel__footer {
+        display: flex !important;
+        justify-content: flex-end !important;
+        margin-top: 2px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel__footer .btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: auto !important;
+        height: 32px !important;
+        padding: 0 14px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-programar .conversations-tools-panel__group > .context-card__label {
+        margin-top: 6px !important;
+        color: var(--alfa-text-secondary) !important;
+        font-size: 12px !important;
+        text-transform: none !important;
+        letter-spacing: 0 !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer .conversations-tools-panel__tabs > .btn {
+        display: none !important;
+    }
+
+    /* Adjuntos por enviar: dentro del cuadro, arriba del texto, como miniaturas (como WhatsApp). */
+    html body #conversations-page .conversations-composer.is-reply-mode:has(> .conversations-pending-list--reply) > .conversations-pending-list--reply {
+        grid-row: 2 !important;
+        grid-column: 1 !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        margin: 0 !important;
+        padding: 10px 10px 4px !important;
+        border: 1px solid var(--alfa-border-default) !important;
+        border-bottom: 0 !important;
+        border-radius: var(--alfa-radius-md) var(--alfa-radius-md) 0 0 !important;
+        background: var(--alfa-bg-input) !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode:has(> .conversations-pending-list--reply) > .conversations-composer__reply {
+        grid-row: 3 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode:has(> .conversations-pending-list--reply) > .conversations-composer__actions--reply {
+        grid-row: 4 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode:has(> .conversations-pending-list--reply) > .conversations-composer__reply textarea {
+        border-top: 0 !important;
+        border-radius: 0 !important;
+    }
+
+    html body #conversations-page .conversations-composer.is-reply-mode:focus-within > .conversations-pending-list--reply {
+        border-color: var(--alfa-accent) !important;
+    }
+
+    html body #conversations-page .conversations-pending-list--reply .conversations-pending-attachment {
+        position: relative !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        max-width: 220px !important;
+        height: 44px !important;
+        margin: 0 !important;
+        padding: 0 30px 0 10px !important;
+        border: 1px solid var(--alfa-border-default) !important;
+        border-radius: var(--alfa-radius-md) !important;
+        background: var(--alfa-bg-surface-raised) !important;
+        font-size: 12px !important;
+    }
+
+    html body #conversations-page .conversations-pending-list--reply .conversations-pending-attachment > span:not([class]) {
+        overflow: hidden !important;
+        white-space: nowrap !important;
+        text-overflow: ellipsis !important;
+    }
+
+    /* Foto: miniatura cuadrada con la cruz arriba a la derecha. */
+    html body #conversations-page .conversations-pending-list--reply .conversations-pending-attachment:has(.conversations-pending-attachment__preview-button) {
+        width: 72px !important;
+        height: 72px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    html body #conversations-page .conversations-pending-attachment:has(.conversations-pending-attachment__preview-button) > i.bi,
+    html body #conversations-page .conversations-pending-attachment:has(.conversations-pending-attachment__preview-button) > span:not([class]) {
+        display: none !important;
+    }
+
+    html body #conversations-page .conversations-pending-attachment__preview-button {
+        width: 100% !important;
+        height: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: var(--alfa-bg-canvas) !important;
+    }
+
+    html body #conversations-page .conversations-pending-attachment__preview {
+        object-fit: cover !important;
+    }
+
+    html body #conversations-page .conversations-pending-list--reply .conversations-pending-attachment > .btn {
+        position: absolute !important;
+        top: 3px !important;
+        right: 3px !important;
+        display: grid !important;
+        place-items: center !important;
+        width: 20px !important;
+        height: 20px !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 50% !important;
+        background: rgba(0, 0, 0, .6) !important;
+        color: #fff !important;
+        font-size: 10px !important;
+    }
+
+    html body #conversations-page .conversations-pending-list--reply .conversations-pending-attachment:not(:has(.conversations-pending-attachment__preview-button)) > .btn {
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        background: transparent !important;
+        color: var(--alfa-text-secondary) !important;
+    }
+}
+
+@media (min-width: 769px) {
+    html body #conversations-page .conversations-tools-panel--tab-programar .field > label {
+        display: block !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--tab-tono .conversations-tone-menu > strong {
+        padding: 0 !important;
+    }
+
+    /* El borde azul de la caja completa (no solo la franja de abajo) cuando se está usando. */
+    html body #conversations-page .conversations-composer.is-reply-mode:focus-within > .conversations-composer__reply textarea {
+        border-color: var(--alfa-accent) !important;
+    }
+}
+
+/* Menú de adjuntar también en el celular (dentro del panel "+"). */
+@media (max-width: 768px) {
+    html body #conversations-page .conversations-attach-menu {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 2px !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__item {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        width: 100% !important;
+        height: 42px !important;
+        margin: 0 !important;
+        padding: 0 10px !important;
+        border: 0 !important;
+        border-radius: var(--alfa-radius-sm) !important;
+        background: transparent !important;
+        color: var(--alfa-text-primary) !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__item:hover:not(:disabled) {
+        background: var(--alfa-state-hover) !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__icon {
+        display: grid !important;
+        place-items: center !important;
+        width: 30px !important;
+        height: 30px !important;
+        flex: none !important;
+        border-radius: 50% !important;
+        color: #fff !important;
+        font-size: 14px !important;
+    }
+
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="documento"] { background: #7f66ff !important; }
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="media"] { background: #007bfc !important; }
+    html body #conversations-page .conversations-attach-menu__icon[data-tipo="audio"] { background: #ff6b2c !important; }
+    html body #conversations-page .conversations-attach-menu__item.is-recording .conversations-attach-menu__icon { background: var(--alfa-danger) !important; }
+
+}
+
+/* Celular: las solapas del panel "+" en una fila que se desliza, no apiladas. */
+@media (max-width: 768px) {
+    html body #conversations-page .conversations-tools-panel--composer > .conversations-tools-panel__tabs {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        overflow-x: auto !important;
+        scrollbar-width: none !important;
+        padding-bottom: 2px !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer > .conversations-tools-panel__tabs > * {
+        flex: none !important;
+        width: auto !important;
+        height: 32px !important;
+        min-height: 0 !important;
+        padding: 0 12px !important;
+        white-space: nowrap !important;
+    }
+
+    html body #conversations-page .conversations-tools-panel--composer > .conversations-tools-panel__tabs > .btn {
+        width: 32px !important;
+        padding: 0 !important;
+        margin-left: auto !important;
+    }
+}
