@@ -4528,3 +4528,77 @@ html body #conversations-page .conversations-message-search .btn:not(:disabled):
 html body #conversations-page .conversations-message-search .btn:disabled {
     opacity: .4 !important;
 }
+
+/* "Hablá con la IA" en el panel derecho: nunca más ancho que el panel (se cortaba el botón de enviar). */
+html body #conversations-page .conversations-side .conversations-ai-body .conversations-ai-composer {
+    width: auto !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+
+html body #conversations-page .conversations-side .conversations-ai-body .conversations-ai-composer textarea {
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+/* Solapas del panel derecho: con poco ancho (o zoom del navegador) se achican en vez de
+   empujar la X y "Archivos" fuera del panel. */
+html body #conversations-page .conversations-side__tabs {
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+
+html body #conversations-page .conversations-side__tab {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html body #conversations-page .conversations-side__tabs > :not(.conversations-side__tab):not(.conversations-side__spacer) {
+    flex: 0 0 auto !important;
+}
+
+html body #conversations-page .conversations-side__spacer {
+    min-width: 0 !important;
+}
+
+html body #conversations-page .conversations-side__tabs {
+    gap: 0 !important;
+    padding: 0 6px 0 8px !important;
+}
+
+html body #conversations-page .conversations-side__tab {
+    padding: 0 8px !important;
+}
+
+@media (min-width: 769px) and (max-width: 1280px) {
+    html body #conversations-page .conversations-side__tab {
+        padding: 0 6px !important;
+    }
+}
+
+/* Modo claro: el estilo general pinta de blanco el texto e ícono de todo .btn--primary. Acá algunos
+   botones primarios van con fondo claro ("Asignarme"): el texto e ícono toman el color del botón. */
+html[data-theme="light"] body #conversations-page .btn--primary :is(span, i) {
+    color: inherit !important;
+}
+
+/* Ventanas de Conversaciones (Nueva conversación, plantillas, ticket, corregir IA...): el fondo oscuro
+   tapa todo, también el panel derecho (1950) y la barra superior (1910), que quedaban sin oscurecer.
+   Por debajo de lo global (selector de bases 5003). */
+html body .shell .modal-overlay.modal-overlay[class*="conversations-"],
+html body .shell .conversations-modal-backdrop.conversations-modal-backdrop {
+    z-index: 2100 !important;
+}
+
+html body .shell .conversations-modal.conversations-modal {
+    z-index: 2101 !important;
+}
+
+html body #conversations-page .conversations-side .conversations-side__tabs {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
