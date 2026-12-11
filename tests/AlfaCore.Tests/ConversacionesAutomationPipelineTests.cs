@@ -415,10 +415,16 @@ public sealed class ConversacionesAutomationPipelineTests
         // SendMessageAsync YA auto-asigna al primer técnico que responde -- PERO solo si
         // request.IdTecnicoAutor viene no vacío. AutoAssignIfUnassignedAsync además solo escribe
         // si la conversación estaba realmente sin asignar (UPDATE condicional).
-        var call = ServiceSource.IndexOf(
-            "if (!isInternal && !string.IsNullOrWhiteSpace(request.IdTecnicoAutor))\r\n                await AutoAssignIfUnassignedAsync(request.IdConversacion, request.IdTecnicoAutor.Trim(), request.UsuarioAccion, request.SistemaAccion, token);",
+        // Desde 2026-12 la llamada va dentro de un try (si la asignación falla, el mensaje sale igual):
+        // se verifica la condición y que la llamada esté inmediatamente dentro de ese bloque.
+        var condicion = ServiceSource.IndexOf(
+            "if (!isInternal && !string.IsNullOrWhiteSpace(request.IdTecnicoAutor))",
             StringComparison.Ordinal);
-        Assert.True(call >= 0);
+        Assert.True(condicion >= 0);
+        var call = ServiceSource.IndexOf(
+            "await AutoAssignIfUnassignedAsync(request.IdConversacion, request.IdTecnicoAutor.Trim(), request.UsuarioAccion, request.SistemaAccion, token);",
+            condicion, StringComparison.Ordinal);
+        Assert.True(call > condicion && call - condicion < 200);
 
         var method = ServiceSource.IndexOf("private async Task AutoAssignIfUnassignedAsync", StringComparison.Ordinal);
         Assert.Contains("AND NULLIF(LTRIM(RTRIM(ISNULL(IdTecnico, N''))), N'') IS NULL;", ServiceSource[method..(method + 1000)], StringComparison.Ordinal);

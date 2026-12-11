@@ -35,6 +35,14 @@ Criterio aplicado:
 - Datos que usa: ninguno.
 - Observaciones: lo usan la lectura de compras con IA (`InterfacesService.ParseFlexibleDecimal`) y el matching de renglones (`CompraCargaService.Matching`). Tests en `CompraLecturaImportesTests`.
 
+### SqlInterbloqueo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Common/SqlInterbloqueo.cs`
+- Propósito: reintenta una operación cuando SQL Server la cancela por interbloqueo (error 1205), con espera creciente (3 intentos por defecto).
+- Datos que usa: ninguno (envuelve el delegado que recibe).
+- Observaciones: solo para lecturas u operaciones repetibles sin efectos duplicados. La usa la bandeja de Conversaciones (`ConversacionesService.GetInboxPagedAsync`), que fallaba unas 60-70 veces por día en producción.
+
 ### ConciliacionBancariaService
 
 - Tipo: Service

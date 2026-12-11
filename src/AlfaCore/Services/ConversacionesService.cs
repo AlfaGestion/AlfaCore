@@ -1,3 +1,4 @@
+using AlfaCore.Common;
 using AlfaCore.Configuration;
 using AlfaCore.Models;
 using Microsoft.Data.SqlClient;
@@ -1038,7 +1039,9 @@ public sealed partial class ConversacionesService(
         => (await GetInboxPagedAsync(filters, ct)).Items;
 
     public Task<PagedResult<ConversacionInboxItemDto>> GetInboxPagedAsync(ConversacionesInboxFilters filters, CancellationToken ct = default)
-        => ExecuteLoggedAsync("Conversaciones", "GetInbox", async token =>
+        // La bandeja se lee mientras los webhooks graban mensajes: SQL Server a veces la elige como
+        // víctima de un interbloqueo (1205) y se reintenta antes de mostrar el error (2026-12-11).
+        => ExecuteLoggedAsync("Conversaciones", "GetInbox", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             filters ??= new();
             var connectionString = GetConnectionStringForExpectedTenant(filters.ExpectedBaseId, "GetInbox");
@@ -1668,7 +1671,7 @@ public sealed partial class ConversacionesService(
                 PageNumber = (offset / limit) + 1,
                 PageSize = limit
             };
-        }, "No se pudieron cargar las conversaciones.", ct);
+        }, loggedToken), "No se pudieron cargar las conversaciones.", ct);
 
     public Task<IReadOnlyList<ConversacionAuditoriaMensajeDto>> GetAuditMessagesAsync(ConversacionesInboxFilters filters, CancellationToken ct = default)
         => ExecuteLoggedAsync("Conversaciones", "GetAuditMessages", async token =>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace AlfaCore.Tests;
@@ -14,10 +15,11 @@ public sealed class ConversacionesAudioNoSeCortaTests
     [Fact]
     public void CadaMensajeYCadaAudioTienenKeyEstable()
     {
-        Assert.Contains("<div @key=\"message.IdMensaje\"\n                                     id=\"@GetMessageDomId(message.IdMensaje)\"",
-            Source.Replace("\r\n", "\n"), StringComparison.Ordinal);
-        Assert.Contains("<div @key=\"message.IdMensaje\" class=\"conversation-event-divider\">", Source, StringComparison.Ordinal);
-        Assert.Contains("<div @key=\"adj.IdAdjunto\" class=\"message-attachment message-attachment--audio\">", Source, StringComparison.Ordinal);
+        // Se busca la clave, no el formato exacto: el rediseño (AlfaDesign, 2026-12) cambió la indentación
+        // y agregó modificadores de clase, y lo que importa es que cada elemento conserve su @key.
+        Assert.Matches(new Regex("""<div @key="message\.IdMensaje"\s+id="@GetMessageDomId\(message\.IdMensaje\)" """.TrimEnd()), Source);
+        Assert.Matches(new Regex("""<div @key="message\.IdMensaje" class="conversation-event-divider[ "]"""), Source);
+        Assert.Matches(new Regex("""<div @key="adj\.IdAdjunto" class="message-attachment message-attachment--audio[ "]"""), Source);
     }
 
     [Fact]

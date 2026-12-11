@@ -103,7 +103,12 @@
                                     <th>Cliente</th>
                                     <th>Base</th>
                                     <th>Control</th>
-                                    <th>Último OK</th>
+                                    <th aria-sort="@(_ordenUltimoOk switch { "desc" => "descending", "asc" => "ascending", _ => "none" })">
+                                        <button type="button" class="mon__sort @(_ordenUltimoOk is null ? null : "is-active")" @onclick="AlternarOrdenUltimoOk"
+                                                title="@(_ordenUltimoOk switch { null => "Ordenar: más reciente primero", "desc" => "Ordenar: más antiguo primero", _ => "Quitar orden" })">
+                                            Último OK <span aria-hidden="true">@(_ordenUltimoOk switch { "desc" => "↓", "asc" => "↑", _ => "↕" })</span>
+                                        </button>
+                                    </th>
                                     <th>Detalle</th>
                                     <th>Seguimiento</th>
                                     <th><span class="visually-hidden">Acciones</span></th>
@@ -563,9 +568,22 @@
                 q = q.Where(f => Contiene(f.RazonSocial, t) || Contiene(f.ClienteCodigo, t) || Contiene(f.DbNombre, t)
                     || Contiene(f.DbServidor, t) || Contiene(f.HostCliente, t) || Contiene(f.Destino, t));
             }
+            // Orden opcional por "Último OK" (clic en el encabezado). Sin fecha van siempre al final.
+            q = _ordenUltimoOk switch
+            {
+                "desc" => q.OrderBy(f => f.UltimoOk is null).ThenByDescending(f => f.UltimoOk),
+                "asc" => q.OrderBy(f => f.UltimoOk is null).ThenBy(f => f.UltimoOk),
+                _ => q
+            };
             return q.ToList();
         }
     }
+
+    // null = orden original del tablero; "desc" = más reciente primero; "asc" = más antiguo primero.
+    private string? _ordenUltimoOk;
+
+    private void AlternarOrdenUltimoOk()
+        => _ordenUltimoOk = _ordenUltimoOk switch { null => "desc", "desc" => "asc", _ => null };
 
     private int SistemasReportando
         => (_tablero?.Filas ?? []).Where(f => f.TipoCodigo == "REPORTE" && f.Estado == MonitorEstado.Ok).Select(f => f.IdOrigen).Distinct().Count();

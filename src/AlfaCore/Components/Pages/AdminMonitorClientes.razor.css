@@ -311,3 +311,22 @@ html[data-theme="light"] .mon__prio {
     color: var(--alfa-text-primary);
 }
 /* === fin modo claro === */
+
+.mon__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.mon__sort:hover,
+.mon__sort.is-active {
+    color: var(--alfa-text-primary, #f3f4f6);
+}

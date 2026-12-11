@@ -6770,6 +6770,14 @@
             else if (allowSelectionChange)
                 ClearSelection();
         }
+        catch (Exception ex) when (!showLoading && _inbox.Count > 0 && !(ex is OperationCanceledException))
+        {
+            // Refresco automático en segundo plano con la lista ya visible: un fallo puntual (por
+            // ejemplo un interbloqueo de SQL) no tapa toda la pantalla con "No fue posible cargar el
+            // módulo"; se deja la lista como estaba y el próximo refresco lo vuelve a intentar.
+            // El servicio ya registró el incidente en AUX_ERR.
+            Logger.LogWarning(ex, "Conversaciones: falló un refresco automático de la bandeja; se conserva la lista visible.");
+        }
         catch (Exception ex)
         {
             _loadError = ex.Message;
