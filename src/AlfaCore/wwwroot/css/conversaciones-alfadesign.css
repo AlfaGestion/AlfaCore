@@ -2480,7 +2480,8 @@ html body #conversations-page .message-card:has(.message-attachment--image):not(
 
     html body #conversations-page .message-row .message-actions {
         position: absolute !important;
-        top: -18px !important;
+        top: auto !important;
+        bottom: calc(100% - 6px) !important;
         left: 0 !important;
         right: auto !important;
         z-index: 30 !important;
@@ -3018,15 +3019,16 @@ html body .attachment-preview-modal--viewer .attachment-preview-thumb.is-active 
     }
 
     html body #conversations-page .conversations-chat__header > .conversations-chat__identity {
-        flex: 1 1 100% !important;
+        flex: 1 1 280px !important;
+        min-width: 0 !important;
     }
 
     html body #conversations-page .conversations-chat__header > .conversation-header-state {
-        flex: 1 1 100% !important;
-        justify-content: flex-start !important;
+        flex: 0 1 auto !important;
+        justify-content: flex-end !important;
         flex-wrap: wrap !important;
         gap: 4px !important;
-        margin-left: 0 !important;
+        margin-left: auto !important;
     }
 
     html body #conversations-page .conversations-chat__header > .conversations-chat__tagsrow {
@@ -3501,4 +3503,13 @@ html body #conversations-page .conversations-ai-chat__message > span {
     html body #conversations-page .conversation-header-tools > * {
         flex-shrink: 0 !important;
     }
+}
+
+/* El menú de estado se abre hacia la derecha y por encima de todo (antes se iba
+   hacia la izquierda y quedaba tapado por la lista). */
+html body #conversations-page .conversation-header-state__menu {
+    left: 0 !important;
+    right: auto !important;
+    z-index: 60 !important;
+    min-width: 180px !important;
 }
