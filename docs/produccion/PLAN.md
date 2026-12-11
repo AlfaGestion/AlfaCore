@@ -24,6 +24,7 @@ Pantallas de referencia: artefacto "Producción: pedidos, planificación y órde
 ## Avance
 
 - **Fase 1 hecha (11/12/2026):** solapa **Consumo vs mínimo** en `/stock/reportes`: consumo del día y promedio diario del período (por defecto 4 semanas), stock, mínimo y máximo editables (`PUNTOPEDIDO`/`PUNTOMAXIMO`, guarda con el permiso de Artículos), cobertura en días, falta para el mínimo, mínimo sugerido y estado. Excel incluido. Probada contra LANUEVA_PRUEBAS en solo lectura; el guardado, con rollback. Falta probarla en el navegador.
+- **Fase 2 hecha (11/12/2026), sin probar contra la base ni en el navegador:** tablero **Ventas > Pedidos** (`/ventas/pedidos`, menú `D60-PEDIDOS`). Columnas Atrasado / Nuevo / Planificado / En producción / Listo; con "Ver entregados y anulados" se suman esos estados. Cada tarjeta muestra cliente, entrega, primeras líneas, total y seña/saldo (`NotaPedidoAnticipo`). El panel lateral permite fijar el estado a mano con nota, y muestra el historial. Estado guardado en `PROD_PEDIDO_ESTADO` (update `2026-12-11-004`); el comprobante NP no se modifica. Entregado = `FINALIZADA`, Anulado = `ANULADA`, Atrasado se calcula (entrega pasada y no Listo). Código: `PedidosTableroService`, `PedidosTableroCalculo`, `VentasPedidos.razor`.
 - Hallazgo al probar: los insumos tienen stocks de millones negativos y mezclan gramos con kilos. Hay que filtrar por rubro de productos terminados y ordenar el stock antes de confiar en el estado.
 
 ## 2. Decisión de fondo: usar el comprobante OP del legacy

@@ -1,0 +1,201 @@
+@page "/ventas/pedidos"
+@page "/{idweb}/{idbase:int}/ventas/pedidos"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IPedidosTableroService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Pedidos | AlfaCore</PageTitle>
+<div class="gd-page gd pedtab-page">
+    <AlfaNotification Message="@_feedback" />
+
+    <div class="pedtab-filtros">
+        <label>Entrega desde <input type="date" value="@Fecha(_filtro.Desde)" @onchange="e => CambiarFecha(e, true)" /></label>
+        <label>hasta <input type="date" value="@Fecha(_filtro.Hasta)" @onchange="e => CambiarFecha(e, false)" /></label>
+        <input type="search" class="pedtab-buscar" placeholder="Cliente, número o cuenta…" @bind="_filtro.Texto" @bind:event="oninput" @onkeydown="TeclaBuscar" />
+        <label class="pedtab-check"><input type="checkbox" checked="@_filtro.IncluirCerrados" @onchange="e => { _filtro.IncluirCerrados = (bool)(e.Value ?? false); return CargarAsync(); }" /> Ver entregados y anulados</label>
+        <button type="button" class="pedtab-btn" @onclick="CargarAsync" disabled="@_busy">Buscar</button>
+    </div>
+
+    @if (_busy && _tablero is null) { <AlfaEmptyState Loading="true" Title="Cargando pedidos…" /> }
+    else if (_tablero is null || _tablero.Pedidos.Count == 0)
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay pedidos con esos filtros" Message="Probá ampliar las fechas de entrega o activar «Ver entregados y anulados»." />
+    }
+    else
+    {
+        @if (_tablero.Recortado) { <p class="pedtab-aviso">Hay más de @PedidosTableroCalculo.MaxPedidos pedidos: se muestran los primeros por fecha de entrega. Acotá las fechas para ver el resto.</p> }
+        <div class="pedtab-tablero">
+            @foreach (var col in Columnas)
+            {
+                var items = _tablero.Pedidos.Where(x => x.Estado == col).ToList();
+                <section class="pedtab-col pedtab-col--@col.ToString().ToLowerInvariant()">
+                    <header><span>@PedidosTableroCalculo.Texto(col)</span><b>@items.Count</b></header>
+                    @foreach (var p in items)
+                    {
+                        <article class="pedtab-card @(_sel?.Id == p.Id ? "is-sel" : "")" @onclick="() => Abrir(p)">
+                            <div class="pedtab-card__top"><strong>@p.Cliente</strong><small>@p.IdComprobante</small></div>
+                            <div class="pedtab-card__entrega">@Entrega(p)</div>
+                            <ul>
+                                @foreach (var l in p.Lineas.Take(3)) { <li>@Num(l.Cantidad) @l.Unidad · @l.Descripcion</li> }
+                                @if (p.Lineas.Count > 3) { <li class="pedtab-mas">+ @(p.Lineas.Count - 3) más</li> }
+                            </ul>
+                            <div class="pedtab-card__pie">
+                                <span>@Importe(p.Importe)</span>
+                                @if (p.Anticipo > 0) { <span class="pedtab-sena">Seña @Importe(p.Anticipo) · Saldo @Importe(p.Saldo)</span> }
+                            </div>
+                        </article>
+                    }
+                </section>
+            }
+        </div>
+    }
+
+    @if (_sel is { } s)
+    {
+        <aside class="pedtab-detalle">
+            <header>
+                <div><strong>@s.Cliente</strong><small>Pedido @s.IdComprobante · @PedidosTableroCalculo.Texto(s.Estado)</small></div>
+                <button type="button" class="pedtab-x" @onclick="Cerrar" aria-label="Cerrar">×</button>
+            </header>
+            <dl>
+                <dt>Entrega</dt><dd>@Entrega(s)</dd>
+                @if (!string.IsNullOrWhiteSpace(s.Telefono)) { <dt>Teléfono</dt><dd>@s.Telefono</dd> }
+                <dt>Total</dt><dd>@Importe(s.Importe)</dd>
+                <dt>Seña</dt><dd>@Importe(s.Anticipo) · saldo @Importe(s.Saldo)</dd>
+                @if (!string.IsNullOrWhiteSpace(s.Observaciones)) { <dt>Observaciones</dt><dd>@s.Observaciones</dd> }
+            </dl>
+            <table>
+                <thead><tr><th>Artículo</th><th class="num">Cant.</th></tr></thead>
+                <tbody>
+                    @foreach (var l in s.Lineas) { <tr><td>@l.Descripcion</td><td class="num">@Num(l.Cantidad) @l.Unidad</td></tr> }
+                </tbody>
+            </table>
+            @if (!s.Anulada && !s.Finalizada)
+            {
+                <div class="pedtab-estados">
+                    @foreach (var e in Manuales)
+                    {
+                        <button type="button" class="pedtab-btn @(s.EstadoGuardado == e ? "is-on" : "")" disabled="@(_busy || s.EstadoGuardado == e)" @onclick="() => CambiarEstadoAsync(s, e)">@PedidosTableroCalculo.Texto(e)</button>
+                    }
+                </div>
+                <input type="text" class="pedtab-nota" maxlength="300" placeholder="Nota del cambio (opcional)" @bind="_nota" @bind:event="oninput" />
+                <p class="pedtab-ayuda">«Entregado» se marca al facturar o cerrar el pedido; «Atrasado» se calcula con la fecha de entrega.</p>
+            }
+            @if (_historial.Count > 0)
+            {
+                <h4>Historial</h4>
+                <ul class="pedtab-hist">
+                    @foreach (var h in _historial) { <li><b>@PedidosTableroCalculo.Texto(h.Estado)</b> · @h.FechaHora.ToString("dd/MM HH:mm", Cultura) · @h.Usuario@(string.IsNullOrWhiteSpace(h.Nota) ? "" : " · " + h.Nota)</li> }
+                </ul>
+            }
+        </aside>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private static readonly PedidoEstado[] Columnas = [PedidoEstado.Atrasado, PedidoEstado.Nuevo, PedidoEstado.Planificado, PedidoEstado.EnProduccion, PedidoEstado.Listo];
+    private static readonly PedidoEstado[] Manuales = [PedidoEstado.Nuevo, PedidoEstado.Planificado, PedidoEstado.EnProduccion, PedidoEstado.Listo];
+    private readonly CancellationTokenSource _lifetime = new();
+    private PedidosTableroFiltro _filtro = new();
+    private PedidosTablero? _tablero;
+    private PedidoTablero? _sel;
+    private List<PedidoEstadoHistorial> _historial = [];
+    private AppUiMessage? _feedback;
+    private string _nota = "";
+    private bool _busy;
+    private bool _disposed;
+    private int? _baseInicial;
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        _filtro.Hasta = DateTime.Today.AddDays(7);
+        UpdateHeader();
+    }
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(async () => { _sel = null; await CargarAsync(); });
+    }
+
+    private async Task CargarAsync()
+    {
+        if (_disposed) return;
+        _busy = true; UpdateHeader(); StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.GetTableroAsync(_filtro, _lifetime.Token), "Pedidos", _lifetime.Token);
+        if (r.Success) { _tablero = r.Value; _feedback = null; if (_sel is { } s) { _sel = _tablero?.Pedidos.FirstOrDefault(x => x.Id == s.Id); if (_sel is null) _historial = []; } }
+        else _feedback = r.Feedback;
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    private async Task Abrir(PedidoTablero p)
+    {
+        _sel = p; _nota = ""; _historial = [];
+        var r = await UiOps.RunAsync(() => Service.GetHistorialAsync(p.Id, _lifetime.Token), "Historial del pedido", _lifetime.Token);
+        if (r.Success && _sel?.Id == p.Id) _historial = r.Value!.ToList();
+    }
+
+    private void Cerrar() { _sel = null; _historial = []; }
+
+    private async Task CambiarEstadoAsync(PedidoTablero p, PedidoEstado estado)
+    {
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(async () => { await Service.CambiarEstadoAsync(p.Id, estado, _nota, _lifetime.Token); return true; }, "Cambiar estado del pedido", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
+        _nota = "";
+        await CargarAsync();
+        if (_sel is { } s) await Abrir(s);
+    }
+
+    private async Task TeclaBuscar(KeyboardEventArgs e) { if (e.Key == "Enter") await CargarAsync(); }
+
+    private Task CambiarFecha(ChangeEventArgs e, bool desde)
+    {
+        DateTime? valor = DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : null;
+        if (desde) _filtro.Desde = valor; else _filtro.Hasta = valor;
+        return CargarAsync();
+    }
+
+    private static string Fecha(DateTime? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+    private static string Importe(decimal v) => v.ToString("C0", Cultura);
+    private static string Entrega(PedidoTablero p)
+        => p.FechaEntrega is { } f ? (f.TimeOfDay == TimeSpan.Zero ? f.ToString("ddd dd/MM", Cultura) : f.ToString("ddd dd/MM HH:mm", Cultura)) : "Sin fecha de entrega";
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Pedidos",
+            Breadcrumb = ["Ventas", "Pedidos"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions =
+            [
+                new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential,
+                    Disabled = _busy, OnClick = CargarAsync }
+            ]
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

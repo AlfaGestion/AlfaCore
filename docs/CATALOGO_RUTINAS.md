@@ -907,6 +907,30 @@ Criterio aplicado:
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/StockReportesTests.cs`.
 
+### VentasPedidos
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/VentasPedidos.razor`
+- Propósito: tablero de notas de pedido por estado de producción (Atrasado, Nuevo, Planificado, En producción, Listo), con panel de detalle, cambio de estado e historial.
+- Datos que usa: `IPedidosTableroService`.
+- Observaciones: menú web `D60-PEDIDOS` (`/ventas/pedidos`); fase 2 de `docs/produccion/PLAN.md`.
+
+### PedidosTableroService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidosTableroService.cs`
+- Propósito: lista las NP con sus líneas, seña y estado, y guarda el estado de producción (`CambiarEstadoAsync`, único que escribe).
+- Datos que usa: `V_MV_CPTE` (TC `NP`), `V_MV_CPTEINSUMOS`, `V_MA_ARTICULOS`, `NotaPedidoAnticipo`, `PROD_PEDIDO_ESTADO` (script `2026-12-11-004`).
+- Observaciones: no modifica el comprobante; Entregado = `FINALIZADA`, Anulado = `ANULADA`; tope de 300 pedidos por consulta.
+
+### PedidosTableroCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidosTableroCalculo.cs`
+- Propósito: estado visible del pedido (incluye Atrasado), estados que se pueden fijar a mano y orden de columnas.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/PedidosTableroCalculoTests.cs`.
+
 ### ArticuloStockBuscadorDialog
 
 - Tipo: Page
