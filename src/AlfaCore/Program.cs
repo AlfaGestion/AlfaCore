@@ -479,6 +479,7 @@ public class Program
         builder.Services.AddScoped<IAyudaIaService, AyudaIaService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IAyudaSistemaService, AlfaCore.Services.ConsultasIa.AyudaSistemaService>();
         builder.Services.AddScoped<IAyudaHistorialService, AyudaHistorialService>();
+        builder.Services.AddScoped<IAsistenteAyudaService, AsistenteAyudaService>();
         builder.Services.AddScoped<CobranzasService>();
         builder.Services.AddScoped<IPuntoVentaAnticiposService, PuntoVentaAnticiposService>();
         builder.Services.AddScoped<INotaPedidoCierreService, NotaPedidoCierreService>();

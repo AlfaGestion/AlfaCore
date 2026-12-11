@@ -1,0 +1,593 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using Microsoft.AspNetCore.Components.Routing
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject IAyudaIaService Ia
+@inject IAyudaHistorialService Historial
+@inject IAsistenteAyudaService Asistente
+@inject IMenuService Menu
+@inject IRouteContextService RouteContext
+@inject ISessionService Sessions
+@inject IAppUserSessionService Users
+@inject ILogger<AsistenteBurbuja> Logger
+
+@* Asistente Alfa (2026-12-11): burbuja de ayuda en todas las pantallas. Responde corto con los manuales,
+   "Guiame" lleva a la pantalla e ilumina el botón, y si no alcanza deriva a soporte de ALFA NET. *@
+@if (Visible)
+{
+    @if (_oculta)
+    {
+        <button type="button" class="asis-pestana no-print" @onclick="Mostrar" title="Mostrar el Asistente Alfa" aria-label="Mostrar el Asistente Alfa">
+            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+    }
+    <div class="asis no-print" @ref="_raiz" hidden="@_oculta">
+        @if (_abierto)
+        {
+            <section class="asis-panel" role="dialog" aria-label="Asistente Alfa">
+                <header class="asis-panel__cabecera">
+                    @if (_enChat)
+                    {
+                        <button type="button" class="asis-icono-btn" @onclick="VolverAlInicio" aria-label="Volver al inicio del asistente" title="Volver">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                    }
+                    <span class="asis-panel__avatar" aria-hidden="true">@Icono(20)</span>
+                    <span class="asis-panel__titulo">
+                        <strong>Asistente Alfa</strong>
+                        <small>Te ayudo con los manuales de AlfaCore</small>
+                    </span>
+                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Esconder la burbuja">
+                        <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="asis-icono-btn" @onclick="Cerrar" aria-label="Minimizar el asistente" title="Minimizar">
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                </header>
+
+                <div class="asis-panel__cuerpo" @ref="_cuerpo">
+                    @if (_guia is { } guia)
+                    {
+                        <div class="asis-guia" role="status">
+                            <strong>@guia.Titulo</strong>
+                            <div class="asis-guia__barra" aria-hidden="true">
+                                @for (var i = 0; i < guia.Pasos.Count; i++)
+                                {
+                                    <span class="@(i <= _pasoGuia ? "is-hecho" : null)"></span>
+                                }
+                            </div>
+                            <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@guia.Pasos[_pasoGuia].Texto</p>
+                            @if (_pasoNoEncontrado)
+                            {
+                                <p><small>No veo ese botón en esta pantalla. Puede que lo tengas más abajo o que tu usuario no lo tenga habilitado.</small></p>
+                            }
+                            <div class="asis-msg__acciones">
+                                @if (_pasoGuia < guia.Pasos.Count - 1)
+                                {
+                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">Siguiente</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="TerminarGuiaAsync">¡Listo!</button>
+                                }
+                                <button type="button" class="asis-btn" @onclick="() => VerManual(guia.Tema, guia.Articulo)">Ver en el manual</button>
+                                <button type="button" class="asis-btn" @onclick="CancelarGuiaAsync">Salir de la guía</button>
+                            </div>
+                        </div>
+                    }
+
+                    @if (!_enChat)
+                    {
+                        <div class="asis-msg asis-msg--asistente">
+                            <p>¡Hola, @Nombre! Soy Alfa. Preguntame lo que necesites del sistema: busco en todos los manuales y, si querés, te llevo de la mano hasta el botón.</p>
+                        </div>
+                        @if (PasosPendientes.Count > 0)
+                        {
+                            <h3 class="asis-seccion-titulo">Primeros pasos</h3>
+                            @foreach (var paso in _pasos)
+                            {
+                                var hecho = Hecho(paso);
+                                <button type="button" class="asis-paso @(hecho ? "asis-paso--hecho" : null)" @onclick="() => ElegirPrimerPasoAsync(paso)">
+                                    <span class="asis-paso__marca" aria-hidden="true">@if (hecho) { <i class="bi bi-check-lg"></i> }</span>
+                                    <span class="asis-paso__texto">
+                                        <strong>@paso.Titulo</strong>
+                                        <small>@paso.Detalle</small>
+                                    </span>
+                                    @if (!hecho) { <span class="asis-paso__ir">Guiame</span> }
+                                    <span class="visually-hidden">@(hecho ? "Hecho" : "Pendiente")</span>
+                                </button>
+                            }
+                        }
+                        @if (Sugerencias.Count > 0)
+                        {
+                            <h3 class="asis-seccion-titulo">Preguntas frecuentes</h3>
+                            <div class="asis-chips">
+                                @foreach (var s in Sugerencias)
+                                {
+                                    <button type="button" class="asis-chip" @onclick="() => PreguntarAsync(s)">@s</button>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var m in _mensajes)
+                        {
+                            @if (m.DelUsuario)
+                            {
+                                <div class="asis-msg asis-msg--usuario">@m.Texto</div>
+                            }
+                            else
+                            {
+                                <div class="asis-msg asis-msg--asistente">
+                                    @((MarkupString)AyudaManuales.Html(m.Texto))
+                                    @if (m.Fuente is { } fuente)
+                                    {
+                                        <div class="asis-msg__acciones">
+                                            @if (m.Guia is { } g)
+                                            {
+                                                <button type="button" class="asis-btn asis-btn--primario" @onclick="() => IniciarGuiaAsync(g)"><i class="bi bi-hand-index" aria-hidden="true"></i> Guiame</button>
+                                            }
+                                            @if (ContenidoArticulo(fuente) is not null)
+                                            {
+                                                <button type="button" class="asis-btn" @onclick="() => m.PasosAbiertos = !m.PasosAbiertos">@(m.PasosAbiertos ? "Ocultar los pasos" : "Ver los pasos")</button>
+                                            }
+                                            <button type="button" class="asis-btn" @onclick="() => VerManual(fuente.Tema, fuente.Articulo)">Ver en el manual</button>
+                                        </div>
+                                        @if (m.PasosAbiertos && ContenidoArticulo(fuente) is { } contenido)
+                                        {
+                                            <div class="asis-pasos-manual">@((MarkupString)AyudaManuales.Html(contenido))</div>
+                                        }
+                                        @if (m.Sirvio is null)
+                                        {
+                                            <div class="asis-sirvio">¿Te sirvió?
+                                                <button type="button" @onclick="() => m.Sirvio = true">Sí</button>
+                                                <button type="button" @onclick="() => NoSirvio(m)">No</button>
+                                            </div>
+                                        }
+                                    }
+                                    @if (m.OfrecerSoporte)
+                                    {
+                                        <div class="asis-msg__acciones">
+                                            <button type="button" class="asis-btn asis-btn--primario" @onclick="HablarConSoporteAsync"><i class="bi bi-headset" aria-hidden="true"></i> Hablar con soporte</button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        @if (_pensando)
+                        {
+                            <div class="asis-msg asis-msg--asistente asis-pensando" role="status" aria-label="Buscando en los manuales"><span></span><span></span><span></span></div>
+                        }
+                    }
+                </div>
+
+                <footer class="asis-panel__pie">
+                    <form class="asis-entrada" @onsubmit="EnviarAsync" @onsubmit:preventDefault>
+                        <input @bind="_pregunta" @bind:event="oninput" maxlength="500" placeholder="Escribí tu pregunta…" aria-label="Tu pregunta para el asistente" disabled="@_pensando" />
+                        <button type="submit" class="asis-btn asis-btn--primario" disabled="@(_pensando || string.IsNullOrWhiteSpace(_pregunta))" aria-label="Enviar pregunta">
+                            <i class="bi bi-send" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                    <button type="button" class="asis-soporte-link" @onclick="HablarConSoporteAsync">Prefiero hablar con una persona de soporte</button>
+                </footer>
+            </section>
+        }
+        else if (_mostrarAviso)
+        {
+            <div class="asis-aviso" role="status">
+                <strong>¡Hola, @Nombre!</strong> Soy Alfa, tu asistente. Si es tu primera vez, te muestro cómo empezar.
+                <div class="asis-msg__acciones">
+                    <button type="button" class="asis-btn asis-btn--primario" @onclick="AbrirAsync">Empezar</button>
+                    <button type="button" class="asis-btn" @onclick="DescartarAvisoAsync">Ahora no</button>
+                </div>
+            </div>
+        }
+        <button type="button" class="asis-burbuja" @onclick="AlternarAsync"
+                aria-label="@(_abierto ? "Minimizar el Asistente Alfa" : "Abrir el Asistente Alfa")"
+                title="Asistente Alfa · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
+            @Icono(28)
+            @if (!_abierto && _mostrarAviso) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
+        </button>
+        <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<AyudaFuente> OnVerManual { get; set; }
+
+    private sealed class Mensaje
+    {
+        public bool DelUsuario { get; init; }
+        public string Texto { get; init; } = "";
+        public AyudaFuente? Fuente { get; init; }
+        public AyudaGuia? Guia { get; init; }
+        public bool PasosAbiertos { get; set; }
+        public bool? Sirvio { get; set; }
+        public bool OfrecerSoporte { get; set; }
+    }
+    private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos);
+
+    private static readonly string[] SugerenciasBase =
+    [
+        "¿Cómo hago una factura?",
+        "¿Cómo registro un cobro?",
+        "¿Cómo doy de alta un artículo?",
+        "¿Cómo cargo una factura de compra?"
+    ];
+    private static readonly Dictionary<string, string> GuiaDeSugerencia = new()
+    {
+        ["¿Cómo hago una factura?"] = "facturar", ["¿Cómo registro un cobro?"] = "cobrar",
+        ["¿Cómo doy de alta un artículo?"] = "articulo", ["¿Cómo cargo una factura de compra?"] = "compra"
+    };
+
+    private ElementReference _raiz;
+    private ElementReference _cuerpo;
+    private DotNetObjectReference<AsistenteBurbuja>? _ref;
+    private bool _jsListo;
+    private bool _cargado;
+    private AsistenteConfig _config = AsistenteConfig.PorDefecto;
+    private IReadOnlyList<AsistentePrimerPaso> _pasos = [];
+    private IReadOnlyList<ShellMenuSearchItemDto> _menu = [];
+    private readonly HashSet<string> _hechosLocales = [];
+    private readonly List<Mensaje> _mensajes = [];
+    private readonly Guid _conversacion = Guid.NewGuid();
+    private CancellationTokenSource? _cts;
+    private bool _abierto, _enChat, _oculta, _mostrarAviso, _pensando, _pasoNoEncontrado, _bajarAlFinal;
+    private string _pregunta = "";
+    private int _noResueltas;
+    private AyudaGuia? _guia;
+    private int _pasoGuia;
+
+    private bool Visible => _cargado && _config.Habilitada && !_config.OcultaEn(Nav.Uri);
+    private string Nombre
+    {
+        get
+        {
+            var n = (Users.CurrentUser?.UserName ?? "").Trim().Split(' ', '.', '@')[0];
+            return n.Length == 0 ? "¿qué tal?" : char.ToUpperInvariant(n[0]) + n[1..].ToLowerInvariant();
+        }
+    }
+    private string ClaveUsuario => $"{Sessions.GetActiveSession()?.BaseId}:{Users.CurrentUser?.UserName}";
+    private bool Hecho(AsistentePrimerPaso p) => p.Hecho || _hechosLocales.Contains(p.Clave);
+    private IReadOnlyList<AsistentePrimerPaso> PasosPendientes => _pasos.Where(p => !Hecho(p)).ToArray();
+    private IReadOnlyList<string> Sugerencias => SugerenciasBase
+        .Where(s => AyudaGuias.Obtener(GuiaDeSugerencia[s]) is { } g && AyudaGuias.Disponible(g, _menu)).ToArray();
+
+    private static RenderFragment Icono(int tam) => __builder =>
+    {
+        <svg width="@tam" height="@tam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20.5l1.4-5.2A8.5 8.5 0 1 1 21 11.5z"></path>
+            <path d="M12 7.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="currentColor" stroke="none"></path>
+        </svg>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += AlCambiarPantalla;
+        try
+        {
+            _config = await Asistente.ConfigAsync();
+            if (_config.Habilitada)
+                _menu = await Menu.GetSearchItemsAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sin menú no se ofrecen guías: la burbuja responde igual con los manuales.
+            Logger.LogWarning(ex, "Asistente Alfa: no se pudo cargar el menú del usuario.");
+        }
+        _cargado = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Visible)
+        {
+            _jsListo = false;
+            return;
+        }
+        if (!_jsListo)
+        {
+            _jsListo = true;
+            _ref ??= DotNetObjectReference.Create(this);
+            try
+            {
+                var local = await JS.InvokeAsync<EstadoLocal>("asistenteBurbuja.iniciar", _ref, _raiz, ClaveUsuario);
+                _oculta = local.Oculta;
+                foreach (var h in local.Hechos) _hechosLocales.Add(h);
+                if (!local.Vista && !_abierto)
+                {
+                    _mostrarAviso = true;
+                    _pasos = await Asistente.PrimerosPasosAsync();
+                }
+                StateHasChanged();
+            }
+            catch (JSDisconnectedException) { }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogWarning(ex, "Asistente Alfa: no se pudo iniciar la burbuja en el navegador.");
+            }
+        }
+        if (_bajarAlFinal)
+        {
+            _bajarAlFinal = false;
+            try { await JS.InvokeVoidAsync("asistenteBurbuja.bajar", _cuerpo); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private void AlCambiarPantalla(object? sender, LocationChangedEventArgs e)
+    {
+        // Si la nueva pantalla no lleva burbuja, al volver se inicia de nuevo en el navegador.
+        if (!Visible) _jsListo = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AlternarAsync()
+    {
+        if (_abierto) Cerrar();
+        else await AbrirAsync();
+    }
+
+    private async Task AbrirAsync()
+    {
+        _abierto = true;
+        if (_mostrarAviso) await DescartarAvisoAsync();
+        if (_pasos.Count == 0) _pasos = await Asistente.PrimerosPasosAsync();
+    }
+
+    private void Cerrar() => _abierto = false;
+
+    private async Task DescartarAvisoAsync()
+    {
+        _mostrarAviso = false;
+        await GuardarAsync("vista", "1");
+    }
+
+    private async Task Ocultar()
+    {
+        await CancelarGuiaAsync();
+        _abierto = false;
+        _oculta = true;
+        await GuardarAsync("oculta", "1");
+    }
+
+    [JSInvokable]
+    public async Task OcultarDesdeArrastre()
+    {
+        await InvokeAsync(async () => { await Ocultar(); StateHasChanged(); });
+    }
+
+    private async Task Mostrar()
+    {
+        _oculta = false;
+        await GuardarAsync("oculta", null);
+    }
+
+    private void VolverAlInicio() => _enChat = false;
+
+    // ---- Preguntas ----
+    private async Task EnviarAsync()
+    {
+        var pregunta = _pregunta.Trim();
+        if (pregunta.Length == 0 || _pensando) return;
+        _pregunta = "";
+        await PreguntarAsync(pregunta);
+    }
+
+    private async Task PreguntarAsync(string pregunta)
+    {
+        _enChat = true;
+        _mensajes.Add(new Mensaje { DelUsuario = true, Texto = pregunta });
+        if (!Ia.Disponible)
+        {
+            _mensajes.Add(new Mensaje { Texto = "Todavía no tengo la IA configurada en este servidor. Mientras tanto podés buscar en el manual con el botón **Ayuda** de arriba.", OfrecerSoporte = true });
+            _bajarAlFinal = true;
+            return;
+        }
+        _pensando = true;
+        _bajarAlFinal = true;
+        StateHasChanged();
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var historial = Historia();
+            var respuesta = await Ia.PreguntarBreveAsync(pregunta, historial, _cts.Token, Nav.Uri);
+            if (respuesta.Fuentes.Count == 0)
+            {
+                _noResueltas++;
+                _mensajes.Add(new Mensaje
+                {
+                    Texto = "Busqué en todos los manuales y no encontré eso. Probá contarme qué querés hacer y en qué pantalla, o hablá con soporte y te ayudamos.",
+                    OfrecerSoporte = true
+                });
+            }
+            else
+            {
+                _mensajes.Add(new Mensaje { Texto = respuesta.Texto, Fuente = respuesta.Fuentes[0], Guia = AyudaGuias.ParaRespuesta(respuesta, _menu) });
+            }
+            await Historial.GuardarAsync(_conversacion, AyudaManuales.TemaParaRuta(Nav.Uri), pregunta, respuesta);
+        }
+        catch (OperationCanceledException) { }
+        catch (AppUserFacingException ex)
+        {
+            _mensajes.Add(new Mensaje { Texto = ex.UserMessage + (string.IsNullOrWhiteSpace(ex.ErrorCode) ? "" : $" (código {ex.ErrorCode})"), OfrecerSoporte = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Asistente Alfa: falló la consulta.");
+            _mensajes.Add(new Mensaje { Texto = "No pude responder ahora. Probá de nuevo en un rato.", OfrecerSoporte = true });
+        }
+        finally
+        {
+            _pensando = false;
+            _bajarAlFinal = true;
+        }
+    }
+
+    private IReadOnlyList<AyudaTurno> Historia()
+    {
+        var turnos = new List<AyudaTurno>();
+        for (var i = 0; i + 1 < _mensajes.Count; i++)
+            if (_mensajes[i].DelUsuario && !_mensajes[i + 1].DelUsuario)
+                turnos.Add(new AyudaTurno(_mensajes[i].Texto, _mensajes[i + 1].Texto));
+        return turnos;
+    }
+
+    private void NoSirvio(Mensaje m)
+    {
+        m.Sirvio = false;
+        _noResueltas++;
+        _mensajes.Add(new Mensaje
+        {
+            Texto = _noResueltas >= 2
+                ? "Perdón, no te estoy pudiendo ayudar bien. ¿Te paso con una persona de soporte de ALFA NET?"
+                : "Uy, perdón. Contame un poco más qué querés hacer, o si preferís te paso con soporte.",
+            OfrecerSoporte = true
+        });
+        _bajarAlFinal = true;
+    }
+
+    private static string? ContenidoArticulo(AyudaFuente fuente)
+        => AyudaManuales.Obtener(fuente.Tema).Articulos.FirstOrDefault(a => a.Id == fuente.Articulo)?.Contenido;
+
+    private async Task VerManual(string tema, string articulo)
+    {
+        var titulo = AyudaManuales.Obtener(tema).Articulos.FirstOrDefault(a => a.Id == articulo)?.Titulo ?? "";
+        await OnVerManual.InvokeAsync(new AyudaFuente(tema, articulo, titulo, ""));
+    }
+
+    // ---- Primeros pasos y guías ----
+    private async Task ElegirPrimerPasoAsync(AsistentePrimerPaso paso)
+    {
+        if (AyudaGuias.Obtener(paso.Guia) is not { } guia) return;
+        if (AyudaGuias.Disponible(guia, _menu)) await IniciarGuiaAsync(guia);
+        else await VerManual(guia.Tema, guia.Articulo);
+    }
+
+    private async Task IniciarGuiaAsync(AyudaGuia guia)
+    {
+        _guia = guia;
+        _pasoGuia = 0;
+        await EjecutarPasoAsync();
+    }
+
+    private async Task EjecutarPasoAsync()
+    {
+        if (_guia is not { } guia) return;
+        _pasoNoEncontrado = false;
+        var paso = guia.Pasos[_pasoGuia];
+        if (paso.Ruta is { } ruta)
+        {
+            // Llevar a la pantalla y pasar solo al paso siguiente (el de ahí).
+            if (AyudaIaService.RutaRelativa(Nav.Uri) != AyudaIaService.RutaRelativa(ruta))
+                Nav.NavigateTo(RouteContext.BuildRoute(ruta));
+            if (_pasoGuia < guia.Pasos.Count - 1)
+            {
+                _pasoGuia++;
+                await EjecutarPasoAsync();
+            }
+            return;
+        }
+        if (paso.Selector is { } selector)
+        {
+            StateHasChanged();
+            try
+            {
+                var encontrado = await JS.InvokeAsync<bool>("asistenteBurbuja.resaltar", selector, paso.Texto);
+                if (_guia == guia && guia.Pasos[_pasoGuia] == paso && !encontrado)
+                {
+                    _pasoNoEncontrado = true;
+                    StateHasChanged();
+                }
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    [JSInvokable]
+    public async Task PasoHecho()
+    {
+        await InvokeAsync(async () =>
+        {
+            if (_guia is { } guia && _pasoGuia < guia.Pasos.Count - 1)
+            {
+                _pasoGuia++;
+                await EjecutarPasoAsync();
+            }
+            StateHasChanged();
+        });
+    }
+
+    private async Task SiguientePasoAsync()
+    {
+        await QuitarResaltadoAsync();
+        await PasoHecho();
+    }
+
+    private async Task TerminarGuiaAsync()
+    {
+        if (_guia is { } guia && _pasos.FirstOrDefault(p => p.Guia == guia.Clave) is { } paso && _hechosLocales.Add(paso.Clave))
+            await GuardarAsync("hechos", string.Join(",", _hechosLocales));
+        await CancelarGuiaAsync();
+    }
+
+    private async Task CancelarGuiaAsync()
+    {
+        _guia = null;
+        _pasoNoEncontrado = false;
+        await QuitarResaltadoAsync();
+    }
+
+    private async Task QuitarResaltadoAsync()
+    {
+        try { await JS.InvokeVoidAsync("asistenteBurbuja.quitarResaltado"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    // ---- Soporte ----
+    private async Task HablarConSoporteAsync()
+    {
+        _enChat = true;
+        if (_config.SoporteWhatsapp.Length == 0)
+        {
+            _mensajes.Add(new Mensaje { Texto = "Para hablar con una persona, comunicate con soporte de ALFA NET por los canales de siempre. Contales qué estabas haciendo y en qué pantalla, así te ayudan más rápido." });
+            _bajarAlFinal = true;
+            return;
+        }
+        var url = $"https://wa.me/{_config.SoporteWhatsapp}?text={Uri.EscapeDataString(ResumenParaSoporte())}";
+        try { await JS.InvokeVoidAsync("asistenteBurbuja.abrirVentana", url); }
+        catch (JSDisconnectedException) { }
+        _mensajes.Add(new Mensaje { Texto = "Te abrí WhatsApp con soporte de ALFA NET. Ya les dejé escrito en qué estabas y qué preguntaste, así no tenés que repetirlo: solo tocá **Enviar**." });
+        _bajarAlFinal = true;
+    }
+
+    private string ResumenParaSoporte()
+    {
+        var preguntas = _mensajes.Where(m => m.DelUsuario).TakeLast(3).Select(m => "- " + m.Texto).ToArray();
+        var empresa = Users.CurrentUser?.RazonSocial is { Length: > 0 } rs ? rs : Sessions.GetActiveSession()?.Nombre ?? "";
+        var texto = $"Hola, soy {Users.CurrentUser?.UserName}{(empresa.Length > 0 ? " de " + empresa : "")}. Necesito ayuda con AlfaCore. Estaba en la pantalla {AyudaIaService.RutaRelativa(Nav.Uri)}.";
+        if (preguntas.Length > 0) texto += "\nLe pregunté al Asistente Alfa:\n" + string.Join("\n", preguntas);
+        return texto;
+    }
+
+    private async Task GuardarAsync(string nombre, string? valor)
+    {
+        try { await JS.InvokeVoidAsync("asistenteBurbuja.guardar", nombre, valor); }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Nav.LocationChanged -= AlCambiarPantalla;
+        _cts?.Cancel();
+        _cts?.Dispose();
+        try { await JS.InvokeVoidAsync("asistenteBurbuja.desconectar"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        _ref?.Dispose();
+    }
+}

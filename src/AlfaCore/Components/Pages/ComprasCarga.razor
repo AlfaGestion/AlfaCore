@@ -27,7 +27,7 @@
             <div class="compra-carga-editor">
                 @if(MuestraZonaArchivos)
                 {
-                <div class="compra-soltar @(_leyendoArchivos?"compra-soltar--leyendo":string.Empty)">
+                <div class="compra-soltar @(_leyendoArchivos?"compra-soltar--leyendo":string.Empty)" data-ayuda="soltar-comprobante">
                     <InputFile @key="@("soltar-"+_versionSelectorArchivos)" OnChange="ComprobanteSoltado" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" disabled="@(_busy||_leyendoArchivos)" aria-label="Arrastrá o elegí el comprobante para leerlo con IA" />
                     <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
                     @if(_leyendoArchivos){<span role="status"><strong>@_progresoLectura</strong> Puede tardar hasta un minuto.</span>}

@@ -115,6 +115,30 @@ Criterio aplicado:
 - Datos que usa: `dbo.AYUDA_IA_MENSAJES` (script `2026-11-26-010__ayuda_ia_historial.sql`) y `TA_CONFIGURACION.AYUDA_IA_HISTORIAL_DIAS` (60 por defecto): al guardar borra lo más viejo.
 - Observaciones: sin la tabla (base sin actualizar) la ayuda funciona igual, sin historial. Las fuentes guardadas se vuelven a leer de los manuales y se descartan las que ya no existen.
 
+### AyudaGuias
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaGuias.cs`
+- Propósito: guías paso a paso del Asistente Alfa ("Guiame"): llevar a la pantalla e iluminar el botón a tocar.
+- Datos que usa: catálogo estático; cada guía cita un artículo de `AyudaManuales` y usa el menú del usuario (`AyudaIaService.CaminoMenu`) para ofrecerse sólo si tiene la pantalla.
+- Observaciones: la IA no elige la guía; `ParaRespuesta` toma la del primer artículo citado que tenga guía. Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
+
+### AsistenteAyudaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
+- Propósito: configuración de la burbuja del Asistente Alfa y "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo).
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-11-003__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
+- Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto.
+
+### AsistenteBurbuja
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/AsistenteBurbuja.razor` (+ `wwwroot/js/asistente-burbuja.js`, `wwwroot/css/asistente-burbuja.css`)
+- Propósito: burbuja de ayuda flotante en todas las pantallas (montada en `MainLayout`): primeros pasos, respuesta corta con `IAyudaIaService.PreguntarBreveAsync`, "Guiame", "Ver los pasos" (texto del artículo citado), "Ver en el manual" (abre `AyudaContextualDialog` en ese artículo) y "Hablar con soporte" (WhatsApp con un resumen).
+- Datos que usa: los servicios de arriba e `IAyudaHistorialService` (las preguntas quedan en el historial de la ayuda).
+- Observaciones: la posición, si está escondida, si ya vio el saludo y los pasos hechos se guardan en el navegador (localStorage, por base y usuario).
+
 ### FiltroPeriodo
 
 - Tipo: Page
