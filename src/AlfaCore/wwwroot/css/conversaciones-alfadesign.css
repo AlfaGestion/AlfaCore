@@ -4713,3 +4713,79 @@ html body #conversations-page .conversation-event-divider--error :is(.conversati
         font-size: 11.5px !important;
     }
 }
+
+/* ==========================================================================
+   Foto con texto, como WhatsApp: la foto arriba ocupando todo el ancho del globo,
+   el texto abajo ajustado a ese ancho y la hora al final del texto.
+   ========================================================================== */
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) {
+    display: flex !important;
+    flex-direction: column !important;
+    width: min(100%, 330px) !important;
+    max-width: min(100%, 330px) !important;
+    padding: 3px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > * {
+    order: 1;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__meta {
+    order: 0 !important;
+    padding: 2px 6px 4px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-attachments {
+    order: 2 !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) :is(.message-attachment--image, .attachment-preview-button) {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) .message-attachment--image img {
+    width: 100% !important;
+    height: auto !important;
+    max-height: 340px !important;
+    object-fit: cover !important;
+    border-radius: 7px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__text {
+    order: 3 !important;
+    margin: 0 !important;
+    padding: 6px 6px 2px !important;
+}
+
+/* Lugar reservado en la última línea para la hora (como en los mensajes de texto). */
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__text::after {
+    content: "" !important;
+    display: inline-block !important;
+    width: 62px !important;
+    height: 1px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__footer {
+    order: 4 !important;
+    padding: 0 6px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__stamp {
+    order: 5 !important;
+    position: static !important;
+    align-self: flex-end !important;
+    margin: -20px 6px 2px 0 !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > :is(.message-card__quote, .message-card__ad-referral) {
+    order: 1 !important;
+    margin: 0 0 3px !important;
+}
+
+html body #conversations-page .message-card:has(.message-card__text):has(.message-attachment--image:not(.message-attachment--sticker)) > .message-card__problema {
+    order: 6 !important;
+    margin: 4px 6px 2px !important;
+}
