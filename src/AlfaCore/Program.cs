@@ -1855,6 +1855,20 @@ public class Program
             return Results.File(file.RutaCompleta, file.MimeType, file.NombreArchivo);
         });
 
+        // PDF generado en servidor con los datos actuales del comprobante y la plantilla activa.
+        // La app móvil no necesita sincronizar CORE_DocumentTemplate: cada pedido vuelve a resolver
+        // la plantilla de la unidad de negocio antes de generar el archivo.
+        app.MapGet("/api/comprobantes/{tc}/{idComprobante}/pdf", async (
+            string tc,
+            string idComprobante,
+            ICargaComprobantesService comprobantes,
+            CancellationToken ct) =>
+        {
+            var bytes = await comprobantes.GetPdfComprobanteAsync(tc, idComprobante, ct);
+            var nombre = $"{tc.Trim()}-{idComprobante.Trim()}.pdf";
+            return Results.File(bytes, "application/pdf", nombre);
+        });
+
         static string BuildAbsolutePublicUrl(HttpRequest request, IConfiguration config, string relativeUrl)
         {
             var configuredBaseUrl = (config["ServidorWeb:UrlBasePublica"] ?? string.Empty).Trim();
