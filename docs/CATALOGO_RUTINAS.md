@@ -931,6 +931,30 @@ Criterio aplicado:
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/PedidosTableroCalculoTests.cs`.
 
+### StockPlanProduccion
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockPlanProduccion.razor`
+- Propósito: plan de producción por fecha: pedidos, venta esperada, mínimo, stock y OP pendientes por artículo de producción, cantidad a producir editable y materias primas necesarias.
+- Datos que usa: `IProduccionPlanService`.
+- Observaciones: menú web `D80-PRODPLAN`; fase 3 de `docs/produccion/PLAN.md`; todavía no genera OP.
+
+### ProduccionPlanService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionPlanService.cs`
+- Propósito: calcula el plan y las materias primas; `GuardarArticulosAsync` (único que escribe) graba tanda y sector.
+- Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`, `COMBOS-RUBROS`).
+- Observaciones: update `2026-12-11-005`; los combos se abren un nivel.
+
+### ProduccionPlanCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionPlanCalculo.cs`
+- Propósito: necesidad, redondeo a tanda y venta esperada.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs`.
+
 ### ArticuloStockBuscadorDialog
 
 - Tipo: Page

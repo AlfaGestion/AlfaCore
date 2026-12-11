@@ -1,0 +1,191 @@
+@page "/stock/plan-produccion"
+@page "/{idweb}/{idbase:int}/stock/plan-produccion"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IProduccionPlanService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Plan de producción | AlfaCore</PageTitle>
+<div class="gd-page gd planprod-page">
+    <AlfaNotification Message="@_feedback" />
+
+    <div class="planprod-filtros">
+        <label>Fecha de producción <input type="date" value="@_filtro.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="CambiarFecha" /></label>
+        <label>Pedidos de los próximos <input type="number" min="0" max="30" class="planprod-n" @bind="_filtro.DiasAnticipo" /> días</label>
+        <label class="planprod-check"><input type="checkbox" @bind="_filtro.UsaVentaEsperada" /> Sumar venta esperada</label>
+        <label>últimas <input type="number" min="1" max="52" class="planprod-n" @bind="_filtro.SemanasVentaEsperada" /> semanas</label>
+        <input type="search" class="planprod-sector" placeholder="Sector (opcional)" @bind="_filtro.Sector" />
+        <button type="button" class="planprod-btn is-primary" @onclick="CalcularAsync" disabled="@_busy">Calcular</button>
+    </div>
+
+    @foreach (var aviso in _plan?.Avisos ?? []) { <p class="planprod-aviso">@aviso</p> }
+
+    @if (_busy && _plan is null) { <AlfaEmptyState Loading="true" Title="Calculando el plan…" /> }
+    else if (_plan is null || _plan.Lineas.Count == 0)
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay nada para producir con esos datos" Message="Sin pedidos, venta esperada ni stock mínimo para los artículos de producción en esa fecha." />
+    }
+    else
+    {
+        <div class="planprod-scroll">
+            <table class="planprod-table">
+                <thead>
+                    <tr>
+                        <th>Artículo</th><th>Sector</th><th class="num">Pedidos</th><th class="num">Venta esperada</th><th class="num">Mínimo</th>
+                        <th class="num">Stock</th><th class="num">OP pendientes</th><th class="num">Necesidad</th><th class="num">Tanda</th><th class="num">A producir</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in _plan.Lineas)
+                    {
+                        <tr class="@(l.StockNegativo ? "is-neg" : "")">
+                            <td>@l.Descripcion <small>@l.Articulo · @l.Unidad</small></td>
+                            <td><input type="text" class="planprod-sec" maxlength="40" @bind="l.Sector" @bind:after="() => Marcar(l)" /></td>
+                            <td class="num">@Num(l.Pedidos)</td><td class="num">@Num(l.VentaEsperada)</td><td class="num">@Num(l.Minimo)</td>
+                            <td class="num @(l.StockNegativo ? "neg" : "")">@Num(l.Stock)</td><td class="num">@Num(l.OpPendientes)</td>
+                            <td class="num">@Num(l.Necesidad)</td>
+                            <td class="num"><input type="number" min="0" step="any" class="planprod-in" @bind="l.Tanda" @bind:after="() => Marcar(l)" /></td>
+                            <td class="num"><input type="number" min="0" step="any" class="planprod-in planprod-ap" @bind="l.AProducir" @bind:after="RecalcularInsumosAsync" /></td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><td colspan="9">Total a producir</td><td class="num">@Num(_plan.Lineas.Sum(x => x.AProducir))</td></tr></tfoot>
+            </table>
+        </div>
+        <div class="planprod-acciones">
+            <button type="button" class="planprod-btn" @onclick="GuardarTandasAsync" disabled="@(_busy || _modificados.Count == 0)">Guardar tandas y sectores (@_modificados.Count)</button>
+            <button type="button" class="planprod-btn" @onclick="RecalcularLineasAsync" disabled="@_busy">Recalcular propuesta con las tandas</button>
+        </div>
+
+        <section class="planprod-insumos">
+            <h3>Materias primas necesarias</h3>
+            @if (_plan.Insumos.Count == 0) { <p class="planprod-vacio">Los artículos a producir no tienen fórmula o no hay nada para producir.</p> }
+            else
+            {
+                <table class="planprod-table">
+                    <thead><tr><th>Insumo</th><th>Unidad</th><th class="num">Necesario</th><th class="num">Stock</th><th class="num">Falta</th></tr></thead>
+                    <tbody>
+                        @foreach (var i in _plan.Insumos)
+                        {
+                            <tr class="@(i.Falta > 0 ? "is-falta" : "")">
+                                <td>@i.Descripcion <small>@i.Articulo</small></td><td>@i.Unidad</td>
+                                <td class="num">@Num(i.Necesario)</td><td class="num @(i.Stock < 0 ? "neg" : "")">@Num(i.Stock)</td><td class="num">@(i.Falta > 0 ? Num(i.Falta) : "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="planprod-nota">Las unidades de la fórmula pueden diferir de las del stock (kilos y gramos): revisá los faltantes antes de comprar.</p>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private readonly CancellationTokenSource _lifetime = new();
+    private ProduccionPlanFiltro _filtro = new();
+    private ProduccionPlan? _plan;
+    private readonly Dictionary<string, ProduccionPlanLinea> _modificados = new();
+    private AppUiMessage? _feedback;
+    private bool _busy;
+    private bool _disposed;
+    private int? _baseInicial;
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        UpdateHeader();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var d = await UiOps.RunAsync(() => Service.GetDefaultsAsync(_lifetime.Token), "Plan de producción", _lifetime.Token);
+        if (d.Success && d.Value is { } v) _filtro = v; else _feedback = d.Feedback;
+        await CalcularAsync();
+    }
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(async () => { _plan = null; _modificados.Clear(); await CalcularAsync(); });
+    }
+
+    private async Task CalcularAsync()
+    {
+        if (_disposed) return;
+        _busy = true; UpdateHeader(); StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.GetPlanAsync(_filtro, _lifetime.Token), "Plan de producción", _lifetime.Token);
+        if (r.Success) { _plan = r.Value; _feedback = null; _modificados.Clear(); } else _feedback = r.Feedback;
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    private Task CambiarFecha(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) _filtro.Fecha = d.Date;
+        return CalcularAsync();
+    }
+
+    private void Marcar(ProduccionPlanLinea l) => _modificados[l.Articulo] = l;
+
+    private async Task RecalcularInsumosAsync()
+    {
+        if (_plan is null) return;
+        var r = await UiOps.RunAsync(() => Service.CalcularInsumosAsync(_plan.Lineas, _lifetime.Token), "Materias primas", _lifetime.Token);
+        if (r.Success) _plan.Insumos = r.Value!.ToList(); else _feedback = r.Feedback;
+    }
+
+    /// <summary>Vuelve a calcular lo que se propone fabricar con las tandas cargadas, sin ir a buscar de nuevo los datos.</summary>
+    private async Task RecalcularLineasAsync()
+    {
+        if (_plan is null) return;
+        foreach (var l in _plan.Lineas) l.AProducir = ProduccionPlanCalculo.AProducir(l.Necesidad, l.Tanda);
+        await RecalcularInsumosAsync();
+    }
+
+    private async Task GuardarTandasAsync()
+    {
+        _busy = true; StateHasChanged();
+        var items = _modificados.Values.Select(l => new ProduccionArticuloConfig { Articulo = l.Articulo, Tanda = l.Tanda, Sector = l.Sector }).ToList();
+        var r = await UiOps.RunAsync(() => Service.GuardarArticulosAsync(items, _lifetime.Token), "Guardar tandas y sectores", _lifetime.Token);
+        _busy = false;
+        if (r.Success) { _modificados.Clear(); _feedback = null; } else _feedback = r.Feedback;
+        StateHasChanged();
+    }
+
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Plan de producción",
+            Breadcrumb = ["Stock", "Plan de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "plan-produccion"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions =
+            [
+                new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential,
+                    Disabled = _busy, OnClick = CalcularAsync },
+                new() { Key = "imprimir", Label = "Imprimir", Icon = "bi-printer", Disabled = _busy || _plan is null,
+                    OnClick = async () => { try { await Js.InvokeVoidAsync("dashboardExport.printCurrentPage", "Plan de producción"); } catch { } } }
+            ]
+        });
+    }
+
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

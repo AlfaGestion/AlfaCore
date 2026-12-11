@@ -121,7 +121,8 @@ public static class ModuleTopNavPresets
         [
             ("resumen", "Resumen", "/stock"),
             ("movimientos", "Movimientos", "/stock/movimientos"),
-            ("reportes", "Reportes", "/stock/reportes")
+            ("reportes", "Reportes", "/stock/reportes"),
+            ("plan-produccion", "Plan de producción", "/stock/plan-produccion")
         ]);
 
     public static IReadOnlyList<PageHeaderTopNavItem> BuildCotizaciones(IRouteContextService routeContext, NavigationManager nav, string activeKey)
