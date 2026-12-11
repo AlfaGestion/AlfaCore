@@ -93,12 +93,20 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     /// <summary>Camino del menú a la pantalla de un fragmento del manual (por el mapa pantalla → artículo de AyudaManuales).</summary>
     internal static string? ComoLlegar(AyudaFuente fuente,IReadOnlyList<ShellMenuSearchItemDto> menu)
     {
-        var rutas=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is not null && AyudaManuales.IdArticulo(p.Articulo)==fuente.Articulo).Select(p=>p.Ruta)
-            .Concat(AyudaManuales.PantallaPrincipal.TryGetValue(fuente.Tema,out var principal) ? [principal] : [])
-            .Concat(AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is null).Select(p=>p.Ruta))
-            .Concat(AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema).Select(p=>p.Ruta));
-        return rutas.Select(r=>CaminoMenu(r,menu)).FirstOrDefault(c=>c is not null);
+        // "¿Cómo cargo un contacto?" (2026-12-11): Contactos no estaba en el menú del usuario y caía en otra pantalla
+        // del mismo manual (Archivos → Maestros → Artículos). Si el artículo tiene pantalla propia, sólo esa.
+        var propias=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is not null && AyudaManuales.IdArticulo(p.Articulo)==fuente.Articulo)
+            .Select(p=>p.Ruta).ToArray();
+        if(propias.Length>0)
+            return propias.Select(r=>CaminoMenu(r,menu)).FirstOrDefault(c=>c is not null) ?? FueraDelMenu;
+        var generales=(AyudaManuales.PantallaPrincipal.TryGetValue(fuente.Tema,out var principal) ? [principal] : Array.Empty<string>())
+            .Concat(AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema && p.Articulo is null).Select(p=>p.Ruta));
+        if(generales.Select(r=>CaminoMenu(r,menu)).FirstOrDefault(c=>c is not null) is { } camino)return camino;
+        // Último recurso: cualquier pantalla del manual, pero sólo si todas llevan al mismo lugar (si no, sería adivinar).
+        var caminos=AyudaManuales.Pantallas.Where(p=>p.Tema==fuente.Tema).Select(p=>CaminoMenu(p.Ruta,menu)).Where(c=>c is not null).Distinct().ToArray();
+        return caminos.Length==1 ? caminos[0] : null;
     }
+    internal const string FueraDelMenu="NO_ESTA_EN_SU_MENU";
 
     /// <summary>
     /// El mismo modelo que eligió la base para el asistente (Estándar o Avanzado), que se cobra de su plan.
@@ -149,6 +157,7 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 Los pasos, menús y botones que nombres tienen que figurar tal cual en los fragmentos.
                 El historial sirve solo para entender repreguntas, no es evidencia documental.
                 "ubicacion_usuario" es la pantalla desde la que pregunta y "como_llegar" de cada documento es el camino real del menú a esa pantalla (módulo → sección → opción): son datos del sistema, confiables aunque no figuren en el texto.
+                Si "como_llegar" es "NO_ESTA_EN_SU_MENU", el manual igual explica la tarea: respondé con lo que dice, citá la fuente, aclarale que su usuario no tiene esa pantalla en el menú y que le pida acceso al administrador. No indiques otro camino.
                 Armá los pasos desde donde está el usuario: si la tarea es en otra pantalla, empezá por cómo llegar (entrá al módulo, después a la sección y a la opción, en ese orden) y recién después los pasos dentro de esa pantalla. Si ya está en esa pantalla, empezá por lo que tiene que hacer ahí. Si no hay "como_llegar" y el texto no dice dónde está, no inventes el camino.
                 {{FORMATO}}
                 Los fragmentos marcan el ícono de cada botón como [[bi:nombre]] y dicen dónde está (por ejemplo, la barra de arriba de la conversación). Cuando nombres un botón, decí dónde está y copiá su marca tal cual, delante del nombre: el usuario ve el dibujo del botón. Nunca inventes marcas que no estén en los fragmentos.
