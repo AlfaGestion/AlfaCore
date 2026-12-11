@@ -887,7 +887,7 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Pages/StockReportes.razor`
-- Propósito: reportes de stock (port de V_Cons_Ficha_Stock): saldos a una fecha en unidades y bultos (o con depósitos en columnas), movimientos del período, ficha con saldo inicial y acumulado, y perecederos por vencimiento.
+- Propósito: reportes de stock (port de V_Cons_Ficha_Stock): saldos a una fecha en unidades y bultos (o con depósitos en columnas), movimientos del período, ficha con saldo inicial y acumulado, perecederos por vencimiento, y **Consumo vs mínimo** (consumo del período contra el stock mínimo, con mínimo y máximo editables).
 - Datos que usa: `IStockReportesService`, `ArticuloStockBuscadorDialog` (F5 en la ficha). Filtros en el Smart Search del header y paginador en el Context Toolbar.
 - Observaciones: menú web `D80-RPTSTOCK`; `?tipo=`, `?articulo=` y `?deposito=` abren directo; doble clic en un renglón abre la ficha. Excel por solapa completa.
 
@@ -895,9 +895,9 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/StockReportesService.cs`
-- Propósito: consultas de solo lectura de saldos, período, ficha y perecederos, y exportación a Excel (ClosedXML).
-- Datos que usa: `V_MV_STOCK` (no anulado, `SUM(CantidadUD)`), `V_MA_ARTICULOS`, `V_TA_RUBROS`, `V_TA_FAMILIAS`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MV_CPTE`, `MA_CUENTAS`, `S_TA_EQUIV`, `TA_CONFIGURACION` (`UNIDADDEMEDIDA_BL`, `UsaPerecederos`).
-- Observaciones: saldo a fecha = movimientos hasta ese día inclusive; bultos por equivalencia del artículo y, sin equivalencia, suma de `CANT_BL`. Perecederos: vencimiento del `NroLote` yyyymmdd o fecha de ingreso + `Largo` (estimado).
+- Propósito: consultas de saldos, período, ficha, perecederos y consumo vs mínimo, exportación a Excel (ClosedXML) y `GuardarMinimosAsync` (único que escribe: `PUNTOPEDIDO`/`PUNTOMAXIMO`, con permiso D010115).
+- Datos que usa: `V_MV_STOCK` (no anulado, `SUM(CantidadUD)`), `V_MA_ARTICULOS`, `V_TA_RUBROS`, `V_TA_FAMILIAS`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MV_CPTE`, `MA_CUENTAS`, `S_TA_EQUIV`, `TA_CONFIGURACION` (`UNIDADDEMEDIDA_BL`, `UsaPerecederos`, `STOCK_DIAS_COBERTURA_MINIMO`), `V_TA_CPTE`.
+- Observaciones: Consumo vs mínimo = salidas de comprobantes del sistema Ventas más partes de consumo `PE`, netas de devoluciones; mínimo sugerido = promedio diario por los días de cobertura (script `2026-12-11-003`); `PUNTOPEDIDO` es entero. Saldo a fecha = movimientos hasta ese día inclusive; bultos por equivalencia del artículo y, sin equivalencia, suma de `CANT_BL`. Perecederos: vencimiento del `NroLote` yyyymmdd o fecha de ingreso + `Largo` (estimado).
 
 ### StockReportesCalculo
 

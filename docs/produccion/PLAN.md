@@ -21,6 +21,11 @@ Pantallas de referencia: artefacto "Producción: pedidos, planificación y órde
 - Pedidos (`NP`): 54 pendientes, 18 con fecha de entrega. Estados reales hoy: pendiente, finalizada (`FINALIZADA = 1`), anulada. Existen columnas sin uso: `FechaPreparacion` y, por línea, `CANTIDADPREPARADA`.
 - Mayor demanda en pedidos pendientes: Triples Jamón y Queso (71 u), Triples Surtidos (31), Triples Crudo y Queso (21), Pan Francés (15,6 kg), Promo Café + 2 Medialunas (13).
 
+## Avance
+
+- **Fase 1 hecha (11/12/2026):** solapa **Consumo vs mínimo** en `/stock/reportes`: consumo del día y promedio diario del período (por defecto 4 semanas), stock, mínimo y máximo editables (`PUNTOPEDIDO`/`PUNTOMAXIMO`, guarda con el permiso de Artículos), cobertura en días, falta para el mínimo, mínimo sugerido y estado. Excel incluido. Probada contra LANUEVA_PRUEBAS en solo lectura; el guardado, con rollback. Falta probarla en el navegador.
+- Hallazgo al probar: los insumos tienen stocks de millones negativos y mezclan gramos con kilos. Hay que filtrar por rubro de productos terminados y ordenar el stock antes de confiar en el estado.
+
 ## 2. Decisión de fondo: usar el comprobante OP del legacy
 
 **Recomendación:** la orden de producción de AlfaCore es el comprobante `OP` de siempre (`V_MV_CPTE` + `V_MV_CPTEINSUMOS` + `V_MV_STOCK`), con la misma numeración y la misma lógica de stock.

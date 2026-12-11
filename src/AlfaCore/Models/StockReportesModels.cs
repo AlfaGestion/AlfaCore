@@ -1,7 +1,7 @@
 namespace AlfaCore.Models;
 
 /// <summary>Solapas del reporte de stock (/stock/reportes), port de V_Cons_Ficha_Stock.</summary>
-public enum StockReporteTipo { Saldos, Periodo, Ficha, Perecederos }
+public enum StockReporteTipo { Saldos, Periodo, Ficha, Perecederos, Reposicion }
 
 /// <summary>Filtros comunes. Cada solapa usa los que le corresponden.</summary>
 public sealed class StockReporteFiltro
@@ -20,7 +20,7 @@ public sealed class StockReporteFiltro
     public bool SoloConStock { get; set; } = true;
     /// <summary>Saldos: un renglón por artículo con una columna por depósito.</summary>
     public bool DepositosEnColumnas { get; set; }
-    /// <summary>Perecederos: "" (todos), VENCIDO, PORVENCER, VIGENTE, SINVTO.</summary>
+    /// <summary>Perecederos: "" (todos), VENCIDO, PORVENCER, VIGENTE, SINVTO. Reposición: "", BAJO, SINSTOCK, SINMIN, SOBRE, OK.</summary>
     public string Estado { get; set; } = "";
     public int DiasPorVencer { get; set; } = 30;
     public int Pagina { get; set; } = 1;
@@ -112,6 +112,32 @@ public sealed class StockFichaMovimiento
     public DateTime? Vencimiento { get; set; }
     public string Observaciones { get; set; } = "";
 }
+
+/// <summary>Un artículo de la solapa "Consumo vs mínimo" (reposición de stock).</summary>
+public sealed class StockReposicionFila
+{
+    public string Articulo { get; set; } = "";
+    public string Descripcion { get; set; } = "";
+    public string Unidad { get; set; } = "";
+    public string Rubro { get; set; } = "";
+    /// <summary>Unidades consumidas el último día del período (ventas y partes de consumo, netas de devoluciones).</summary>
+    public decimal ConsumoDia { get; set; }
+    public decimal ConsumoPeriodo { get; set; }
+    public decimal PromedioDiario { get; set; }
+    public decimal Stock { get; set; }
+    /// <summary>PUNTOPEDIDO del artículo (el legacy lo llama stock mínimo).</summary>
+    public int Minimo { get; set; }
+    public int Maximo { get; set; }
+    /// <summary>Días que dura el stock al ritmo del promedio. Null sin consumo.</summary>
+    public decimal? CoberturaDias { get; set; }
+    /// <summary>Cuánto falta para llegar al mínimo (0 si ya lo alcanza).</summary>
+    public decimal Faltante { get; set; }
+    public int MinimoSugerido { get; set; }
+    /// <summary>BAJO, SINSTOCK, SINMIN, SOBRE u OK.</summary>
+    public string Estado { get; set; } = "";
+}
+
+public sealed record StockMinimoCambio(string Articulo, int Minimo, int Maximo);
 
 public sealed class StockPerecederoFila
 {

@@ -119,6 +119,40 @@
                     </table>
                 }
                 break;
+            case StockReporteTipo.Reposicion when _reposicion is { } rp:
+                @if (rp.Filas.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay artículos con consumo ni stock mínimo para esos filtros" /> }
+                else
+                {
+                    <div class="stockrpt-scroll">
+                        <table class="stockrpt-table">
+                            <thead><tr><th>Código</th><th>Descripción</th><th>UD</th><th class="num" title="Unidades consumidas el último día del período">Consumo del día</th><th class="num">Prom. diario</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Máximo</th><th class="num" title="Días que dura el stock al ritmo del promedio">Cobertura (días)</th><th class="num">Falta</th><th class="num" title="Promedio diario por los días de cobertura configurados">Mín. sugerido</th><th>Estado</th></tr></thead>
+                            <tbody>
+                                @foreach (var x in rp.Filas)
+                                {
+                                    <tr class="is-clickable" title="Doble clic: ver la ficha" @ondblclick="() => AbrirFichaAsync(x.Articulo, _filtro.Deposito)">
+                                        <td>@x.Articulo</td><td>@x.Descripcion</td><td>@x.Unidad</td>
+                                        <td class="num">@Num(x.ConsumoDia)</td><td class="num">@Num(x.PromedioDiario)</td><td class="num @Neg(x.Stock)"><strong>@Num(x.Stock)</strong></td>
+                                        <td class="num" @ondblclick:stopPropagation><input class="stockrpt-input" type="number" min="0" step="1" aria-label="@($"Stock mínimo de {x.Articulo}")" value="@MinimoEditado(x)" @onchange="e => CambiarMinimo(x, e.Value)" /></td>
+                                        <td class="num" @ondblclick:stopPropagation><input class="stockrpt-input" type="number" min="0" step="1" aria-label="@($"Stock máximo de {x.Articulo}")" value="@MaximoEditado(x)" @onchange="e => CambiarMaximo(x, e.Value)" /></td>
+                                        <td class="num">@(x.CoberturaDias is { } cd ? Num(cd) : "")</td>
+                                        <td class="num @(x.Faltante > 0 ? "is-negativo" : null)">@(x.Faltante > 0 ? Num(x.Faltante) : "")</td>
+                                        <td class="num" @ondblclick:stopPropagation>@if (x.MinimoSugerido > 0) { <button type="button" class="stockrpt-sugerido" title="Usar el mínimo sugerido" @onclick="() => UsarSugerido(x)">@x.MinimoSugerido</button> }</td>
+                                        <td><span class="stockrpt-estado stockrpt-estado--@x.Estado.ToLowerInvariant()">@StockReportesCalculo.EstadoReposicionTexto(x.Estado)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="stockrpt-pie">
+                        @rp.Total renglones · Falta para llegar al mínimo: <strong>@Num(rp.TotalUnidades)</strong>
+                        @if (_cambiosMinimos.Count > 0)
+                        {
+                            <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi bi-check2" Disabled="@_busy" OnClick="_ => GuardarMinimosAsync()">Guardar @_cambiosMinimos.Count cambio@(_cambiosMinimos.Count == 1 ? "" : "s")</AlfaButton>
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="_ => DescartarMinimos()">Descartar</AlfaButton>
+                        }
+                    </div>
+                }
+                break;
             case StockReporteTipo.Perecederos when _perecederos is { } pe:
                 @if (pe.Filas.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay productos perecederos con stock para esos filtros" /> }
                 else
@@ -165,6 +199,9 @@
     private StockReportePagina<StockSaldoFila>? _saldos;
     private StockReportePagina<StockPeriodoFila>? _periodo;
     private StockReportePagina<StockPerecederoFila>? _perecederos;
+    private StockReportePagina<StockReposicionFila>? _reposicion;
+    // Mínimos y máximos editados en pantalla y todavía sin guardar (por código de artículo).
+    private readonly Dictionary<string, (int Minimo, int Maximo)> _cambiosMinimos = new(StringComparer.OrdinalIgnoreCase);
     private StockFicha? _ficha;
     private int _fichaPagina = 1;
     private bool _cargando, _generado, _busy, _disposed, _jsListo, _buscadorAbierto, _filtrosAbiertos;
@@ -181,7 +218,12 @@
         new(nameof(StockReporteTipo.Saldos), "Saldos"),
         new(nameof(StockReporteTipo.Periodo), "Movimientos del período"),
         new(nameof(StockReporteTipo.Ficha), "Ficha de stock"),
-        new(nameof(StockReporteTipo.Perecederos), "Perecederos")
+        new(nameof(StockReporteTipo.Perecederos), "Perecederos"),
+        new(nameof(StockReporteTipo.Reposicion), "Consumo vs mínimo")
+    ];
+    private static readonly IReadOnlyList<AlfaSelectOption> EstadosReposicion =
+    [
+        new("BAJO", "Bajo el mínimo"), new("SINSTOCK", "Sin stock"), new("SINMIN", "Sin mínimo cargado"), new("SOBRE", "Sobre el máximo"), new("OK", "Normales")
     ];
     private static readonly IReadOnlyList<AlfaSelectOption> Estados =
     [
@@ -190,6 +232,7 @@
     private IEnumerable<string> Avisos => _tipo switch
     {
         StockReporteTipo.Saldos => _saldos?.Avisos ?? [],
+        StockReporteTipo.Reposicion => _reposicion?.Avisos ?? [],
         StockReporteTipo.Perecederos => (_perecederos?.Avisos ?? []).Concat(_opciones?.UsaPerecederos == false ? ["La base no tiene activado UsaPerecederos: se muestran igual los artículos marcados como perecederos."] : []),
         _ => []
     };
@@ -198,6 +241,7 @@
         StockReporteTipo.Saldos => "Saldo por artículo y depósito a la fecha elegida, en unidades y bultos. Doble clic en un renglón abre su ficha.",
         StockReporteTipo.Periodo => "Saldo inicial, entradas, salidas y saldo final de cada artículo en el período.",
         StockReporteTipo.Ficha => "Movimientos de un artículo con saldo inicial y saldo acumulado. F5 busca el artículo.",
+        StockReporteTipo.Reposicion => "Consumo del período contra el stock mínimo de cada artículo: qué está por debajo del mínimo, cuánto dura el stock y qué mínimo conviene cargar.",
         _ => "Stock de los productos perecederos por fecha de vencimiento: vencidos, por vencer y vigentes."
     };
 
@@ -233,7 +277,9 @@
     private async Task TipoChanged(string? key)
     {
         if (!Enum.TryParse<StockReporteTipo>(key, out var t) || t == _tipo) return;
-        _tipo = t; _generado = false; _feedback = null; _filtrosAbiertos = false; _filtro.Pagina = 1;
+        _tipo = t; _generado = false; _feedback = null; _filtrosAbiertos = false; _filtro.Pagina = 1; _filtro.Estado = "";
+        // El consumo promedio necesita un período representativo: por defecto, las últimas 4 semanas.
+        if (t == StockReporteTipo.Reposicion) { _filtro.Hasta = DateTime.Today; _filtro.Desde = DateTime.Today.AddDays(-27); }
         UpdateHeader();
         if (_opciones is not null && PuedeGenerar) await GenerarAsync();
     }
@@ -253,6 +299,7 @@
                 case StockReporteTipo.Saldos: _saldos = await Service.GetSaldosAsync(_filtro, _lifetime.Token); break;
                 case StockReporteTipo.Periodo: _periodo = await Service.GetPeriodoAsync(_filtro, _lifetime.Token); break;
                 case StockReporteTipo.Ficha: _ficha = await Service.GetFichaAsync(_filtro, _lifetime.Token); break;
+                case StockReporteTipo.Reposicion: _reposicion = await Service.GetReposicionAsync(_filtro, _lifetime.Token); break;
                 default: _perecederos = await Service.GetPerecederosAsync(_filtro, _lifetime.Token); break;
             }
         }, "Reportes de stock", _lifetime.Token);
@@ -274,6 +321,30 @@
         var nombre = $"stock-{tipo.ToString().ToLowerInvariant()}-{DateTime.Now:yyyyMMdd-HHmm}.xlsx";
         try { await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(r.Value), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre); }
         catch (JSDisconnectedException) { }
+    }
+
+    // ---- Mínimos y máximos editables (solapa Consumo vs mínimo) ----
+    private int MinimoEditado(StockReposicionFila x) => _cambiosMinimos.TryGetValue(x.Articulo, out var c) ? c.Minimo : x.Minimo;
+    private int MaximoEditado(StockReposicionFila x) => _cambiosMinimos.TryGetValue(x.Articulo, out var c) ? c.Maximo : x.Maximo;
+    private static int Entero(object? valor) => int.TryParse(valor?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? Math.Max(0, n) : 0;
+    private void CambiarMinimo(StockReposicionFila x, object? valor) => RegistrarCambio(x, Entero(valor), MaximoEditado(x));
+    private void CambiarMaximo(StockReposicionFila x, object? valor) => RegistrarCambio(x, MinimoEditado(x), Entero(valor));
+    private void UsarSugerido(StockReposicionFila x) => RegistrarCambio(x, x.MinimoSugerido, MaximoEditado(x));
+    private void RegistrarCambio(StockReposicionFila x, int minimo, int maximo)
+    {
+        if (minimo == x.Minimo && maximo == x.Maximo) _cambiosMinimos.Remove(x.Articulo); else _cambiosMinimos[x.Articulo] = (minimo, maximo);
+        StateHasChanged();
+    }
+    private void DescartarMinimos() { _cambiosMinimos.Clear(); StateHasChanged(); }
+    private async Task GuardarMinimosAsync()
+    {
+        if (_busy || _cambiosMinimos.Count == 0) return;
+        var cambios = _cambiosMinimos.Select(c => new StockMinimoCambio(c.Key, c.Value.Minimo, c.Value.Maximo)).ToList();
+        _busy = true; UpdateHeader();
+        var r = await UiOps.RunAsync(() => Service.GuardarMinimosAsync(cambios, _lifetime.Token), "Reportes de stock", _lifetime.Token);
+        _busy = false;
+        if (r.Success) { _cambiosMinimos.Clear(); _filtro = Copiar(_aplicado); await CargarAsync(); }
+        else { _feedback = r.Feedback; UpdateHeader(); StateHasChanged(); }
     }
 
     private Task AbrirFichaAsync(string articulo, string deposito)
@@ -353,6 +424,10 @@
             case StockReporteTipo.Saldos: chips.Add(("fecha", $"Saldo al {hasta:dd/MM/yyyy}")); break;
             case StockReporteTipo.Periodo or StockReporteTipo.Ficha:
                 chips.Add(("periodo", $"{(f.Desde ?? hasta.AddMonths(-3)):dd/MM/yyyy} al {hasta:dd/MM/yyyy}")); break;
+            case StockReporteTipo.Reposicion:
+                chips.Add(("periodo", $"{(f.Desde ?? hasta.AddDays(-27)):dd/MM/yyyy} al {hasta:dd/MM/yyyy}"));
+                if (f.Estado.Length > 0) chips.Add(("estado", EstadosReposicion.FirstOrDefault(e => e.Value == f.Estado)?.Label ?? f.Estado));
+                break;
             default:
                 if (f.Estado.Length > 0) chips.Add(("estado", Estados.FirstOrDefault(e => e.Value == f.Estado)?.Label ?? f.Estado));
                 break;
@@ -414,10 +489,18 @@
                         <span class="smart-search__hint">Incluye todos los movimientos de ese día.</span>
                     </div>
                 }
-                else if (_tipo is StockReporteTipo.Periodo or StockReporteTipo.Ficha)
+                else if (_tipo is StockReporteTipo.Periodo or StockReporteTipo.Ficha or StockReporteTipo.Reposicion)
                 {
                     <FiltroPeriodo Desde="@_filtro.Desde" Hasta="@_filtro.Hasta" Disabled="@_busy"
                                    PeriodoChanged="p => CambiarFiltro(() => (_filtro.Desde, _filtro.Hasta) = p)" />
+                    @if (_tipo == StockReporteTipo.Reposicion)
+                    {
+                        <div class="smart-search__column">
+                            <h4><i class="bi bi-activity"></i> Estado</h4>
+                            <AlfaSelect Label="Estado" Value="@_filtro.Estado" ValueChanged="v => CambiarFiltro(() => _filtro.Estado = v ?? string.Empty)" Options="@EstadosReposicion" Placeholder="Todos" Disabled="@_busy" />
+                            <span class="smart-search__hint">El consumo del día es el del último día del período.</span>
+                        </div>
+                    }
                 }
                 else
                 {
@@ -476,6 +559,7 @@
         {
             case StockReporteTipo.Saldos when _saldos is { } s: pagina = s.Pagina; total = Paginas(s.Total, s.TamanoPagina); label = $"{s.Total} renglones"; break;
             case StockReporteTipo.Periodo when _periodo is { } pr: pagina = pr.Pagina; total = Paginas(pr.Total, pr.TamanoPagina); label = $"{pr.Total} renglones"; break;
+            case StockReporteTipo.Reposicion when _reposicion is { } rp: pagina = rp.Pagina; total = Paginas(rp.Total, rp.TamanoPagina); label = $"{rp.Total} renglones"; break;
             case StockReporteTipo.Perecederos when _perecederos is { } pe: pagina = pe.Pagina; total = Paginas(pe.Total, pe.TamanoPagina); label = $"{pe.Total} renglones"; break;
             case StockReporteTipo.Ficha when _ficha is { } fi:
                 pagina = _fichaPagina; total = Paginas(fi.Movimientos.Count, FichaTamano); label = $"{fi.Movimientos.Count} movimientos";

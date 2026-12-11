@@ -3,6 +3,35 @@ namespace AlfaCore.Services;
 /// <summary>Reglas puras del reporte de stock (sin acceso a datos), probadas en StockReportesTests.</summary>
 public static class StockReportesCalculo
 {
+    /// <summary>
+    /// Estado de reposición: BAJO (stock por debajo del mínimo), SINSTOCK (sin stock con consumo y sin mínimo),
+    /// SINMIN (consume y no tiene mínimo cargado), SOBRE (por encima del máximo) u OK.
+    /// </summary>
+    public static string EstadoReposicion(decimal stock, int minimo, int maximo, decimal consumoPeriodo)
+    {
+        if (minimo > 0 && stock < minimo) return "BAJO";
+        if (minimo <= 0 && consumoPeriodo > 0 && stock <= 0) return "SINSTOCK";
+        if (minimo <= 0 && consumoPeriodo > 0) return "SINMIN";
+        if (maximo > 0 && stock > maximo) return "SOBRE";
+        return "OK";
+    }
+
+    /// <summary>Mínimo sugerido: el consumo promedio diario por los días de cobertura que se quieren tener, hacia arriba y entero (PUNTOPEDIDO es int).</summary>
+    public static int MinimoSugerido(decimal promedioDiario, decimal diasCobertura)
+        => promedioDiario <= 0 || diasCobertura <= 0 ? 0 : (int)Math.Min(int.MaxValue, Math.Ceiling(promedioDiario * diasCobertura));
+
+    /// <summary>Días que dura el stock al ritmo del promedio diario; null si no hay consumo.</summary>
+    public static decimal? CoberturaDias(decimal stock, decimal promedioDiario)
+        => promedioDiario <= 0 ? null : Math.Round(Math.Max(0, stock) / promedioDiario, 1);
+
+    public static string EstadoReposicionTexto(string estado) => estado switch
+    {
+        "BAJO" => "Bajo el mínimo", "SINSTOCK" => "Sin stock", "SINMIN" => "Sin mínimo", "SOBRE" => "Sobre el máximo", _ => "Normal"
+    };
+
+    /// <summary>Orden de la lista: lo más urgente primero.</summary>
+    public static int OrdenEstado(string estado) => estado switch { "BAJO" => 0, "SINSTOCK" => 1, "SINMIN" => 2, "SOBRE" => 3, _ => 4 };
+
     public sealed record Ingreso(DateTime Fecha, string? Lote, decimal Cantidad);
     public sealed record Parte(DateTime? Ingreso, DateTime? Vencimiento, decimal Cantidad, bool Estimado);
 

@@ -19,6 +19,12 @@
 .stockrpt-estado--vencido { background: color-mix(in srgb, var(--alfa-danger, #e5484d) 18%, transparent); color: var(--alfa-danger, #e5484d); }
 .stockrpt-estado--porvencer { background: color-mix(in srgb, var(--alfa-warning, #f5a524) 18%, transparent); color: var(--alfa-warning, #f5a524); }
 .stockrpt-estado--vigente { background: color-mix(in srgb, var(--alfa-success, #30a46c) 18%, transparent); color: var(--alfa-success, #30a46c); }
+.stockrpt-estado--bajo, .stockrpt-estado--sinstock { background: color-mix(in srgb, var(--alfa-danger, #e5484d) 18%, transparent); color: var(--alfa-danger, #e5484d); }
+.stockrpt-estado--sinmin, .stockrpt-estado--sobre { background: color-mix(in srgb, var(--alfa-warning, #f5a524) 18%, transparent); color: var(--alfa-warning, #f5a524); }
+.stockrpt-estado--ok { background: color-mix(in srgb, var(--alfa-success, #30a46c) 18%, transparent); color: var(--alfa-success, #30a46c); }
+.stockrpt-input { width: 76px; text-align: right; font: inherit; padding: 2px 6px; border: 1px solid var(--alfa-border, #3a3f4b); border-radius: 6px; background: var(--alfa-bg-surface, transparent); color: inherit; font-variant-numeric: tabular-nums; }
+.stockrpt-sugerido { font: inherit; font-weight: 600; padding: 1px 8px; border: 1px dashed var(--alfa-border, #3a3f4b); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.stockrpt-sugerido:hover { border-style: solid; }
 .stockrpt-estado--sinvto { background: var(--alfa-bg-surface); color: var(--alfa-text-secondary, #a6abb5); }
 .stockrpt-pie { color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; font-variant-numeric: tabular-nums; }
 .stockrpt-pie strong { color: var(--alfa-text-primary, #f5f5f7); }

@@ -13,6 +13,10 @@ public interface IStockReportesService
     Task<StockReportePagina<StockPeriodoFila>> GetPeriodoAsync(StockReporteFiltro filtro, CancellationToken ct = default);
     Task<StockFicha> GetFichaAsync(StockReporteFiltro filtro, CancellationToken ct = default);
     Task<StockReportePagina<StockPerecederoFila>> GetPerecederosAsync(StockReporteFiltro filtro, CancellationToken ct = default);
+    /// <summary>Consumo del período contra el stock mínimo (PUNTOPEDIDO) de cada artículo.</summary>
+    Task<StockReportePagina<StockReposicionFila>> GetReposicionAsync(StockReporteFiltro filtro, CancellationToken ct = default);
+    /// <summary>Graba el stock mínimo y máximo de los artículos informados. Devuelve cuántos cambió. Requiere permiso sobre Artículos.</summary>
+    Task<int> GuardarMinimosAsync(IReadOnlyList<StockMinimoCambio> cambios, CancellationToken ct = default);
     /// <summary>F5 de la ficha: artículos por código, descripción o código de barras, con el stock actual del depósito.</summary>
     Task<IReadOnlyList<StockMovimientoArticulo>> BuscarArticulosAsync(string texto, string deposito, CancellationToken ct = default);
     /// <summary>La solapa completa (sin paginar) en Excel.</summary>
@@ -30,6 +34,10 @@ public sealed class StockReportesService(
     IPermissionService permissions, IAppEventService events) : IStockReportesService
 {
     public const string MenuKey = "D80-RPTSTOCK";
+    /// <summary>Menú web de Artículos (D010115): quien puede modificar artículos puede cargar su stock mínimo.</summary>
+    public const string MenuArticulos = "D010115";
+    /// <summary>TA_CONFIGURACION: días de consumo que debería cubrir el stock mínimo sugerido (1 por defecto).</summary>
+    public const string ClaveDiasCoberturaMinimo = "STOCK_DIAS_COBERTURA_MINIMO";
     private const string Modulo = "StockReportes";
     private const int MaxExportacion = 50000;
     private const int MaxFicha = 10000;
@@ -293,6 +301,110 @@ public sealed class StockReportesService(
             };
         }, ct);
 
+    // ---------------------------------------------------------------- Reposición (consumo vs stock mínimo)
+
+    public Task<StockReportePagina<StockReposicionFila>> GetReposicionAsync(StockReporteFiltro filtro, CancellationToken ct = default)
+        => EjecutarAsync("Reposicion", async (cn, token) =>
+        {
+            var f = Normalizar(filtro);
+            var todas = await ReposicionAsync(cn, f, token);
+            var avisos = new List<string>();
+            if (todas.Count > 0 && todas.All(x => x.Minimo == 0))
+                avisos.Add("Ningún artículo tiene stock mínimo cargado. Cargalo en la columna Mínimo (o usá el sugerido) y guardá.");
+            var negativos = todas.Count(x => x.Stock < 0);
+            if (negativos > 0)
+                avisos.Add($"{negativos} artículos tienen stock negativo: el stock no está ordenado y el estado de esos artículos no es confiable.");
+            var filtradas = f.Estado.Length == 0 ? todas : todas.Where(x => x.Estado == f.Estado).ToList();
+            return new StockReportePagina<StockReposicionFila>
+            {
+                Pagina = f.Pagina, TamanoPagina = f.TamanoPagina, Total = filtradas.Count, TotalUnidades = filtradas.Sum(x => x.Faltante),
+                Filas = filtradas.Skip((f.Pagina - 1) * f.TamanoPagina).Take(f.TamanoPagina).ToList(), Avisos = avisos
+            };
+        }, ct);
+
+    private async Task<List<StockReposicionFila>> ReposicionAsync(SqlConnection cn, StockReporteFiltro f, CancellationToken ct)
+    {
+        var hasta = (f.Hasta ?? DateTime.Today).Date;
+        var desde = (f.Desde ?? hasta.AddDays(-27)).Date;
+        if (desde > hasta) throw new CargaComprobantesReglaException("La fecha desde no puede ser posterior a la fecha hasta.");
+        var dias = (hasta - desde).Days + 1;
+        var cobertura = decimal.TryParse(await cn.ExecuteScalarAsync<string>(Cmd(
+            "SELECT TOP (1) LTRIM(RTRIM(ISNULL(VALOR,''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;",
+            new { Clave = ClaveDiasCoberturaMinimo }, ct)), NumberStyles.Number, CultureInfo.InvariantCulture, out var c) && c > 0 ? c : 1m;
+        var p = Parametros(f, desde, hasta);
+        // Consumo = salidas de ventas (comprobantes del sistema Ventas, netas de devoluciones) y partes de consumo (PE: insumos y combos).
+        // Stock = saldo a la fecha final. Mínimo y máximo = PUNTOPEDIDO / PUNTOMAXIMO del artículo.
+        var filas = (await cn.QueryAsync<FilaReposicion>(Cmd($"""
+            WITH t AS (
+                SELECT LTRIM(RTRIM(CODIGO)) TC FROM dbo.V_TA_CPTE WHERE UPPER(LTRIM(RTRIM(ISNULL(SISTEMA,''))))='VENTAS'
+                UNION SELECT '{StockComprobanteReglas.TcInsumos}'
+            ), c AS (
+                SELECT m.IDArticulo,
+                    SUM(CASE WHEN m.FECHA >= @Hasta THEN -ISNULL(m.CantidadUD,0) ELSE 0 END) ConsumoDia,
+                    SUM(-ISNULL(m.CantidadUD,0)) ConsumoPeriodo
+                FROM dbo.V_MV_STOCK m INNER JOIN t ON t.TC = LTRIM(RTRIM(m.TC))
+                WHERE ISNULL(m.Anulado,0)=0 AND m.FECHA >= @DesdeFecha AND m.FECHA < DATEADD(day,1,@Hasta)
+                  AND (@Deposito='' OR LTRIM(RTRIM(m.IdDeposito))=@Deposito)
+                GROUP BY m.IDArticulo
+            ), s AS (
+                SELECT m.IDArticulo, SUM(ISNULL(m.CantidadUD,0)) Saldo
+                FROM dbo.V_MV_STOCK m
+                WHERE ISNULL(m.Anulado,0)=0 AND m.FECHA < DATEADD(day,1,@Hasta) AND (@Deposito='' OR LTRIM(RTRIM(m.IdDeposito))=@Deposito)
+                GROUP BY m.IDArticulo
+            )
+            SELECT LTRIM(RTRIM(a.IDARTICULO)) Articulo, ISNULL(a.DESCRIPCION,'') Descripcion, LTRIM(RTRIM(ISNULL(a.IDUNIDAD,''))) Unidad,
+                ISNULL(r.Descripcion, LTRIM(RTRIM(ISNULL(a.IDRUBRO,'')))) Rubro,
+                CONVERT(decimal(18,4),ISNULL(c.ConsumoDia,0)) ConsumoDia, CONVERT(decimal(18,4),ISNULL(c.ConsumoPeriodo,0)) ConsumoPeriodo,
+                CONVERT(decimal(18,4),ISNULL(s.Saldo,0)) Stock, ISNULL(a.PUNTOPEDIDO,0) Minimo, ISNULL(a.PUNTOMAXIMO,0) Maximo
+            FROM dbo.V_MA_ARTICULOS a
+            LEFT JOIN c ON c.IDArticulo = a.IDARTICULO
+            LEFT JOIN s ON s.IDArticulo = a.IDARTICULO
+            LEFT JOIN dbo.V_TA_RUBROS r ON LTRIM(RTRIM(r.IdRubro)) = LTRIM(RTRIM(a.IDRUBRO))
+            WHERE {FiltroArticulo("a")} AND (ISNULL(c.ConsumoPeriodo,0) <> 0 OR ISNULL(a.PUNTOPEDIDO,0) > 0);
+            """, p, ct))).ToList();
+        return filas.Select(x =>
+        {
+            var promedio = Math.Round(x.ConsumoPeriodo / dias, 4);
+            return new StockReposicionFila
+            {
+                Articulo = x.Articulo, Descripcion = x.Descripcion.Trim(), Unidad = x.Unidad, Rubro = x.Rubro,
+                ConsumoDia = x.ConsumoDia, ConsumoPeriodo = x.ConsumoPeriodo, PromedioDiario = promedio, Stock = x.Stock,
+                Minimo = x.Minimo, Maximo = x.Maximo,
+                CoberturaDias = StockReportesCalculo.CoberturaDias(x.Stock, promedio),
+                Faltante = x.Minimo > x.Stock ? x.Minimo - x.Stock : 0,
+                MinimoSugerido = StockReportesCalculo.MinimoSugerido(promedio, cobertura),
+                Estado = StockReportesCalculo.EstadoReposicion(x.Stock, x.Minimo, x.Maximo, x.ConsumoPeriodo)
+            };
+        })
+        .OrderBy(x => StockReportesCalculo.OrdenEstado(x.Estado)).ThenByDescending(x => x.Faltante).ThenByDescending(x => x.PromedioDiario).ThenBy(x => x.Descripcion)
+        .ToList();
+    }
+
+    public Task<int> GuardarMinimosAsync(IReadOnlyList<StockMinimoCambio> cambios, CancellationToken ct = default)
+        => EjecutarAsync("GuardarMinimos", async (cn, token) =>
+        {
+            if (cambios is null || cambios.Count == 0) return 0;
+            if (cambios.Count > 500) throw new CargaComprobantesReglaException("Se pueden guardar hasta 500 artículos por vez.");
+            if (!await permissions.HasAccessAsync(MenuArticulos, token))
+                throw new CargaComprobantesReglaException("Tu usuario no puede modificar artículos, así que no puede cambiar el stock mínimo.");
+            foreach (var x in cambios)
+            {
+                if (string.IsNullOrWhiteSpace(x.Articulo)) throw new CargaComprobantesReglaException("Falta el código de un artículo.");
+                if (x.Minimo < 0 || x.Maximo < 0) throw new CargaComprobantesReglaException($"El artículo {x.Articulo.Trim()} tiene un mínimo o máximo negativo.");
+                if (x.Maximo > 0 && x.Maximo < x.Minimo) throw new CargaComprobantesReglaException($"El artículo {x.Articulo.Trim()} tiene el máximo menor que el mínimo.");
+            }
+            await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
+            var cambiados = 0;
+            foreach (var x in cambios)
+                // DesdeTrigger = 1: no es un cambio de precio ni de costo, no tiene que disparar la política de precios.
+                cambiados += await cn.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.V_MA_ARTICULOS SET PUNTOPEDIDO = @Minimo, PUNTOMAXIMO = @Maximo, DesdeTrigger = 1
+                    WHERE LTRIM(RTRIM(IDARTICULO)) = @Articulo AND (ISNULL(PUNTOPEDIDO,0) <> @Minimo OR ISNULL(PUNTOMAXIMO,0) <> @Maximo);
+                    """, new { Articulo = x.Articulo.Trim(), x.Minimo, x.Maximo }, tx, commandTimeout: 60, cancellationToken: token));
+            await tx.CommitAsync(token);
+            return cambiados;
+        }, ct);
+
     private async Task<List<StockPerecederoFila>> PerecederosAsync(SqlConnection cn, StockReporteFiltro f, CancellationToken ct)
     {
         var hoy = DateTime.Today;
@@ -388,6 +500,17 @@ public sealed class StockReportesService(
                         ["Fecha", "TC", "Comprobante", "Depósito", "Org./Dest.", "Motivo", "Cuenta", "Nombre", "Entrada", "Salida", "Saldo", "Bultos", "Lote", "Vence", "Observaciones"], filas);
                     break;
                 }
+                case StockReporteTipo.Reposicion:
+                {
+                    var hasta = (f.Hasta ?? DateTime.Today).Date;
+                    var desde = (f.Desde ?? hasta.AddDays(-27)).Date;
+                    var datos = (await ReposicionAsync(cn, f, token)).Where(x => f.Estado.Length == 0 || x.Estado == f.Estado).ToList();
+                    Hoja(libro, "Consumo vs mínimo", $"Consumo del {desde:dd/MM/yyyy} al {hasta:dd/MM/yyyy} contra el stock mínimo",
+                        ["Código", "Descripción", "Unidad", "Rubro", "Consumo del día", "Promedio diario", "Stock", "Mínimo", "Máximo", "Cobertura (días)", "Falta para el mínimo", "Mínimo sugerido", "Estado"],
+                        datos.Select(x => (object?[])[x.Articulo, x.Descripcion, x.Unidad, x.Rubro, x.ConsumoDia, x.PromedioDiario, x.Stock, x.Minimo, x.Maximo, x.CoberturaDias, x.Faltante, x.MinimoSugerido,
+                            StockReportesCalculo.EstadoReposicionTexto(x.Estado)]));
+                    break;
+                }
                 default:
                 {
                     var datos = await PerecederosAsync(cn, f, token);
@@ -447,7 +570,7 @@ public sealed class StockReportesService(
         {
             Deposito = T(f.Deposito, 4), Rubro = T(f.Rubro, 4), Familia = T(f.Familia, 10), Texto = T(f.Texto, 100), Articulo = T(f.Articulo, 50),
             Desde = f.Desde?.Date, Hasta = f.Hasta?.Date, SoloConStock = f.SoloConStock, DepositosEnColumnas = f.DepositosEnColumnas,
-            Estado = f.Estado is "VENCIDO" or "PORVENCER" or "VIGENTE" or "SINVTO" ? f.Estado : "",
+            Estado = f.Estado is "VENCIDO" or "PORVENCER" or "VIGENTE" or "SINVTO" or "BAJO" or "SINSTOCK" or "SINMIN" or "SOBRE" or "OK" ? f.Estado : "",
             DiasPorVencer = Math.Clamp(f.DiasPorVencer, 0, 3650),
             Pagina = Math.Max(1, f.Pagina), TamanoPagina = f.TamanoPagina is 25 or 50 or 100 or 200 ? f.TamanoPagina : 50
         };
@@ -566,6 +689,7 @@ public sealed class StockReportesService(
     private sealed class FilaPeriodo { public string Articulo { get; set; } = ""; public string Descripcion { get; set; } = ""; public string Unidad { get; set; } = ""; public string Deposito { get; set; } = ""; public decimal SaldoInicial { get; set; } public decimal Entradas { get; set; } public decimal Salidas { get; set; } public decimal SaldoFinal { get; set; } public decimal BultosMov { get; set; } }
     private sealed class FilaArticulo { public string IdCrudo { get; set; } = ""; public string Codigo { get; set; } = ""; public string Descripcion { get; set; } = ""; public string Unidad { get; set; } = ""; }
     private sealed class FilaFicha { public DateTime Fecha { get; set; } public string Tc { get; set; } = ""; public string Comprobante { get; set; } = ""; public string Deposito { get; set; } = ""; public string OrigenDestino { get; set; } = ""; public string Motivo { get; set; } = ""; public string Cuenta { get; set; } = ""; public string Nombre { get; set; } = ""; public decimal Cantidad { get; set; } public decimal Bultos { get; set; } public string Lote { get; set; } = ""; public string Observaciones { get; set; } = ""; }
+    private sealed class FilaReposicion { public string Articulo { get; set; } = ""; public string Descripcion { get; set; } = ""; public string Unidad { get; set; } = ""; public string Rubro { get; set; } = ""; public decimal ConsumoDia { get; set; } public decimal ConsumoPeriodo { get; set; } public decimal Stock { get; set; } public int Minimo { get; set; } public int Maximo { get; set; } }
     private sealed class FilaPerecedero { public string Articulo { get; set; } = ""; public string Descripcion { get; set; } = ""; public string Unidad { get; set; } = ""; public string Rubro { get; set; } = ""; public string Deposito { get; set; } = ""; public decimal Saldo { get; set; } public int Dias { get; set; } }
     private sealed class FilaIngreso { public string Articulo { get; set; } = ""; public string Deposito { get; set; } = ""; public DateTime Fecha { get; set; } public string Lote { get; set; } = ""; public decimal Cantidad { get; set; } }
 }
