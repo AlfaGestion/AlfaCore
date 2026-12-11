@@ -346,9 +346,8 @@
         </section>
 
         <section class="panel-card conversations-filters desktop-only" @onclick:stopPropagation style="position:relative;z-index:500;">
-            @* Barra como el prototipo: "Bandeja" + buscador a la izquierda; cuentas, técnico, actualizar y
+            @* Barra: buscador a la izquierda (sin el título "Bandeja", pedido 11/12); cuentas, técnico, actualizar y
                "Nueva conversación" a la derecha. Los canales pasaron a solapas arriba de la lista. *@
-            <h2 class="conversations-toolbar__title">Bandeja</h2>
             @RenderInboxTools("conv-inbox-search", "conversations-toolbar__search")
             <span class="conversations-toolbar__spacer" aria-hidden="true"></span>
             @if (AccessibleWhatsAppInboxNumeros.Count > 0 && (_canalActivo == "SOCIAL" || _canalActivo == "WHATSAPP"))
@@ -3763,7 +3762,7 @@
                 </div>
             </header>
             <div class="attachment-preview-body">
-                <button type="button" class="attachment-preview-nav attachment-preview-nav--prev" @onclick="ShowPreviousPreviewAttachment" disabled="@(!CanNavigatePreviewGallery)" title="Anterior">
+                <button type="button" class="attachment-preview-nav attachment-preview-nav--prev" @onclick="ShowPreviousPreviewAttachment" disabled="@(!CanNavigatePreviewGallery)" title="Anterior (flecha izquierda)">
                     <i class="bi bi-chevron-left"></i>
                 </button>
                 <div class="@PreviewCanvasClass"
@@ -3792,7 +3791,7 @@
                              title="Mover"></div>
                     }
                 </div>
-                <button type="button" class="attachment-preview-nav attachment-preview-nav--next" @onclick="ShowNextPreviewAttachment" disabled="@(!CanNavigatePreviewGallery)" title="Siguiente">
+                <button type="button" class="attachment-preview-nav attachment-preview-nav--next" @onclick="ShowNextPreviewAttachment" disabled="@(!CanNavigatePreviewGallery)" title="Siguiente (flecha derecha)">
                     <i class="bi bi-chevron-right"></i>
                 </button>
             </div>
@@ -14751,6 +14750,16 @@
         _bindPreviewKeyboardAfterRender = false;
         _scrollPreviewThumbAfterRender = false;
         ResetPreviewView();
+    }
+
+    [JSInvokable]
+    public Task NavigateAttachmentPreviewFromKeyboard(int offset)
+    {
+        if (_previewAttachment is null || !CanNavigatePreviewGallery)
+            return Task.CompletedTask;
+
+        ShowRelativePreviewAttachment(offset < 0 ? -1 : 1);
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
