@@ -3412,3 +3412,11 @@ html body #conversations-page #conversations-cuentas-menu .conversation-header-s
         min-width: 0 !important;
     }
 }
+
+/* La página es una grilla de dos renglones (auto + 1fr): sin esto, con la lista vacía la parte
+   principal se achicaba a su contenido y el resto de la pantalla quedaba vacío, como cortado. */
+html body #conversations-page > .conversations-core-workspace {
+    grid-row: 1 / -1 !important;
+    align-self: stretch !important;
+    min-height: 0 !important;
+}
