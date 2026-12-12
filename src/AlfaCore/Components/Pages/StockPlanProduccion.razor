@@ -82,6 +82,10 @@
                         }
                     </tbody>
                 </table>
+                @if (_plan.Insumos.Any(i => i.Falta > 0))
+                {
+                    <button type="button" class="planprod-btn" @onclick="CopiarFaltantesAsync">Copiar faltantes para Compras</button>
+                }
                 <p class="planprod-nota">Las unidades de la fórmula pueden diferir de las del stock (kilos y gramos): revisá los faltantes antes de comprar.</p>
             }
         </section>
@@ -136,6 +140,13 @@
     }
 
     private void Marcar(ProduccionPlanLinea l) => _modificados[l.Articulo] = l;
+
+    private async Task CopiarFaltantesAsync()
+    {
+        if (_plan is null) return;
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", ProduccionOpCalculo.TextoFaltantes(_plan.Insumos));
+        _feedback = AppUiMessage.Success("Faltantes copiados", "Pegalos en una planilla o en el pedido de compra.");
+    }
 
     private async Task RecalcularInsumosAsync()
     {

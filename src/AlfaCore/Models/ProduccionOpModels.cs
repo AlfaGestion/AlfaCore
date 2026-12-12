@@ -1,3 +1,5 @@
+using AlfaCore.Services;
+
 namespace AlfaCore.Models;
 
 public enum OpEstado { Planificada = 0, EnProduccion = 1, Confirmada = 2, Anulada = 3 }
@@ -44,4 +46,18 @@ public sealed class OpFiltro
     /// <summary>Vacío = las abiertas (planificadas y en producción).</summary>
     public OpEstado? Estado { get; set; }
     public bool SoloAbiertas { get; set; } = true;
+}
+
+/// <summary>Rendimiento de un artículo en las órdenes confirmadas de un período: lo planificado contra lo realmente producido.</summary>
+public sealed class OpRendimiento
+{
+    public string Articulo { get; set; } = "";
+    public string Descripcion { get; set; } = "";
+    public string Unidad { get; set; } = "";
+    public int Ordenes { get; set; }
+    public decimal Planificado { get; set; }
+    public decimal Real { get; set; }
+    public decimal Diferencia => Real - Planificado;
+    /// <summary>Diferencia sobre lo planificado, en %. Negativa = se produjo menos (merma).</summary>
+    public decimal Porcentaje => ProduccionOpCalculo.PorcentajeDiferencia(Planificado, Real);
 }

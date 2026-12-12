@@ -14,6 +14,8 @@ public interface IProduccionOpService
     /// <summary>Confirma la orden con la cantidad real de cada artículo: ingresa el producto y, si está configurado, descuenta las materias primas.</summary>
     Task<OpResumen> ConfirmarAsync(int idOp, IReadOnlyDictionary<string, decimal> reales, CancellationToken ct = default);
     Task AnularAsync(int idOp, CancellationToken ct = default);
+    /// <summary>Planificado contra real por artículo en las órdenes confirmadas del período.</summary>
+    Task<IReadOnlyList<OpRendimiento>> RendimientoAsync(DateTime? desde, DateTime? hasta, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -74,6 +76,24 @@ public sealed class ProduccionOpService(
                 ORDER BY o.Fecha, o.IdOp;
                 """, new { Abiertas = filtro.SoloAbiertas, Estado = filtro.Estado is { } e ? (int?)e : null, Desde = filtro.Desde?.Date, Hasta = filtro.Hasta?.Date },
                 commandTimeout: 60, cancellationToken: token))).AsList();
+        }, ct);
+
+    public Task<IReadOnlyList<OpRendimiento>> RendimientoAsync(DateTime? desde, DateTime? hasta, CancellationToken ct = default)
+        => EjecutarAsync<IReadOnlyList<OpRendimiento>>("Rendimiento", async (cn, token) =>
+        {
+            if (!await ExisteAsync(cn, "dbo.PROD_OP", token)) return [];
+            return (await cn.QueryAsync<OpRendimiento>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(l.Articulo)) AS Articulo, MAX(LTRIM(RTRIM(l.Descripcion))) AS Descripcion, MAX(LTRIM(RTRIM(l.Unidad))) AS Unidad,
+                       COUNT(DISTINCT o.IdOp) AS Ordenes,
+                       CONVERT(decimal(18,4), SUM(l.CantidadPlan)) AS Planificado,
+                       CONVERT(decimal(18,4), SUM(ISNULL(l.CantidadReal, l.CantidadPlan))) AS [Real]
+                FROM dbo.PROD_OP o
+                JOIN dbo.PROD_OP_LINEA l ON l.IdOp = o.IdOp
+                WHERE o.Estado = 2
+                  AND (@Desde IS NULL OR o.Fecha >= @Desde) AND (@Hasta IS NULL OR o.Fecha < DATEADD(day, 1, @Hasta))
+                GROUP BY LTRIM(RTRIM(l.Articulo))
+                ORDER BY ABS(SUM(ISNULL(l.CantidadReal, l.CantidadPlan)) - SUM(l.CantidadPlan)) DESC, MAX(LTRIM(RTRIM(l.Descripcion)));
+                """, new { Desde = desde?.Date, Hasta = hasta?.Date }, commandTimeout: 60, cancellationToken: token))).AsList();
         }, ct);
 
     public Task<OpDetalle> GetAsync(int idOp, CancellationToken ct = default)

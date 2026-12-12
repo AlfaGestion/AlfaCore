@@ -33,6 +33,15 @@ public static class ProduccionOpCalculo
     /// <summary>Cantidad que se confirma de una línea: la real si se informó, si no la planificada. Nunca negativa.</summary>
     public static decimal CantidadAConfirmar(OpLinea l) => Math.Max(l.CantidadReal ?? l.CantidadPlan, 0m);
 
+    /// <summary>Diferencia porcentual de lo real contra lo planificado (0 si no había nada planificado).</summary>
+    public static decimal PorcentajeDiferencia(decimal planificado, decimal real)
+        => planificado <= 0m ? 0m : Math.Round((real - planificado) / planificado * 100m, 1);
+
+    /// <summary>Texto de los insumos faltantes para pegar en un pedido de compra o un mensaje.</summary>
+    public static string TextoFaltantes(IEnumerable<ProduccionPlanInsumo> insumos)
+        => string.Join(Environment.NewLine, insumos.Where(i => i.Falta > 0).OrderBy(i => i.Descripcion)
+            .Select(i => $"{i.Articulo}\t{i.Descripcion}\t{Math.Round(i.Falta, 3).ToString(System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}\t{i.Unidad}"));
+
     /// <summary>Merma o diferencia contra lo planificado (negativa = se produjo menos).</summary>
     public static decimal Diferencia(OpLinea l) => (l.CantidadReal ?? l.CantidadPlan) - l.CantidadPlan;
 }

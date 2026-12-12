@@ -31,6 +31,31 @@
         <label>Hasta <input type="date" value="@Fecha(_filtro.Hasta)" @onchange="e => { _filtro.Hasta = Parse(e); return CargarAsync(); }" /></label>
     </div>
 
+    <div class="op-filtros">
+        <button type="button" class="op-btn" @onclick="AlternarRendimientoAsync" disabled="@_busy">@(_verRendimiento ? "Ocultar rendimiento" : "Ver rendimiento y merma")</button>
+    </div>
+    @if (_verRendimiento)
+    {
+        <section class="op-detalle op-rend">
+            <h3>Rendimiento de las órdenes confirmadas</h3>
+            @if (_rend is null || _rend.Count == 0) { <p class="op-ayuda">No hay órdenes confirmadas en el período (usá Desde y Hasta).</p> }
+            else
+            {
+                <table class="op-table">
+                    <thead><tr><th>Artículo</th><th class="num">Órdenes</th><th class="num">Planificado</th><th class="num">Real</th><th class="num">Diferencia</th><th class="num">%</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in _rend)
+                        {
+                            <tr><td>@x.Descripcion <small>@x.Articulo · @x.Unidad</small></td><td class="num">@x.Ordenes</td><td class="num">@Num(x.Planificado)</td><td class="num">@Num(x.Real)</td>
+                                <td class="num">@Num(x.Diferencia)</td><td class="num">@x.Porcentaje.ToString("0.#", Cultura)%</td></tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="op-ayuda">Diferencia negativa = se produjo menos de lo planificado. Una orden confirmada sin cantidad real cuenta como lo planificado.</p>
+            }
+        </section>
+    }
+
     <div class="op-cuerpo">
         <div class="op-lista">
             @if (_busy && _ops is null) { <AlfaEmptyState Loading="true" Title="Cargando órdenes…" /> }
@@ -113,6 +138,8 @@
     private OpDetalle? _sel;
     private AppUiMessage? _feedback;
     private bool _busy;
+    private bool _verRendimiento;
+    private IReadOnlyList<OpRendimiento>? _rend;
     private bool _disposed;
     private int? _baseInicial;
 
@@ -132,12 +159,25 @@
         _ = InvokeAsync(async () => { _sel = null; await CargarAsync(); });
     }
 
+    private async Task AlternarRendimientoAsync()
+    {
+        _verRendimiento = !_verRendimiento;
+        if (_verRendimiento) await CargarRendimientoAsync();
+    }
+
+    private async Task CargarRendimientoAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.RendimientoAsync(_filtro.Desde, _filtro.Hasta, _lifetime.Token), "Rendimiento", _lifetime.Token);
+        if (r.Success) _rend = r.Value; else _feedback = r.Feedback;
+    }
+
     private async Task CargarAsync()
     {
         if (_disposed) return;
         _busy = true; UpdateHeader(); StateHasChanged();
         var r = await UiOps.RunAsync(() => Service.ListarAsync(_filtro, _lifetime.Token), "Órdenes de producción", _lifetime.Token);
         if (r.Success) { _ops = r.Value; _feedback = null; } else _feedback = r.Feedback;
+        if (_verRendimiento && !_disposed) await CargarRendimientoAsync();
         _busy = false; UpdateHeader(); StateHasChanged();
     }
 

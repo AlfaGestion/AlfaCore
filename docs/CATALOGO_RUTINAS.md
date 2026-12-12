@@ -967,6 +967,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionOpService.cs`
+- Fase 6: `RendimientoAsync` (planificado vs real por artículo, órdenes confirmadas); `ProduccionOpCalculo.PorcentajeDiferencia` y `TextoFaltantes`.
 - Propósito: crea órdenes desde el plan y las gestiona; al confirmar graba ingreso (`IR`) y, opcional, salida de insumos (`VS`) con `IStockMovimientosService`.
 - Datos que usa: `PROD_OP`, `PROD_OP_LINEA`, `V_MA_INSUMOS`, `V_MA_ARTICULOS`, `V_MV_STOCK`, `TA_CONFIGURACION` (`PROD_DESCUENTA_INSUMOS`).
 - Observaciones: update `2026-12-11-006`; operación de stock fija por orden (reintento sin duplicar); no usa el comprobante `OP` del legacy.
