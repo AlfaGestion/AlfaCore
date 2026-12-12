@@ -80,6 +80,7 @@ public sealed class PedidosTableroService(
             }
 
             var sectores = await ProduccionSectorService.PorArticuloAsync(cn, lineas.SelectMany(g => g).Select(x => x.Articulo).Where(x => x.Length > 0).Distinct().ToArray(), token);
+            var produccion = await ProduccionVinculos.ResumenAsync(cn, ids, token);
             var ahora = DateTime.Now;
             foreach (var p in cabeceras)
             {
@@ -87,6 +88,7 @@ public sealed class PedidosTableroService(
                 p.EstadoGuardado = estados.TryGetValue(p.Id, out var e) ? e : PedidoEstado.Nuevo;
                 p.Estado = PedidosTableroCalculo.EstadoVisible(p.Anulada, p.Finalizada, p.EstadoGuardado, p.FechaEntrega, ahora);
                 p.Anticipo = anticipos.GetValueOrDefault(p.Id);
+                if (produccion.TryGetValue(p.Id, out var v)) { p.Ordenes = v.Ordenes; p.Avance = v.Avance; }
             }
             return new PedidosTablero
             {

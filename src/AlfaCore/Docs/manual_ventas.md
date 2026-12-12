@@ -73,6 +73,8 @@ En **Ventas → Preparación** se sigue cada nota de pedido hasta que se entrega
 - **Cambiar el estado:** arrastrá la tarjeta a otra columna. Para mover varias, marcalas y elegí el estado en los botones de arriba.
 - **Detalle:** tocá una tarjeta para ver los artículos, la seña y el historial, o agregar una nota al cambio.
 
+Si la preparación usa órdenes de producción, la tarjeta muestra el número de orden y el avance, y el estado cambia solo al generarla, empezarla y confirmarla. Un pedido cargado después se vincula con **Actualizar pedidos**, en el plan de producción.
+
 ## Configuración de ventas
 
 En **Ventas → Configuración** están todos los parámetros de ventas, en solapas. Los cambios se aplican con [[bi:floppy]] **Guardar** (arriba a la izquierda); [[bi:x-lg]] **Cancelar** vuelve a lo grabado.

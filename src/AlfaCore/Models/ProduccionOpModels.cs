@@ -30,6 +30,18 @@ public sealed class OpResumen
     public string CpteEgreso { get; set; } = "";
     public int Items { get; set; }
     public decimal TotalPlan { get; set; }
+    /// <summary>Resultado de actualizar los pedidos al confirmar (avisos de WhatsApp o un problema al vincular).</summary>
+    public string Aviso { get; set; } = "";
+}
+
+/// <summary>Cantidad de una orden que va para un pedido.</summary>
+public sealed class OpDestino
+{
+    public string IdComprobante { get; set; } = "";
+    public string Cliente { get; set; } = "";
+    public DateTime? Entrega { get; set; }
+    public string Articulo { get; set; } = "";
+    public decimal Cantidad { get; set; }
 }
 
 public sealed class OpDetalle
@@ -37,6 +49,7 @@ public sealed class OpDetalle
     public OpResumen Cabecera { get; set; } = new();
     public List<OpLinea> Lineas { get; set; } = [];
     public List<ProduccionPlanInsumo> Insumos { get; set; } = [];
+    public List<OpDestino> Destinos { get; set; } = [];
 }
 
 public sealed class OpFiltro

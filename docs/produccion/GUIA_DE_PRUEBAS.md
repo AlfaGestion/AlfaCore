@@ -133,6 +133,15 @@ ORDER BY FECHA DESC;
 
 - [ ] Hay **una sola** fila IR por artículo (no se duplicó).
 
+## 4 bis. Órdenes y pedidos
+
+- [ ] Al generar las órdenes, A, B y C pasan solos a **Planificado** y la tarjeta muestra el número de orden.
+- [ ] Al **Empezar** una orden, sus pedidos pasan a **En preparación**.
+- [ ] Al **confirmarla**, los pedidos que quedaron completos pasan a **Listo**; uno con dos sectores espera a las dos órdenes.
+- [ ] En la orden se ve «Para qué se produce».
+- [ ] Cargar un pedido nuevo después de generar y tocar **Actualizar pedidos** en el plan: se vincula.
+- [ ] Anular una orden sin confirmar devuelve sus pedidos a **Nuevo**.
+
 ## 5. Pedido listo y anulación
 
 - [ ] En Preparación de pedidos, pasar A a **Listo**. No se envía WhatsApp (el aviso viene apagado).

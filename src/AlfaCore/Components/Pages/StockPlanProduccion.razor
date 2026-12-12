@@ -74,7 +74,9 @@
             <button type="button" class="planprod-btn" @onclick="GuardarTandasAsync" disabled="@(_busy || _modificados.Count == 0)">Guardar tandas y sectores (@_modificados.Count)</button>
             <button type="button" class="planprod-btn" @onclick="RecalcularLineasAsync" disabled="@_busy">Recalcular propuesta con las tandas</button>
             <button type="button" class="planprod-btn is-primary" @onclick="GenerarOrdenesAsync" disabled="@(_busy || !_plan.Lineas.Any(x => x.AProducir > 0))">Generar órdenes</button>
+            <button type="button" class="planprod-btn" @onclick="VincularPedidosAsync" disabled="@_busy" title="Reparte el stock y las órdenes abiertas entre los pedidos">Actualizar pedidos</button>
         </div>
+        @if (_vinculados.Length > 0) { <p role="status">@_vinculados</p> }
 
         <section class="planprod-insumos">
             <h3>Materias primas necesarias</h3>
@@ -207,11 +209,24 @@
         StateHasChanged();
     }
 
+    private string _vinculados = "";
+
+    private async Task VincularPedidosAsync()
+    {
+        if (_plan is null) return;
+        _busy = true; _vinculados = ""; StateHasChanged();
+        var r = await UiOps.RunAsync(() => OpService.VincularPedidosAsync(_plan.Fecha, _filtro.DiasAnticipo, _lifetime.Token), "Actualizar pedidos", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) _feedback = r.Feedback;
+        else _vinculados = r.Value == 1 ? "1 pedido cambió de estado." : $"{r.Value} pedidos cambiaron de estado.";
+        StateHasChanged();
+    }
+
     private async Task GenerarOrdenesAsync()
     {
         if (_plan is null) return;
         _busy = true; StateHasChanged();
-        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
+        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
         Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));

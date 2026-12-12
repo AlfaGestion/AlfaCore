@@ -7,7 +7,10 @@ namespace AlfaCore.Services;
 public interface IProduccionOpService
 {
     /// <summary>Crea las órdenes del plan (una por sector) con lo que hay para producir. Devuelve los números de orden.</summary>
-    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default);
+    /// <remarks>Después reparte las órdenes entre los pedidos que entregan hasta <paramref name="diasAnticipo"/> días de la fecha.</remarks>
+    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, CancellationToken ct = default);
+    /// <summary>Reparte stock y órdenes abiertas entre los pedidos sin generar órdenes; devuelve cuántos pedidos avanzaron.</summary>
+    Task<int> VincularPedidosAsync(DateTime fecha, int diasAnticipo, CancellationToken ct = default);
     Task<IReadOnlyList<OpResumen>> ListarAsync(OpFiltro filtro, CancellationToken ct = default);
     Task<OpDetalle> GetAsync(int idOp, CancellationToken ct = default);
     Task IniciarAsync(int idOp, string? responsable, CancellationToken ct = default);
@@ -22,10 +25,12 @@ public interface IProduccionOpService
 /// Órdenes de producción propias (PROD_OP). Al confirmar graba el stock con el motor de Movimientos de stock: ingreso del
 /// producto (IR) y, con PROD_DESCUENTA_INSUMOS = SI, salida de las materias primas de la fórmula (VS). Cada movimiento usa un
 /// identificador de operación fijo por orden, así un reintento no duplica el stock.
+/// Cada cambio de la orden actualiza los pedidos vinculados (<see cref="ProduccionVinculos"/>); si eso falla, la orden
+/// queda igual y el error se registra: el stock no depende del tablero.
 /// </summary>
 public sealed class ProduccionOpService(
     ISessionService sessionService, IAppUserSessionService appUserSession, IPermissionService permissions,
-    IAppEventService events, IStockMovimientosService stock) : IProduccionOpService
+    IAppEventService events, IStockMovimientosService stock, IPedidoListoAvisoService aviso) : IProduccionOpService
 {
     public const string MenuKey = "D80-PRODOP";
     public const string ClaveDescuentaInsumos = "PROD_DESCUENTA_INSUMOS";
@@ -33,7 +38,7 @@ public sealed class ProduccionOpService(
     public const string TcSalida = "VS";
     private const string Modulo = "ProduccionOp";
 
-    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default)
+    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, CancellationToken ct = default)
         => EjecutarAsync<IReadOnlyList<int>>("Crear", async (cn, token) =>
         {
             var aProducir = (lineas ?? []).Where(x => x.AProducir > 0).ToList();
@@ -57,8 +62,25 @@ public sealed class ProduccionOpService(
             await tx.CommitAsync(token);
             await events.LogAuditAsync(Modulo, "Crear", "PROD_OP", string.Join(",", ids), $"Se crearon {ids.Count} órdenes de producción para el {fecha:dd/MM/yyyy}.",
                 new { Usuario = usuario, Ordenes = ids }, token);
+            await ActualizarPedidosAsync(cn, "Vincular", () => VincularAsync(cn, fecha, diasAnticipo, token), token);
             return ids;
         }, ct);
+
+    public Task<int> VincularPedidosAsync(DateTime fecha, int diasAnticipo, CancellationToken ct = default)
+        => EjecutarAsync("Vincular", async (cn, token) =>
+        {
+            await ValidarTablasAsync(cn, token);
+            if (!await ProduccionVinculos.DisponibleAsync(cn, token))
+                throw new CargaComprobantesReglaException("Falta actualizar la base para vincular pedidos con órdenes.");
+            var cambios = await VincularAsync(cn, fecha, diasAnticipo, token);
+            return cambios.Count;
+        }, ct);
+
+    private async Task<List<PedidoAvanzado>> VincularAsync(SqlConnection cn, DateTime fecha, int diasAnticipo, CancellationToken ct)
+    {
+        var atrasados = int.TryParse((await ConfigAsync(cn, ProduccionPlanService.ClaveDiasAtrasados, ct)).Trim(), out var n) && n is >= 0 and <= 90 ? n : 7;
+        return await ProduccionVinculos.VincularAsync(cn, fecha, Math.Clamp(diasAnticipo, 0, 30), atrasados, appUserSession.GetCurrentUserName().Trim(), ct);
+    }
 
     public Task<IReadOnlyList<OpResumen>> ListarAsync(OpFiltro filtro, CancellationToken ct = default)
         => EjecutarAsync<IReadOnlyList<OpResumen>>("Listar", async (cn, token) =>
@@ -102,6 +124,7 @@ public sealed class ProduccionOpService(
             var d = await LeerAsync(cn, idOp, null, token);
             d.Insumos = (await InsumosAsync(cn, d.Lineas.Select(l => (l.Articulo, ProduccionOpCalculo.CantidadAConfirmar(l))).ToList(), token))
                 .Select(x => new ProduccionPlanInsumo { Articulo = x.Insumo, Descripcion = x.Descripcion, Unidad = x.UnidadFormula, Necesario = x.Cantidad, Stock = x.Stock }).ToList();
+            d.Destinos = await ProduccionVinculos.DestinosAsync(cn, idOp, token);
             return d;
         }, ct);
 
@@ -114,6 +137,7 @@ public sealed class ProduccionOpService(
                 """, new { Id = idOp, Resp = Recortar((responsable ?? "").Trim(), 60) }, cancellationToken: token));
             if (n == 0) throw new CargaComprobantesReglaException("La orden no existe o ya no está planificada.");
             await events.LogAuditAsync(Modulo, "Iniciar", "PROD_OP", idOp.ToString(), $"Orden {idOp} en producción.", new { Usuario = appUserSession.GetCurrentUserName().Trim() }, token);
+            await ActualizarPedidosDeOrdenAsync(cn, idOp, retroceder: false, $"Empezó la orden {idOp}", token);
             return true;
         }, ct);
 
@@ -123,6 +147,7 @@ public sealed class ProduccionOpService(
             var n = await cn.ExecuteAsync(new CommandDefinition("UPDATE dbo.PROD_OP SET Estado = 3 WHERE IdOp = @Id AND Estado IN (0, 1);", new { Id = idOp }, cancellationToken: token));
             if (n == 0) throw new CargaComprobantesReglaException("La orden no existe o ya está confirmada o anulada.");
             await events.LogAuditAsync(Modulo, "Anular", "PROD_OP", idOp.ToString(), $"Orden {idOp} anulada.", new { Usuario = appUserSession.GetCurrentUserName().Trim() }, token);
+            await ActualizarPedidosDeOrdenAsync(cn, idOp, retroceder: true, $"Se anuló la orden {idOp}", token);
             return true;
         }, ct);
 
@@ -176,8 +201,39 @@ public sealed class ProduccionOpService(
             await cn.ExecuteAsync(new CommandDefinition("UPDATE dbo.PROD_OP SET Estado = 2, FechaFin = GETDATE() WHERE IdOp = @Id AND Estado IN (0, 1);", new { Id = idOp }, cancellationToken: token));
             await events.LogAuditAsync(Modulo, "Confirmar", "PROD_OP", idOp.ToString(), $"Orden {idOp} confirmada: ingreso {cab.CpteIngreso}{(cab.CpteEgreso.Length > 0 ? ", salida " + cab.CpteEgreso : "")}.",
                 new { Usuario = appUserSession.GetCurrentUserName().Trim(), cab.CpteIngreso, cab.CpteEgreso, Lineas = lineas.Count }, token);
-            return (await LeerAsync(cn, idOp, null, token)).Cabecera;
+            var avisoPedidos = await ActualizarPedidosDeOrdenAsync(cn, idOp, retroceder: false, $"Se confirmó la orden {idOp}", token);
+            var cabecera = (await LeerAsync(cn, idOp, null, token)).Cabecera;
+            cabecera.Aviso = avisoPedidos;
+            return cabecera;
         }, ct);
+
+    private Task<string> ActualizarPedidosDeOrdenAsync(SqlConnection cn, int idOp, bool retroceder, string nota, CancellationToken ct)
+        => ActualizarPedidosAsync(cn, "ActualizarPedidos", async () =>
+        {
+            if (!retroceder) await ProduccionVinculos.RecortarAsync(cn, idOp, ct);
+            var ids = await ProduccionVinculos.PedidosDeOrdenAsync(cn, idOp, ct);
+            return await ProduccionVinculos.SincronizarAsync(cn, ids, retroceder, appUserSession.GetCurrentUserName().Trim(), nota, ct);
+        }, ct);
+
+    /// <summary>Actualiza los pedidos y avisa a los que quedaron Listos. Nunca corta la operación de la orden.</summary>
+    private async Task<string> ActualizarPedidosAsync(SqlConnection cn, string accion, Func<Task<List<PedidoAvanzado>>> actualizar, CancellationToken ct)
+    {
+        try
+        {
+            if (!await ProduccionVinculos.DisponibleAsync(cn, ct)) return "";
+            var avisos = new List<string>();
+            foreach (var p in (await actualizar()).Where(x => x.Estado == PedidoEstado.Listo))
+                if (await aviso.AvisarAsync(cn, p.IdComprobante, p.Cliente, p.Telefono, p.FechaEntrega, ct) is { Length: > 0 } texto)
+                    avisos.Add(texto);
+            return string.Join(" · ", avisos);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            const string mensaje = "La orden se guardó, pero no se pudieron actualizar sus pedidos. Revisalos en Preparación de pedidos.";
+            var code = await events.LogErrorAsync(Modulo, accion, ex, mensaje, ct: ct);
+            return $"{mensaje} ({code})";
+        }
+    }
 
     private StockMovimientoBorrador Borrador(StockMovimientosContexto ctx, string tc, string unidad, DateTime fecha, string obs, List<StockMovimientoLinea> lineas)
     {

@@ -1012,6 +1012,22 @@ Criterio aplicado:
 - Datos que usa: `IProduccionSectorService`.
 - Observaciones: guardar requiere el permiso `D80-PRODPLAN`.
 
+### ProduccionVinculoCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionVinculoCalculo.cs`
+- Propósito: reparte stock y órdenes entre pedidos, y calcula el estado y el avance de cada pedido.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionVinculoCalculoTests.cs`.
+
+### ProduccionVinculos
+
+- Tipo: Repository
+- Ubicación: `src/AlfaCore/Services/ProduccionVinculos.cs`
+- Propósito: lee y graba el vínculo órdenes ↔ pedidos y actualiza el estado de los pedidos.
+- Datos que usa: `PROD_OP_PEDIDO`, `PROD_OP`, `PROD_OP_LINEA`, `PROD_PEDIDO_ESTADO`, `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MV_STOCK`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`.
+- Observaciones: update `2026-12-12-003`; lo usan `ProduccionOpService` y `PedidosTableroService`.
+
 ### PedidoListoAvisoService
 
 - Tipo: Service

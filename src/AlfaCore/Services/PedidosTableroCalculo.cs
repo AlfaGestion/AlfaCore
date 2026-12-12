@@ -64,6 +64,14 @@ public static class PedidosTableroCalculo
     public static IEnumerable<PedidoLineaTablero> LineasDeSector(PedidoTablero p, string sector)
         => sector.Length == 0 ? p.Lineas : p.Lineas.Where(l => l.Sectores.Contains(sector, StringComparer.CurrentCultureIgnoreCase));
 
+    /// <summary>"OP 4", "OP 4 y 6" u "OP 3 · 60 %"; vacío si no tiene órdenes.</summary>
+    public static string TextoOrdenes(IReadOnlyList<int> ordenes, int? avance)
+    {
+        if (ordenes.Count == 0) return "";
+        var numeros = ordenes.Count == 1 ? ordenes[0].ToString() : string.Join(", ", ordenes.Take(ordenes.Count - 1)) + " y " + ordenes[^1];
+        return avance is > 0 and < 100 ? $"OP {numeros} · {avance} %" : $"OP {numeros}";
+    }
+
     /// <summary>Tope de pedidos que trae el tablero por consulta.</summary>
     public const int MaxPedidos = 300;
 }

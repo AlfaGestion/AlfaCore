@@ -41,6 +41,10 @@ public sealed class PedidoTablero
     /// <summary>Estado que se muestra: el guardado, o Entregado / Anulado / Atrasado según el caso.</summary>
     public PedidoEstado Estado { get; set; } = PedidoEstado.Nuevo;
     public List<PedidoLineaTablero> Lineas { get; set; } = [];
+    /// <summary>Órdenes de producción que cubren el pedido.</summary>
+    public IReadOnlyList<int> Ordenes { get; set; } = [];
+    /// <summary>Porcentaje ya disponible (stock más órdenes confirmadas); null si el pedido no está vinculado.</summary>
+    public int? Avance { get; set; }
     public decimal Saldo => Math.Max(Importe - Anticipo, 0m);
     public decimal Unidades => Lineas.Sum(x => x.Cantidad);
 }

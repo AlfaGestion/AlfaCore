@@ -14,6 +14,7 @@
 <PageTitle>Obrador | AlfaCore</PageTitle>
 <div class="gd-page gd obr-page">
     <AlfaNotification Message="@_feedback" />
+    @if (_avisoPedidos.Length > 0) { <p class="obr-aviso">@_avisoPedidos</p> }
     @if (_busy && _ops is null) { <AlfaEmptyState Loading="true" Title="Cargando producción del día…" /> }
     else if (_ops is null || _ops.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay producción pendiente" Message="Cuando se genere una orden desde el Plan de producción aparece acá." /> }
     else
@@ -81,6 +82,7 @@
 
     private void ElegirSector(string sector) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("sector", sector.Length == 0 ? null : sector), replace: true);
     private AppUiMessage? _feedback;
+    private string _avisoPedidos = "";
     private bool _busy;
     private bool _disposed;
     private int? _baseInicial;
@@ -138,9 +140,10 @@
     {
         _busy = true; StateHasChanged();
         var reales = d.Lineas.ToDictionary(l => l.Articulo, l => Real(d.Cabecera.IdOp, l));
-        var r = await UiOps.RunAsync(async () => { await Service.ConfirmarAsync(d.Cabecera.IdOp, reales, _lifetime.Token); return true; }, "Confirmar producción", _lifetime.Token);
+        var r = await UiOps.RunAsync(async () => (await Service.ConfirmarAsync(d.Cabecera.IdOp, reales, _lifetime.Token)).Aviso, "Confirmar producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) _feedback = r.Feedback;
+        _avisoPedidos = r.Success ? r.Value ?? "" : "";
         await CargarAsync();
     }
 

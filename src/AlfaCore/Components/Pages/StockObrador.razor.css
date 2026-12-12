@@ -19,3 +19,4 @@
 .obr-grupo { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .5rem; }
 .obr-sectores { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .obr-sectores .is-on { outline: 3px solid var(--alfa-accent); }
+.obr-aviso { margin: 0 0 .75rem; font-size: .95rem; color: var(--alfa-text-secondary); }

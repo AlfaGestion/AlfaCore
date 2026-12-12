@@ -146,6 +146,7 @@
                 <dt>Total</dt><dd>@Importe(s.Importe)</dd>
                 <dt>Seña</dt><dd>@Importe(s.Anticipo) · saldo @Importe(s.Saldo)</dd>
                 @if (!string.IsNullOrWhiteSpace(s.Observaciones)) { <dt>Observaciones</dt><dd>@s.Observaciones</dd> }
+                @if (s.Avance is { } avance) { <dt>Producción</dt><dd>@(s.Ordenes.Count > 0 ? PedidosTableroCalculo.TextoOrdenes(s.Ordenes, null) : "Cubierto con stock") · @avance % disponible</dd> }
             </dl>
             <table>
                 <thead><tr><th>Artículo</th><th class="num">Cant.</th></tr></thead>
@@ -355,6 +356,8 @@
         { Anulada: true } => "Anulado",
         { Finalizada: true } => "Entregado",
         { Estado: PedidoEstado.Atrasado } => "Atrasado",
+        { EstadoGuardado: PedidoEstado.Planificado or PedidoEstado.EnProduccion, Ordenes.Count: > 0 } => PedidosTableroCalculo.TextoOrdenes(p.Ordenes, p.Avance),
+        { EstadoGuardado: PedidoEstado.Nuevo, Ordenes.Count: > 0 } => $"Falta parte · {PedidosTableroCalculo.TextoOrdenes(p.Ordenes, p.Avance)}",
         { EstadoGuardado: PedidoEstado.Nuevo } => "Falta preparar",
         { EstadoGuardado: PedidoEstado.Listo, Saldo: > 0m } => $"Cobrar {Importe(p.Saldo)}",
         _ => p.Anticipo > 0m && p.Saldo > 0m ? $"Saldo {Importe(p.Saldo)}" : ""
