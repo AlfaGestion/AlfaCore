@@ -19,7 +19,7 @@ public sealed class CargaComprobantesUiTests
     [Fact]
     public async Task CargaDirectaValidaDesdeHeaderConservaBorradorYExigeRevalidarCambios()
     {
-        var services = new ServiceCollection(); services.AddLogging();
+        var services = new ServiceCollection(); services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         var fake = new FakeService(); services.AddSingleton<ICargaComprobantesService>(fake);
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<ISessionService>(DispatchProxy.Create<ISessionService, EventOnlyProxy>());
@@ -154,7 +154,7 @@ public sealed class CargaComprobantesUiTests
     [Fact]
     public async Task CargaDirectaRetailMuestraOfertasDeLaListaYClaseFija()
     {
-        var services = new ServiceCollection(); services.AddLogging();
+        var services = new ServiceCollection(); services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         var fake = new FakeService
         {
             Resumen = new() { Codigo = "1", RazonSocial = "Consumidor Final", CondicionVenta = "CONTADO", DiasVencimiento = 0 },
@@ -222,7 +222,7 @@ public sealed class CargaComprobantesUiTests
     public async Task EditorSimulaConservaCargaAnteErrorYNoDesborda()
     {
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<ICargaComprobantesService, FakeService>();
         services.AddSingleton<ISessionService>(DispatchProxy.Create<ISessionService, EventOnlyProxy>());

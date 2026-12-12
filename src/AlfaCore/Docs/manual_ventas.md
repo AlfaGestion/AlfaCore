@@ -63,6 +63,16 @@ En la pestaña **Mensaje y configuración** se definen los **tramos** de atraso 
 
 Para usar esta pantalla hace falta el permiso **Reclamo de saldos**.
 
+## Preparación de pedidos
+
+En **Ventas → Preparación** se sigue cada nota de pedido hasta que se entrega. No modifica el comprobante: solo guarda en qué estado está la preparación.
+
+- **Columnas:** Nuevo, Planificado, En preparación, Listo y Entregado hoy. «Entregado» aparece solo cuando el pedido se factura o se cierra.
+- **Atrasado:** es la marca roja de un pedido cuya entrega ya pasó y todavía no está listo.
+- **Vista:** «Hoy» y «Esta semana» incluyen lo atrasado; «Mañana» muestra solo ese día. Se puede buscar por cliente o número, y filtrar por sector si hay sectores cargados.
+- **Cambiar el estado:** arrastrá la tarjeta a otra columna. Para mover varias, marcalas y elegí el estado en los botones de arriba.
+- **Detalle:** tocá una tarjeta para ver los artículos, la seña y el historial, o agregar una nota al cambio.
+
 ## Configuración de ventas
 
 En **Ventas → Configuración** están todos los parámetros de ventas, en solapas. Los cambios se aplican con [[bi:floppy]] **Guardar** (arriba a la izquierda); [[bi:x-lg]] **Cancelar** vuelve a lo grabado.

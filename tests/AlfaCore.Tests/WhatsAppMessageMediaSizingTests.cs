@@ -34,7 +34,8 @@ public sealed class WhatsAppMessageMediaSizingTests
     {
         // Confirma el ROOT CAUSE: no hay un componente/markup separado para historial. Si algún día se
         // agrega uno, este test se rompe y obliga a auditar también sus límites de tamaño.
-        var occurrences = CountOccurrences(RazorSource, "<img src=\"@GetAttachmentPreviewUrl(adj)\"");
+        // Se busca con su alt: la miniatura de la solapa de archivos del panel derecho (alt vacío) no es de un mensaje.
+        var occurrences = CountOccurrences(RazorSource, "<img src=\"@GetAttachmentPreviewUrl(adj)\" alt=\"@GetAttachmentLabel(adj)\"");
         Assert.Equal(1, occurrences);
 
         // Confirma que ese único renderer está gateado únicamente por TieneAdjuntos/IsImageAttachment

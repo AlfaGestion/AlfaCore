@@ -29,7 +29,7 @@ public sealed class TarjetasProgresoUiTests
         using var runtime=new CargaComprobantesArcaRuntime();
         var sessions=Proxy<ISessionService>((_,_)=>null);var users=Proxy<IAppUserSessionService>((_,_)=>null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
@@ -106,7 +106,7 @@ public sealed class TarjetasProgresoUiTests
         using var runtime=new CargaComprobantesArcaRuntime();
         var sessions=Proxy<ISessionService>((_,_)=>null);var users=Proxy<IAppUserSessionService>((_,_)=>null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
@@ -142,7 +142,7 @@ public sealed class TarjetasProgresoUiTests
         var sessions=Proxy<ISessionService>((_,_)=>null);
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name=="get_IsAuthenticated"?false:null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
@@ -169,7 +169,7 @@ public sealed class TarjetasProgresoUiTests
         using var runtime=new CargaComprobantesArcaRuntime();
         var sessions=Proxy<ISessionService>((_,_)=>null);var users=Proxy<IAppUserSessionService>((_,_)=>null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
@@ -195,7 +195,7 @@ public sealed class TarjetasProgresoUiTests
         using var runtime=new CargaComprobantesArcaRuntime();
         var sessions=Proxy<ISessionService>((_,_)=>null);var users=Proxy<IAppUserSessionService>((_,_)=>null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
@@ -225,7 +225,7 @@ public sealed class TarjetasProgresoUiTests
         using var runtime=new CargaComprobantesArcaRuntime();
         var sessions=Proxy<ISessionService>((_,_)=>null);var users=Proxy<IAppUserSessionService>((_,_)=>null);
         var service=new ConciliacionTarjetasService(sessions,users,Proxy<IPermissionService>((_,_)=>Task.FromResult(true)),runtime.Events,null!);
-        var services=new ServiceCollection();services.AddLogging();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
+        var services=new ServiceCollection();services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);
         services.AddSingleton(runtime.Events);services.AddSingleton<IPageHeaderService,PageHeaderService>();
         services.AddSingleton<IAppUiOperationService,AppUiOperationService>();services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton(Proxy<IRouteContextService>((_,_)=>null));services.AddSingleton(Proxy<IJSRuntime>((_,_)=>null));
