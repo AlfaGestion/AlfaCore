@@ -9,7 +9,8 @@ public interface IPedidosTableroService
     Task<PedidosTablero> GetTableroAsync(PedidosTableroFiltro filtro, CancellationToken ct = default);
     Task<IReadOnlyList<PedidoEstadoHistorial>> GetHistorialAsync(int idCpte, CancellationToken ct = default);
     /// <summary>Fija el estado de producción de un pedido (Nuevo, Planificado, En producción o Listo). No toca el comprobante.</summary>
-    Task CambiarEstadoAsync(int idCpte, PedidoEstado estado, string? nota, CancellationToken ct = default);
+    /// <summary>Devuelve un texto para mostrar (resultado del aviso por WhatsApp al pasar a Listo) o null.</summary>
+    Task<string?> CambiarEstadoAsync(int idCpte, PedidoEstado estado, string? nota, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -18,7 +19,7 @@ public interface IPedidosTableroService
 /// </summary>
 public sealed class PedidosTableroService(
     ISessionService sessionService, IAppUserSessionService appUserSession,
-    IPermissionService permissions, IAppEventService events) : IPedidosTableroService
+    IPermissionService permissions, IAppEventService events, IPedidoListoAvisoService aviso) : IPedidosTableroService
 {
     public const string MenuKey = "D60-PEDIDOS";
     private const string Modulo = "PedidosTablero";
@@ -89,16 +90,17 @@ public sealed class PedidosTableroService(
                 """, new { Id = idCpte }, commandTimeout: 30, cancellationToken: token))).AsList();
         }, ct);
 
-    public Task CambiarEstadoAsync(int idCpte, PedidoEstado estado, string? nota, CancellationToken ct = default)
-        => EjecutarAsync<bool>("CambiarEstado", async (cn, token) =>
+    public Task<string?> CambiarEstadoAsync(int idCpte, PedidoEstado estado, string? nota, CancellationToken ct = default)
+        => EjecutarAsync<string?>("CambiarEstado", async (cn, token) =>
         {
             if (!PedidosTableroCalculo.EsEstadoManual(estado))
                 throw new CargaComprobantesReglaException("Ese estado no se puede fijar a mano: Entregado y Anulado salen del comprobante y Atrasado se calcula.");
             if (!await ExisteTablaAsync(cn, token))
                 throw new CargaComprobantesReglaException("La base activa no tiene el historial de estados de pedidos. Aplicá el update 2026-12-11-004.");
 
-            var p = await cn.QuerySingleOrDefaultAsync<(string IdComprobante, bool Anulada, bool Finalizada)>(new CommandDefinition("""
-                SELECT LTRIM(RTRIM(IDCOMPROBANTE)), CONVERT(bit, ISNULL(ANULADA, 0)), CONVERT(bit, ISNULL(FINALIZADA, 0))
+            var p = await cn.QuerySingleOrDefaultAsync<(string IdComprobante, bool Anulada, bool Finalizada, string Cliente, string Telefono, DateTime? FechaEntrega)>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(IDCOMPROBANTE)), CONVERT(bit, ISNULL(ANULADA, 0)), CONVERT(bit, ISNULL(FINALIZADA, 0)),
+                       LTRIM(RTRIM(ISNULL(NOMBRE, ''))), LTRIM(RTRIM(ISNULL(TELEFONO, ''))), FECHAENTREGA
                 FROM dbo.V_MV_CPTE WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
                 """, new { Id = idCpte }, cancellationToken: token));
             if (string.IsNullOrEmpty(p.IdComprobante)) throw new CargaComprobantesReglaException("No se encontró el pedido.");
@@ -106,7 +108,7 @@ public sealed class PedidosTableroService(
             if (p.Finalizada) throw new CargaComprobantesReglaException("El pedido ya fue entregado o cerrado.");
 
             var actual = (await EstadosGuardadosAsync(cn, [idCpte], token)).GetValueOrDefault(idCpte, PedidoEstado.Nuevo);
-            if (actual == estado) return false;
+            if (actual == estado) return null;
             var usuario = appUserSession.GetCurrentUserName().Trim();
             await cn.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.PROD_PEDIDO_ESTADO (IdCpte, IdComprobante, Estado, FechaHora, Usuario, Nota)
@@ -115,7 +117,7 @@ public sealed class PedidosTableroService(
             await events.LogAuditAsync(Modulo, "CambiarEstado", "PROD_PEDIDO_ESTADO", p.IdComprobante,
                 $"Pedido {p.IdComprobante}: {PedidosTableroCalculo.Texto(actual)} → {PedidosTableroCalculo.Texto(estado)}.",
                 new { IdCpte = idCpte, Anterior = actual.ToString(), Nuevo = estado.ToString(), Usuario = usuario }, token);
-            return true;
+            return estado == PedidoEstado.Listo ? await aviso.AvisarAsync(cn, p.IdComprobante, p.Cliente, p.Telefono, p.FechaEntrega, token) : null;
         }, ct);
 
     private static async Task<bool> ExisteTablaAsync(SqlConnection cn, CancellationToken ct)

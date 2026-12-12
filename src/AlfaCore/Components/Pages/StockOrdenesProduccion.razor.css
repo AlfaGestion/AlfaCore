@@ -24,3 +24,8 @@
 .op-btn.is-danger { color: #b91c1c; border-color: #fca5a5; }
 .op-btn:disabled { opacity: .55; cursor: default; }
 .op-nota, .op-ayuda { margin: 0; font-size: .82rem; color: #475569; }
+@media print {
+    .op-lista, .op-filtros, .op-acciones, .op-ayuda { display: none !important; }
+    .op-cuerpo { display: block; }
+    .op-detalle { border: 0; }
+}

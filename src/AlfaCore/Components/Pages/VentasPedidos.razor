@@ -14,6 +14,7 @@
 <PageTitle>Pedidos | AlfaCore</PageTitle>
 <div class="gd-page gd pedtab-page">
     <AlfaNotification Message="@_feedback" />
+    @if (_avisoEnvio is not null) { <p class="pedtab-aviso">@_avisoEnvio</p> }
 
     <div class="pedtab-filtros">
         <label>Entrega desde <input type="date" value="@Fecha(_filtro.Desde)" @onchange="e => CambiarFecha(e, true)" /></label>
@@ -110,6 +111,7 @@
     private List<PedidoEstadoHistorial> _historial = [];
     private AppUiMessage? _feedback;
     private string _nota = "";
+    private string? _avisoEnvio;
     private bool _busy;
     private bool _disposed;
     private int? _baseInicial;
@@ -153,10 +155,10 @@
     private async Task CambiarEstadoAsync(PedidoTablero p, PedidoEstado estado)
     {
         _busy = true; StateHasChanged();
-        var r = await UiOps.RunAsync(async () => { await Service.CambiarEstadoAsync(p.Id, estado, _nota, _lifetime.Token); return true; }, "Cambiar estado del pedido", _lifetime.Token);
+        var r = await UiOps.RunAsync(async () => (await Service.CambiarEstadoAsync(p.Id, estado, _nota, _lifetime.Token)) ?? "", "Cambiar estado del pedido", _lifetime.Token);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
-        _nota = "";
+        _nota = ""; _avisoEnvio = string.IsNullOrEmpty(r.Value) ? null : r.Value;
         await CargarAsync();
         if (_sel is { } s) await Abrir(s);
     }

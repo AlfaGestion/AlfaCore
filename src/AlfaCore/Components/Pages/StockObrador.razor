@@ -1,0 +1,141 @@
+@page "/stock/obrador"
+@page "/{idweb}/{idbase:int}/stock/obrador"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IProduccionOpService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Obrador | AlfaCore</PageTitle>
+<div class="gd-page gd obr-page">
+    <AlfaNotification Message="@_feedback" />
+    @if (_busy && _ops is null) { <AlfaEmptyState Loading="true" Title="Cargando producción del día…" /> }
+    else if (_ops is null || _ops.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay producción pendiente" Message="Cuando se genere una orden desde el Plan de producción aparece acá." /> }
+    else
+    {
+        <div class="obr-grid">
+            @foreach (var d in _ops)
+            {
+                var c = d.Cabecera;
+                <article class="obr-card obr-card--@c.Estado.ToString().ToLowerInvariant()">
+                    <header>
+                        <strong>Orden @c.IdOp</strong>
+                        <span>@(c.Sector.Length == 0 ? "Sin sector" : c.Sector) · @c.Fecha.ToString("dd/MM")</span>
+                        <em>@ProduccionOpCalculo.Texto(c.Estado)</em>
+                    </header>
+                    @foreach (var l in d.Lineas)
+                    {
+                        <div class="obr-linea">
+                            <div class="obr-nombre">@l.Descripcion<small>Plan: @Num(l.CantidadPlan) @l.Unidad</small></div>
+                            <div class="obr-cant">
+                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(l.Articulo, -1, l.CantidadPlan)">−</button>
+                                <output>@Num(_reales.GetValueOrDefault(l.Articulo, l.CantidadPlan))</output>
+                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(l.Articulo, 1, l.CantidadPlan)">+</button>
+                            </div>
+                        </div>
+                    }
+                    <footer>
+                        @if (c.Estado == OpEstado.Planificada) { <button type="button" class="obr-btn" disabled="@_busy" @onclick="() => IniciarAsync(c.IdOp)">Empezar</button> }
+                        <button type="button" class="obr-btn obr-btn--ok" disabled="@_busy" @onclick="() => TerminarAsync(d)">Terminé</button>
+                    </footer>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Dictionary<string, decimal> _reales = new();
+    private List<OpDetalle>? _ops;
+    private AppUiMessage? _feedback;
+    private bool _busy;
+    private bool _disposed;
+    private int? _baseInicial;
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        UpdateHeader();
+    }
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(CargarAsync);
+    }
+
+    /// <summary>Órdenes abiertas hasta hoy (las de días anteriores sin confirmar también se ven).</summary>
+    private async Task CargarAsync()
+    {
+        if (_disposed) return;
+        _busy = true; UpdateHeader(); StateHasChanged();
+        var r = await UiOps.RunAsync(async () =>
+        {
+            var lista = await Service.ListarAsync(new OpFiltro { SoloAbiertas = true, Hasta = DateTime.Today }, _lifetime.Token);
+            var detalles = new List<OpDetalle>();
+            foreach (var o in lista) detalles.Add(await Service.GetAsync(o.IdOp, _lifetime.Token));
+            return detalles;
+        }, "Obrador", _lifetime.Token);
+        if (r.Success) { _ops = r.Value; _feedback = null; foreach (var d in _ops!) foreach (var l in d.Lineas) _reales.TryAdd(l.Articulo, l.CantidadPlan); }
+        else _feedback = r.Feedback;
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    /// <summary>Un toque suma o resta una unidad; con cantidades fraccionarias (kilos) se ajusta por 0,5.</summary>
+    private void Ajustar(string articulo, int signo, decimal plan)
+    {
+        var paso = plan % 1 == 0 ? 1m : 0.5m;
+        _reales[articulo] = Math.Max(_reales.GetValueOrDefault(articulo, plan) + signo * paso, 0m);
+    }
+
+    private async Task IniciarAsync(int id)
+    {
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(async () => { await Service.IniciarAsync(id, null, _lifetime.Token); return true; }, "Empezar producción", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) _feedback = r.Feedback;
+        await CargarAsync();
+    }
+
+    private async Task TerminarAsync(OpDetalle d)
+    {
+        _busy = true; StateHasChanged();
+        var reales = d.Lineas.ToDictionary(l => l.Articulo, l => _reales.GetValueOrDefault(l.Articulo, l.CantidadPlan));
+        var r = await UiOps.RunAsync(async () => { await Service.ConfirmarAsync(d.Cabecera.IdOp, reales, _lifetime.Token); return true; }, "Confirmar producción", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) _feedback = r.Feedback;
+        await CargarAsync();
+    }
+
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Obrador",
+            Breadcrumb = ["Stock", "Obrador"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "obrador"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

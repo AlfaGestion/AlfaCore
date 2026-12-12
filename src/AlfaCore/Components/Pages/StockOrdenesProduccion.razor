@@ -9,6 +9,7 @@
 @inject ISessionService Sessions
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 @implements IDisposable
 
 <PageTitle>Órdenes de producción | AlfaCore</PageTitle>
@@ -182,7 +183,9 @@
             Breadcrumb = ["Stock", "Órdenes de producción"], ShowHistoryNavigation = false,
             TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "ordenes-produccion"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
-            Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
+            Actions = [ new() { Key = "imprimir", Label = "Imprimir hoja", Icon = "bi-printer", Disabled = _busy || _sel is null,
+                    OnClick = async () => { try { await Js.InvokeVoidAsync("dashboardExport.printCurrentPage", "Orden de producción"); } catch { } } },
+                new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
         });
     }
 

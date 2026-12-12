@@ -979,6 +979,22 @@ Criterio aplicado:
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/ProduccionOpCalculoTests.cs`.
 
+### StockObrador
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockObrador.razor`
+- Propósito: vista para tablet de la cocina: órdenes de producción abiertas con botones grandes (empezar, ajustar cantidad, terminar).
+- Datos que usa: `IProduccionOpService`.
+- Observaciones: `/stock/obrador`; permiso `D80-PRODOP`; fase 5 de `docs/produccion/PLAN.md`.
+
+### PedidoListoAvisoService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoListoAvisoService.cs`
+- Propósito: avisa por WhatsApp (plantilla aprobada) que el pedido está listo; nunca lanza, devuelve el texto del resultado.
+- Datos que usa: `IConversacionesService`, `IConversacionesConfigService`, `TA_CONFIGURACION` (`PROD_AVISO_LISTO_WHATSAPP`, `PROD_WA_LISTO_*`).
+- Observaciones: apagado por defecto; update `2026-12-11-007`; lo llama `PedidosTableroService` al pasar a Listo.
+
 ### ArticuloStockBuscadorDialog
 
 - Tipo: Page

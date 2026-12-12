@@ -1,0 +1,17 @@
+.obr-page { padding: .75rem 1rem; overflow: auto; }
+.obr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; }
+.obr-card { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: .9rem; display: flex; flex-direction: column; gap: .7rem; }
+.obr-card--enproduccion { border-color: #f59e0b; }
+.obr-card header { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; font-size: 1.05rem; }
+.obr-card header span { color: #64748b; font-size: .9rem; }
+.obr-card header em { margin-left: auto; font-style: normal; font-size: .85rem; background: #e2e8f0; padding: .1rem .6rem; border-radius: 999px; }
+.obr-linea { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .4rem 0; border-top: 1px solid #eef1f5; }
+.obr-nombre { font-size: 1.1rem; font-weight: 600; }
+.obr-nombre small { display: block; font-weight: 400; color: #64748b; font-size: .8rem; }
+.obr-cant { display: flex; align-items: center; gap: .5rem; }
+.obr-cant output { min-width: 3.2rem; text-align: center; font-size: 1.5rem; font-weight: 700; }
+.obr-mas { width: 3rem; height: 3rem; font-size: 1.6rem; border-radius: 10px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
+.obr-card footer { display: flex; gap: .6rem; }
+.obr-btn { flex: 1; padding: .9rem; font-size: 1.1rem; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+.obr-btn--ok { background: #16a34a; color: #fff; border-color: transparent; font-weight: 700; }
+.obr-btn:disabled, .obr-mas:disabled { opacity: .55; cursor: default; }
