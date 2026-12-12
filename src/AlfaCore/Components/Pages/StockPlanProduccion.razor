@@ -5,6 +5,7 @@
 @using AlfaCore.Services
 @inject IProduccionPlanService Service
 @inject IProduccionOpService OpService
+@inject IProduccionSectorService SectorService
 @inject IPageHeaderService PageHeader
 @inject IAppUiOperationService UiOps
 @inject ISessionService Sessions
@@ -21,9 +22,14 @@
         <label>Pedidos de los próximos <input type="number" min="0" max="30" class="planprod-n" @bind="_filtro.DiasAnticipo" /> días</label>
         <label class="planprod-check"><input type="checkbox" @bind="_filtro.UsaVentaEsperada" /> Sumar venta esperada</label>
         <label>últimas <input type="number" min="1" max="52" class="planprod-n" @bind="_filtro.SemanasVentaEsperada" /> semanas</label>
-        <input type="search" class="planprod-sector" placeholder="Sector (opcional)" @bind="_filtro.Sector" />
+        <select class="planprod-sector" @bind="_filtro.Sector" @bind:after="CalcularAsync">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in _sectores) { <option value="@s">@s</option> }
+        </select>
         <button type="button" class="planprod-btn is-primary" @onclick="CalcularAsync" disabled="@_busy">Calcular</button>
     </div>
+
+    <ProduccionSectoresPanel AlGuardar="SectoresGuardadosAsync" />
 
     @foreach (var aviso in _plan?.Avisos ?? []) { <p class="planprod-aviso">@aviso</p> }
 
@@ -47,7 +53,12 @@
                     {
                         <tr class="@(l.StockNegativo ? "is-neg" : "")">
                             <td>@l.Descripcion <small>@l.Articulo · @l.Unidad</small></td>
-                            <td><input type="text" class="planprod-sec" maxlength="40" @bind="l.Sector" @bind:after="() => Marcar(l)" /></td>
+                            <td>
+                                <select class="planprod-sec" @bind="l.SectorPropio" @bind:after="() => CambiarSector(l)">
+                                    <option value="">@(l.SectorRubro.Length == 0 ? "Sin sector" : $"{l.SectorRubro} (rubro)")</option>
+                                    @foreach (var s in OpcionesSector(l)) { <option value="@s">@s</option> }
+                                </select>
+                            </td>
                             <td class="num">@Num(l.Pedidos)</td><td class="num">@Num(l.VentaEsperada)</td><td class="num">@Num(l.Minimo)</td>
                             <td class="num @(l.StockNegativo ? "neg" : "")">@Num(l.Stock)</td><td class="num">@Num(l.OpPendientes)</td>
                             <td class="num">@Num(l.Necesidad)</td>
@@ -97,6 +108,7 @@
     private readonly CancellationTokenSource _lifetime = new();
     private ProduccionPlanFiltro _filtro = new();
     private ProduccionPlan? _plan;
+    private IReadOnlyList<string> _sectores = [];
     private readonly Dictionary<string, ProduccionPlanLinea> _modificados = new();
     private AppUiMessage? _feedback;
     private bool _busy;
@@ -114,6 +126,7 @@
     {
         var d = await UiOps.RunAsync(() => Service.GetDefaultsAsync(_lifetime.Token), "Plan de producción", _lifetime.Token);
         if (d.Success && d.Value is { } v) _filtro = v; else _feedback = d.Feedback;
+        await CargarSectoresAsync();
         await CalcularAsync();
     }
 
@@ -121,7 +134,7 @@
     {
         if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
         _baseInicial = Sessions.GetActiveSession()?.BaseId;
-        _ = InvokeAsync(async () => { _plan = null; _modificados.Clear(); await CalcularAsync(); });
+        _ = InvokeAsync(async () => { _plan = null; _modificados.Clear(); _filtro.Sector = ""; await CargarSectoresAsync(); await CalcularAsync(); });
     }
 
     private async Task CalcularAsync()
@@ -140,6 +153,27 @@
     }
 
     private void Marcar(ProduccionPlanLinea l) => _modificados[l.Articulo] = l;
+
+    private void CambiarSector(ProduccionPlanLinea l)
+    {
+        l.Sector = ProduccionSectorCalculo.Efectivo(l.SectorPropio, l.SectorRubro);
+        Marcar(l);
+    }
+
+    private IEnumerable<string> OpcionesSector(ProduccionPlanLinea l)
+        => l.SectorPropio.Length == 0 || _sectores.Contains(l.SectorPropio, StringComparer.CurrentCultureIgnoreCase) ? _sectores : _sectores.Append(l.SectorPropio);
+
+    private async Task CargarSectoresAsync()
+    {
+        var r = await UiOps.RunAsync(() => SectorService.GetSectoresAsync(_lifetime.Token), "Sectores de producción", _lifetime.Token);
+        if (r.Success) _sectores = r.Value!; else _feedback = r.Feedback;
+    }
+
+    private async Task SectoresGuardadosAsync()
+    {
+        await CargarSectoresAsync();
+        await CalcularAsync();
+    }
 
     private async Task CopiarFaltantesAsync()
     {
@@ -166,7 +200,7 @@
     private async Task GuardarTandasAsync()
     {
         _busy = true; StateHasChanged();
-        var items = _modificados.Values.Select(l => new ProduccionArticuloConfig { Articulo = l.Articulo, Tanda = l.Tanda, Sector = l.Sector }).ToList();
+        var items = _modificados.Values.Select(l => new ProduccionArticuloConfig { Articulo = l.Articulo, Tanda = l.Tanda, Sector = l.SectorPropio }).ToList();
         var r = await UiOps.RunAsync(() => Service.GuardarArticulosAsync(items, _lifetime.Token), "Guardar tandas y sectores", _lifetime.Token);
         _busy = false;
         if (r.Success) { _modificados.Clear(); _feedback = null; } else _feedback = r.Feedback;

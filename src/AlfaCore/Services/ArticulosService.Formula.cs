@@ -24,7 +24,12 @@ public sealed partial class ArticulosService
                 return new ArticuloFormulaDto();
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            return await LeerFormulaAsync(cn, null, normalizado, token);
+            var formula = await LeerFormulaAsync(cn, null, normalizado, token);
+            var (propio, delRubro) = await ProduccionSectorService.LeerDeArticuloAsync(cn, normalizado, token);
+            formula.SectorProduccion = propio;
+            formula.SectorDelRubro = delRubro;
+            formula.SectoresDisponibles = await ProduccionSectorService.LeerSectoresAsync(cn, null, token);
+            return formula;
         }, "No se pudo cargar la fórmula del artículo.", ct);
 
     /// <summary>Fórmula guardada de un artículo con cada insumo y tarea ya valuados (editor y cascada).</summary>
@@ -339,6 +344,9 @@ public sealed partial class ArticulosService
                     t.Segundos
                 }, tx, cancellationToken: ct));
         }
+
+        if (formula.SectorProduccion is { } sector)
+            await ProduccionSectorService.GuardarDeArticuloAsync(cn, tx, codigoProducto, sector, ct);
 
         var costo = formula.CostoInsumos;
         var sets = new List<string>();

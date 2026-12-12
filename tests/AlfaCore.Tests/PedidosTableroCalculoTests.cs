@@ -36,6 +36,28 @@ public sealed class PedidosTableroCalculoTests
     }
 
     [Fact]
+    public void UnPedidoAtrasadoSigueEnLaColumnaDeSuEstado()
+    {
+        var p = new PedidoTablero { EstadoGuardado = PedidoEstado.Planificado, Estado = PedidoEstado.Atrasado };
+        Assert.Equal(PedidoEstado.Planificado, PedidosTableroCalculo.Columna(p));
+        p.Anulada = true;
+        Assert.Equal(PedidoEstado.Entregado, PedidosTableroCalculo.Columna(p));
+    }
+
+    [Theory]
+    [InlineData("100700000007X", "1007-0007")]
+    [InlineData("ABC", "ABC")]
+    public void NumeroCortoDelPedido(string id, string esperado)
+        => Assert.Equal(esperado, PedidosTableroCalculo.NumeroCorto(id));
+
+    [Theory]
+    [InlineData("1", "")]
+    [InlineData("u", "")]
+    [InlineData("KG", "KG")]
+    public void UnidadQueSeMuestra(string unidad, string esperado)
+        => Assert.Equal(esperado, PedidosTableroCalculo.UnidadVisible(unidad));
+
+    [Fact]
     public void SaldoYUnidadesDelPedido()
     {
         var p = new PedidoTablero { Importe = 1000m, Anticipo = 1500m, Lineas = [new() { Cantidad = 2 }, new() { Cantidad = 1.5m }] };

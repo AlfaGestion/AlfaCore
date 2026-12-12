@@ -15,7 +15,10 @@ public sealed class ProduccionPlanLinea
     public string Articulo { get; set; } = "";
     public string Descripcion { get; set; } = "";
     public string Unidad { get; set; } = "";
+    /// <summary>Sector que vale para el plan: el propio del artículo o, si no tiene, el de su rubro.</summary>
     public string Sector { get; set; } = "";
+    public string SectorPropio { get; set; } = "";
+    public string SectorRubro { get; set; } = "";
     public decimal Pedidos { get; set; }
     public decimal VentaEsperada { get; set; }
     public decimal Minimo { get; set; }

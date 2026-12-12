@@ -34,6 +34,15 @@ mismo día, porque las fechas de la prueba son «hoy».
 | 1 | | |
 | 32 | | |
 
+## 0 bis. Sectores
+
+En **Stock → Plan de producción**, abrí «Sectores de producción».
+
+- [ ] Cargar la lista (por ejemplo `Panadería; Sándwiches`), asignar un sector a los rubros de 224, 68, 1 y 32 y guardar.
+- [ ] El plan muestra el sector de cada artículo como «(rubro)» y el filtro de arriba funciona.
+- [ ] Cambiar el sector de un artículo en su solapa **Fórmula**: el plan lo respeta.
+- [ ] En Preparación de pedidos, elegir un sector: quedan solo sus pedidos y renglones. En el Obrador aparecen los botones de sector.
+
 ## 1. Pedidos
 
 Cargá tres **notas de pedido (NP)** en el punto de venta, **todas con entrega hoy**:
@@ -44,9 +53,10 @@ Cargá tres **notas de pedido (NP)** en el punto de venta, **todas con entrega h
 | B | hoy 23:30 | 2,5 kg × 68 · 3 kg × 1 · 10 × 32 |
 | C | hoy, una hora que ya pasó | 4 × 224 |
 
-En **Ventas → Pedidos** (`/ventas/pedidos`):
+En **Ventas → Preparación de pedidos** (`/ventas/pedidos`):
 
-- [ ] A y B aparecen en **Nuevo**; C en **Atrasado**.
+- [ ] Los tres aparecen en **Nuevo**; C con la marca roja **Atrasado**.
+- [ ] Arrastrar B a **Planificado** y devolverlo. Marcar A y B y moverlos juntos con los botones de arriba.
 - [ ] La tarjeta muestra cliente, entrega, artículos y total (y seña y saldo si cargaste seña).
 - [ ] Pasar A a **Planificado** con una nota: cambia de columna y queda en el historial con usuario y hora.
 - [ ] El pedido sigue igual en el punto de venta (el estado no modifica el comprobante).
@@ -125,7 +135,7 @@ ORDER BY FECHA DESC;
 
 ## 5. Pedido listo y anulación
 
-- [ ] En Pedidos, pasar A a **Listo**. No se envía WhatsApp (el aviso viene apagado).
+- [ ] En Preparación de pedidos, pasar A a **Listo**. No se envía WhatsApp (el aviso viene apagado).
 - [ ] En el plan (Fecha = hoy), 224 baja a **4** pedidos (los de C): los pedidos Listos no se vuelven a producir.
   Que siga proponiendo lo de B y C es correcto mientras el stock siga negativo.
 - [ ] Generar órdenes otra vez y **Anular** una: no genera movimiento de stock y deja de contar como OP pendiente.

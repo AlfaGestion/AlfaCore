@@ -18,7 +18,18 @@
     else if (_ops is null || _ops.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay producción pendiente" Message="Cuando se genere una orden desde el Plan de producción aparece acá." /> }
     else
     {
-        @foreach (var grupo in _ops.GroupBy(x => x.Cabecera.Fecha.Date > DateTime.Today).OrderBy(g => g.Key))
+        @if (Sectores.Count > 1 || !string.IsNullOrEmpty(Sector))
+        {
+            <div class="obr-sectores">
+                <button type="button" class="obr-btn @(string.IsNullOrEmpty(Sector) ? "is-on" : "")" @onclick='() => ElegirSector("")'>Todos</button>
+                @foreach (var s in Sectores)
+                {
+                    <button type="button" class="obr-btn @(string.Equals(Sector, s, StringComparison.CurrentCultureIgnoreCase) ? "is-on" : "")" @onclick="() => ElegirSector(s)">@s</button>
+                }
+            </div>
+        }
+        @if (!Visibles.Any()) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay producción pendiente para ese sector" /> }
+        @foreach (var grupo in Visibles.GroupBy(x => x.Cabecera.Fecha.Date > DateTime.Today).OrderBy(g => g.Key))
         {
         <h2 class="obr-grupo">@(grupo.Key ? $"Para mañana · {DateTime.Today.AddDays(1):dd/MM}" : "Para hoy y atrasadas")</h2>
         <div class="obr-grid">
@@ -59,6 +70,16 @@
     /// <summary>Cantidades ajustadas, por orden y artículo: el mismo artículo puede estar en la orden de hoy y en la de mañana.</summary>
     private readonly Dictionary<(int IdOp, string Articulo), decimal> _reales = new();
     private List<OpDetalle>? _ops;
+
+    /// <summary>Va en la dirección (?sector=Panadería) para que cada tablet guarde en favoritos el suyo.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "sector")] public string? Sector { get; set; }
+
+    private List<string> Sectores => (_ops ?? []).Select(x => x.Cabecera.Sector).Where(x => x.Length > 0)
+        .Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x).ToList();
+
+    private IEnumerable<OpDetalle> Visibles => (_ops ?? []).Where(x => string.IsNullOrEmpty(Sector) || string.Equals(x.Cabecera.Sector, Sector, StringComparison.CurrentCultureIgnoreCase));
+
+    private void ElegirSector(string sector) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("sector", sector.Length == 0 ? null : sector), replace: true);
     private AppUiMessage? _feedback;
     private bool _busy;
     private bool _disposed;

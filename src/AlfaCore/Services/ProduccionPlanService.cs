@@ -51,13 +51,16 @@ public sealed class ProduccionPlanService(
 
             var tieneConfig = await ExisteAsync(cn, "dbo.PROD_ARTICULO", token);
             var tieneEstado = await ExisteAsync(cn, "dbo.PROD_PEDIDO_ESTADO", token);
+            var tieneRubros = await ExisteAsync(cn, "dbo.PROD_RUBRO_SECTOR", token);
             var articulos = (await cn.QueryAsync<ProduccionPlanLinea>(new CommandDefinition($"""
                 SELECT LTRIM(RTRIM(a.IDARTICULO)) AS Articulo, LTRIM(RTRIM(ISNULL(a.DESCRIPCION, ''))) AS Descripcion,
                        LTRIM(RTRIM(ISNULL(a.IDUNIDAD, ''))) AS Unidad,
                        CONVERT(decimal(18,4), ISNULL(a.PUNTOPEDIDO, 0)) AS Minimo,
-                       {(tieneConfig ? "CONVERT(decimal(18,4), ISNULL(p.Tanda, 0)) AS Tanda, LTRIM(RTRIM(ISNULL(p.Sector, N''))) AS Sector" : "CONVERT(decimal(18,4), 0) AS Tanda, N'' AS Sector")}
+                       {(tieneConfig ? "CONVERT(decimal(18,4), ISNULL(p.Tanda, 0)) AS Tanda, LTRIM(RTRIM(ISNULL(p.Sector, N''))) AS SectorPropio" : "CONVERT(decimal(18,4), 0) AS Tanda, N'' AS SectorPropio")},
+                       {(tieneRubros ? "LTRIM(RTRIM(ISNULL(rs.Sector, N'')))" : "N''")} AS SectorRubro
                 FROM dbo.V_MA_ARTICULOS a
                 {(tieneConfig ? "LEFT JOIN dbo.PROD_ARTICULO p ON LTRIM(RTRIM(p.Articulo)) = LTRIM(RTRIM(a.IDARTICULO))" : "")}
+                {(tieneRubros ? "LEFT JOIN dbo.PROD_RUBRO_SECTOR rs ON LTRIM(RTRIM(rs.Rubro)) = LTRIM(RTRIM(a.IDRUBRO))" : "")}
                 WHERE UPPER(LTRIM(RTRIM(ISNULL(a.PROCEDENCIA, '')))) = 'PRODUCCION' AND ISNULL(a.SUSPENDIDO, 0) = 0
                 ORDER BY a.DESCRIPCION;
                 """, commandTimeout: 60, cancellationToken: token))).AsList();
@@ -66,6 +69,7 @@ public sealed class ProduccionPlanService(
                 plan.Avisos.Add("No hay artículos con la marca de producción. Marcá en la Fórmula del artículo «Artículo de producción» para que entren al plan.");
                 return plan;
             }
+            foreach (var a in articulos) a.Sector = ProduccionSectorCalculo.Efectivo(a.SectorPropio, a.SectorRubro);
             if (filtro.Sector.Trim().Length > 0)
                 articulos = articulos.Where(x => string.Equals(x.Sector, filtro.Sector.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
             var ids = articulos.Select(x => x.Articulo).ToArray();

@@ -28,24 +28,41 @@ public static class PedidosTableroCalculo
     {
         PedidoEstado.Nuevo => "Nuevo",
         PedidoEstado.Planificado => "Planificado",
-        PedidoEstado.EnProduccion => "En producción",
+        PedidoEstado.EnProduccion => "En preparación",
         PedidoEstado.Listo => "Listo",
         PedidoEstado.Entregado => "Entregado",
         PedidoEstado.Atrasado => "Atrasado",
         _ => "Anulado"
     };
 
-    /// <summary>Orden de las columnas del tablero.</summary>
-    public static int Orden(PedidoEstado e) => e switch
+    /// <summary>
+    /// Columna del tablero donde va el pedido. Atrasado no es una columna sino una marca en la tarjeta, para que un
+    /// pedido vencido se pueda seguir moviendo de Nuevo a Planificado, En preparación o Listo.
+    /// Los anulados comparten columna con los entregados.
+    /// </summary>
+    public static PedidoEstado Columna(PedidoTablero p)
     {
-        PedidoEstado.Atrasado => 0,
-        PedidoEstado.Nuevo => 1,
-        PedidoEstado.Planificado => 2,
-        PedidoEstado.EnProduccion => 3,
-        PedidoEstado.Listo => 4,
-        PedidoEstado.Entregado => 5,
-        _ => 6
-    };
+        if (p.Anulada || p.Finalizada) return PedidoEstado.Entregado;
+        return EsEstadoManual(p.EstadoGuardado) ? p.EstadoGuardado : PedidoEstado.Nuevo;
+    }
+
+    /// <summary>Número corto para la tarjeta: "1007-0007" a partir de sucursal(4) + número(8) + letra.</summary>
+    public static string NumeroCorto(string idComprobante)
+    {
+        var id = (idComprobante ?? "").Trim();
+        return id.Length == 13 && long.TryParse(id.AsSpan(4, 8), out var numero) ? $"{id[..4]}-{numero:0000}" : id;
+    }
+
+    /// <summary>Unidad a mostrar junto a la cantidad: se omiten los códigos numéricos y la unidad suelta.</summary>
+    public static string UnidadVisible(string unidad)
+    {
+        var u = (unidad ?? "").Trim();
+        return u.Length == 0 || u.All(char.IsDigit) || u.Equals("u", StringComparison.OrdinalIgnoreCase) || u.Equals("un", StringComparison.OrdinalIgnoreCase) ? "" : u;
+    }
+
+    /// <summary>Renglones que produce el sector elegido; sin sector elegido, todos.</summary>
+    public static IEnumerable<PedidoLineaTablero> LineasDeSector(PedidoTablero p, string sector)
+        => sector.Length == 0 ? p.Lineas : p.Lineas.Where(l => l.Sectores.Contains(sector, StringComparer.CurrentCultureIgnoreCase));
 
     /// <summary>Tope de pedidos que trae el tablero por consulta.</summary>
     public const int MaxPedidos = 300;

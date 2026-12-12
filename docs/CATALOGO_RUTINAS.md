@@ -988,6 +988,30 @@ Criterio aplicado:
 - Datos que usa: `IProduccionOpService`.
 - Observaciones: `/stock/obrador`; permiso `D80-PRODOP`; fase 5 de `docs/produccion/PLAN.md`.
 
+### ProduccionSectorService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionSectorService.cs`
+- Propósito: sectores de producción (lista, sector por rubro y excepción por artículo) para el plan, el tablero de pedidos y la fórmula.
+- Datos que usa: `TA_CONFIGURACION` (`PROD_SECTORES`, `COMBOS-RUBROS`), `PROD_RUBRO_SECTOR`, `PROD_ARTICULO`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `v_ta_rubros`.
+- Observaciones: update `2026-12-12-001`; el sector del artículo manda sobre el del rubro.
+
+### ProduccionSectorCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionSectorCalculo.cs`
+- Propósito: lee la lista de sectores y resuelve el sector que vale para un artículo.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionSectorCalculoTests.cs`.
+
+### ProduccionSectoresPanel
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/ProduccionSectoresPanel.razor`
+- Propósito: configurar la lista de sectores y el sector de cada rubro desde el Plan de producción.
+- Datos que usa: `IProduccionSectorService`.
+- Observaciones: guardar requiere el permiso `D80-PRODPLAN`.
+
 ### PedidoListoAvisoService
 
 - Tipo: Service

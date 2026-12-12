@@ -38,46 +38,62 @@ public sealed class PedidosTableroService(
                        LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), c.OBSERVACIONES), N''))) AS Observaciones,
                        CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada, CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.TC)) = 'NP' AND ISNULL(c.IDCOMPLEMENTO, 0) = 0 AND ISNULL(c.BLOQUEADA, 0) = 0
-                  AND (@Cerrados = 1 OR (ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0))
-                  AND (@Desde IS NULL OR COALESCE(c.FECHAENTREGA, c.FECHA) >= @Desde)
-                  AND (@Hasta IS NULL OR COALESCE(c.FECHAENTREGA, c.FECHA) < DATEADD(day, 1, @Hasta))
+                WHERE c.TC = 'NP' AND ISNULL(c.IDCOMPLEMENTO, 0) = 0 AND ISNULL(c.BLOQUEADA, 0) = 0
+                  AND (
+                        (c.FINALIZADA = 1 AND ISNULL(c.ANULADA, 0) = 0 AND c.FECHAFINALIZACION >= @Hoy)
+                     OR (    (@Cerrados = 1 OR (ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0))
+                         AND (@Desde IS NULL OR COALESCE(c.FECHAENTREGA, c.FECHA) >= @Desde)
+                         AND (@Hasta IS NULL OR COALESCE(c.FECHAENTREGA, c.FECHA) < DATEADD(day, 1, @Hasta)))
+                      )
                   AND (@Texto = N'' OR c.NOMBRE LIKE N'%' + @Texto + N'%' OR LTRIM(RTRIM(c.IDCOMPROBANTE)) LIKE N'%' + @Texto + N'%'
                        OR LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) = @Texto)
                 ORDER BY COALESCE(c.FECHAENTREGA, c.FECHA), c.ID;
-                """, new { Cerrados = cerrados, Desde = filtro.Desde?.Date, Hasta = filtro.Hasta?.Date, Texto = texto }, commandTimeout: 60, cancellationToken: token))).AsList();
+                """, new { Cerrados = cerrados, Hoy = DateTime.Today, Desde = filtro.Desde?.Date, Hasta = filtro.Hasta?.Date, Texto = texto }, commandTimeout: 60, cancellationToken: token))).AsList();
 
             var recortado = cabeceras.Count > PedidosTableroCalculo.MaxPedidos;
             if (recortado) cabeceras.RemoveAt(cabeceras.Count - 1);
-            if (cabeceras.Count == 0) return new PedidosTablero();
+            if (cabeceras.Count == 0) return new PedidosTablero { PuedePlanificar = await TieneAccesoAsync(cn, ProduccionPlanService.MenuKey, token) };
 
-            var comprobantes = cabeceras.Select(x => x.IdComprobante).Distinct().ToArray();
-            var lineas = (await cn.QueryAsync<(string IdComprobante, string Articulo, string Descripcion, decimal Cantidad, string Unidad)>(new CommandDefinition("""
-                SELECT LTRIM(RTRIM(i.IDCOMPROBANTE)), LTRIM(RTRIM(ISNULL(i.IDARTICULO, ''))), LTRIM(RTRIM(ISNULL(i.DESCRIPCION, ''))),
+            var ids = cabeceras.Select(x => x.Id).ToArray();
+            // Se cruza por el ID del pedido y columna contra columna (sin funciones), para que SQL Server use índices.
+            var lineas = (await cn.QueryAsync<(int IdCpte, string Articulo, string Descripcion, decimal Cantidad, string Unidad)>(new CommandDefinition("""
+                SELECT c.ID, LTRIM(RTRIM(ISNULL(i.IDARTICULO, ''))), LTRIM(RTRIM(ISNULL(i.DESCRIPCION, ''))),
                        CONVERT(decimal(18,4), ISNULL(i.CANTIDAD, 0)), LTRIM(RTRIM(ISNULL(a.IDUNIDAD, '')))
-                FROM dbo.V_MV_CPTEINSUMOS i
+                FROM dbo.V_MV_CPTE c
+                INNER JOIN dbo.V_MV_CPTEINSUMOS i ON i.TC = c.TC AND i.IDCOMPROBANTE = c.IDCOMPROBANTE
                 LEFT JOIN dbo.V_MA_ARTICULOS a ON a.IDARTICULO = i.IDARTICULO
-                WHERE LTRIM(RTRIM(i.TC)) = 'NP' AND ISNULL(i.IDCOMPLEMENTO, 0) = 0 AND LTRIM(RTRIM(i.IDCOMPROBANTE)) IN @Ids
-                ORDER BY i.IDCOMPROBANTE, ISNULL(i.SECUENCIA, 0), i.ID;
-                """, new { Ids = comprobantes }, commandTimeout: 60, cancellationToken: token)))
-                .ToLookup(x => x.IdComprobante);
+                WHERE c.ID IN @Ids AND ISNULL(i.IDCOMPLEMENTO, 0) = 0
+                ORDER BY c.ID, ISNULL(i.SECUENCIA, 0), i.ID;
+                """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token)))
+                .ToLookup(x => x.IdCpte);
 
-            var estados = await EstadosGuardadosAsync(cn, cabeceras.Select(x => x.Id).ToArray(), token);
+            var estados = await EstadosGuardadosAsync(cn, ids, token);
+            var anticipos = new Dictionary<int, decimal>();
+            try
+            {
+                anticipos = await NotaPedidoAnticipo.TotalesAsync(cn, cabeceras.Where(x => !x.Anulada && !x.Finalizada).Select(x => x.Id).ToArray(), token);
+            }
+            catch (SqlException ex)
+            {
+                // Sin las señas el tablero sigue sirviendo: no se corta, pero queda registrado.
+                await events.LogErrorAsync(Modulo, "Anticipos", ex, "No se pudieron leer las señas del tablero de pedidos.", ct: token);
+            }
+
+            var sectores = await ProduccionSectorService.PorArticuloAsync(cn, lineas.SelectMany(g => g).Select(x => x.Articulo).Where(x => x.Length > 0).Distinct().ToArray(), token);
             var ahora = DateTime.Now;
             foreach (var p in cabeceras)
             {
-                p.Lineas = lineas[p.IdComprobante].Select(x => new PedidoLineaTablero { Articulo = x.Articulo, Descripcion = x.Descripcion, Cantidad = x.Cantidad, Unidad = x.Unidad }).ToList();
+                p.Lineas = lineas[p.Id].Select(x => new PedidoLineaTablero { Articulo = x.Articulo, Descripcion = x.Descripcion, Cantidad = x.Cantidad, Unidad = x.Unidad, Sectores = sectores.GetValueOrDefault(x.Articulo) ?? [] }).ToList();
                 p.EstadoGuardado = estados.TryGetValue(p.Id, out var e) ? e : PedidoEstado.Nuevo;
                 p.Estado = PedidosTableroCalculo.EstadoVisible(p.Anulada, p.Finalizada, p.EstadoGuardado, p.FechaEntrega, ahora);
-                if (p.Anulada || p.Finalizada) continue;
-                try
-                {
-                    var a = await NotaPedidoAnticipo.LeerAsync(cn, null, p.IdComprobante, token);
-                    p.Anticipo = a?.TotalAnticipos ?? 0m;
-                }
-                catch (SqlException) { /* sin anticipo visible: no se corta el tablero */ }
+                p.Anticipo = anticipos.GetValueOrDefault(p.Id);
             }
-            return new PedidosTablero { Pedidos = cabeceras, Recortado = recortado };
+            return new PedidosTablero
+            {
+                Pedidos = cabeceras, Recortado = recortado,
+                PuedePlanificar = await TieneAccesoAsync(cn, ProduccionPlanService.MenuKey, token),
+                Sectores = await ProduccionSectorService.LeerSectoresAsync(cn, null, token)
+            };
         }, ct);
 
     public Task<IReadOnlyList<PedidoEstadoHistorial>> GetHistorialAsync(int idCpte, CancellationToken ct = default)
@@ -135,27 +151,31 @@ public sealed class PedidosTableroService(
         return filas.ToDictionary(x => x.IdCpte, x => Enum.IsDefined(typeof(PedidoEstado), x.Estado) ? (PedidoEstado)x.Estado : PedidoEstado.Nuevo);
     }
 
+    /// <summary>Tiene la tarea, o es un usuario sin ninguna restricción cargada (ve todo).</summary>
+    private async Task<bool> TieneAccesoAsync(SqlConnection cn, string clave, CancellationToken ct)
+    {
+        if (await permissions.HasAccessAsync(clave, ct)) return true;
+        var user = appUserSession.GetCurrentUserName().Trim();
+        var system = appUserSession.CurrentUser?.SystemCode ?? string.Empty;
+        return await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.TA_TAREAS
+                WHERE UPPER(LTRIM(RTRIM(USUARIO)))=UPPER(@Usuario) AND UPPER(LTRIM(RTRIM(SISTEMA)))=UPPER(@Sistema) AND ISNULL(TAREA,'')<>'')
+                OR EXISTS(SELECT 1 FROM dbo.ALFACORE_TAREAS_WEB
+                WHERE UPPER(LTRIM(RTRIM(USUARIO)))=UPPER(@Usuario) AND UPPER(LTRIM(RTRIM(SISTEMA)))=UPPER(@Sistema) AND ISNULL(Clave,'')<>'')
+                THEN 1 ELSE 0 END;
+            """, new { Usuario = user, Sistema = system }, commandTimeout: 5, cancellationToken: ct)) == 0;
+    }
+
     private async Task<T> EjecutarAsync<T>(string accion, Func<SqlConnection, CancellationToken, Task<T>> operacion, CancellationToken ct)
     {
         if (!TenantDataAccessGuard.TryGetAuthorizedSession(sessionService, appUserSession, out _))
             throw new CargaComprobantesReglaException("Ingresá con un usuario autorizado en la base activa.");
-        var user = appUserSession.GetCurrentUserName().Trim();
-        var system = appUserSession.CurrentUser?.SystemCode ?? string.Empty;
         try
         {
             await using var cn = new SqlConnection(sessionService.GetConnectionString());
             await cn.OpenAsync(ct);
-            if (!await permissions.HasAccessAsync(MenuKey, ct))
-            {
-                var restringido = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
-                    SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.TA_TAREAS
-                        WHERE UPPER(LTRIM(RTRIM(USUARIO)))=UPPER(@Usuario) AND UPPER(LTRIM(RTRIM(SISTEMA)))=UPPER(@Sistema) AND ISNULL(TAREA,'')<>'')
-                        OR EXISTS(SELECT 1 FROM dbo.ALFACORE_TAREAS_WEB
-                        WHERE UPPER(LTRIM(RTRIM(USUARIO)))=UPPER(@Usuario) AND UPPER(LTRIM(RTRIM(SISTEMA)))=UPPER(@Sistema) AND ISNULL(Clave,'')<>'')
-                        THEN 1 ELSE 0 END;
-                    """, new { Usuario = user, Sistema = system }, commandTimeout: 5, cancellationToken: ct));
-                if (restringido != 0) throw new CargaComprobantesReglaException("Tu usuario no tiene acceso al tablero de pedidos.");
-            }
+            if (!await TieneAccesoAsync(cn, MenuKey, ct))
+                throw new CargaComprobantesReglaException("Tu usuario no tiene acceso a la preparación de pedidos.");
             return await operacion(cn, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

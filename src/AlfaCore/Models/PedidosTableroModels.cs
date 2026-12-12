@@ -18,6 +18,8 @@ public sealed class PedidoLineaTablero
     public string Descripcion { get; set; } = "";
     public decimal Cantidad { get; set; }
     public string Unidad { get; set; } = "";
+    /// <summary>Sectores que producen este renglón (un combo puede tener varios).</summary>
+    public IReadOnlyList<string> Sectores { get; set; } = [];
 }
 
 public sealed class PedidoTablero
@@ -65,4 +67,8 @@ public sealed class PedidosTablero
     public IReadOnlyList<PedidoTablero> Pedidos { get; set; } = [];
     /// <summary>true si había más pedidos que el tope y se mostraron solo los primeros.</summary>
     public bool Recortado { get; set; }
+    /// <summary>El usuario tiene acceso al Plan de producción (para ofrecer el botón).</summary>
+    public bool PuedePlanificar { get; set; }
+    /// <summary>Sectores de producción definidos, para filtrar.</summary>
+    public IReadOnlyList<string> Sectores { get; set; } = [];
 }
