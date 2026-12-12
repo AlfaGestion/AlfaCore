@@ -1,0 +1,167 @@
+# Guía de prueba: Producción (LANUEVA_PRUEBAS)
+
+Ruta web: `LANUEVA/4290`. Fórmulas relevadas el 03/12/2026. Marcá cada casilla si sale bien; si falla, anotá qué pasó
+(con captura y código de incidente) y seguí con el caso siguiente.
+
+Se prueba el circuito **pedido → plan → orden → confirmación → stock**. Hacé los bloques en orden y todos el
+mismo día, porque las fechas de la prueba son «hoy».
+
+## Artículos
+
+| Código | Artículo | Fórmula (por unidad) |
+|---|---|---|
+| 224 | Triples Jamón y Queso | 0,5 ft pan inglés · 13,85 gr mayonesa · 30,31 gr queso · 22,29 gr jamón |
+| 68 | Chipá Queso x kg | 0,652 kg premezcla · 0,034 kg queso · 2,7 huevos |
+| 1 | Pan Francés x kg | 4,28 gr levadura · 0,86 kg harina · 11,21 gr sal |
+| 32 | Pan de Viena x u | 0,16 kg masa de Viena (la masa tiene fórmula propia) |
+
+## 0. Preparación
+
+- [ ] **Versión:** el servidor de prueba tiene la última versión y la aplicación arrancó sin errores de actualización
+  (scripts `2026-12-11-004` a `007`). El bloque 6 necesita además el commit de la fase 6.
+- [ ] **Permisos del usuario:** Pedidos (`D60-PEDIDOS`), Plan (`D80-PRODPLAN`), Órdenes (`D80-PRODOP`),
+  **Movimientos de stock** (`D80-MOVSTOCK`, sin él no se puede confirmar) y Artículos.
+- [ ] **Marcar los 4 artículos:** Artículos → ficha → Fórmula → tildar **«Artículo de producción»** → guardar.
+  Anotá cuáles ya estaban tildados, para dejar todo como estaba (bloque 8).
+  *Mientras estén marcados, al venderlos no se descuentan sus insumos.*
+- [ ] **Stock inicial:** anotá el stock actual de los 4 (Stock → reportes, o la columna Stock del plan).
+  Se espera que sea negativo; el plan lo toma como 0. Si alguno es positivo, restalo de lo esperado.
+
+| Artículo | Stock antes | Stock después (bloque 4) |
+|---|---|---|
+| 224 | | |
+| 68 | | |
+| 1 | | |
+| 32 | | |
+
+## 1. Pedidos
+
+Cargá tres **notas de pedido (NP)** en el punto de venta, **todas con entrega hoy**:
+
+| Pedido | Entrega | Artículos |
+|---|---|---|
+| A | hoy 23:00 | 10 × 224 |
+| B | hoy 23:30 | 2,5 kg × 68 · 3 kg × 1 · 10 × 32 |
+| C | hoy, una hora que ya pasó | 4 × 224 |
+
+En **Ventas → Pedidos** (`/ventas/pedidos`):
+
+- [ ] A y B aparecen en **Nuevo**; C en **Atrasado**.
+- [ ] La tarjeta muestra cliente, entrega, artículos y total (y seña y saldo si cargaste seña).
+- [ ] Pasar A a **Planificado** con una nota: cambia de columna y queda en el historial con usuario y hora.
+- [ ] El pedido sigue igual en el punto de venta (el estado no modifica el comprobante).
+
+## 2. Plan de producción
+
+**Stock → Plan de producción** (`/stock/plan-produccion`). Poné **Fecha = hoy** (viene mañana), **destildá «Sumar venta
+esperada»** y tocá **Calcular**. Así la cuenta es exacta.
+
+- [ ] Aparece el aviso de stock negativo y el de que no hay mínimos cargados.
+
+| Artículo | Pedidos | A producir (sin tanda) | OK |
+|---|---|---|---|
+| 224 | 14 | 14 | ☐ |
+| 68 | 2,5 | 3 (redondea a entero) | ☐ |
+| 1 | 3 | 3 | ☐ |
+| 32 | 10 | 10 | ☐ |
+
+Cargá **tanda** 6 en 224 y 0,5 en 68, **sector** `Sandwicheria` en 224 y `Panaderia` en los otros tres. Tocá
+**Guardar tandas y sectores** y **Recalcular propuesta con las tandas**.
+
+- [ ] A producir: **224 = 18**, **68 = 2,5**, 1 = 3, 32 = 10.
+- [ ] Materias primas:
+
+| Insumo | Necesario |
+|---|---|
+| Pan inglés | 9 ft |
+| Mayonesa | 249,3 gr |
+| Queso barra | 545,58 gr |
+| Jamón cocido | 401,22 gr |
+| Premezcla pan de queso | 1,63 kg |
+| Queso dambo | 0,085 kg |
+| Huevos | 6,75 |
+| Levadura | 12,84 gr |
+| Harina | 2,58 kg |
+| Sal | 33,63 gr |
+| **Masa de Viena** (no la harina) | 1,6 kg |
+
+La pantalla redondea a dos decimales.
+
+- [ ] Al salir y volver a entrar (con Fecha = hoy), las tandas y sectores se conservan.
+- [ ] Tocar **Generar órdenes**: lleva a Órdenes de producción con **dos** órdenes, una por sector.
+- [ ] Volver al plan y calcular: la columna **OP pendientes** muestra lo generado y A producir queda en **0**.
+
+## 3. Órdenes de producción
+
+**Stock → Órdenes de producción** (`/stock/ordenes-produccion`).
+
+- [ ] Las dos órdenes están **Planificadas**, con sus artículos y materias primas.
+- [ ] **Imprimir hoja** imprime solo la orden elegida (mirá la vista previa).
+
+## 4. Obrador y confirmación
+
+**Stock → Obrador** (`/stock/obrador`), en la tablet si es posible. Muestra las órdenes abiertas hasta mañana, en dos grupos.
+
+- [ ] Se ven las dos órdenes bajo «Para hoy y atrasadas», con botones − y + cómodos para el dedo.
+- [ ] Generar en el plan una orden con fecha de mañana: aparece aparte, bajo «Para mañana». Ajustar una cantidad ahí
+  no cambia la de hoy. Anularla desde Órdenes.
+- [ ] En la de Sandwichería: **Empezar** → queda En producción.
+- [ ] Bajar 224 de 18 a **17** y tocar **Terminé**: la orden desaparece del obrador.
+- [ ] En Órdenes (destildar «Solo abiertas») figura **Confirmada**, con un comprobante **IR** y **sin** salida VS.
+- [ ] La de Panadería confirmarla desde Órdenes con **Confirmar producción**, sin cambiar cantidades.
+- [ ] Stock después = stock antes **+17** (224), **+2,5** (68), **+3** (1), **+10** (32). Anotalo en la tabla del bloque 0.
+- [ ] Alfa Gestión ve el movimiento IR en el stock de esos artículos.
+
+Consulta de control (solo lectura):
+
+```sql
+SELECT TOP 40 FECHA, LTRIM(RTRIM(TC)) AS TC, LTRIM(RTRIM(IDArticulo)) AS Articulo, CantidadUD
+FROM dbo.V_MV_STOCK
+WHERE LTRIM(RTRIM(TC)) IN ('IR','VS') AND ISNULL(Anulado,0) = 0 AND FECHA >= DATEADD(day, -1, GETDATE())
+ORDER BY FECHA DESC;
+```
+
+- [ ] Hay **una sola** fila IR por artículo (no se duplicó).
+
+## 5. Pedido listo y anulación
+
+- [ ] En Pedidos, pasar A a **Listo**. No se envía WhatsApp (el aviso viene apagado).
+- [ ] En el plan (Fecha = hoy), 224 baja a **4** pedidos (los de C): los pedidos Listos no se vuelven a producir.
+  Que siga proponiendo lo de B y C es correcto mientras el stock siga negativo.
+- [ ] Generar órdenes otra vez y **Anular** una: no genera movimiento de stock y deja de contar como OP pendiente.
+  Anulá las que sobren.
+
+## 6. Rendimiento y compras (fase 6)
+
+- [ ] Órdenes → **Ver rendimiento y merma** (Desde y Hasta = hoy): 224 planificado 18, real 17, diferencia −1, −5,6 %.
+  Las órdenes anuladas no cuentan.
+- [ ] Plan → **Copiar faltantes para Compras** y pegar en una planilla: código, descripción, cantidad y unidad.
+
+## 7. Descuento de materias primas (opcional)
+
+```sql
+UPDATE dbo.TA_CONFIGURACION SET VALOR = 'SI' WHERE CLAVE = 'PROD_DESCUENTA_INSUMOS';
+```
+
+Generá una orden solo con 68 (en el plan, A producir = 0 en el resto) y confirmala. Se espera **una** de estas dos:
+
+- [ ] Ingreso **IR** y salida **VS** con los insumos de la tabla del bloque 2 (proporcionales a la cantidad), o
+- [ ] No confirma y avisa que la unidad de la fórmula difiere de la del artículo. No es una falla: anotá qué insumos
+  nombra, porque hay que corregirlos antes de usar el descuento.
+
+Volver a `'NO'` con la misma sentencia.
+
+## 8. Dejar todo como estaba
+
+- [ ] Destildar «Artículo de producción» en los artículos que no lo tenían antes.
+- [ ] `PROD_DESCUENTA_INSUMOS` = `NO`.
+- [ ] Anular las órdenes abiertas y los tres pedidos de prueba.
+
+Los movimientos IR y VS de la prueba quedan en la base de prueba; si molestan, se anulan desde Movimientos de stock.
+
+## Aviso por WhatsApp (aparte)
+
+Requiere una plantilla de solo texto aprobada por Meta ({{1}} cliente, {{2}} pedido, {{3}} entrega). Con la plantilla:
+`PROD_WA_LISTO_PLANTILLA` = id, `PROD_WA_LISTO_PRUEBA` = tu celular y `PROD_AVISO_LISTO_WHATSAPP` = `SI`.
+
+- [ ] Al pasar un pedido a Listo llega el mensaje al celular de prueba con los tres datos.

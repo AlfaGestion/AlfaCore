@@ -18,8 +18,11 @@
     else if (_ops is null || _ops.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay producción pendiente" Message="Cuando se genere una orden desde el Plan de producción aparece acá." /> }
     else
     {
+        @foreach (var grupo in _ops.GroupBy(x => x.Cabecera.Fecha.Date > DateTime.Today).OrderBy(g => g.Key))
+        {
+        <h2 class="obr-grupo">@(grupo.Key ? $"Para mañana · {DateTime.Today.AddDays(1):dd/MM}" : "Para hoy y atrasadas")</h2>
         <div class="obr-grid">
-            @foreach (var d in _ops)
+            @foreach (var d in grupo)
             {
                 var c = d.Cabecera;
                 <article class="obr-card obr-card--@c.Estado.ToString().ToLowerInvariant()">
@@ -33,9 +36,9 @@
                         <div class="obr-linea">
                             <div class="obr-nombre">@l.Descripcion<small>Plan: @Num(l.CantidadPlan) @l.Unidad</small></div>
                             <div class="obr-cant">
-                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(l.Articulo, -1, l.CantidadPlan)">−</button>
-                                <output>@Num(_reales.GetValueOrDefault(l.Articulo, l.CantidadPlan))</output>
-                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(l.Articulo, 1, l.CantidadPlan)">+</button>
+                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(c.IdOp, l.Articulo, -1, l.CantidadPlan)">−</button>
+                                <output>@Num(Real(c.IdOp, l))</output>
+                                <button type="button" class="obr-mas" disabled="@_busy" @onclick="() => Ajustar(c.IdOp, l.Articulo, 1, l.CantidadPlan)">+</button>
                             </div>
                         </div>
                     }
@@ -46,13 +49,15 @@
                 </article>
             }
         </div>
+        }
     }
 </div>
 
 @code {
     private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly Dictionary<string, decimal> _reales = new();
+    /// <summary>Cantidades ajustadas, por orden y artículo: el mismo artículo puede estar en la orden de hoy y en la de mañana.</summary>
+    private readonly Dictionary<(int IdOp, string Articulo), decimal> _reales = new();
     private List<OpDetalle>? _ops;
     private AppUiMessage? _feedback;
     private bool _busy;
@@ -75,28 +80,28 @@
         _ = InvokeAsync(CargarAsync);
     }
 
-    /// <summary>Órdenes abiertas hasta hoy (las de días anteriores sin confirmar también se ven).</summary>
+    /// <summary>Órdenes abiertas hasta mañana: lo que se produce la noche anterior y las de días anteriores sin confirmar.</summary>
     private async Task CargarAsync()
     {
         if (_disposed) return;
         _busy = true; UpdateHeader(); StateHasChanged();
         var r = await UiOps.RunAsync(async () =>
         {
-            var lista = await Service.ListarAsync(new OpFiltro { SoloAbiertas = true, Hasta = DateTime.Today }, _lifetime.Token);
+            var lista = await Service.ListarAsync(new OpFiltro { SoloAbiertas = true, Hasta = DateTime.Today.AddDays(1) }, _lifetime.Token);
             var detalles = new List<OpDetalle>();
             foreach (var o in lista) detalles.Add(await Service.GetAsync(o.IdOp, _lifetime.Token));
             return detalles;
         }, "Obrador", _lifetime.Token);
-        if (r.Success) { _ops = r.Value; _feedback = null; foreach (var d in _ops!) foreach (var l in d.Lineas) _reales.TryAdd(l.Articulo, l.CantidadPlan); }
+        if (r.Success) { _ops = r.Value; _feedback = null; }
         else _feedback = r.Feedback;
         _busy = false; UpdateHeader(); StateHasChanged();
     }
 
     /// <summary>Un toque suma o resta una unidad; con cantidades fraccionarias (kilos) se ajusta por 0,5.</summary>
-    private void Ajustar(string articulo, int signo, decimal plan)
+    private void Ajustar(int idOp, string articulo, int signo, decimal plan)
     {
         var paso = plan % 1 == 0 ? 1m : 0.5m;
-        _reales[articulo] = Math.Max(_reales.GetValueOrDefault(articulo, plan) + signo * paso, 0m);
+        _reales[(idOp, articulo)] = Math.Max(_reales.GetValueOrDefault((idOp, articulo), plan) + signo * paso, 0m);
     }
 
     private async Task IniciarAsync(int id)
@@ -111,12 +116,14 @@
     private async Task TerminarAsync(OpDetalle d)
     {
         _busy = true; StateHasChanged();
-        var reales = d.Lineas.ToDictionary(l => l.Articulo, l => _reales.GetValueOrDefault(l.Articulo, l.CantidadPlan));
+        var reales = d.Lineas.ToDictionary(l => l.Articulo, l => Real(d.Cabecera.IdOp, l));
         var r = await UiOps.RunAsync(async () => { await Service.ConfirmarAsync(d.Cabecera.IdOp, reales, _lifetime.Token); return true; }, "Confirmar producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) _feedback = r.Feedback;
         await CargarAsync();
     }
+
+    private decimal Real(int idOp, OpLinea l) => _reales.GetValueOrDefault((idOp, l.Articulo), l.CantidadPlan);
 
     private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
 

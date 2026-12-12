@@ -15,3 +15,5 @@
 .obr-btn { flex: 1; padding: .9rem; font-size: 1.1rem; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
 .obr-btn--ok { background: #16a34a; color: #fff; border-color: transparent; font-weight: 700; }
 .obr-btn:disabled, .obr-mas:disabled { opacity: .55; cursor: default; }
+
+.obr-grupo { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .5rem; }
