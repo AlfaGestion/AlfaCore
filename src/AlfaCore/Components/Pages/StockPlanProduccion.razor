@@ -30,6 +30,7 @@
     </div>
 
     <ProduccionSectoresPanel AlGuardar="SectoresGuardadosAsync" />
+    @if (_plan is not null && _sectores.Count == 0) { <p class="planprod-nota">Todavía no hay sectores (panadería, confitería…). Se crean abriendo «Sectores de producción», acá arriba.</p> }
 
     @foreach (var aviso in _plan?.Avisos ?? []) { <p class="planprod-aviso">@aviso</p> }
 
