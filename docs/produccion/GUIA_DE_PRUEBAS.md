@@ -18,7 +18,7 @@ mismo día, porque las fechas de la prueba son «hoy».
 ## 0. Preparación
 
 - [ ] **Versión:** el servidor de prueba tiene la última versión y la aplicación arrancó sin errores de actualización
-  (scripts `2026-12-11-004` a `007`). El bloque 6 necesita además el commit de la fase 6.
+  (scripts `2026-12-11-004` a `007` y `2026-12-12-001` a `003`).
 - [ ] **Permisos del usuario:** Pedidos (`D60-PEDIDOS`), Plan (`D80-PRODPLAN`), Órdenes (`D80-PRODOP`),
   **Movimientos de stock** (`D80-MOVSTOCK`, sin él no se puede confirmar) y Artículos.
 - [ ] **Marcar los 4 artículos:** Artículos → ficha → Fórmula → tildar **«Artículo de producción»** → guardar.
@@ -100,6 +100,7 @@ La pantalla redondea a dos decimales.
 - [ ] Al salir y volver a entrar (con Fecha = hoy), las tandas y sectores se conservan.
 - [ ] Tocar **Generar órdenes**: lleva a Órdenes de producción con **dos** órdenes, una por sector.
 - [ ] Volver al plan y calcular: la columna **OP pendientes** muestra lo generado y A producir queda en **0**.
+- [ ] En Preparación de pedidos, A, B y C pasaron solos a **Planificado** y la tarjeta muestra el número de orden.
 
 ## 3. Órdenes de producción
 
@@ -107,6 +108,9 @@ La pantalla redondea a dos decimales.
 
 - [ ] Las dos órdenes están **Planificadas**, con sus artículos y materias primas.
 - [ ] **Imprimir hoja** imprime solo la orden elegida (mirá la vista previa).
+- [ ] La orden muestra **«Para qué se produce»**: en Sandwichería, C (4), A (10) y 4 para mostrador y reposición.
+- [ ] Cargar un pedido **D**: 4 × 224, entrega hoy 23:45. En el plan (Fecha = hoy), tocar **Calcular** y después
+  **Actualizar pedidos**: D pasa a **Planificado** con la orden de Sandwichería, sin generar otra.
 
 ## 4. Obrador y confirmación
 
@@ -115,10 +119,12 @@ La pantalla redondea a dos decimales.
 - [ ] Se ven las dos órdenes bajo «Para hoy y atrasadas», con botones − y + cómodos para el dedo.
 - [ ] Generar en el plan una orden con fecha de mañana: aparece aparte, bajo «Para mañana». Ajustar una cantidad ahí
   no cambia la de hoy. Anularla desde Órdenes.
-- [ ] En la de Sandwichería: **Empezar** → queda En producción.
+- [ ] En la de Sandwichería: **Empezar** → queda En producción, y A, C y D pasan a **En preparación**.
 - [ ] Bajar 224 de 18 a **17** y tocar **Terminé**: la orden desaparece del obrador.
 - [ ] En Órdenes (destildar «Solo abiertas») figura **Confirmada**, con un comprobante **IR** y **sin** salida VS.
-- [ ] La de Panadería confirmarla desde Órdenes con **Confirmar producción**, sin cambiar cantidades.
+- [ ] A y C pasan a **Listo**. D queda **En preparación** al **75 %**: como se produjo 17 y no 18, el que pierde es
+  el de entrega más lejana.
+- [ ] La de Panadería confirmarla desde Órdenes con **Confirmar producción**, sin cambiar cantidades: B pasa a **Listo**.
 - [ ] Stock después = stock antes **+17** (224), **+2,5** (68), **+3** (1), **+10** (32). Anotalo en la tabla del bloque 0.
 - [ ] Alfa Gestión ve el movimiento IR en el stock de esos artículos.
 
@@ -133,22 +139,13 @@ ORDER BY FECHA DESC;
 
 - [ ] Hay **una sola** fila IR por artículo (no se duplicó).
 
-## 4 bis. Órdenes y pedidos
-
-- [ ] Al generar las órdenes, A, B y C pasan solos a **Planificado** y la tarjeta muestra el número de orden.
-- [ ] Al **Empezar** una orden, sus pedidos pasan a **En preparación**.
-- [ ] Al **confirmarla**, los pedidos que quedaron completos pasan a **Listo**; uno con dos sectores espera a las dos órdenes.
-- [ ] En la orden se ve «Para qué se produce».
-- [ ] Cargar un pedido nuevo después de generar y tocar **Actualizar pedidos** en el plan: se vincula.
-- [ ] Anular una orden sin confirmar devuelve sus pedidos a **Nuevo**.
-
 ## 5. Pedido listo y anulación
 
-- [ ] En Preparación de pedidos, pasar A a **Listo**. No se envía WhatsApp (el aviso viene apagado).
-- [ ] En el plan (Fecha = hoy), 224 baja a **4** pedidos (los de C): los pedidos Listos no se vuelven a producir.
-  Que siga proponiendo lo de B y C es correcto mientras el stock siga negativo.
-- [ ] Generar órdenes otra vez y **Anular** una: no genera movimiento de stock y deja de contar como OP pendiente.
-  Anulá las que sobren.
+- [ ] En Preparación de pedidos, pasar D a **Listo** a mano. No se envía WhatsApp (el aviso viene apagado).
+- [ ] Cargar un pedido **E**: 4 × 224, entrega hoy. En el plan (Fecha = hoy), 224 muestra **4** pedidos (solo E): los
+  pedidos Listos no se vuelven a producir.
+- [ ] Generar órdenes: E pasa a **Planificado**.
+- [ ] **Anular** esa orden: E vuelve a **Nuevo**, no hay movimiento de stock y deja de contar como OP pendiente.
 
 ## 6. Rendimiento y compras (fase 6)
 
@@ -174,7 +171,7 @@ Volver a `'NO'` con la misma sentencia.
 
 - [ ] Destildar «Artículo de producción» en los artículos que no lo tenían antes.
 - [ ] `PROD_DESCUENTA_INSUMOS` = `NO`.
-- [ ] Anular las órdenes abiertas y los tres pedidos de prueba.
+- [ ] Anular las órdenes abiertas y los pedidos de prueba (A a E).
 
 Los movimientos IR y VS de la prueba quedan en la base de prueba; si molestan, se anulan desde Movimientos de stock.
 
