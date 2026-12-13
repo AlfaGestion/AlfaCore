@@ -951,7 +951,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionPlanCalculo.cs`
-- Propósito: necesidad, redondeo a tanda y venta esperada.
+- Propósito: necesidad, redondeo a tanda, venta esperada, conversión de unidades (`Convertir`) y materias primas abriendo fórmulas de varios niveles (`AbrirFormulas`).
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs`.
 

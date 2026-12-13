@@ -39,7 +39,7 @@ public static class ProduccionOpCalculo
 
     /// <summary>Texto de los insumos faltantes para pegar en un pedido de compra o un mensaje.</summary>
     public static string TextoFaltantes(IEnumerable<ProduccionPlanInsumo> insumos)
-        => string.Join(Environment.NewLine, insumos.Where(i => i.Falta > 0).OrderBy(i => i.Descripcion)
+        => string.Join(Environment.NewLine, insumos.Where(i => !i.SeElabora && i.Falta > 0).OrderBy(i => i.Descripcion)
             .Select(i => $"{i.Articulo}\t{i.Descripcion}\t{Math.Round(i.Falta, 3).ToString(System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}\t{i.Unidad}"));
 
     /// <summary>Merma o diferencia contra lo planificado (negativa = se produjo menos).</summary>

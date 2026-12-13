@@ -156,24 +156,55 @@ public sealed class ProduccionPlanService(
     public Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosAsync(IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default)
         => EjecutarAsync("Insumos", async (cn, token) => await CalcularInsumosCoreAsync(cn, lineas, token), ct);
 
+    private const int MaxNiveles = 10;
+
     private static async Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosCoreAsync(SqlConnection cn, IEnumerable<ProduccionPlanLinea> lineas, CancellationToken ct)
     {
         var cantidades = lineas.Where(x => x.AProducir > 0).GroupBy(x => x.Articulo).ToDictionary(g => g.Key, g => g.Sum(x => x.AProducir));
         if (cantidades.Count == 0) return [];
-        var formula = (await cn.QueryAsync<(string Articulo, string Insumo, decimal Cantidad, string Unidad, string Descripcion, decimal Stock)>(new CommandDefinition("""
-            SELECT LTRIM(RTRIM(ins.IdArticulo)), LTRIM(RTRIM(ins.IdArticuloInsumo)), CONVERT(decimal(18,6), ISNULL(ins.Cantidad, 0)),
-                   LTRIM(RTRIM(ISNULL(ins.IdUnidadInsumo, ''))), LTRIM(RTRIM(ISNULL(ar.DESCRIPCION, ''))),
-                   CONVERT(decimal(18,4), ISNULL((SELECT SUM(ISNULL(s.CantidadUD, 0)) FROM dbo.V_MV_STOCK s
-                                                  WHERE ISNULL(s.Anulado, 0) = 0 AND LTRIM(RTRIM(s.IDArticulo)) = LTRIM(RTRIM(ins.IdArticuloInsumo))), 0))
-            FROM dbo.V_MA_INSUMOS ins
-            LEFT JOIN dbo.V_MA_ARTICULOS ar ON LTRIM(RTRIM(ar.IDARTICULO)) = LTRIM(RTRIM(ins.IdArticuloInsumo))
-            WHERE LTRIM(RTRIM(ins.IdArticulo)) IN @Ids AND ISNULL(ins.Cantidad, 0) <> 0;
-            """, new { Ids = cantidades.Keys.ToArray() }, commandTimeout: 120, cancellationToken: ct))).AsList();
-        return formula.GroupBy(x => x.Insumo).Select(g => new ProduccionPlanInsumo
+        // Se leen las fórmulas nivel por nivel hasta que no aparezcan artículos nuevos.
+        var renglones = new List<FormulaRenglon>();
+        var leidos = new HashSet<string>(cantidades.Keys, StringComparer.OrdinalIgnoreCase);
+        var pendientes = leidos.ToArray();
+        for (var nivel = 0; pendientes.Length > 0 && nivel < MaxNiveles; nivel++)
         {
-            Articulo = g.Key, Descripcion = g.First().Descripcion, Unidad = g.First().Unidad, Stock = g.First().Stock,
-            Necesario = Math.Round(g.Sum(x => x.Cantidad * cantidades[x.Articulo]), 4)
-        }).OrderByDescending(x => x.Falta).ThenBy(x => x.Descripcion).ToList();
+            var filas = (await cn.QueryAsync<FormulaRenglon>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(IdArticulo)) AS Padre, LTRIM(RTRIM(IdArticuloInsumo)) AS Insumo,
+                       CONVERT(decimal(18,6), ISNULL(Cantidad, 0)) AS Cantidad, LTRIM(RTRIM(ISNULL(IdUnidadInsumo, ''))) AS Unidad
+                FROM dbo.V_MA_INSUMOS
+                WHERE LTRIM(RTRIM(IdArticulo)) IN @Ids AND ISNULL(Cantidad, 0) <> 0 AND LEFT(LTRIM(IdArticuloInsumo), 1) <> '*';
+                """, new { Ids = pendientes }, commandTimeout: 120, cancellationToken: ct))).AsList();
+            renglones.AddRange(filas);
+            pendientes = filas.Select(x => x.Insumo).Where(leidos.Add).ToArray();
+        }
+        if (renglones.Count == 0) return [];
+
+        var ids = renglones.Select(x => x.Insumo).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var porPorcentaje = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN COL_LENGTH(N'dbo.V_MA_ARTICULOS', N'InsumosPorPorcentaje') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) == 1;
+        var datos = new Dictionary<string, InsumoDatos>(StringComparer.OrdinalIgnoreCase);
+        var equivalencias = new List<UnidadEquivalencia>();
+        var hayEquivalencias = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN OBJECT_ID(N'dbo.S_TA_EQUIV') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) == 1;
+        foreach (var lote in ids.Chunk(1000))
+        {
+            var articulos = await cn.QueryAsync<(string Articulo, string Descripcion, string Unidad, decimal Stock, int PorPorcentaje)>(new CommandDefinition($"""
+                SELECT LTRIM(RTRIM(a.IDARTICULO)), LTRIM(RTRIM(ISNULL(a.DESCRIPCION, ''))), LTRIM(RTRIM(ISNULL(a.IDUNIDAD, ''))),
+                       CONVERT(decimal(18,4), ISNULL((SELECT SUM(ISNULL(s.CantidadUD, 0)) FROM dbo.V_MV_STOCK s
+                                                      WHERE ISNULL(s.Anulado, 0) = 0 AND LTRIM(RTRIM(s.IDArticulo)) = LTRIM(RTRIM(a.IDARTICULO))), 0)),
+                       {(porPorcentaje ? "CONVERT(int, ISNULL(a.InsumosPorPorcentaje, 0))" : "0")}
+                FROM dbo.V_MA_ARTICULOS a
+                WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Ids;
+                """, new { Ids = lote }, commandTimeout: 120, cancellationToken: ct));
+            foreach (var a in articulos) datos[a.Articulo] = new InsumoDatos(a.Descripcion, a.Unidad, a.Stock, a.PorPorcentaje != 0);
+            if (hayEquivalencias)
+                equivalencias.AddRange(await cn.QueryAsync<UnidadEquivalencia>(new CommandDefinition("""
+                    SELECT LTRIM(RTRIM(IDARTICULO)) AS Articulo, LTRIM(RTRIM(IDUNIDAD)) AS Unidad,
+                           LTRIM(RTRIM(IDUNIDAD_EQUIV)) AS UnidadEquiv, CONVERT(decimal(18,6), COEFICIENTE) AS Coeficiente
+                    FROM dbo.S_TA_EQUIV WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids AND COEFICIENTE > 0;
+                    """, new { Ids = lote }, cancellationToken: ct)));
+        }
+        return ProduccionPlanCalculo.AbrirFormulas(cantidades, renglones, datos, equivalencias);
     }
 
     public Task<int> GuardarArticulosAsync(IReadOnlyList<ProduccionArticuloConfig> items, CancellationToken ct = default)

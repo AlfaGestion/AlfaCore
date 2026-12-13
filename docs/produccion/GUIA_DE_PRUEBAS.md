@@ -97,6 +97,12 @@ Cargá **tanda** 6 en 224 y 0,5 en 68, **sector** `Sandwicheria` en 224 y `Panad
 
 La pantalla redondea a dos decimales.
 
+La masa de Viena figura como **«se elabora»** y sus ingredientes se suman a la lista: por eso harina, sal y levadura
+(y los que la masa agregue) dan **más** que los valores de arriba. Para comprobarlo, multiplicá la fórmula de la masa
+por 1,6 y sumalo.
+
+- [ ] La masa de Viena está marcada «se elabora» y **Copiar faltantes para Compras** no la incluye.
+
 - [ ] Al salir y volver a entrar (con Fecha = hoy), las tandas y sectores se conservan.
 - [ ] Tocar **Generar órdenes**: lleva a Órdenes de producción con **dos** órdenes, una por sector.
 - [ ] Volver al plan y calcular: la columna **OP pendientes** muestra lo generado y A producir queda en **0**.

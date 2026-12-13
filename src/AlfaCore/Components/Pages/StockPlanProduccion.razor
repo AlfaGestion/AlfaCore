@@ -90,16 +90,17 @@
                         @foreach (var i in _plan.Insumos)
                         {
                             <tr class="@(i.Falta > 0 ? "is-falta" : "")">
-                                <td>@i.Descripcion <small>@i.Articulo</small></td><td>@i.Unidad</td>
+                                <td>@i.Descripcion <small>@i.Articulo</small>@if (i.SeElabora) { <b class="planprod-elabora">se elabora</b> }@if (i.Aviso.Length > 0) { <small>@i.Aviso</small> }</td><td>@i.Unidad</td>
                                 <td class="num">@Num(i.Necesario)</td><td class="num @(i.Stock < 0 ? "neg" : "")">@Num(i.Stock)</td><td class="num">@(i.Falta > 0 ? Num(i.Falta) : "")</td>
                             </tr>
                         }
                     </tbody>
                 </table>
-                @if (_plan.Insumos.Any(i => i.Falta > 0))
+                @if (_plan.Insumos.Any(i => !i.SeElabora && i.Falta > 0))
                 {
                     <button type="button" class="planprod-btn" @onclick="CopiarFaltantesAsync">Copiar faltantes para Compras</button>
                 }
+                @if (_plan.Insumos.Any(i => i.SeElabora)) { <p class="planprod-nota">Lo marcado «se elabora» tiene fórmula propia: sus materias primas ya están sumadas en la lista, por lo que no alcanza a cubrir su stock.</p> }
                 <p class="planprod-nota">Las unidades de la fórmula pueden diferir de las del stock (kilos y gramos): revisá los faltantes antes de comprar.</p>
             }
         </section>

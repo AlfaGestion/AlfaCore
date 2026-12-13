@@ -39,6 +39,9 @@ public sealed class ProduccionPlanInsumo
     public decimal Necesario { get; set; }
     public decimal Stock { get; set; }
     public decimal Falta => Necesario > Stock ? Necesario - Math.Max(Stock, 0m) : 0m;
+    /// <summary>Tiene fórmula propia: se prepara en la casa y no va a la lista de Compras.</summary>
+    public bool SeElabora { get; set; }
+    public string Aviso { get; set; } = "";
 }
 
 public sealed class ProduccionPlan
