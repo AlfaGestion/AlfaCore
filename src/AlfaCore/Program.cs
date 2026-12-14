@@ -420,6 +420,7 @@ public class Program
         builder.Services.AddScoped<ICentralAlfaGoService, CentralAlfaGoService>();
         builder.Services.AddScoped<IAlfaGoAuthService, AlfaGoAuthService>();
         builder.Services.AddScoped<AlfaGoApiSessionResolver>();
+        builder.Services.AddScoped<AlfaGoServerPdfContextService>();
         builder.Services.AddScoped<IConversacionesHabilitacionService, ConversacionesHabilitacionService>();
         builder.Services.AddScoped<IWorkerAssignmentService, WorkerAssignmentService>();
         builder.Services.AddSingleton<InterfacesCompraIaWorkerState>();
@@ -1920,6 +1921,78 @@ public class Program
                     "No se pudo generar el PDF del comprobante.", new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
                 return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = "No se pudo generar el PDF del comprobante.", correlationId = incident },
                     statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        // Puente servidor-servidor para wsAlfa. wsAlfa autentica al usuario y la licencia;
+        // AlfaCore valida la X-Api-Key, resuelve la base indicada y reutiliza el mismo
+        // FacturaDocumentService que usa el diseñador y la vista previa.
+        app.MapGet("/api/comprobantes/pdf", async (
+            HttpRequest request,
+            string? tc,
+            string? idComprobante,
+            string? comprobante,
+            string? licenciaPrincipal,
+            string? nombreBase,
+            IConfiguration config,
+            AlfaGoServerPdfContextService pdfContext,
+            IFacturaDocumentService documents,
+            IAppEventService events,
+            CancellationToken ct) =>
+        {
+            var configuredKey = config["BackupStatus:ApiKey"]?.Trim() ?? string.Empty;
+            if (configuredKey.Length == 0)
+                return Results.Json(new { ok = false, error = "SERVICIO_NO_CONFIGURADO", message = "AlfaCore no tiene configurada la clave de API." }, statusCode: StatusCodes.Status500InternalServerError);
+            if (!CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(request.Headers["X-Api-Key"].ToString()),
+                    Encoding.UTF8.GetBytes(configuredKey)))
+                return Results.Json(new { ok = false, error = "API_KEY_INVALIDA", message = "La clave de API no es válida." }, statusCode: StatusCodes.Status401Unauthorized);
+
+            var tipo = (tc ?? string.Empty).Trim();
+            var id = (idComprobante ?? string.Empty).Trim();
+            if (tipo.Length == 0 && id.Length == 0 && !string.IsNullOrWhiteSpace(comprobante))
+            {
+                var separador = comprobante.IndexOf('/');
+                if (separador > 0 && separador == comprobante.LastIndexOf('/'))
+                {
+                    tipo = comprobante[..separador].Trim();
+                    id = comprobante[(separador + 1)..].Trim();
+                }
+            }
+
+            if (tipo.Length is 0 or > 4 || id.Length is 0 or > 20
+                || !Regex.IsMatch(tipo, "^[A-Za-z0-9]+$", RegexOptions.CultureInvariant)
+                || !Regex.IsMatch(id, "^[A-Za-z0-9]+$", RegexOptions.CultureInvariant)
+                || string.IsNullOrWhiteSpace(licenciaPrincipal)
+                || string.IsNullOrWhiteSpace(nombreBase))
+                return Results.Json(new { ok = false, error = "DATOS_INVALIDOS", message = "Informá un comprobante, licenciaPrincipal y nombreBase válidos." }, statusCode: StatusCodes.Status400BadRequest);
+
+            try
+            {
+                if (!await pdfContext.ActivateAsync(licenciaPrincipal.Trim(), nombreBase.Trim(), ct))
+                    return Results.Json(new { ok = false, error = "BASE_NO_ENCONTRADA", message = "La licencia o la base no están autorizadas." }, statusCode: StatusCodes.Status404NotFound);
+
+                var bytes = await documents.GeneratePdfAsync(tipo, id, null, ct);
+                if (bytes is not { Length: > 4 } || bytes[0] != 0x25 || bytes[1] != 0x50 || bytes[2] != 0x44 || bytes[3] != 0x46)
+                    return Results.Json(new { ok = false, error = "PDF_INVALIDO", message = "AlfaCore no generó un PDF válido." }, statusCode: StatusCodes.Status502BadGateway);
+
+                return Results.File(bytes, "application/pdf", $"{tipo}-{id}.pdf");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no existe", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("no es una factura", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { ok = false, error = "COMPROBANTE_NO_ENCONTRADO", message = "No se encontró el comprobante solicitado." }, statusCode: StatusCodes.Status404NotFound);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = ex.UserMessage, correlationId = ex.ErrorCode }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("AlfaGo", "ComprobantePdfServidor", ex,
+                    "No se pudo generar el PDF solicitado por wsAlfa.",
+                    new { Tc = tipo, IdComprobante = id, LicenciaPrincipal = licenciaPrincipal.Trim(), NombreBase = nombreBase.Trim() }, ct: ct);
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = "No se pudo generar el PDF.", correlationId = incident }, statusCode: StatusCodes.Status500InternalServerError);
             }
         });
 
