@@ -53,4 +53,32 @@ public sealed class ProduccionOpCalculoTests
         Assert.Contains("Harina", texto);
         Assert.DoesNotContain("Azúcar", texto);
     }
+
+    // Caso La Nueva: IR general (sin unidad) y el depósito de la unidad 1 con el campo Empresa cargado.
+    [Fact]
+    public void ElComprobanteGeneralSirveParaCualquierUnidad()
+    {
+        var tipos = new List<StockMovimientoTipo> { new() { Tc = "IR" }, new() { Tc = "VS", UnidadNegocio = "2" } };
+        Assert.Equal("", StockMovimientosCalculo.TipoPara(tipos, "IR", "1")!.UnidadNegocio);
+        Assert.Null(StockMovimientosCalculo.TipoPara(tipos, "VS", "1"));
+        tipos.Add(new() { Tc = "IR", UnidadNegocio = "1" });
+        Assert.Equal("1", StockMovimientosCalculo.TipoPara(tipos, "IR", "1")!.UnidadNegocio);
+    }
+
+    [Theory]
+    [InlineData("1", "", "1", "1")]   // DepositoDefault de la unidad, aunque tenga Empresa
+    [InlineData("1", "7", "1", "7")]  // manda el depósito del comprobante
+    [InlineData("1", "", "", "1")]    // sin DepositoDefault: el de la unidad
+    [InlineData("2", "", "1", "2")]   // otra unidad no produce en el depósito default de la 1
+    [InlineData("3", "", "1", "1")]   // unidad sin depósito: el default compartido
+    [InlineData("3", "", "2", "")]    // ni propio ni compartido
+    public void DepositoDeLaOrden(string unidad, string delComprobante, string porDefecto, string esperado)
+    {
+        var depositos = new List<StockMovimientoDeposito>
+        {
+            new() { Codigo = "1", UnidadNegocio = "1", Compartido = true, Empresa = "LANUEVA" },
+            new() { Codigo = "2", UnidadNegocio = "2" }
+        };
+        Assert.Equal(esperado, ProduccionOpCalculo.Deposito(depositos, unidad, delComprobante, porDefecto));
+    }
 }

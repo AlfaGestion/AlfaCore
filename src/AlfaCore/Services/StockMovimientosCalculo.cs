@@ -1,3 +1,5 @@
+using AlfaCore.Models;
+
 namespace AlfaCore.Services;
 
 /// <summary>
@@ -10,6 +12,39 @@ public static class StockMovimientosCalculo
 {
     /// <summary>Comprobantes de la pantalla, en el orden del combo.</summary>
     public static readonly IReadOnlyList<string> Tipos = ["IR", "VS", "TR", "AJP", "SI"];
+
+    /// <summary>Comprobantes que la web da de alta si faltan: ingreso y salida (los usa Producción).</summary>
+    public static readonly IReadOnlyList<(string Tc, string Descripcion, string Es)> TiposBasicos =
+        [("IR", "Informe de Recepcion", "E"), ("VS", "Vale de Salida", "S")];
+
+    /// <summary>
+    /// Alta de un comprobante de Stock general, letra X, numerando desde 1 (la numeración igual respeta lo ya usado).
+    /// No hace nada si el código ya existe. Devuelve 1 si lo agregó (el trigger FMT_V_TA_Cpte suma filas propias).
+    /// </summary>
+    public const string SqlAltaTipoBasico = """
+        SET NOCOUNT ON;
+        DECLARE @Filas int;
+        INSERT INTO dbo.V_TA_CPTE (CODIGO,DESCRIPCION,SISTEMA,ES,PIDEVENCIMIENTO,ModificaNumeracion,
+            A_ULTIMO_NRO,A_NRO_DESDE,A_NRO_HASTA,A_SUC_DEFAULT,B_ULTIMO_NRO,B_NRO_DESDE,B_NRO_HASTA,B_SUC_DEFAULT,
+            C_ULTIMO_NRO,C_NRO_DESDE,C_NRO_HASTA,C_SUC_DEFAULT,E_ULTIMO_NRO,E_NRO_DESDE,E_NRO_HASTA,E_SUC_DEFAULT,
+            X_ULTIMO_NRO,X_NRO_DESDE,X_NRO_HASTA,X_SUC_DEFAULT,LETRAS,FechaHora_Grabacion,FechaHora_Modificacion,
+            R_ULTIMO_NRO,R_NRO_DESDE,R_NRO_HASTA,R_SUC_DEFAULT,Transmision,Recepcion,
+            M_ULTIMO_NRO,M_NRO_DESDE,M_NRO_HASTA,M_SUC_DEFAULT,Talonario,Externo)
+        SELECT @Tc,@Descripcion,N'Stock',@Es,0,0,
+            0,0,0,1,0,0,0,1,
+            0,0,0,1,0,0,0,1,
+            1,1,99999999,1,N'X',GETDATE(),GETDATE(),
+            0,0,0,1,0,0,
+            0,0,0,1,0,0
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.V_TA_CPTE WITH (UPDLOCK, HOLDLOCK) WHERE LTRIM(RTRIM(CODIGO)) = @Tc);
+        SET @Filas = @@ROWCOUNT;
+        SELECT @Filas;
+        """;
+
+    /// <summary>Talonario de Stock para una unidad: el propio de la unidad y, si no hay, el general (sin unidad).</summary>
+    public static StockMovimientoTipo? TipoPara(IEnumerable<StockMovimientoTipo> tipos, string tc, string unidad)
+        => tipos.Where(t => t.Tc == tc && (t.UnidadNegocio.Length == 0 || t.UnidadNegocio == unidad))
+            .OrderBy(t => t.UnidadNegocio == unidad ? 0 : 1).FirstOrDefault();
 
     public static bool EsAjuste(string tc) => tc is "AJP" or "SI";
     public static bool EsTransferencia(string tc) => tc == "TR";

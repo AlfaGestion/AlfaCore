@@ -871,7 +871,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/StockMovimientosService.cs`
-- Propósito: valida, calcula y graba movimientos de stock en `V_MV_STOCK` como el legacy (sin cabecera), numera con `V_TA_CPTE` (SISTEMA='Stock') y deja `V_MV_CPTEACCIONES`/`V_MV_CTROL_CPTE`.
+- Propósito: valida, calcula y graba movimientos de stock en `V_MV_STOCK` como el legacy (sin cabecera), numera con `V_TA_CPTE` (SISTEMA='Stock') y deja `V_MV_CPTEACCIONES`/`V_MV_CTROL_CPTE`. El talonario se elige con `StockMovimientosCalculo.TipoPara` (el de la unidad o el general, sin unidad) y, si `IR` o `VS` no existen en `V_TA_CPTE`, se dan de alta al leer el contexto.
 - Datos que usa: `V_MV_STOCK`, `V_TA_CPTE`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `S_TA_EQUIV` (vía `CargaComprobantesUnidades`), `TA_CONFIGURACION`, `ALFACORE_STOCK_MOV_OPERACION`.
 - Observaciones: AJP/SI graban la diferencia contra el saldo a la fecha (hasta ese día inclusive, sin el propio comprobante) y rechazan si el saldo cambió desde el cálculo; TR graba salida y entrada en el mismo comprobante; anular marca `Anulado=1`. Rechaza lotes/series/talle, insumos en IR/VS/TR, asientos de stock y depósitos de otra empresa (quedan en Alfa Gestión).
 

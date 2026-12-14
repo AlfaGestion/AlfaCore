@@ -180,10 +180,11 @@ public sealed class ProduccionOpService(
             var unidad = string.IsNullOrWhiteSpace(contexto.UnidadNegocio) ? (contexto.UnidadesNegocio.FirstOrDefault()?.Codigo ?? "") : contexto.UnidadNegocio;
             var fecha = DateTime.Today;
             var obs = Recortar($"OP {idOp}", 50);
+            var depositoDefault = (await ConfigAsync(cn, StockComprobanteReglas.ClaveDepositoDefault, token)).Trim();
 
             if (string.IsNullOrEmpty(cab.CpteIngreso))
             {
-                var r = await stock.GrabarAsync(Borrador(contexto, TcIngreso, unidad, fecha, obs,
+                var r = await stock.GrabarAsync(Borrador(contexto, TcIngreso, unidad, depositoDefault, fecha, obs,
                     lineas.Select(l => new StockMovimientoLinea { Articulo = l.Articulo, Cantidad = ProduccionOpCalculo.CantidadAConfirmar(l) }).ToList()),
                     ProduccionOpCalculo.Operacion(idOp, "I"), token);
                 cab.CpteIngreso = $"{r.Tc} {r.Comprobante}".Trim();
@@ -191,7 +192,7 @@ public sealed class ProduccionOpService(
             }
             if (descuenta && insumos.Count > 0 && string.IsNullOrEmpty(cab.CpteEgreso))
             {
-                var r = await stock.GrabarAsync(Borrador(contexto, TcSalida, unidad, fecha, obs,
+                var r = await stock.GrabarAsync(Borrador(contexto, TcSalida, unidad, depositoDefault, fecha, obs,
                     insumos.Where(i => i.Cantidad > 0).Select(i => new StockMovimientoLinea { Articulo = i.Insumo, Cantidad = i.Cantidad }).ToList()),
                     ProduccionOpCalculo.Operacion(idOp, "E"), token);
                 cab.CpteEgreso = $"{r.Tc} {r.Comprobante}".Trim();
@@ -235,13 +236,11 @@ public sealed class ProduccionOpService(
         }
     }
 
-    private StockMovimientoBorrador Borrador(StockMovimientosContexto ctx, string tc, string unidad, DateTime fecha, string obs, List<StockMovimientoLinea> lineas)
+    private StockMovimientoBorrador Borrador(StockMovimientosContexto ctx, string tc, string unidad, string depositoDefault, DateTime fecha, string obs, List<StockMovimientoLinea> lineas)
     {
-        var tipo = ctx.Tipos.FirstOrDefault(t => string.Equals(t.Tc.Trim(), tc, StringComparison.OrdinalIgnoreCase) && string.Equals(t.UnidadNegocio.Trim(), unidad, StringComparison.OrdinalIgnoreCase))
-            ?? throw new CargaComprobantesReglaException($"El comprobante {tc} no está habilitado en Stock para la unidad de negocio {unidad}.");
-        var deposito = tipo.IdDeposito.Trim();
-        if (deposito.Length == 0)
-            deposito = ctx.Depositos.FirstOrDefault(d => string.Equals(d.UnidadNegocio.Trim(), unidad, StringComparison.OrdinalIgnoreCase) && d.Empresa.Trim().Length == 0)?.Codigo ?? "";
+        var tipo = StockMovimientosCalculo.TipoPara(ctx.Tipos, tc, unidad)
+            ?? throw new CargaComprobantesReglaException($"El comprobante {tc} existe pero no como comprobante de Stock para la unidad de negocio {unidad}. Revisalo en la tabla de comprobantes.");
+        var deposito = ProduccionOpCalculo.Deposito(ctx.Depositos, unidad, tipo.IdDeposito.Trim(), depositoDefault);
         if (deposito.Length == 0) throw new CargaComprobantesReglaException($"No hay depósito para el movimiento {tc} en la unidad {unidad}.");
         return new StockMovimientoBorrador { Tc = tc, UnidadNegocio = unidad, Fecha = fecha, Deposito = deposito, Motivo = ctx.MotivoDefault, Observaciones = obs, Lineas = lineas };
     }
