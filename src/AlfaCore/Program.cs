@@ -1877,7 +1877,7 @@ public class Program
             var authorization = request.Headers.Authorization.ToString();
             if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             {
-                var session = await alfaGoSession.ActivateAsync(authorization[7..], ct);
+                var session = await alfaGoSession.ActivateAsync(authorization[7..], request.Path, tc, idComprobante, ct);
                 if (!session.Ok)
                 {
                     var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
@@ -1933,7 +1933,7 @@ public class Program
             if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                 return Results.Json(new { ok = false, error = "TOKEN_REQUERIDO", message = "La sesión de Alfa GO es obligatoria." }, statusCode: StatusCodes.Status401Unauthorized);
 
-            var session = await alfaGoSession.ActivateAsync(authorization[7..], ct);
+            var session = await alfaGoSession.ActivateAsync(authorization[7..], request.Path, ct: ct);
             if (!session.Ok)
             {
                 var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"

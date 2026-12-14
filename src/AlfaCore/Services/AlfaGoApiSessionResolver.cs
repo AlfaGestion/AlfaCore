@@ -21,11 +21,17 @@ public sealed class AlfaGoApiSessionResolver(
     private const string SystemCode = "CN000PR";
     private const string PermissionKey = "D015-WEB-ALFAGO";
 
-    public async Task<AlfaGoApiSessionResolution> ActivateAsync(string token, CancellationToken ct = default)
+    public async Task<AlfaGoApiSessionResolution> ActivateAsync(string token, string endpoint, string? tc = null,
+        string? idComprobante = null, CancellationToken ct = default)
     {
         token = (token ?? string.Empty).Trim();
+        var trace = new ApiTrace(
+            token.Length >= 6 ? token[^6..] : token,
+            endpoint,
+            tc?.Trim() ?? string.Empty,
+            idComprobante?.Trim() ?? string.Empty);
         if (token.Length < 32)
-            return new(false, "TOKEN_INVALIDO", "El token de Alfa GO no es válido.");
+            return await FalloAsync("TOKEN_INVALIDO", "El token de Alfa GO no es válido.", trace, ct);
 
         var centralConnection = configuration.GetConnectionString("AlfaCentral");
         if (string.IsNullOrWhiteSpace(centralConnection))
@@ -55,9 +61,9 @@ public sealed class AlfaGoApiSessionResolver(
                 """, new { Hash = hash }, cancellationToken: ct));
 
             if (session is null || session.Revocada || session.ExpiraUtc <= DateTime.UtcNow)
-                return new(false, "TOKEN_INVALIDO", "La sesión de Alfa GO no es válida o ya venció.");
+                return await FalloAsync("TOKEN_INVALIDO", "El token de Alfa GO no es válido.", trace with { IdBaseResuelto = session?.IdBase ?? 0, IdClienteResuelto = session?.IdCliente?.Trim() ?? string.Empty }, ct);
             if (!session.BaseHabilitada)
-                return new(false, "BASE_NO_HABILITADA", "Alfa GO no está habilitado para esta base.");
+                return await FalloAsync("BASE_NO_AUTORIZADA", "La base no está autorizada para Alfa GO.", trace with { IdBaseResuelto = session.IdBase, IdClienteResuelto = session.IdCliente.Trim() }, ct);
 
             var baseInfo = await central.QuerySingleOrDefaultAsync<BaseRow>(new CommandDefinition("""
                 SELECT ISNULL(dbserver, '') DbServer, ISNULL(dbname, '') DbName,
@@ -65,7 +71,7 @@ public sealed class AlfaGoApiSessionResolver(
                 FROM dbo.bases WHERE id = @IdBase;
                 """, new { session.IdBase }, cancellationToken: ct));
             if (baseInfo is null || string.IsNullOrWhiteSpace(baseInfo.DbServer) || string.IsNullOrWhiteSpace(baseInfo.DbName))
-                return new(false, "BASE_SIN_CONFIGURAR", "La base no tiene configurada su conexión.");
+                return await FalloAsync("BASE_NO_AUTORIZADA", "La base no está autorizada para Alfa GO.", trace with { IdBaseResuelto = session.IdBase, IdClienteResuelto = session.IdCliente.Trim() }, ct);
 
             var connectionString = BuildConnectionString(baseInfo);
             await using var local = new SqlConnection(connectionString);
@@ -82,7 +88,7 @@ public sealed class AlfaGoApiSessionResolver(
                     ) THEN 1 ELSE 0 END AS bit);
                 """, new { Usuario = session.UsuarioLocal, Sistema = SystemCode, Clave = PermissionKey }, cancellationToken: ct));
             if (!permitido)
-                return new(false, "PERMISO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.");
+                return await FalloAsync("PERMISO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", trace with { IdBaseResuelto = session.IdBase, IdClienteResuelto = session.IdCliente.Trim() }, ct);
 
             var idSesion = SessionDto.BuildGuidFromBaseId(session.IdBase);
             sessions.SetWebhookOverride(new SessionDto
@@ -104,16 +110,23 @@ public sealed class AlfaGoApiSessionResolver(
         {
             var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
                 "No se pudo validar la sesión de Alfa GO para la API móvil.",
-                new { TokenPresent = true }, ct: ct);
+                trace, ct: ct);
             return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.", incident);
         }
         catch (Exception ex)
         {
             var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
                 "No se pudo preparar la conexión de Alfa GO para la API móvil.",
-                new { TokenPresent = true }, ct: ct);
+                trace, ct: ct);
             return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.", incident);
         }
+    }
+
+    private async Task<AlfaGoApiSessionResolution> FalloAsync(string code, string message, object data, CancellationToken ct)
+    {
+        var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi", new InvalidOperationException(message),
+            message, data, ct: ct);
+        return new(false, code, message, incident);
     }
 
     private sealed class SessionRow
@@ -129,6 +142,9 @@ public sealed class AlfaGoApiSessionResolver(
         public string Cliente { get; set; } = string.Empty;
         public bool BaseHabilitada { get; set; }
     }
+
+    private sealed record ApiTrace(string TokenUltimos6, string Endpoint, string Tc, string IdComprobante,
+        int IdBaseResuelto = 0, string IdClienteResuelto = "");
 
     private sealed class BaseRow
     {
