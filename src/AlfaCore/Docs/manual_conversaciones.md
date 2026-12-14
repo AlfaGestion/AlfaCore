@@ -86,6 +86,10 @@ Al pasar el mouse por un mensaje aparecen botones chicos al costado:
 
 En fotos, audios y archivos: [[bi:download]] los descarga, [[bi:arrows-fullscreen]] muestra el video en grande y [[bi:star]] guarda un sticker en favoritos. Si el cliente comparte un contacto, [[bi:person-plus-fill]] **Agendar** lo guarda.
 
+## Pasar un audio a texto
+
+Debajo de un audio de la charla, tocá [[bi:text-paragraph]] **Transcribir**. La IA lo pasa a texto y queda guardado debajo del audio, en **Transcripción**. Lo ve solo tu equipo: el cliente no lo recibe.
+
 ## Respuestas rápidas
 
 Escribí **::** en la caja de respuesta: aparece la lista de tus respuestas rápidas. Seguí escribiendo para filtrar y elegí una: el texto se pega en la caja para que lo revises antes de enviar. Se crean en **Configuración → Respuestas rápidas** (hace falta ese permiso).

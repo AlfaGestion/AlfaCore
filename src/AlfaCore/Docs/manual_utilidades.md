@@ -24,6 +24,8 @@ En **Configuración General → Email** se configura la cuenta desde la que el s
 
 En **Utilidades → Configuración → Configuración Web / Portal** se define cómo se presenta la empresa en el portal de autogestión de clientes: **Nombre de empresa**, **Dirección**, **Número**, **Teléfono**, **Email**, **Sitio web** (con https://) y el **Logo** (PNG, JPG, WEBP o GIF). La [[bi:eye]] **Vista previa** muestra cómo queda. Pulsá [[bi:floppy]] **Guardar**.
 
+En **Email para avisos de nuevos pedidos** poné a quién avisar cada vez que un cliente confirma un pedido en el portal (se pueden poner varios, separados por coma). Si queda vacío, no se manda el aviso.
+
 ## Diseñador de comprobantes
 
 En **Utilidades → Diseñador de comprobantes** se diseña cómo se imprimen facturas, remitos, recibos y otros documentos. Elegí el documento, usá [[bi:plus-lg]] **Nueva** (arriba a la izquierda) para crear un diseño o [[bi:shield-lock]] **Editar original** para partir del estándar, ubicá los campos y pulsá [[bi:floppy]] **Guardar**. En **Configuración** del diseñador se define el **Tema general** (tipografías y colores).

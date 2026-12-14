@@ -95,3 +95,44 @@ Pantalla **Stock → Reportes de stock** (`/stock/reportes`). Reemplaza en la we
 - **Perecederos:** el stock de los productos perecederos repartido por fecha de vencimiento, con su estado: **vencido**, **por vencer** (dentro de los días que elijas) o **vigente**. Si un ingreso no tiene el vencimiento registrado, se estima con la fecha de ingreso más los días del artículo y se marca como estimado.
 
 El reporte no cuenta los comprobantes anulados ni los artículos suspendidos o que no controlan stock.
+
+### Consumo vs mínimo
+
+En **Stock → Reportes**, la solapa **Consumo vs mínimo** compara lo que se consume con el stock mínimo de cada artículo. Muestra el consumo del último día del período, el promedio diario (por defecto, de las últimas 4 semanas), el stock, para cuántos días alcanza, lo que falta para llegar al mínimo y un mínimo sugerido.
+
+- El **Mínimo** y el **Máximo** se cambian en la misma tabla. Tocar el número sugerido lo usa como mínimo. Al terminar, tocá **Guardar cambios** (necesitás permiso de Artículos).
+- Con doble clic en un renglón se abre la ficha de stock del artículo.
+
+## Producción
+
+Para comercios que elaboran lo que venden. El recorrido es: **pedido → plan → orden → confirmación**, y con la confirmación entra el stock. Entran al plan los artículos que tienen tildado **Artículo de producción** (ficha del artículo → **Fórmula**). Los pedidos se siguen en **Ventas → Preparación de pedidos**.
+
+### Plan de producción
+
+En **Stock → Plan de producción** ves cuánto conviene producir.
+
+1. Elegí la **Fecha de producción** y cuántos días de pedidos sumar por adelantado. Con **Sumar venta esperada** se agrega lo que se suele vender ese día de la semana.
+2. Tocá **Calcular**. Por artículo se ven los pedidos, la venta esperada, el mínimo, el stock (si es negativo cuenta como 0), las órdenes pendientes, la necesidad y **A producir**, que se puede corregir.
+3. Si producís por tandas, cargá la **Tanda** de cada artículo, tocá **Guardar tandas y sectores** y **Recalcular propuesta con las tandas**.
+4. Revisá **Materias primas necesarias**. **Copiar faltantes para Compras** deja la lista lista para pegar en una planilla. Ojo con las unidades (kilos y gramos).
+5. Tocá **Generar órdenes**: se crea una orden por sector.
+
+Si cargan pedidos después de generar las órdenes, tocá **Calcular** y **Actualizar pedidos** para vincularlos.
+
+### Sectores de producción
+
+En la misma pantalla, abrí **Sectores de producción**. Escribí la lista separada por punto y coma (por ejemplo, Panadería; Confitería), asigná el sector de cada rubro y tocá **Guardar sectores**. Si un artículo va a otro sector que el de su rubro, se cambia en la columna **Sector** del plan o en la solapa **Fórmula** del artículo.
+
+### Órdenes de producción
+
+En **Stock → Órdenes de producción** está cada orden con sus artículos, sus materias primas y **Para qué se produce** (qué pedidos cubre).
+
+- **Imprimir hoja** imprime la orden elegida.
+- **Iniciar producción** la pasa a En producción.
+- **Confirmar producción**: cargá la cantidad que salió de verdad. El producto ingresa al stock y, si tu empresa lo tiene configurado, salen las materias primas. Necesitás permiso de **Movimientos de stock**.
+- **Anular** sirve mientras no esté confirmada.
+- **Ver rendimiento y merma** compara lo planificado contra lo producido entre **Desde** y **Hasta**.
+
+### Obrador
+
+**Stock → Obrador** es la pantalla para tablet: las órdenes abiertas para hoy, las atrasadas y las de mañana, con botones por sector. Tocá **Empezar**, ajustá la cantidad real con **−** y **+** y tocá **Terminé** para confirmarla.
