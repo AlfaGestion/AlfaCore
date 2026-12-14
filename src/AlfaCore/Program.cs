@@ -1882,8 +1882,10 @@ public class Program
                 {
                     var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
                         ? StatusCodes.Status403Forbidden
-                        : StatusCodes.Status401Unauthorized;
-                    return Results.Json(new { ok = false, error = session.Code, message = session.Message }, statusCode: status);
+                        : session.Code is "SERVICIO_NO_DISPONIBLE" or "SERVICIO_NO_CONFIGURADO"
+                            ? StatusCodes.Status503ServiceUnavailable
+                            : StatusCodes.Status401Unauthorized;
+                    return Results.Json(new { ok = false, error = session.Code, message = session.Message, correlationId = session.CorrelationId }, statusCode: status);
                 }
             }
 
@@ -1936,8 +1938,10 @@ public class Program
             {
                 var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
                     ? StatusCodes.Status403Forbidden
-                    : StatusCodes.Status401Unauthorized;
-                return Results.Json(new { ok = false, error = session.Code, message = session.Message }, statusCode: status);
+                    : session.Code is "SERVICIO_NO_DISPONIBLE" or "SERVICIO_NO_CONFIGURADO"
+                        ? StatusCodes.Status503ServiceUnavailable
+                        : StatusCodes.Status401Unauthorized;
+                return Results.Json(new { ok = false, error = session.Code, message = session.Message, correlationId = session.CorrelationId }, statusCode: status);
             }
 
             try
