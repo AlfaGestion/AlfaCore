@@ -6,7 +6,7 @@ using Microsoft.Data.SqlClient;
 
 namespace AlfaCore.Services;
 
-public sealed record AlfaGoApiSessionResolution(bool Ok, string Code, string Message)
+public sealed record AlfaGoApiSessionResolution(bool Ok, string Code, string Message, string? CorrelationId = null)
 {
     public static AlfaGoApiSessionResolution Success() => new(true, string.Empty, string.Empty);
 }
@@ -29,7 +29,12 @@ public sealed class AlfaGoApiSessionResolver(
 
         var centralConnection = configuration.GetConnectionString("AlfaCentral");
         if (string.IsNullOrWhiteSpace(centralConnection))
-            return new(false, "SERVICIO_NO_CONFIGURADO", "No está configurada la conexión central.");
+        {
+            var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi",
+                new InvalidOperationException("Falta ConnectionStrings:AlfaCentral."),
+                "No se pudo validar la sesión de Alfa GO: falta la conexión central.", ct: ct);
+            return new(false, "SERVICIO_NO_CONFIGURADO", "No está configurada la conexión central.", incident);
+        }
 
         try
         {
@@ -97,10 +102,17 @@ public sealed class AlfaGoApiSessionResolver(
         }
         catch (SqlException ex)
         {
-            await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
+            var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
                 "No se pudo validar la sesión de Alfa GO para la API móvil.",
                 new { TokenPresent = true }, ct: ct);
-            return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.");
+            return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.", incident);
+        }
+        catch (Exception ex)
+        {
+            var incident = await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
+                "No se pudo preparar la conexión de Alfa GO para la API móvil.",
+                new { TokenPresent = true }, ct: ct);
+            return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.", incident);
         }
     }
 
