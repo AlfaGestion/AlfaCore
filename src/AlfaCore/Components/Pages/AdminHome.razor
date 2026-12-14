@@ -8,6 +8,7 @@
 @inject AlfaCore.Services.ICentralAdminService AdminSvc
 @inject AlfaCore.Services.ICentralCompraIaService CompraIaSvc
 @inject AlfaCore.Services.ICentralMcpService McpSvc
+@inject AlfaCore.Services.CobroSuscripcionesService CobroSvc
 @inject AlfaCore.Services.ICentralAlfaGoService AlfaGoSvc
 @inject AlfaCore.Services.IConversacionesHabilitacionService ConversacionesHabilitacionSvc
 @inject AlfaCore.Services.IWorkerAssignmentService WorkerAssignmentSvc
@@ -534,6 +535,11 @@
                         ValueChanged="v => _planModalIdPlanSeleccionado = int.TryParse(v, out var id) ? id : 0"
                         Options="@PlanModalOptions"
                         Placeholder="Elegí un plan..." />
+            @if (_planModalEmail is not null)
+            {
+                <AlfaInput Label="Mail de facturación" Value="@_planModalEmail" ValueChanged="@(v => _planModalEmail = v ?? string.Empty)" Disabled="@_planModalBusy" />
+                <p class="adm-hint">A este mail van los avisos de cobro, en los planes con cobro por adelantado.</p>
+            }
         }
     </ChildContent>
     <Footer>
@@ -1396,6 +1402,7 @@
     private string _planModalError = string.Empty;
     private AlfaCore.Models.ClienteModuloDto? _planModalItem;
     private int _planModalIdPlanSeleccionado;
+    private string? _planModalEmail;   // null: falta el script 2026-12-14-003
 
     private IReadOnlyList<AlfaCore.Models.AdminClienteDto> FilteredClients
     {
@@ -1712,6 +1719,7 @@
         _planModalError = string.Empty;
         _planModalIdPlanSeleccionado = item.IdPlan ?? 0;
         _planModalOpciones.Clear();
+        _planModalEmail = null;
         _showPlanModal = true;
         _planModalLoading = true;
 
@@ -1719,6 +1727,7 @@
         {
             var planes = await PlanesSvc.GetByModuloAsync(item.IdModulo);
             _planModalOpciones.AddRange(planes.Where(p => p.Activo));
+            _planModalEmail = await CobroSvc.GetEmailFacturacionAsync(_selectedClientId!, item.IdModulo);
         }
         catch (Exception ex)
         {
@@ -1751,6 +1760,12 @@
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(_planModalEmail) && !AlfaCore.Services.CorreoSalienteService.EsMailValido(_planModalEmail.Trim()))
+        {
+            _planModalError = "El mail de facturación no es válido.";
+            return;
+        }
+
         _planModalBusy = true;
         _planModalError = string.Empty;
 
@@ -1761,10 +1776,13 @@
             {
                 await AdminSvc.ContratarPlanAsync(_selectedClientId!, _planModalIdPlanSeleccionado, usuario);
             }
-            else
+            else if (_planModalItem.IdPlan != _planModalIdPlanSeleccionado)   // Mismo plan: solo cambia el mail.
             {
                 await AdminSvc.CambiarPlanAsync(_selectedClientId!, _planModalItem.IdModulo, _planModalIdPlanSeleccionado, usuario);
             }
+
+            if (_planModalEmail is not null)
+                await CobroSvc.SetEmailFacturacionAsync(_selectedClientId!, _planModalItem.IdModulo, _planModalEmail);
 
             await LoadClienteModulosAsync(_selectedClientId!);
             _message = $"Plan actualizado para {_planModalItem.Nombre}.";

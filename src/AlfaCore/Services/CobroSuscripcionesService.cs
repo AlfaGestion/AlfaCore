@@ -57,6 +57,50 @@ public sealed class CobroSuscripcionesService(
             new { Adelantado = adelantado, IdModulo = idModulo, Codigo = (codigoPlan ?? string.Empty).Trim() }, cancellationToken: ct)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Mail de facturación de un módulo contratado, y el usuario que se propone si todavía no tiene.
+    /// Null mientras no se haya corrido el script 2026-12-14-003 en ALFA_CENTRAL.
+    /// </summary>
+    public async Task<string?> GetEmailFacturacionAsync(string idCliente, int idModulo, CancellationToken ct = default)
+    {
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct).ConfigureAwait(false);
+        if (!await TieneEmailFacturacionAsync(cn, ct).ConfigureAwait(false))
+            return null;
+
+        var guardado = await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT TOP (1) EmailFacturacion FROM dbo.ClienteModulos WHERE IdCliente = @IdCliente AND IdModulo = @IdModulo;",
+            new { IdCliente = idCliente.Trim(), IdModulo = idModulo }, cancellationToken: ct)).ConfigureAwait(false);
+        return !string.IsNullOrWhiteSpace(guardado)
+            ? guardado.Trim()
+            : await EmailPorDefectoAsync(cn, idCliente, ct).ConfigureAwait(false) ?? string.Empty;
+    }
+
+    public async Task SetEmailFacturacionAsync(string idCliente, int idModulo, string email, CancellationToken ct = default)
+    {
+        var valor = (email ?? string.Empty).Trim();
+        if (valor.Length > 0 && !CorreoSalienteService.EsMailValido(valor))
+            throw new AppUserFacingException("El mail de facturación no es válido.", "COBRO_EMAIL");
+
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct).ConfigureAwait(false);
+        if (!await TieneEmailFacturacionAsync(cn, ct).ConfigureAwait(false))
+            return;
+        await cn.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.ClienteModulos SET EmailFacturacion = NULLIF(@Email, N'') WHERE IdCliente = @IdCliente AND IdModulo = @IdModulo;",
+            new { Email = valor, IdCliente = idCliente.Trim(), IdModulo = idModulo }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> TieneEmailFacturacionAsync(SqlConnection cn, CancellationToken ct)
+        => await cn.ExecuteScalarAsync<int?>(new CommandDefinition(
+            "SELECT COL_LENGTH(N'dbo.ClienteModulos', N'EmailFacturacion');", cancellationToken: ct)).ConfigureAwait(false) is not null;
+
+    /// <summary>Sin mail de facturación cargado se avisa a un solo usuario del cliente (el primero por orden alfabético).</summary>
+    private static async Task<string?> EmailPorDefectoAsync(SqlConnection cn, string idCliente, CancellationToken ct)
+        => await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT TOP (1) LTRIM(RTRIM([user])) FROM dbo.users WHERE idcliente = @IdCliente AND [user] LIKE N'%_@_%._%' ORDER BY [user];",
+            new { IdCliente = idCliente.Trim() }, cancellationToken: ct)).ConfigureAwait(false);
+
     /// <summary>Manda el aviso de cargo nuevo y el de suspensión próxima, una sola vez cada uno.</summary>
     public async Task EnviarAvisosAsync(CancellationToken ct = default)
     {
@@ -69,8 +113,10 @@ public sealed class CobroSuscripcionesService(
         if (!await CobroSuscripcionesReglas.EsquemaListoAsync(cn, ct).ConfigureAwait(false))
             return;
 
-        const string sql = """
+        var columnaEmail = await TieneEmailFacturacionAsync(cn, ct).ConfigureAwait(false) ? "cm.EmailFacturacion" : "CAST(NULL AS nvarchar(200))";
+        var sql = $"""
             SELECT c.Id, c.IdCliente, c.Concepto, c.Importe, c.Moneda, c.FechaVencimiento, p.DiasGracia,
+                   {columnaEmail} AS EmailFacturacion,
                    ISNULL(cl.nombre, '') AS ClienteNombre,
                    CASE WHEN c.AvisoCargoUtc IS NULL THEN 0 ELSE 1 END AS EsVencimiento
             FROM dbo.Cargos c
@@ -100,11 +146,10 @@ public sealed class CobroSuscripcionesService(
                     return;
                 }
 
-                var emails = (await cn.QueryAsync<string>(new CommandDefinition(
-                        "SELECT DISTINCT TOP (5) LTRIM(RTRIM([user])) FROM dbo.users WHERE idcliente = @IdCliente AND [user] LIKE N'%_@_%._%';",
-                        new { cargo.IdCliente }, cancellationToken: ct)).ConfigureAwait(false))
-                    .ToArray();
-                if (emails.Length == 0)
+                var email = !string.IsNullOrWhiteSpace(cargo.EmailFacturacion)
+                    ? cargo.EmailFacturacion.Trim()
+                    : await EmailPorDefectoAsync(cn, cargo.IdCliente, ct).ConfigureAwait(false);
+                if (email is null)
                 {
                     await appEvents.LogErrorAsync(Modulo, "EnviarAvisos", new InvalidOperationException("Cliente sin email."),
                         "No se avisó un cargo: el cliente no tiene un email cargado.", new { cargo.Id, cargo.IdCliente }, AppEventSeverity.Warning, ct).ConfigureAwait(false);
@@ -112,7 +157,7 @@ public sealed class CobroSuscripcionesService(
                 }
 
                 var asunto = cargo.EsVencimiento ? "Tu pago está vencido: el servicio se va a suspender" : "Tenés un pago disponible de Alfa Net";
-                await correo.EnviarAsync(cn, cuenta, emails, asunto, CuerpoAviso(cargo, enlace), [], ct).ConfigureAwait(false);
+                await correo.EnviarAsync(cn, cuenta, [email], asunto, CuerpoAviso(cargo, enlace), [], ct).ConfigureAwait(false);
 
                 var columna = cargo.EsVencimiento ? "AvisoVencimientoUtc" : "AvisoCargoUtc";
                 await cn.ExecuteAsync(new CommandDefinition(
@@ -231,6 +276,7 @@ public sealed class CobroSuscripcionesService(
         public DateTime FechaVencimiento { get; set; }
         public int DiasGracia { get; set; }
         public string ClienteNombre { get; set; } = string.Empty;
+        public string? EmailFacturacion { get; set; }
         public bool EsVencimiento { get; set; }
     }
 }

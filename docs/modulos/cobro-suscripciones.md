@@ -6,7 +6,8 @@ Aplica solo a los planes marcados **"Cobro por adelantado, con aviso por mail y 
 ## Circuito
 
 1. Se contrata el plan. El primer cargo sale en la hora siguiente (o al terminar los días de prueba).
-2. El cliente recibe un mail con el botón de pago (a los emails de sus usuarios, hasta 5).
+2. El mail con el botón de pago va al **mail de facturación**, que se carga al contratar el plan
+   (se cambia en "Cambiar plan" eligiendo el mismo plan). Sin cargar, va a un solo usuario del cliente.
 3. El cargo vence al día siguiente; con **días de gracia** hay un segundo aviso antes de suspender.
 4. Al pagar, Mercado Pago avisa, AlfaCore consulta el pago, cancela el cargo, programa el próximo
    y reactiva el módulo.
@@ -16,7 +17,8 @@ Cargar al menos 5 días de gracia en el plan: con 0, se suspende al día siguien
 
 ## Puesta en marcha
 
-1. Correr `docs/base-datos/sql-referencia/2026-12-14-002__alfa_central_cobro_mercadopago.sql` en ALFA_CENTRAL.
+1. Correr en ALFA_CENTRAL `2026-12-14-002__alfa_central_cobro_mercadopago.sql` y
+   `2026-12-14-003__alfa_central_mail_facturacion.sql` (en `docs/base-datos/sql-referencia/`).
 2. En el `appsettings.json` del servidor (no va al repo; la actualización lo preserva):
 
 ```json
