@@ -216,6 +216,7 @@
     private int _noResueltas;
     private AyudaGuia? _guia;
     private int _pasoGuia;
+    private bool _haciaAtras;
 
     private bool Visible => _cargado && _config.Habilitada && !_config.OcultaEn(Nav.Uri);
     private string Nombre
@@ -244,12 +245,16 @@
                         <span class="@(i <= _pasoGuia ? "is-hecho" : null)"></span>
                     }
                 </div>
-                <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@guia.Pasos[_pasoGuia].Texto</p>
+                <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@TextoDelPaso(guia.Pasos[_pasoGuia])</p>
                 @if (_pasoNoEncontrado)
                 {
                     <p><small>Todavía no lo veo en la pantalla: puede que aparezca después de hacer lo anterior. Cuando aparezca te lo marco; si no, tocá «Siguiente».</small></p>
                 }
                 <div class="asis-msg__acciones">
+                    @if (PuedeVolver)
+                    {
+                        <button type="button" class="asis-btn" @onclick="AtrasAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Atrás</button>
+                    }
                     @if (_pasoGuia < guia.Pasos.Count - 1)
                     {
                         <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">Siguiente</button>
@@ -486,11 +491,39 @@
         await EjecutarPasoAsync();
     }
 
+    // La línea del manual con la casilla o solapa de este paso en negrita: "En Medios de contacto: **Teléfono** y Email".
+    private static RenderFragment TextoDelPaso(AyudaGuiaPaso paso) => __builder =>
+    {
+        var i = paso.Parte && paso.Etiqueta is { } e ? paso.Texto.IndexOf(e, StringComparison.Ordinal) : -1;
+        if (i < 0)
+        {
+            @paso.Texto
+        }
+        else
+        {
+            @(paso.Texto[..i])<mark class="asis-guia__marca">@paso.Etiqueta</mark>@(paso.Texto[(i + paso.Etiqueta!.Length)..])
+        }
+    };
+
+    // El primer paso que lleva a la pantalla no se repite: volver ahí es volver a empezar.
+    private bool PuedeVolver => _guia is { } g && Enumerable.Range(0, _pasoGuia).Any(i => g.Pasos[i].Ruta is null);
+
+    private async Task AtrasAsync()
+    {
+        if (!PuedeVolver) return;
+        await QuitarResaltadoAsync();
+        _pasoGuia--;
+        _haciaAtras = true;
+        await EjecutarPasoAsync();
+    }
+
     private async Task EjecutarPasoAsync()
     {
         if (_guia is not { } guia) return;
         _pasoNoEncontrado = false;
         var paso = guia.Pasos[_pasoGuia];
+        var haciaAtras = _haciaAtras;
+        _haciaAtras = false;
         if (paso.Ruta is { } ruta)
         {
             // Llevar a la pantalla y pasar solo al paso siguiente (el de ahí).
@@ -508,14 +541,23 @@
             StateHasChanged();
             try
             {
+                // Una casilla de varias en la misma línea: el globo dice qué hacer según lo que encuentre
+                // ("Completá «Teléfono»", "Elegí «Provincia»", "Tocá la solapa «Condiciones»").
+                var globo = paso.Parte ? null : paso.Texto;
                 var encontrado = paso.Selector is { } selector
-                    ? await JS.InvokeAsync<bool>("asistenteBurbuja.resaltar", selector, paso.Texto)
-                    : await JS.InvokeAsync<bool>("asistenteBurbuja.resaltarBoton", paso.Icono, paso.Etiqueta, paso.Texto);
-                if (_guia == guia && guia.Pasos[_pasoGuia] == paso && !encontrado)
+                    ? await JS.InvokeAsync<string?>("asistenteBurbuja.resaltar", selector, globo)
+                    : await JS.InvokeAsync<string?>("asistenteBurbuja.resaltarElemento", paso.Icono, paso.Etiqueta, globo, paso.Opcional);
+                if (_guia != guia || guia.Pasos[_pasoGuia] != paso || !string.IsNullOrEmpty(encontrado)) return;
+                // No es la primera de su línea y no está (un valor de una lista, algo que esta pantalla no tiene): se salta.
+                if (paso.Opcional && (haciaAtras ? _pasoGuia > 0 : _pasoGuia < guia.Pasos.Count - 1))
                 {
-                    _pasoNoEncontrado = true;
-                    StateHasChanged();
+                    _pasoGuia += haciaAtras ? -1 : 1;
+                    _haciaAtras = haciaAtras;
+                    await EjecutarPasoAsync();
+                    return;
                 }
+                _pasoNoEncontrado = true;
+                StateHasChanged();
             }
             catch (JSDisconnectedException) { }
         }

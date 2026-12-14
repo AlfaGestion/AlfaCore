@@ -150,6 +150,33 @@ public sealed class AsistenteBurbujaTests
         Assert.Equal("Guardar", guia.Pasos[^2].Etiqueta);
     }
 
+    [Fact]
+    public void AltaDeClienteMarcaCadaCasillaDeAUna()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/clientes", ModuloNombre = "Archivos", SeccionNombre = "Maestros", Nombre = "Clientes" } };
+        var guia = AyudaGuias.Automatica(new AyudaFuente("archivos", "dar-de-alta-un-cliente", "x", ""), menu);
+        Assert.NotNull(guia);
+        var etiquetas = guia!.Pasos.Select(p => p.Etiqueta).Where(e => e is not null).ToList();
+        Assert.True(etiquetas.IndexOf("Razón social") < etiquetas.IndexOf("Teléfono"));
+        Assert.True(etiquetas.IndexOf("Teléfono") < etiquetas.IndexOf("Email"));
+        Assert.Equal("Guardar", guia.Pasos[^2].Etiqueta);
+        var telefono = guia.Pasos.Single(p => p.Etiqueta == "Teléfono");
+        Assert.True(telefono.Parte);
+        Assert.True(telefono.Opcional);
+        Assert.Contains("Teléfono y Email", telefono.Texto);
+        // La primera de cada línea espera a que aparezca (la ficha se abre después de tocar «Nuevo cliente»).
+        Assert.False(guia.Pasos.Single(p => p.Etiqueta == "Carga de datos").Opcional);
+        Assert.True(guia.Pasos.Count <= AyudaGuias.MaximoPasos + 2);
+    }
+
+    [Fact]
+    public void UnCaminoDeMenuEnNegritaNoEsUnaCasilla()
+    {
+        Assert.Empty(AyudaGuias.Marcas("1. En **Archivos → Artículos**, buscá el artículo."));
+        Assert.Equal(new (string?, string)[] { ("floppy", "Guardar"), (null, "Email") },
+            AyudaGuias.Marcas("Tocá [[bi:floppy]] **Guardar** y revisá **Email** y **Email**."));
+    }
+
     private static string FindRepoRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

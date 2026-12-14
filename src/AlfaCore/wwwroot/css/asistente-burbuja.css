@@ -188,3 +188,10 @@
 /* Tarjeta de la guía con el panel achicado. */
 .asis-aviso--guia { max-width: 320px; padding: 0; }
 .asis-aviso--guia .asis-guia { border: 0; background: transparent; }
+
+/* La casilla o solapa del paso, marcada dentro de la línea del manual. */
+.asis-guia__marca {
+    background: color-mix(in srgb, var(--alfa-accent, #2f6fed) 16%, transparent);
+    color: inherit; font-weight: 600; border-radius: 4px; padding: 0 3px;
+}
+.asis-globo[hidden] { display: none; }

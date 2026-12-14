@@ -85,7 +85,9 @@
     function quitarResaltado() {
         if (!resaltado) return;
         resaltado.el.classList.remove("asis-resaltado");
-        resaltado.el.removeEventListener("click", resaltado.alTocar, true);
+        resaltado.el.removeEventListener(resaltado.evento, resaltado.alTocar, true);
+        clearTimeout(resaltado.reloj);
+        clearInterval(resaltado.vigia);
         resaltado.globo.remove();
         window.removeEventListener("resize", resaltado.ubicar);
         window.removeEventListener("scroll", resaltado.ubicar, true);
@@ -95,6 +97,13 @@
     function visible(el) {
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    }
+
+    // Con una ventana abierta, lo de atrás no se puede tocar: se busca sólo adentro de la de más arriba.
+    function alAlcance(el) {
+        const ventanas = Array.from(document.querySelectorAll("[role=dialog]"))
+            .filter(d => visible(d) && !d.closest(".asis, .asis-globo"));
+        return ventanas.length === 0 || ventanas[ventanas.length - 1].contains(el);
     }
 
     function normalizar(t) {
@@ -107,7 +116,7 @@
         const buscada = normalizar(etiqueta);
         const candidatos = Array.from(document.querySelectorAll(
             "button, a[href], [role=button], [role=tab], [role=menuitem], summary, label"))
-            .filter(el => visible(el) && !el.closest(".asis, .asis-globo"));
+            .filter(el => visible(el) && !el.closest(".asis, .asis-globo") && alAlcance(el));
         const conIcono = el => !!icono && !!el.querySelector(".bi-" + CSS.escape(icono));
         let mejor = null, puntos = 0;
         for (const el of candidatos) {
@@ -125,12 +134,70 @@
         return soloIcono.length === 1 ? soloIcono[0] : null;
     }
 
+    // Lo que el manual nombra en negrita sin ícono: una casilla (por su rótulo), una sección (por su título), una
+    // solapa o un botón. Primero lo exacto, así "Contacto" es la casilla y no la solapa "Contactos".
+    function sinMarcas(t) {
+        return normalizar(t).replace(/[\s*:]+$/, "");
+    }
+    function fuera(el) {
+        return visible(el) && !el.closest(".asis, .asis-globo") && alAlcance(el);
+    }
+    function campoDeRotulo(rotulo) {
+        let campo = rotulo.htmlFor ? document.getElementById(rotulo.htmlFor) : null;
+        if (!campo) campo = rotulo.querySelector("input, select, textarea");
+        if (!campo && rotulo.parentElement) campo = rotulo.parentElement.querySelector("input, select, textarea");
+        return campo && visible(campo) ? campo : rotulo;
+    }
+    function seccionDe(titulo) {
+        const s = titulo.closest("section, fieldset");
+        return s && s.getBoundingClientRect().height < window.innerHeight * 0.8 ? s : titulo;
+    }
+    function elementoPorNombre(etiqueta) {
+        const buscada = normalizar(etiqueta);
+        const rotulos = Array.from(document.querySelectorAll("label")).filter(fuera);
+        const titulos = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, legend")).filter(fuera);
+        let r = rotulos.find(l => sinMarcas(l.innerText) === buscada);
+        if (r) return campoDeRotulo(r);
+        const campo = Array.from(document.querySelectorAll("input, select, textarea")).filter(fuera)
+            .find(c => normalizar(c.getAttribute("placeholder")) === buscada || normalizar(c.getAttribute("aria-label")) === buscada);
+        if (campo) return campo;
+        const t = titulos.find(h => sinMarcas(h.innerText) === buscada);
+        if (t) return seccionDe(t);
+        const boton = botonPorNombre(null, etiqueta);
+        if (boton) return boton.tagName === "LABEL" ? campoDeRotulo(boton) : boton;
+        if (buscada.length <= 3) return null;
+        r = rotulos.find(l => sinMarcas(l.innerText).startsWith(buscada));
+        if (r) return campoDeRotulo(r);
+        const t2 = titulos.find(h => sinMarcas(h.innerText).startsWith(buscada));
+        return t2 ? seccionDe(t2) : null;
+    }
+
+    function tipo(el) {
+        const tag = el.tagName;
+        if (tag === "SELECT") return "lista";
+        if (tag === "TEXTAREA") return "campo";
+        if (tag === "INPUT") return /^(checkbox|radio)$/i.test(el.type) ? "marca" : /^(button|submit|reset)$/i.test(el.type) ? "boton" : "campo";
+        if (el.getAttribute("role") === "tab") return "solapa";
+        // Un rótulo sin casilla propia: una casilla de marcar escondida (se toca el rótulo) o un grupo, como las estrellas.
+        if (tag === "LABEL") return el.querySelector("input[type=checkbox], input[type=radio]") ? "marca" : "seccion";
+        if (/^(H[1-6]|LEGEND|SECTION|FIELDSET)$/.test(tag)) return "seccion";
+        return "boton";
+    }
+    const QUE_HACER = {
+        campo: e => "Completá «" + e + "».",
+        lista: e => "Elegí «" + e + "».",
+        marca: e => "Marcá «" + e + "» si corresponde.",
+        solapa: e => "Tocá la solapa «" + e + "».",
+        seccion: e => "Acá está «" + e + "».",
+        boton: e => "Tocá «" + e + "»."
+    };
+
     function buscar(selector, msMax) {
         return new Promise(resolve => {
             const fin = Date.now() + msMax;
             const intentar = () => {
                 const el = typeof selector === "function" ? selector()
-                    : Array.from(document.querySelectorAll(selector)).find(visible);
+                    : Array.from(document.querySelectorAll(selector)).find(e => visible(e) && alAlcance(e));
                 if (el) return resolve(el);
                 if (Date.now() > fin) return resolve(null);
                 setTimeout(intentar, 200);
@@ -144,32 +211,37 @@
 
     // Si el botón todavía no está (aparece después de hacer algo, como abrir una ficha), devuelve false pero lo
     // sigue buscando unos minutos: cuando aparece lo ilumina y avisa a la burbuja.
-    async function resaltar(selector, texto) {
+    // Devuelve qué iluminó ("campo", "solapa", "boton"...) o null. Con corto, si no está enseguida no lo sigue buscando.
+    async function resaltar(selector, texto, etiqueta, corto) {
         quitarResaltado();
         const mio = ++turno;
-        let el = await buscar(selector, 4000);
-        if (mio !== turno) return false;
+        let el = await buscar(selector, corto ? 1500 : 4000);
+        if (mio !== turno) return null;
+        if (!el && corto) return null;
         if (!el) {
             (async () => {
                 const tarde = await buscar(() => mio === turno ? (typeof selector === "function" ? selector()
-                    : Array.from(document.querySelectorAll(selector)).find(visible)) || null : document.body, 10 * 60 * 1000);
+                    : Array.from(document.querySelectorAll(selector)).find(e => visible(e) && alAlcance(e))) || null : document.body, 10 * 60 * 1000);
                 if (mio !== turno || !tarde || tarde === document.body) return;
-                iluminar(tarde, texto);
+                iluminar(tarde, texto, etiqueta, mio, selector);
                 estado && estado.dotnet.invokeMethodAsync("BotonAparecio");
             })();
-            return false;
+            return null;
         }
-        iluminar(el, texto);
-        return true;
+        return iluminar(el, texto, etiqueta, mio, selector);
     }
 
-    function iluminar(el, texto) {
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
+    // Botones y solapas avanzan al tocarlos; una casilla queda con el cursor adentro y avanza al salir de ella;
+    // el título de una sección se muestra un momento y sigue solo.
+    function iluminar(el, texto, etiqueta, mio, selector) {
+        const clase = tipo(el);
+        const grande = clase === "seccion";
+        el.scrollIntoView({ block: grande ? "nearest" : "center", behavior: "smooth" });
         el.classList.add("asis-resaltado");
         const globo = document.createElement("div");
         globo.className = "asis-globo";
         globo.setAttribute("role", "status");
-        globo.textContent = texto;
+        globo.textContent = texto || QUE_HACER[clase](etiqueta || "esto");
         document.body.appendChild(globo);
         const ubicar = () => {
             const r = el.getBoundingClientRect();
@@ -184,12 +256,43 @@
             quitarResaltado();
             estado && estado.dotnet.invokeMethodAsync("PasoHecho");
         };
-        resaltado = { el, globo, alTocar, ubicar };
-        el.addEventListener("click", alTocar, true);
+        // Una casilla avanza al salir de ella ya cargada (aunque no se haya cambiado, como al volver atrás); no si
+        // se sale tocando la propia burbuja (por ejemplo «Siguiente», que ya avanza).
+        const evento = clase === "campo" ? "focusout" : (clase === "lista" || clase === "marca") && el.tagName !== "LABEL" ? "change" : "click";
+        const alSalir = e => {
+            if (e.relatedTarget && e.relatedTarget.closest(".asis, .asis-globo")) return;
+            if ((el.value || "").trim() !== "") alTocar();
+        };
+        resaltado = { el, globo, alTocar: evento === "focusout" ? alSalir : alTocar, ubicar, evento, reloj: 0 };
+        el.addEventListener(evento, resaltado.alTocar, true);
+        if (clase === "campo" || clase === "lista") {
+            try { el.focus({ preventScroll: true }); } catch { /* sin foco */ }
+        }
+        // Sólo de paso hacia las casillas de la misma línea; si la sección es todo el paso, espera a «Siguiente».
+        if (grande && !texto) resaltado.reloj = setTimeout(() => { if (mio === turno && resaltado && resaltado.el === el) alTocar(); }, 2500);
         window.addEventListener("resize", ubicar);
         window.addEventListener("scroll", ubicar, true);
+        // La pantalla puede volver a dibujar el elemento (Blazor cambia la clase o lo reemplaza): se vuelve a marcar.
+        resaltado.vigia = setInterval(() => {
+            if (mio !== turno || !resaltado || resaltado.el !== el) return;
+            if (el.isConnected) {
+                // Si se abrió una ventana encima, se apaga hasta que se cierre (no se puede tocar).
+                const tapado = !alAlcance(el);
+                globo.hidden = tapado;
+                el.classList.toggle("asis-resaltado", !tapado);
+                return;
+            }
+            const nuevo = typeof selector === "function" ? selector()
+                : Array.from(document.querySelectorAll(selector)).find(e => visible(e) && alAlcance(e));
+            if (!nuevo) return;
+            const reloj = resaltado.reloj;
+            quitarResaltado();
+            iluminar(nuevo, texto, etiqueta, mio, selector);
+            if (reloj) clearTimeout(resaltado.reloj);
+        }, 300);
         requestAnimationFrame(ubicar);
         setTimeout(ubicar, 400);
+        return clase;
     }
 
     window.asistenteBurbuja = {
@@ -214,8 +317,10 @@
             };
         },
         guardar(nombre, valor) { guardar(nombre, valor); },
-        resaltar,
-        resaltarBoton(icono, etiqueta, texto) { return resaltar(() => botonPorNombre(icono, etiqueta), texto); },
+        resaltar(selector, texto) { return resaltar(selector, texto, null, false); },
+        resaltarElemento(icono, etiqueta, texto, corto) {
+            return resaltar(() => icono ? botonPorNombre(icono, etiqueta) : elementoPorNombre(etiqueta), texto, etiqueta, corto);
+        },
         quitarResaltado() { turno++; quitarResaltado(); },
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },

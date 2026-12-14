@@ -9,7 +9,10 @@ namespace AlfaCore.Services;
 /// con <see cref="Etiqueta"/> (y su <see cref="Icono"/>) ilumina el botón que tiene ese texto, tal como lo nombra el manual.
 /// Sin ninguno es un paso de texto: lo hace el usuario.
 /// </summary>
-public sealed record AyudaGuiaPaso(string Texto,string? Ruta=null,string? Selector=null,string? Icono=null,string? Etiqueta=null);
+/// <summary>Un paso de la guía. <paramref name="Parte"/>: es una de varias casillas/solapas de la misma línea del manual
+/// (la tarjeta marca la palabra y el globo dice qué hacer según lo que encuentre). <paramref name="Opcional"/>: no es la
+/// primera de su línea; si no está en la pantalla se salta sola (por ejemplo, un valor de una lista y no una casilla).</summary>
+public sealed record AyudaGuiaPaso(string Texto,string? Ruta=null,string? Selector=null,string? Icono=null,string? Etiqueta=null,bool Parte=false,bool Opcional=false);
 
 /// <summary>Guía "Guiame": pantalla + botón a tocar, atada a un artículo del manual (Tema/Articulo).</summary>
 public sealed record AyudaGuia(string Clave,string Titulo,string Tema,string Articulo,string Ruta,IReadOnlyList<AyudaGuiaPaso> Pasos);
@@ -49,8 +52,8 @@ public static class AyudaGuias
 
     // "[[bi:plus-circle]] **Nueva oportunidad**" o "[[bi:graph-up-arrow]] (**Crear oportunidad…**)": botón del manual.
     private static readonly Regex BotonDelManual=new(@"\[\[bi:([a-z0-9-]{1,60})\]\]\s*\(?\*\*([^*\n]{2,80})\*\*",RegexOptions.Compiled);
-    // "Pulsá **Guardar**" sin ícono en el manual: igual es un botón.
-    private static readonly Regex BotonSinIcono=new(@"\b(?:[Tt]ocá|[Pp]ulsá)\s+(?:(?:la|el)\s+(?:pestaña|solapa|botón)\s+)?\*\*([^*\n]{2,60})\*\*",RegexOptions.Compiled);
+    // Lo que va en negrita en un paso: botón (con su ícono si lo tiene), solapa, sección o casilla.
+    private static readonly Regex Negrita=new(@"(?:\[\[bi:([a-z0-9-]{1,60})\]\]\s*\(?)?\*\*([^*\n]{2,80})\*\*",RegexOptions.Compiled);
     private static readonly Regex PasoNumerado=new(@"^\s*\d+\.\s",RegexOptions.Compiled|RegexOptions.Multiline);
     internal const int MaximoBotones=3;
 
@@ -74,18 +77,40 @@ public static class AyudaGuias
             [new($"Entrá a {camino}.",destino),..pasos,new("Listo. Si querés tener todo a mano, tocá «Ver los pasos» en mi respuesta.")]);
     }
 
-    internal const int MaximoPasos=6;
+    internal const int MaximoLineas=10;
+    internal const int MaximoPasos=30;
 
+    /// <summary>Una línea numerada del manual da un paso por cada cosa en negrita ("**Teléfono**", "**Email**"): la
+    /// burbuja las marca de a una. Sin líneas numeradas, los botones del artículo.</summary>
     internal static IReadOnlyList<AyudaGuiaPaso> PasosDelManual(string contenido)
     {
-        var numerados=contenido.Split('\n').Where(l=>PasoNumerado.IsMatch(l)).Take(MaximoPasos).ToArray();
-        if(numerados.Length>0)
-            return numerados.Select(l=>BotonDelManual.Match(l) is { Success: true } m
-                ? new AyudaGuiaPaso(TextoPaso(l),Icono:m.Groups[1].Value,Etiqueta:m.Groups[2].Value.Trim())
-                : BotonSinIcono.Match(l) is { Success: true } b
-                    ? new AyudaGuiaPaso(TextoPaso(l),Etiqueta:b.Groups[1].Value.Trim())
-                    : new AyudaGuiaPaso(TextoPaso(l))).ToArray();
-        return Botones(contenido).Select(b=>new AyudaGuiaPaso($"Tocá «{b.Etiqueta}».",Icono:b.Icono,Etiqueta:b.Etiqueta)).ToArray();
+        var numerados=contenido.Split('\n').Where(l=>PasoNumerado.IsMatch(l)).Take(MaximoLineas).ToArray();
+        if(numerados.Length==0)
+            return Botones(contenido).Select(b=>new AyudaGuiaPaso($"Tocá «{b.Etiqueta}».",Icono:b.Icono,Etiqueta:b.Etiqueta)).ToArray();
+        var pasos=new List<AyudaGuiaPaso>();
+        foreach(var linea in numerados)
+        {
+            var texto=TextoPaso(linea);
+            var marcas=Marcas(linea);
+            if(marcas.Count==0) pasos.Add(new AyudaGuiaPaso(texto));
+            else if(marcas.Count==1) pasos.Add(new AyudaGuiaPaso(texto,Icono:marcas[0].Icono,Etiqueta:marcas[0].Etiqueta));
+            else pasos.AddRange(marcas.Select((m,i)=>new AyudaGuiaPaso(texto,Icono:m.Icono,Etiqueta:m.Etiqueta,Parte:true,Opcional:i>0)));
+        }
+        return pasos.Take(MaximoPasos).ToArray();
+    }
+
+    /// <summary>Lo que va en negrita en una línea, en orden, con su ícono si lo tiene. Un camino de menú
+    /// ("**Archivos → Artículos**") no cuenta: a la pantalla ya lleva el primer paso.</summary>
+    internal static IReadOnlyList<(string? Icono,string Etiqueta)> Marcas(string linea)
+    {
+        var lista=new List<(string?,string)>();
+        foreach(Match m in Negrita.Matches(linea))
+        {
+            var etiqueta=m.Groups[2].Value.Trim();
+            if(etiqueta.Contains('→')||etiqueta.Length<2||lista.Any(x=>x.Item2==etiqueta)) continue;
+            lista.Add((m.Groups[1].Success ? m.Groups[1].Value : null,etiqueta));
+        }
+        return lista;
     }
 
     /// <summary>"2. Tocá [[bi:floppy]] **Guardar**." → "Tocá Guardar." (el ícono lo dibuja el botón iluminado).</summary>
