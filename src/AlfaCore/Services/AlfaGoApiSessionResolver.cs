@@ -1,0 +1,134 @@
+using System.Security.Cryptography;
+using System.Text;
+using AlfaCore.Models;
+using Dapper;
+using Microsoft.Data.SqlClient;
+
+namespace AlfaCore.Services;
+
+public sealed record AlfaGoApiSessionResolution(bool Ok, string Code, string Message)
+{
+    public static AlfaGoApiSessionResolution Success() => new(true, string.Empty, string.Empty);
+}
+
+/// <summary>Resuelve el token emitido por /api/alfago/login para requests sin circuito Blazor.</summary>
+public sealed class AlfaGoApiSessionResolver(
+    IConfiguration configuration,
+    ISessionService sessions,
+    IAppUserSessionService users,
+    IAppEventService events)
+{
+    private const string SystemCode = "CN000PR";
+    private const string PermissionKey = "D015-WEB-ALFAGO";
+
+    public async Task<AlfaGoApiSessionResolution> ActivateAsync(string token, CancellationToken ct = default)
+    {
+        token = (token ?? string.Empty).Trim();
+        if (token.Length < 32)
+            return new(false, "TOKEN_INVALIDO", "El token de Alfa GO no es válido.");
+
+        var centralConnection = configuration.GetConnectionString("AlfaCentral");
+        if (string.IsNullOrWhiteSpace(centralConnection))
+            return new(false, "SERVICIO_NO_CONFIGURADO", "No está configurada la conexión central.");
+
+        try
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+            await using var central = new SqlConnection(centralConnection);
+            await central.OpenAsync(ct);
+
+            var session = await central.QuerySingleOrDefaultAsync<SessionRow>(new CommandDefinition("""
+                SELECT TOP (1)
+                    s.Email, s.IdCliente, s.IdBase, s.UsuarioLocal, s.SuperAdmin, s.ExpiraUtc, s.Revocada,
+                    ISNULL(b.nombre, '') NombreBase, ISNULL(c.nombre, '') Cliente,
+                    CAST(ISNULL(cfg.Habilitado, 0) AS bit) BaseHabilitada
+                FROM dbo.ALFAGO_SESIONES s
+                INNER JOIN dbo.bases b ON b.id = s.IdBase
+                LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
+                LEFT JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = s.IdBase
+                WHERE s.TokenHash = @Hash;
+                """, new { Hash = hash }, cancellationToken: ct));
+
+            if (session is null || session.Revocada || session.ExpiraUtc <= DateTime.UtcNow)
+                return new(false, "TOKEN_INVALIDO", "La sesión de Alfa GO no es válida o ya venció.");
+            if (!session.BaseHabilitada)
+                return new(false, "BASE_NO_HABILITADA", "Alfa GO no está habilitado para esta base.");
+
+            var baseInfo = await central.QuerySingleOrDefaultAsync<BaseRow>(new CommandDefinition("""
+                SELECT ISNULL(dbserver, '') DbServer, ISNULL(dbname, '') DbName,
+                       ISNULL(dbuser, '') DbUser, ISNULL(dbpassword, '') DbPassword
+                FROM dbo.bases WHERE id = @IdBase;
+                """, new { session.IdBase }, cancellationToken: ct));
+            if (baseInfo is null || string.IsNullOrWhiteSpace(baseInfo.DbServer) || string.IsNullOrWhiteSpace(baseInfo.DbName))
+                return new(false, "BASE_SIN_CONFIGURAR", "La base no tiene configurada su conexión.");
+
+            var connectionString = BuildConnectionString(baseInfo);
+            await using var local = new SqlConnection(connectionString);
+            await local.OpenAsync(ct);
+            var permitido = await local.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                IF OBJECT_ID(N'dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS', N'U') IS NULL
+                    SELECT CAST(0 AS bit);
+                ELSE
+                    SELECT CAST(CASE WHEN EXISTS (
+                        SELECT 1 FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
+                        WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(LTRIM(RTRIM(@Usuario)))
+                          AND UPPER(LTRIM(RTRIM(Sistema))) = @Sistema
+                          AND UPPER(LTRIM(RTRIM(Clave))) = @Clave
+                    ) THEN 1 ELSE 0 END AS bit);
+                """, new { Usuario = session.UsuarioLocal, Sistema = SystemCode, Clave = PermissionKey }, cancellationToken: ct));
+            if (!permitido)
+                return new(false, "PERMISO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.");
+
+            var idSesion = SessionDto.BuildGuidFromBaseId(session.IdBase);
+            sessions.SetWebhookOverride(new SessionDto
+            {
+                Id = idSesion, BaseId = session.IdBase, Nombre = session.NombreBase.Trim(),
+                Servidor = baseInfo.DbServer.Trim(), BaseDatos = baseInfo.DbName.Trim(),
+                Usuario = baseInfo.DbUser.Trim(), Password = baseInfo.DbPassword,
+                TrustServerCertificate = true, Activa = true
+            });
+            users.AdoptInternalUser(new AppUserSessionInfo
+            {
+                UserName = session.UsuarioLocal.Trim(), Email = session.Email.Trim(), CentralLogin = session.Email.Trim(),
+                SystemCode = SystemCode, LoginAt = DateTime.Now, IdCliente = session.IdCliente.Trim(),
+                RazonSocial = session.Cliente.Trim(), AuthorizedSessionId = idSesion
+            });
+            return AlfaGoApiSessionResolution.Success();
+        }
+        catch (SqlException ex)
+        {
+            await events.LogErrorAsync("AlfaGo", "ResolverApi", ex,
+                "No se pudo validar la sesión de Alfa GO para la API móvil.",
+                new { TokenPresent = true }, ct: ct);
+            return new(false, "SERVICIO_NO_DISPONIBLE", "No se pudo validar la sesión de Alfa GO.");
+        }
+    }
+
+    private sealed class SessionRow
+    {
+        public string Email { get; set; } = string.Empty;
+        public string IdCliente { get; set; } = string.Empty;
+        public int IdBase { get; set; }
+        public string UsuarioLocal { get; set; } = string.Empty;
+        public bool SuperAdmin { get; set; }
+        public DateTime ExpiraUtc { get; set; }
+        public bool Revocada { get; set; }
+        public string NombreBase { get; set; } = string.Empty;
+        public string Cliente { get; set; } = string.Empty;
+        public bool BaseHabilitada { get; set; }
+    }
+
+    private sealed class BaseRow
+    {
+        public string DbServer { get; set; } = string.Empty;
+        public string DbName { get; set; } = string.Empty;
+        public string DbUser { get; set; } = string.Empty;
+        public string DbPassword { get; set; } = string.Empty;
+    }
+
+    private static string BuildConnectionString(BaseRow b) => new SqlConnectionStringBuilder
+    {
+        DataSource = b.DbServer, InitialCatalog = b.DbName, UserID = b.DbUser, Password = b.DbPassword,
+        TrustServerCertificate = true, Encrypt = false, ConnectTimeout = 15, ApplicationName = "AlfaCore.AlfaGo.Api"
+    }.ConnectionString;
+}
