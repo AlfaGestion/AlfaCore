@@ -121,7 +121,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/AyudaGuias.cs`
 - Propósito: guías paso a paso del Asistente Alfa ("Guiame"): llevar a la pantalla e iluminar el botón a tocar.
 - Datos que usa: catálogo estático; cada guía cita un artículo de `AyudaManuales` y usa el menú del usuario (`AyudaIaService.CaminoMenu`) para ofrecerse sólo si tiene la pantalla.
-- Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono; cada cosa en negrita de un paso numerado (casilla, solapa, sección) es un paso propio. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
+- Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono; cada cosa en negrita de la primera oración de un paso numerado (casilla, solapa, sección) es un paso propio; lo que sigue es aclaración. Los artículos del mostrador entran por la tarjeta del selector de punto de venta. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
 
 ### AyudaEntrevistas
 
@@ -143,7 +143,7 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Shared/AsistenteBurbuja.razor` (+ `wwwroot/js/asistente-burbuja.js`, `wwwroot/css/asistente-burbuja.css`)
-- Propósito: burbuja de ayuda flotante en todas las pantallas (montada en `MainLayout`): primeros pasos, respuesta corta con `IAyudaIaService.PreguntarBreveAsync`, "Guiame", "Ver los pasos" (texto del artículo citado), "Ver en el manual" (abre `AyudaContextualDialog` en ese artículo) y "Hablar con soporte" (WhatsApp con un resumen).
+- Propósito: burbuja de ayuda flotante en todas las pantallas (montada en `MainLayout`): primeros pasos, respuesta corta con `IAyudaIaService.PreguntarBreveAsync`, "Guiame", "Ver los pasos" (texto del artículo citado), "Ver en el manual" (abre `AyudaContextualDialog` en ese artículo) y "Hablar con soporte" (WhatsApp con un resumen). En la burbuja (`breve`) la IA primero elige artículos en un índice de todos los manuales (busca por sentido, no por palabras iguales) y los suma antes que los de `Recuperar`; si el mensaje no pide ayuda (saludo, gracias) contesta una charla corta sin fuentes, que no cuenta como "no encontré".
 - Datos que usa: los servicios de arriba e `IAyudaHistorialService` (las preguntas quedan en el historial de la ayuda).
 - Observaciones: la posición, si está escondida, si ya vio el saludo y los pasos hechos se guardan en el navegador (localStorage, por base y usuario).
 

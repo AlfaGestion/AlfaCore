@@ -196,6 +196,14 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void SoloLaPrimeraOracionDelPasoSeIlumina()
+    {
+        // Lo que sigue es aclaración: la guía no tiene que pedir tocar Cancelar.
+        Assert.Equal(new (string?, string)[] { (null, "Grabar") },
+            AyudaGuias.Marcas("5. Tocá **Grabar** (arriba a la izquierda). El sistema graba. [[bi:x-circle]] **Cancelar** descarta la carga."));
+    }
+
+    [Fact]
     public void LaEntrevistaDeWhatsappNoTieneCaminosSinSalida()
     {
         foreach (var e in AyudaEntrevistas.Todas)

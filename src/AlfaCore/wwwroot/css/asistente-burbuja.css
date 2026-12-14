@@ -89,17 +89,25 @@
 .asis-seccion-titulo { margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--alfa-text-secondary, #6b7280); }
 
 .asis-paso {
-    display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left;
+    display: flex; align-items: stretch; width: 100%;
     border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12)); border-radius: 12px;
-    background: transparent; color: inherit;
 }
 .asis-paso:hover { border-color: var(--asis-azul); }
+.asis-paso__abrir {
+    flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; text-align: left;
+    border: 0; background: transparent; color: inherit; border-radius: 12px 0 0 12px; cursor: pointer;
+}
+/* "Ya lo hice": lo saca de la lista sin hacer la guía. */
+.asis-paso__listo {
+    flex: none; width: 40px; border: 0; border-left: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+    background: transparent; color: var(--alfa-text-secondary, #6b7280); border-radius: 0 12px 12px 0; cursor: pointer; font-size: 16px;
+}
+.asis-paso__listo:hover { color: var(--alfa-success, #15803d); background: color-mix(in srgb, var(--alfa-success, #15803d) 12%, transparent); }
+.asis-seccion-titulo small { font-weight: 500; text-transform: none; letter-spacing: 0; }
 .asis-paso__marca {
     flex: none; display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--alfa-border-strong, #9ca3af); font-size: 13px;
 }
-.asis-paso--hecho .asis-paso__marca { border-color: var(--alfa-success, #15803d); background: var(--alfa-success, #15803d); color: #fff; }
-.asis-paso--hecho .asis-paso__texto strong { text-decoration: line-through; color: var(--alfa-text-secondary, #6b7280); }
 .asis-paso__texto { flex: 1; display: flex; flex-direction: column; }
 .asis-paso__texto strong { font-size: 14px; font-weight: 600; }
 .asis-paso__texto small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }

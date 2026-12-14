@@ -56,19 +56,26 @@
                         </div>
                         @if (PasosPendientes.Count > 0)
                         {
-                            <h3 class="asis-seccion-titulo">Primeros pasos</h3>
-                            @foreach (var paso in _pasos)
+                            @* Solo lo que falta: lo hecho desaparece de la lista. *@
+                            <h3 class="asis-seccion-titulo">Primeros pasos
+                                @if (_pasos.Count > PasosPendientes.Count) { <small>· hiciste @(_pasos.Count - PasosPendientes.Count) de @_pasos.Count</small> }
+                            </h3>
+                            @foreach (var paso in PasosPendientes)
                             {
-                                var hecho = Hecho(paso);
-                                <button type="button" class="asis-paso @(hecho ? "asis-paso--hecho" : null)" @onclick="() => ElegirPrimerPasoAsync(paso)">
-                                    <span class="asis-paso__marca" aria-hidden="true">@if (hecho) { <i class="bi bi-check-lg"></i> }</span>
-                                    <span class="asis-paso__texto">
-                                        <strong>@paso.Titulo</strong>
-                                        <small>@paso.Detalle</small>
-                                    </span>
-                                    @if (!hecho) { <span class="asis-paso__ir">Guiame</span> }
-                                    <span class="visually-hidden">@(hecho ? "Hecho" : "Pendiente")</span>
-                                </button>
+                                <div class="asis-paso">
+                                    <button type="button" class="asis-paso__abrir" @onclick="() => ElegirPrimerPasoAsync(paso)">
+                                        <span class="asis-paso__marca" aria-hidden="true"></span>
+                                        <span class="asis-paso__texto">
+                                            <strong>@paso.Titulo</strong>
+                                            <small>@paso.Detalle</small>
+                                        </span>
+                                        <span class="asis-paso__ir">Guiame</span>
+                                    </button>
+                                    <button type="button" class="asis-paso__listo" @onclick="() => MarcarHechoAsync(paso)"
+                                            title="Ya lo hice: sacarlo de la lista" aria-label="Ya hice «@paso.Titulo»: sacarlo de la lista">
+                                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                    </button>
+                                </div>
                             }
                         }
                         @if (Sugerencias.Count > 0)
@@ -140,6 +147,12 @@
                                             <button type="button" class="asis-btn asis-btn--primario" @onclick="() => IniciarGuiaAsync(directa)"><i class="bi bi-hand-index" aria-hidden="true"></i> Empezar</button>
                                         </div>
                                     }
+                                    @if (m.OfrecerInicio)
+                                    {
+                                        <div class="asis-msg__acciones">
+                                            <button type="button" class="asis-btn" @onclick="VolverAlInicio"><i class="bi bi-list-check" aria-hidden="true"></i> Ver primeros pasos</button>
+                                        </div>
+                                    }
                                     @if (m.OfrecerSoporte)
                                     {
                                         <div class="asis-msg__acciones">
@@ -204,6 +217,7 @@
         public bool PasosAbiertos { get; set; }
         public bool? Sirvio { get; set; }
         public bool OfrecerSoporte { get; set; }
+        public bool OfrecerInicio { get; init; }
         // Entrevista: la pregunta con sus respuestas, la guía a la que lleva y qué eligió.
         public AyudaPregunta? Pregunta { get; init; }
         public AyudaEntrevista? Entrevista { get; init; }
@@ -315,11 +329,16 @@
 
     };
 
+    // Un robotito sonriente: el asistente (2026-12-14, reemplaza al globito de chat).
     private static RenderFragment Icono(int tam) => __builder =>
     {
         <svg width="@tam" height="@tam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20.5l1.4-5.2A8.5 8.5 0 1 1 21 11.5z"></path>
-            <path d="M12 7.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="currentColor" stroke="none"></path>
+            <path d="M12 2.5v2.5"></path>
+            <circle cx="12" cy="2.2" r="1.2" fill="currentColor" stroke="none"></circle>
+            <rect x="3.5" y="5.5" width="17" height="14" rx="6"></rect>
+            <circle cx="9" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
+            <circle cx="15" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
+            <path d="M9.5 15.6c1.5 1 3.5 1 5 0"></path>
         </svg>
     };
 
@@ -455,7 +474,12 @@
         {
             var historial = Historia();
             var respuesta = await Ia.PreguntarBreveAsync(pregunta, historial, _cts.Token, Nav.Uri);
-            if (respuesta.Fuentes.Count == 0)
+            if (respuesta.Fuentes.Count == 0 && respuesta.Texto != AyudaIaService.SinDocumentacion)
+            {
+                // Un saludo, un gracias o "no sé por dónde empezar": la IA contesta sin manual y no cuenta como fallo.
+                _mensajes.Add(new Mensaje { Texto = respuesta.Texto, OfrecerInicio = true });
+            }
+            else if (respuesta.Fuentes.Count == 0)
             {
                 _noResueltas++;
                 _mensajes.Add(new Mensaje
@@ -559,6 +583,12 @@
     }
 
     // ---- Primeros pasos y guías ----
+    private async Task MarcarHechoAsync(AsistentePrimerPaso paso)
+    {
+        if (_hechosLocales.Add(paso.Clave))
+            await GuardarAsync("hechos", string.Join(",", _hechosLocales));
+    }
+
     private async Task ElegirPrimerPasoAsync(AsistentePrimerPaso paso)
     {
         if (AyudaGuias.Obtener(paso.Guia) is not { } guia) return;

@@ -48,7 +48,9 @@ public static class AyudaGuias
             new("Revisá el proveedor, los artículos y los importes que leyó la IA, y grabá.")]),
         new AyudaGuia("logo","Subir el logo de la empresa","utilidades","logo-y-estilo","/configuracion-general/logo",[
             new("Entrá a Configuración General → Logo y estilo.","/configuracion-general/logo"),
-            new("Subí el logo, tildá «Incluir logo en la impresión de comprobantes» y tocá «Guardar».")]),
+            new("Tocá «Subir logo» y elegí la imagen de tu logo (JPG o PNG, hasta 2 MB). Si no la tenés a mano, salteá este paso.",Selector:"[data-ayuda='logo-subir']"),
+            new("Acá tildá en qué comprobantes querés que salga el logo (por ejemplo, Facturas).",Selector:"[data-ayuda='logo-incluir']"),
+            new("Tocá «Guardar» para que quede.",Icono:"floppy",Etiqueta:"Guardar")]),
         new AyudaGuia("impresion","Elegir cómo se imprime la factura","utilidades","disenador-de-comprobantes","/documentos",[
             new("Entrá a Utilidades → Diseñador de comprobantes.","/documentos"),
             new("Elegí el documento (por ejemplo, la factura) y partí del diseño estándar con «Editar original». Ubicá los campos y tocá «Guardar».")]),
@@ -63,6 +65,20 @@ public static class AyudaGuias
             new("Tocá «Cobrar». Si está gris, primero abrí la caja: menú ☰ → «Abrir caja».",Selector:"[data-ayuda='pos-cobrar']"),
             new("Elegí cómo te pagan (efectivo, tarjeta…), revisá el importe y tocá «ACEPTAR» o «ACEPTAR E IMPRIMIR». ¡Venta hecha!")],
             TambienPara:["buscar-y-cargar-articulos","modificar-el-carrito","elegir-el-cliente","tipo-de-comprobante","cobrar"]),
+        // Abrir y cerrar la caja (demos, 2026-12-14): la guía automática no llegaba, sus pantallas cuelgan del selector.
+        new AyudaGuia("abrir-caja","Abrir la caja","mostrador","abrir-la-caja","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá la tarjeta del punto de venta de mostrador.",Selector:"[data-ayuda='punto-venta-mostrador']",Opcional:true),
+            new("Tocá «Abrir caja», en el aviso de arriba.",Selector:"[data-ayuda='pos-abrir-caja']",Opcional:true),
+            new("Escribí el Saldo inicial: la plata en efectivo con la que arranca la caja (si no hay, poné 0).",Etiqueta:"Saldo inicial",Opcional:true),
+            new("Tocá «Abrir caja» abajo para confirmar. Si no viste el aviso, tu caja ya estaba abierta: ya podés vender.")]),
+        new AyudaGuia("cerrar-caja","Cerrar la caja","mostrador","corte-x-y-cierre-de-caja","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá la tarjeta del punto de venta de mostrador.",Selector:"[data-ayuda='punto-venta-mostrador']",Opcional:true),
+            new("Abrí el menú ☰, arriba a la derecha.",Selector:"[data-ayuda='pos-menu']"),
+            new("Tocá «Cerrar caja». Si está gris, la caja no está abierta: no hay nada que cerrar.",Icono:"lock",Etiqueta:"Cerrar caja"),
+            new("Contá el efectivo y escribilo en Saldo final declarado. Abajo ves la diferencia contra lo que debería haber.",Etiqueta:"Saldo final declarado",Opcional:true),
+            new("Revisá cuánto queda de fondo para mañana y tocá «Cerrar caja». Para volver a vender, abrí la caja de nuevo.")]),
         // Antes de guiar pregunta (AyudaEntrevistas "whatsapp"): todos llegan acá con WhatsApp Business ya en el celular.
         new AyudaGuia("whatsapp","Conectar WhatsApp","conversaciones","vincular-whatsapp-business-a-alfacore",
             "/conversaciones/configuracion?seccion=canales&subseccion=whatsapp-api",[
@@ -100,6 +116,14 @@ public static class AyudaGuias
         var destino=ruta.StartsWith('/') ? AyudaIaService.RutaRelativa(ruta) : AyudaIaService.RutaRelativa(item.RutaWeb);
         // Sin pasos ni botones en el artículo, igual lo lleva a la pantalla.
         var pasos=PasosDelManual(articulo.Contenido);
+        // Mostrador (2026-12-14): sus pantallas cuelgan del selector de punto de venta; se entra por la tarjeta.
+        if(fuente.Tema=="mostrador" && destino.StartsWith("/ventas/punto-venta",StringComparison.OrdinalIgnoreCase))
+        {
+            // "¿Cómo hago para vender?" citaba la presentación del manual, sin pasos: mejor el recorrido de una venta.
+            if(pasos.Count==0 && Obtener("vender-mostrador") is { } venta && Disponible(venta,menu))return venta;
+            destino="/ventas/punto-venta";
+            pasos=[new("Tocá la tarjeta del punto de venta de mostrador.",Selector:"[data-ayuda='punto-venta-mostrador']",Opcional:true),..pasos];
+        }
         return new AyudaGuia("auto:"+fuente.Id,articulo.Titulo,fuente.Tema,fuente.Articulo,destino,
             [new($"Entrá a {camino}.",destino),..pasos,new("Listo. Si querés tener todo a mano, tocá «Ver los pasos» en mi respuesta.")]);
     }
@@ -128,12 +152,17 @@ public static class AyudaGuias
 
     /// <summary>Lo que va en negrita en una línea, en orden, con su ícono si lo tiene. Un camino de menú
     /// ("**Archivos → Artículos**") no cuenta: a la pantalla ya lleva el primer paso.</summary>
+    private static readonly Regex PrimeraOracion=new(@"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡\[])",RegexOptions.Compiled);
+
     internal static IReadOnlyList<(string? Icono,string Etiqueta)> Marcas(string linea)
     {
         var lista=new List<(string?,string)>();
+        // Solo la primera oración es lo que hay que hacer; lo que sigue son aclaraciones ("**Cancelar** descarta
+        // la carga", "**Volver** sale") y la guía terminaba pidiendo tocar Cancelar (2026-12-14).
+        linea=PrimeraOracion.Split(PasoNumerado.Replace(linea,""),2)[0];
         foreach(Match m in Negrita.Matches(linea))
         {
-            var etiqueta=m.Groups[2].Value.Trim();
+            var etiqueta=m.Groups[2].Value.Trim().TrimEnd(':').TrimEnd();
             if(etiqueta.Contains('→')||etiqueta.Length<2||lista.Any(x=>x.Item2==etiqueta)) continue;
             lista.Add((m.Groups[1].Success ? m.Groups[1].Value : null,etiqueta));
         }
@@ -152,7 +181,7 @@ public static class AyudaGuias
     }
 
     internal static IReadOnlyList<(string Icono,string Etiqueta)> Botones(string contenido)
-        => BotonDelManual.Matches(contenido).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim()))
+        => BotonDelManual.Matches(contenido).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim().TrimEnd(':').TrimEnd()))
             .DistinctBy(b=>b.Item2,StringComparer.OrdinalIgnoreCase).Take(MaximoBotones).ToArray();
 
     /// <summary>

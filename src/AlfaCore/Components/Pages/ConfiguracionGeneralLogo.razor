@@ -33,7 +33,7 @@
                 <strong>@(_tieneLogo ? "Logo cargado" : "Sin logo")</strong>
                 <span>JPG o PNG, hasta 2 MB.</span>
                 <div class="cfglogo-uploader__actions">
-                    <div class="cfglogo-picker">
+                    <div class="cfglogo-picker" data-ayuda="logo-subir">
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi bi-upload" Disabled="@_subiendo">@(_tieneLogo ? "Cambiar logo" : "Subir logo")</AlfaButton>
                         <InputFile class="cfglogo-input" OnChange="HandleLogoSelectedAsync" accept=".jpg,.jpeg,.png,image/jpeg,image/png" disabled="@_subiendo" />
                     </div>
@@ -46,7 +46,7 @@
         </div>
     </section>
 
-    <section class="panel-card">
+    <section class="panel-card" data-ayuda="logo-incluir">
         <h3 class="panel-card__title">Incluir logo en la impresión de comprobantes</h3>
         <div class="cfglogo-checks">
             <AlfaCheckbox Value="@_logo.IncluirEnFacturas" ValueChanged="v => _logo.IncluirEnFacturas = v == true">Facturas / Notas de crédito / débito</AlfaCheckbox>

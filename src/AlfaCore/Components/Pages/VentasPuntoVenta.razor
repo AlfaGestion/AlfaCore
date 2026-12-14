@@ -7148,7 +7148,7 @@
 
             <div class="pos-topbar__actions">
                 <div class="pos-topbar__menu">
-                    <button type="button" class="pos-topbar__ghost" @onclick="TogglePosMenu" aria-label="Abrir menú del punto de venta" title="Menú POS">
+                    <button type="button" class="pos-topbar__ghost" @onclick="TogglePosMenu" data-ayuda="pos-menu" aria-label="Abrir menú del punto de venta" title="Menú POS">
                         <i class="bi bi-list"></i>
                     </button>
 
@@ -7291,7 +7291,7 @@
             <section class="pos-loading" style="padding-top:0.75rem;">
                 <div class="pos-charge-modal__feedback">
                     <span>No hay un turno abierto para la caja @_idCajaActual de este punto de venta. Abrí la caja para poder cobrar.</span>
-                    <button type="button" class="btn btn--primary btn--sm" @onclick="AbrirModalApertura">Abrir caja</button>
+                    <button type="button" class="btn btn--primary btn--sm" @onclick="AbrirModalApertura" data-ayuda="pos-abrir-caja">Abrir caja</button>
                 </div>
             </section>
         }
