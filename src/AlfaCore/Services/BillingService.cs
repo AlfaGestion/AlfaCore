@@ -61,6 +61,9 @@ public sealed class BillingService(
         var importe = clienteModulo.PrecioContratado ?? plan.Precio;
         var moneda = string.IsNullOrWhiteSpace(clienteModulo.MonedaContratada) ? plan.Moneda : clienteModulo.MonedaContratada;
         var concepto = $"{plan.Nombre} ({periodoDesdeDate:dd/MM/yyyy} a {periodoHastaDate:dd/MM/yyyy})";
+        var vencimiento = await CobroSuscripcionesReglas.EsAdelantadoAsync(cn, clienteModulo.IdPlan.Value, ct).ConfigureAwait(false)
+            ? CobroSuscripcionesReglas.VencimientoAdelantado(periodoDesdeDate, DateTime.UtcNow)
+            : periodoHastaDate;
 
         const string insertSql = """
             INSERT INTO dbo.Cargos (IdCliente, IdClienteModulo, Concepto, PeriodoDesde, PeriodoHasta, Importe, Moneda, FechaVencimiento, Estado)
@@ -79,7 +82,7 @@ public sealed class BillingService(
                 PeriodoHasta = periodoHastaDate,
                 Importe = importe,
                 Moneda = moneda,
-                FechaVencimiento = periodoHastaDate,
+                FechaVencimiento = vencimiento,
                 Estado = CargoEstados.Pendiente
             }, cancellationToken: ct)).ConfigureAwait(false);
 
@@ -139,29 +142,7 @@ public sealed class BillingService(
             const string cargoUpdateSql = "UPDATE dbo.Cargos SET Estado = @Estado, ModificadoUtc = GETUTCDATE() WHERE Id = @IdCargo;";
             await cn.ExecuteAsync(new CommandDefinition(cargoUpdateSql, new { Estado = CargoEstados.Pagado, request.IdCargo }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
-            var clienteModulo = await GetClienteModuloContratoAsync(cn, cargo.IdClienteModulo, ct, tx).ConfigureAwait(false);
-            if (clienteModulo is not null)
-            {
-                // El próximo cobro se calcula desde el FIN del período ya pagado (PeriodoHasta + 1
-                // día), no desde la fecha del pago — si se tomara la fecha del pago, un pago
-                // atrasado (dentro de la gracia) correría el aniversario de facturación para
-                // siempre y el ciclo se iría desalineando con cada mora.
-                DateTime? nuevaFechaProximoCobro = null;
-                if (clienteModulo.IdPlan is not null && cargo.PeriodoHasta is not null)
-                {
-                    var plan = await GetPlanRowAsync(cn, clienteModulo.IdPlan.Value, ct, tx).ConfigureAwait(false);
-                    if (plan is not null && PlanBillingHelper.EsRecurrente(plan.TipoFacturacion))
-                        nuevaFechaProximoCobro = cargo.PeriodoHasta.Value.Date.AddDays(1);
-                }
-
-                const string clienteModuloUpdateSql = """
-                    UPDATE dbo.ClienteModulos
-                    SET FechaProximoCobro = @FechaProximoCobro,
-                        Estado = CASE WHEN Estado = N'Suspendido' THEN N'Activo' ELSE Estado END
-                    WHERE Id = @Id;
-                    """;
-                await cn.ExecuteAsync(new CommandDefinition(clienteModuloUpdateSql, new { FechaProximoCobro = nuevaFechaProximoCobro, clienteModulo.Id }, tx, cancellationToken: ct)).ConfigureAwait(false);
-            }
+            await AvanzarContratoAsync(cn, cargo.IdClienteModulo, cargo.PeriodoHasta, ct, tx).ConfigureAwait(false);
 
             tx.Commit();
         }
@@ -178,16 +159,101 @@ public sealed class BillingService(
             ct).ConfigureAwait(false);
     }
 
+    public async Task RegistrarPagoMercadoPagoAsync(int idCargo, string idPago, decimal importe, CancellationToken ct = default)
+    {
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct).ConfigureAwait(false);
+        await using var tx = cn.BeginTransaction();
+
+        // El bloqueo del cargo pone en fila los avisos repetidos del mismo pago.
+        var cargo = await cn.QuerySingleOrDefaultAsync<CargoRow>(new CommandDefinition(
+            "SELECT Id, IdCliente, IdClienteModulo, Estado, PeriodoHasta, Importe, Moneda FROM dbo.Cargos WITH (UPDLOCK, HOLDLOCK) WHERE Id = @idCargo;",
+            new { idCargo }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        if (cargo is null)
+            return;
+
+        var registrado = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(1) FROM dbo.Pagos WHERE Provider = N'MERCADO_PAGO' AND ProviderPaymentId = @idPago;",
+            new { idPago }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        if (registrado > 0)
+            return;
+
+        var cancela = cargo.Estado is CargoEstados.Pendiente or CargoEstados.Vencido && importe >= cargo.Importe;
+        var observaciones = cancela ? null
+            : importe < cargo.Importe ? "Importe menor al del cargo: el cargo sigue pendiente."
+            : $"El cargo estaba en estado {cargo.Estado}: revisar si hay que devolverlo.";
+
+        await cn.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO dbo.Pagos
+                (IdCliente, IdCargo, Fecha, Importe, Moneda, Estado, MedioPago, Provider, ProviderPaymentId, Observaciones, RegistradoPor, FechaAprobacion)
+            VALUES
+                (@IdCliente, @idCargo, GETUTCDATE(), @importe, @Moneda, @Estado, @MedioPago, N'MERCADO_PAGO', @idPago, @observaciones, N'mercadopago', GETUTCDATE());
+            """,
+            new { cargo.IdCliente, idCargo, importe, cargo.Moneda, Estado = PagoEstados.Aprobado, MedioPago = MedioPagoValores.MercadoPago, idPago, observaciones },
+            tx, cancellationToken: ct)).ConfigureAwait(false);
+
+        if (cancela)
+        {
+            await cn.ExecuteAsync(new CommandDefinition(
+                "UPDATE dbo.Cargos SET Estado = @Estado, ModificadoUtc = GETUTCDATE() WHERE Id = @idCargo;",
+                new { Estado = CargoEstados.Pagado, idCargo }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            await AvanzarContratoAsync(cn, cargo.IdClienteModulo, cargo.PeriodoHasta, ct, tx).ConfigureAwait(false);
+        }
+
+        tx.Commit();
+
+        await appEvents.LogAuditAsync(
+            "Billing", "RegistrarPagoMercadoPago", "Cargos", idCargo.ToString(),
+            cancela ? $"Pago de Mercado Pago imputado al cargo {idCargo}." : $"Pago de Mercado Pago del cargo {idCargo} registrado sin imputar: revisar.",
+            new { cargo.IdCliente, idCargo, idPago, importe, observaciones }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Después de un pago: programa el próximo cobro y reactiva el módulo.</summary>
+    private static async Task AvanzarContratoAsync(SqlConnection cn, int idClienteModulo, DateTime? periodoHasta, CancellationToken ct, SqlTransaction tx)
+    {
+        var clienteModulo = await GetClienteModuloContratoAsync(cn, idClienteModulo, ct, tx).ConfigureAwait(false);
+        if (clienteModulo is null)
+            return;
+
+        // El próximo cobro se calcula desde el FIN del período ya pagado (PeriodoHasta + 1 día), no
+        // desde la fecha del pago: si no, un pago atrasado correría el aniversario para siempre.
+        DateTime? nuevaFechaProximoCobro = null;
+        if (clienteModulo.IdPlan is not null && periodoHasta is not null)
+        {
+            var plan = await GetPlanRowAsync(cn, clienteModulo.IdPlan.Value, ct, tx).ConfigureAwait(false);
+            if (plan is not null && PlanBillingHelper.EsRecurrente(plan.TipoFacturacion))
+                nuevaFechaProximoCobro = periodoHasta.Value.Date.AddDays(1);
+        }
+
+        const string sql = """
+            UPDATE dbo.ClienteModulos
+            SET FechaProximoCobro = @FechaProximoCobro,
+                Estado = CASE WHEN Estado IN (N'Suspendido', N'Prueba') THEN N'Activo' ELSE Estado END
+            WHERE Id = @Id;
+            """;
+        await cn.ExecuteAsync(new CommandDefinition(sql, new { FechaProximoCobro = nuevaFechaProximoCobro, clienteModulo.Id }, tx, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
     public async Task ProcesarVencimientosAsync(CancellationToken ct = default)
     {
         await using var cn = new SqlConnection(ConnectionString);
         await cn.OpenAsync(ct).ConfigureAwait(false);
 
-        const string sql = """
+        // Cobro por adelantado: también se genera el primer cargo de quien terminó la prueba con un plan.
+        var finDePrueba = await CobroSuscripcionesReglas.EsquemaListoAsync(cn, ct).ConfigureAwait(false)
+            ? """
+               OR (p.CobroAdelantado = 1 AND cm.Estado IN (N'Prueba', N'Suspendido')
+                   AND cm.PruebaVenceUtc <= GETUTCDATE()
+                   AND NOT EXISTS (SELECT 1 FROM dbo.Cargos x WHERE x.IdClienteModulo = cm.Id))
+              """
+            : string.Empty;
+
+        var sql = $"""
             SELECT cm.Id AS IdClienteModulo, cm.FechaProximoCobro, p.TipoFacturacion, p.CantidadIncluida
             FROM dbo.ClienteModulos cm
             JOIN dbo.Planes p ON p.Id = cm.IdPlan
-            WHERE cm.Estado = N'Activo'
+            WHERE (cm.Estado = N'Activo' {finDePrueba})
               AND cm.IdPlan IS NOT NULL
               AND cm.FechaProximoCobro IS NOT NULL
               AND cm.FechaProximoCobro <= GETUTCDATE()
@@ -647,6 +713,8 @@ public sealed class BillingService(
         public int IdClienteModulo { get; set; }
         public string Estado { get; set; } = string.Empty;
         public DateTime? PeriodoHasta { get; set; }
+        public decimal Importe { get; set; }
+        public string Moneda { get; set; } = string.Empty;
     }
 
     private sealed class VencimientoCandidatoRow

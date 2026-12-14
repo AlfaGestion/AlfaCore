@@ -1365,6 +1365,9 @@ public sealed class CentralAdminService(
         // (contratación directa). Ver PlanBillingHelper para el detalle de cada TipoFacturacion.
         var baseCiclo = pruebaVenceUtc ?? DateTime.UtcNow;
         var fechaProximoCobro = PlanBillingHelper.CalcularProximoCobro(plan.TipoFacturacion, baseCiclo, plan.CantidadIncluida);
+        // Cobro por adelantado: el primer cargo sale al contratar (o al terminar la prueba).
+        if (fechaProximoCobro is not null && await CobroSuscripcionesReglas.EsAdelantadoAsync(cn, plan.Id, ct).ConfigureAwait(false))
+            fechaProximoCobro = baseCiclo;
 
         const string contratoSql = """
             UPDATE dbo.ClienteModulos

@@ -7,6 +7,7 @@
 @inject IAppUserSessionService AppUserSession
 @inject ICentralAdminService AdminSvc
 @inject IPlanesService PlanesSvc
+@inject CobroSuscripcionesService CobroSvc
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
@@ -169,6 +170,7 @@
                 <h3>Opciones</h3>
                 <div class="planes-form__flags">
                     <AlfaCheckbox Value="@_form.RenovacionAutomaticaDefault" ValueChanged="@(v => _form.RenovacionAutomaticaDefault = v == true)" Disabled="@_busy">Renovación automática por defecto</AlfaCheckbox>
+                    <AlfaCheckbox Value="@_cobroAdelantado" ValueChanged="@(v => _cobroAdelantado = v == true)" Disabled="@_busy">Cobro por adelantado, con aviso por mail y link de pago</AlfaCheckbox>
                     <AlfaCheckbox Value="@_form.VisibleCatalogo" ValueChanged="@(v => _form.VisibleCatalogo = v == true)" Disabled="@_busy">Visible en catálogo</AlfaCheckbox>
                 </div>
             </section>
@@ -196,6 +198,7 @@
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
     private readonly CrearPlanRequest _form = new();
+    private bool _cobroAdelantado;
     private readonly List<PlanDto> _items = [];
     private ModuloDto? _modulo;
     private PageHeaderConfig? _pageHeaderPublicado;
@@ -324,6 +327,7 @@
         _form.PrecioPorAgenteExcedente = null;
         _form.RenovacionAutomaticaDefault = true;
         _form.VisibleCatalogo = true;
+        _cobroAdelantado = false;
         _editorError = string.Empty;
         _showEditor = true;
     }
@@ -366,6 +370,15 @@
         _form.PrecioPorAgenteExcedente = item.PrecioPorAgenteExcedente;
         _form.RenovacionAutomaticaDefault = item.RenovacionAutomaticaDefault;
         _form.VisibleCatalogo = item.VisibleCatalogo;
+        try
+        {
+            _cobroAdelantado = await CobroSvc.GetCobroAdelantadoAsync(idPlan);
+        }
+        catch (Exception ex)
+        {
+            _feedback = AppUiMessage.Error("No se pudo abrir el plan", UserMessage(ex));
+            return;
+        }
         _showEditor = true;
     }
 
@@ -392,6 +405,7 @@
                 await PlanesSvc.UpdateAsync(_form);
             else
                 await PlanesSvc.CreateAsync(_form);
+            await CobroSvc.SetCobroAdelantadoAsync(_form.IdModulo, _form.Codigo, _cobroAdelantado);
 
             await ReloadItemsAsync();
             _showEditor = false;

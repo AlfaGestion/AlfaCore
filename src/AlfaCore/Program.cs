@@ -278,6 +278,7 @@ public class Program
         builder.Services.AddScoped<IPlanesService, PlanesService>();
         builder.Services.AddScoped<IPaymentProvider, ManualPaymentProvider>();
         builder.Services.AddScoped<IBillingService, BillingService>();
+        builder.Services.AddScoped<CobroSuscripcionesService>();
         builder.Services.AddScoped<ICentralAuthService, CentralAuthService>();
         builder.Services.AddScoped<IRecaptchaValidationService, RecaptchaValidationService>();
         builder.Services.AddScoped<ICentralProvisioningService, CentralProvisioningService>();
@@ -3495,6 +3496,42 @@ public class Program
         app.MapGet("/webchat/soporte", (HttpRequest request, IConfiguration config) =>
             Results.Content(BuildWebChatSoporteHtml(request, config), "text/html; charset=utf-8"));
 
+        // Cobro de suscripciones de ALFA NET (link del mail de aviso y confirmación de Mercado Pago).
+        app.MapGet("/pagar/gracias", () => PaginaPago(
+            "Recibimos tu pago. Cuando Mercado Pago lo confirme, el servicio queda al día sin que tengas que hacer nada."));
+        app.MapGet("/pagar/{token}", async (string token, CobroSuscripcionesService cobro, IAppEventService appEvents, CancellationToken ct) =>
+        {
+            try
+            {
+                var enlace = await cobro.PrepararPagoAsync(token, ct);
+                if (enlace?.Url is not null)
+                    return Results.Redirect(enlace.Url);
+                return PaginaPago(enlace?.Mensaje ?? "El link de pago no es válido. Escribinos y te ayudamos.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var incidente = await appEvents.LogErrorAsync("CobroSuscripciones", "Pagar", ex, "No se pudo iniciar un pago.", ct: ct);
+                return PaginaPago($"No pudimos iniciar el pago. Probá de nuevo en unos minutos (incidente {incidente}).");
+            }
+        });
+        app.MapPost("/api/billing/mercadopago/webhook", async (HttpRequest request, CobroSuscripcionesService cobro, IAppEventService appEvents, CancellationToken ct) =>
+        {
+            var tipo = request.Query["type"].FirstOrDefault() ?? request.Query["topic"].FirstOrDefault();
+            var idPago = request.Query["data.id"].FirstOrDefault() ?? request.Query["id"].FirstOrDefault();
+            if (tipo != "payment" || string.IsNullOrWhiteSpace(idPago))
+                return Results.Ok();
+            try
+            {
+                await cobro.ProcesarPagoAsync(idPago, ct);
+                return Results.Ok();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await appEvents.LogErrorAsync("CobroSuscripciones", "Webhook", ex, "No se pudo registrar un pago de Mercado Pago.", new { IdPago = idPago }, ct: ct);
+                return Results.StatusCode(StatusCodes.Status500InternalServerError);   // Mercado Pago reintenta.
+            }
+        });
+
         // Mercado Pago (pagos con terminal Point) -- no confundir con Mercado Libre arriba.
         app.MapPost("/api/mercadopago/point/webhook/{token}", async (
             string token,
@@ -4700,6 +4737,11 @@ public class Program
         response.Headers.Pragma = "no-cache";
         response.Headers.Expires = "0";
     }
+
+    private static IResult PaginaPago(string mensaje)
+        => Results.Content(
+            $"<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Alfa Net - Pagos</title></head><body style=\"font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 16px\"><h1>Alfa Net</h1><p>{System.Net.WebUtility.HtmlEncode(mensaje)}</p></body></html>",
+            "text/html; charset=utf-8");
 
     /// <summary>
     /// Webhook de Mercado Pago (terminal Point). Nunca se confía en el body de la notificación --

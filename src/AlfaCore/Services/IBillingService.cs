@@ -30,6 +30,9 @@ public interface IBillingService
     /// </summary>
     Task RegistrarPagoManualAsync(RegistrarPagoManualRequest request, string registradoPor, CancellationToken ct = default);
 
+    /// <summary>Registra un pago aprobado de Mercado Pago (una sola vez por id de pago) y, si cubre el cargo, lo cancela y reactiva el módulo.</summary>
+    Task RegistrarPagoMercadoPagoAsync(int idCargo, string idPago, decimal importe, CancellationToken ct = default);
+
     /// <summary>
     /// Job diario: recorre <c>ClienteModulos</c> en estado <c>Activo</c> (no legacy, no prueba) con
     /// <c>FechaProximoCobro</c> ya cumplida y sin un Cargo <c>PENDIENTE</c>/<c>VENCIDO</c> abierto
