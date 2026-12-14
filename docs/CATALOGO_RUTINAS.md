@@ -121,14 +121,22 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/AyudaGuias.cs`
 - Propósito: guías paso a paso del Asistente Alfa ("Guiame"): llevar a la pantalla e iluminar el botón a tocar.
 - Datos que usa: catálogo estático; cada guía cita un artículo de `AyudaManuales` y usa el menú del usuario (`AyudaIaService.CaminoMenu`) para ofrecerse sólo si tiene la pantalla.
-- Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
+- Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono; cada cosa en negrita de un paso numerado (casilla, solapa, sección) es un paso propio. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
+
+### AyudaEntrevistas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaEntrevistas.cs`
+- Propósito: preguntas que hace el Asistente Alfa antes de una guía, para llevar a cada uno por su camino (por ejemplo, conectar WhatsApp: si ya usa WhatsApp Business, si el chip está activo, si tiene el celular a mano y una cuenta de Facebook).
+- Datos que usa: catálogo estático escrito a mano; los artículos que ofrece abrir son de `AyudaManuales`.
+- Observaciones: se abre con «Guiame» cuando la guía (`AyudaGuia.Entrevista`) la tiene; la IA no decide el camino. `AsistenteBurbujaTests` falla si una respuesta lleva a una pregunta que no existe, si queda una pregunta inalcanzable o si no hay forma de llegar a la guía.
 
 ### AsistenteAyudaService
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
 - Propósito: configuración de la burbuja del Asistente Alfa y "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo).
-- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-11-003__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-14-001__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
 - Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto.
 
 ### AsistenteBurbuja

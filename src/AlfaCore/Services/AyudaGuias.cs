@@ -7,15 +7,20 @@ namespace AlfaCore.Services;
 /// Un paso de una guía del Asistente Alfa. Con <see cref="Ruta"/> lleva a esa pantalla; con
 /// <see cref="Selector"/> ilumina ese elemento (los botones de la barra de arriba llevan data-ayuda con su Key);
 /// con <see cref="Etiqueta"/> (y su <see cref="Icono"/>) ilumina el botón que tiene ese texto, tal como lo nombra el manual.
-/// Sin ninguno es un paso de texto: lo hace el usuario.
-/// </summary>
-/// <summary>Un paso de la guía. <paramref name="Parte"/>: es una de varias casillas/solapas de la misma línea del manual
+/// Sin ninguno es un paso de texto: lo hace el usuario. <paramref name="Parte"/>: es una de varias casillas/solapas de la misma línea del manual
 /// (la tarjeta marca la palabra y el globo dice qué hacer según lo que encuentre). <paramref name="Opcional"/>: no es la
-/// primera de su línea; si no está en la pantalla se salta sola (por ejemplo, un valor de una lista y no una casilla).</summary>
+/// primera de su línea; si no está en la pantalla se salta sola (por ejemplo, un valor de una lista y no una casilla).
+/// </summary>
 public sealed record AyudaGuiaPaso(string Texto,string? Ruta=null,string? Selector=null,string? Icono=null,string? Etiqueta=null,bool Parte=false,bool Opcional=false);
 
-/// <summary>Guía "Guiame": pantalla + botón a tocar, atada a un artículo del manual (Tema/Articulo).</summary>
-public sealed record AyudaGuia(string Clave,string Titulo,string Tema,string Articulo,string Ruta,IReadOnlyList<AyudaGuiaPaso> Pasos);
+/// <summary>Guía "Guiame": pantalla + botón a tocar, atada a un artículo del manual (Tema/Articulo) y, si hace falta,
+/// a otros del mismo manual (<paramref name="TambienPara"/>). Con <paramref name="Entrevista"/>, antes de guiar el
+/// asistente hace esas preguntas (<see cref="AyudaEntrevistas"/>).</summary>
+public sealed record AyudaGuia(string Clave,string Titulo,string Tema,string Articulo,string Ruta,IReadOnlyList<AyudaGuiaPaso> Pasos,
+    string? Entrevista=null,IReadOnlyList<string>? TambienPara=null)
+{
+    public bool Cita(string tema,string articulo)=>Tema==tema && (Articulo==articulo || (TambienPara?.Contains(articulo) ?? false));
+}
 
 /// <summary>
 /// Guías paso a paso del Asistente Alfa (burbuja de ayuda, 2026-12-11). La IA no elige la guía: se ofrece la que
@@ -46,7 +51,29 @@ public static class AyudaGuias
             new("Subí el logo, tildá «Incluir logo en la impresión de comprobantes» y tocá «Guardar».")]),
         new AyudaGuia("impresion","Elegir cómo se imprime la factura","utilidades","disenador-de-comprobantes","/documentos",[
             new("Entrá a Utilidades → Diseñador de comprobantes.","/documentos"),
-            new("Elegí el documento (por ejemplo, la factura) y partí del diseño estándar con «Editar original». Ubicá los campos y tocá «Guardar».")]) });
+            new("Elegí el documento (por ejemplo, la factura) y partí del diseño estándar con «Editar original». Ubicá los campos y tocá «Guardar».")]),
+        // Recorrido de una venta para quien prueba el sistema (demos). El primer botón se saltea si hay un solo punto
+        // de venta (la pantalla entra directo).
+        new AyudaGuia("vender-mostrador","Vender en el mostrador","mostrador","elegir-el-punto-de-venta","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá el punto de venta de mostrador para abrirlo.",Selector:"[data-ayuda='punto-venta-mostrador']",Opcional:true),
+            new("Tocá un artículo para sumarlo al carrito (cada toque suma uno). Si no lo ves, buscalo arriba en «Buscar artículos».",Selector:"[data-ayuda='pos-catalogo']"),
+            new("El cliente es «Consumidor final». Si querés venderle a otro, tocá acá y buscalo; si no, salteá este paso.",Selector:"[data-ayuda='pos-cliente']"),
+            new("Arriba elegís el comprobante (por ejemplo EFC, factura electrónica). Tocá el que quieras o salteá este paso.",Selector:"[data-ayuda='pos-comprobante']"),
+            new("Tocá «Cobrar». Si está gris, primero abrí la caja: menú ☰ → «Abrir caja».",Selector:"[data-ayuda='pos-cobrar']"),
+            new("Elegí cómo te pagan (efectivo, tarjeta…), revisá el importe y tocá «ACEPTAR» o «ACEPTAR E IMPRIMIR». ¡Venta hecha!")],
+            TambienPara:["buscar-y-cargar-articulos","modificar-el-carrito","elegir-el-cliente","tipo-de-comprobante","cobrar"]),
+        // Antes de guiar pregunta (AyudaEntrevistas "whatsapp"): todos llegan acá con WhatsApp Business ya en el celular.
+        new AyudaGuia("whatsapp","Conectar WhatsApp","conversaciones","vincular-whatsapp-business-a-alfacore",
+            "/conversaciones/configuracion?seccion=canales&subseccion=whatsapp-api",[
+            new("Entrá a Conversaciones → Configuración → Canales → WhatsApp.","/conversaciones/configuracion?seccion=canales&subseccion=whatsapp-api"),
+            new("Tocá «Conectar WhatsApp» (si ya tenés otro número conectado, dice «Conectar otro WhatsApp»).",Selector:"[data-ayuda='conectar-whatsapp']"),
+            new("Elegí «Ya uso WhatsApp Business».",Etiqueta:"Ya uso WhatsApp Business"),
+            new("Tocá «Continuar»: se abre la ventana de Meta.",Etiqueta:"Continuar"),
+            new("En la ventana de Meta: entrá con tu Facebook, elegí tu empresa (o creala), escribí el mismo número de WhatsApp Business y confirmá desde el celular cuando te lo pida. Si la ventana no se abre, permití las ventanas emergentes del navegador."),
+            new("Al volver, esperá a que el número aparezca como conectado. Si te lo pide, tocá «Asignar usuarios» y elegí quiénes lo atienden."),
+            new("Probalo: desde otro celular mandale un mensaje a ese número y fijate que llegue a Conversaciones. ¡Listo!")],
+            Entrevista:"whatsapp",TambienPara:["activacion-de-chip-y-configuracion-de-whatsapp-business"]) });
 
     public static AyudaGuia? Obtener(string clave)=>Todas.FirstOrDefault(g=>g.Clave==clave);
 
@@ -71,8 +98,8 @@ public static class AyudaGuias
         if(ruta is null || AyudaIaService.ItemMenu(ruta,menu) is not { } item || AyudaIaService.CaminoMenu(ruta,menu) is not { } camino)return null;
         // Las rutas del mapa que no empiezan con "/" son pedazos ("cobranzas"): se va a la opción del menú.
         var destino=ruta.StartsWith('/') ? AyudaIaService.RutaRelativa(ruta) : AyudaIaService.RutaRelativa(item.RutaWeb);
+        // Sin pasos ni botones en el artículo, igual lo lleva a la pantalla.
         var pasos=PasosDelManual(articulo.Contenido);
-        if(pasos.Count==0)return null;
         return new AyudaGuia("auto:"+fuente.Id,articulo.Titulo,fuente.Tema,fuente.Articulo,destino,
             [new($"Entrá a {camino}.",destino),..pasos,new("Listo. Si querés tener todo a mano, tocá «Ver los pasos» en mi respuesta.")]);
     }
@@ -138,7 +165,7 @@ public static class AyudaGuias
         // Una pantalla sin burbuja (Conversaciones, punto de venta) no sirve: al llegar, la guía desaparecería.
         foreach(var f in respuesta.Fuentes)
         {
-            var guia=Todas.FirstOrDefault(g=>g.Tema==f.Tema && g.Articulo==f.Articulo && Disponible(g,menu)) ?? Automatica(f,menu);
+            var guia=Todas.FirstOrDefault(g=>g.Cita(f.Tema,f.Articulo) && Disponible(g,menu)) ?? Automatica(f,menu);
             if(guia is not null && !(oculta?.Invoke(guia.Ruta) ?? false))return guia;
         }
         return null;

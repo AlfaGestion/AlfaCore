@@ -1,4 +1,5 @@
-<button class="@CssClass"
+<button @attributes="Atributos"
+        class="@CssClass"
         type="@Type"
         disabled="@IsDisabled"
         aria-busy="@Loading.ToString().ToLowerInvariant()"
@@ -24,6 +25,8 @@
     [Parameter] public string? Class { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    /// <summary>Atributos extra del botón (por ejemplo data-ayuda, para que el Asistente Alfa lo encuentre).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private bool IsDisabled => Disabled || Loading;
 

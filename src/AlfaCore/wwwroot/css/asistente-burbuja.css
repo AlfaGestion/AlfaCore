@@ -195,3 +195,8 @@
     color: inherit; font-weight: 600; border-radius: 4px; padding: 0 3px;
 }
 .asis-globo[hidden] { display: none; }
+
+/* Respuestas a las preguntas del asistente (entrevista antes de una guía). */
+.asis-opciones { margin-top: 8px; }
+.asis-opciones .asis-chip:disabled { opacity: .55; cursor: default; }
+.asis-opciones .asis-chip.is-elegida { opacity: 1; background: var(--asis-azul, #2f6fed); color: #fff; border-color: transparent; }

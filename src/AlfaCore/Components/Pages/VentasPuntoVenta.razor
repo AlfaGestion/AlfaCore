@@ -7096,7 +7096,7 @@
                 </div>
             </div>
 
-            <div class="pos-topbar__document" aria-label="Comprobante a utilizar">
+            <div class="pos-topbar__document" aria-label="Comprobante a utilizar" data-ayuda="pos-comprobante">
                 <span class="pos-topbar__document-label">Comprobante:</span>
                 <div class="pos-topbar__quick-documents">
                     @foreach (var acceso in ComprobantesRapidosDisponibles())
@@ -7564,7 +7564,7 @@
                     </div>
 
                     <div class="pos-sidebar__client">
-                            <button type="button" class="pos-sidebar__client-btn" @onclick="() => _showClienteModal = true" title="Consultar cliente">
+                            <button type="button" class="pos-sidebar__client-btn" data-ayuda="pos-cliente" @onclick="() => _showClienteModal = true" title="Consultar cliente">
                             <i class="bi bi-person-circle"></i>
                             @if (!string.IsNullOrEmpty(_cuentaClienteNombre))
                             {
@@ -7595,7 +7595,7 @@
                         }
                         else
                         {
-                            <button type="button" class="pos-charge" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
+                            <button type="button" class="pos-charge" data-ayuda="pos-cobrar" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
                                 <i class="bi @(EsRemitoONotaPedido ? "bi-file-earmark-text" : "bi-cash-stack") pos-charge__icon"></i>
                                 <span class="pos-charge__label">@(EsRemitoONotaPedido ? "Generar" : "Cobrar")</span>
                             </button>
@@ -7792,7 +7792,7 @@
                     }
                     else
                     {
-                        <section class="pos-grid @(_vista.ColumnasArticulos > 0 ? "pos-grid--fija" : null)" style="@(_vista.ColumnasArticulos > 0 ? $"--pos-col-articulos: {_vista.ColumnasArticulos};" : null)" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
+                        <section data-ayuda="pos-catalogo" class="pos-grid @(_vista.ColumnasArticulos > 0 ? "pos-grid--fija" : null)" style="@(_vista.ColumnasArticulos > 0 ? $"--pos-col-articulos: {_vista.ColumnasArticulos};" : null)" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
                         @foreach (var celda in CeldasArticulos())
                         {
                             var posicion = celda.Posicion;

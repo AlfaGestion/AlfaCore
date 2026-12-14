@@ -7,11 +7,12 @@ namespace AlfaCore.Services;
 public sealed record AsistenteConfig(bool Habilitada,IReadOnlyList<string> RutasOcultas,string SoporteWhatsapp)
 {
     public static AsistenteConfig PorDefecto { get; }=new(true,AsistenteAyudaService.ParsearRutas(AsistenteAyudaService.RutasOcultasPorDefecto),"");
-    /// <summary>La burbuja no se muestra en pantallas de trabajo de pantalla completa (punto de venta, Conversaciones).</summary>
+    /// <summary>Pantallas sin burbuja. "/x" oculta esa pantalla y las de abajo; "=/x" sólo esa (la bandeja de
+    /// Conversaciones, donde taparía el botón de enviar, pero no su configuración).</summary>
     public bool OcultaEn(string ruta)
     {
         var r=AyudaIaService.RutaRelativa(ruta);
-        return RutasOcultas.Any(o=>r==o || r.StartsWith(o+"/",StringComparison.Ordinal));
+        return RutasOcultas.Any(o=>o.StartsWith('=') ? r==o[1..] : r==o || r.StartsWith(o+"/",StringComparison.Ordinal));
     }
 }
 
@@ -35,7 +36,7 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
     internal const string ClaveHabilitada="AYUDA_BURBUJA_HABILITADA";
     internal const string ClaveRutasOcultas="AYUDA_BURBUJA_RUTAS_OCULTAS";
     internal const string ClaveSoporteWhatsapp="AYUDA_SOPORTE_WHATSAPP";
-    internal const string RutasOcultasPorDefecto="/ventas/punto-venta;/conversaciones";
+    internal const string RutasOcultasPorDefecto="=/conversaciones";
 
     private string ConnectionString => TenantConnectionGuard.Resolve(sessionService,configuration,appMode,"Ayuda");
 
@@ -71,7 +72,9 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
     }
 
     internal static IReadOnlyList<string> ParsearRutas(string valor)
-        => valor.Split(';',',').Select(x=>x.Trim()).Where(x=>x.Length>0).Select(AyudaIaService.RutaRelativa).Where(x=>x!="/").Distinct().ToArray();
+        => valor.Split(';',',').Select(x=>x.Trim()).Where(x=>x.Length>0)
+            .Select(x=>x.StartsWith('=') ? "="+AyudaIaService.RutaRelativa(x[1..]) : AyudaIaService.RutaRelativa(x))
+            .Where(x=>x!="/" && x!="=/").Distinct().ToArray();
 
     public async Task<IReadOnlyList<AsistentePrimerPaso>> PrimerosPasosAsync(CancellationToken ct=default)
     {

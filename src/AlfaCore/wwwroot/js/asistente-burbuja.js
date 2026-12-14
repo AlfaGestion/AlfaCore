@@ -215,7 +215,7 @@
     async function resaltar(selector, texto, etiqueta, corto) {
         quitarResaltado();
         const mio = ++turno;
-        let el = await buscar(selector, corto ? 1500 : 4000);
+        let el = await buscar(selector, corto ? 3000 : 4000);
         if (mio !== turno) return null;
         if (!el && corto) return null;
         if (!el) {
@@ -317,7 +317,7 @@
             };
         },
         guardar(nombre, valor) { guardar(nombre, valor); },
-        resaltar(selector, texto) { return resaltar(selector, texto, null, false); },
+        resaltar(selector, texto, corto) { return resaltar(selector, texto, null, !!corto); },
         resaltarElemento(icono, etiqueta, texto, corto) {
             return resaltar(() => icono ? botonPorNombre(icono, etiqueta) : elementoPorNombre(etiqueta), texto, etiqueta, corto);
         },

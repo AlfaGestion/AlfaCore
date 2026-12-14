@@ -99,7 +99,7 @@
                                         <div class="asis-msg__acciones">
                                             @if (m.Guia is { } g)
                                             {
-                                                <button type="button" class="asis-btn asis-btn--primario" @onclick="() => IniciarGuiaAsync(g)"><i class="bi bi-hand-index" aria-hidden="true"></i> Guiame</button>
+                                                <button type="button" class="asis-btn asis-btn--primario" @onclick="() => GuiarAsync(g)"><i class="bi bi-hand-index" aria-hidden="true"></i> Guiame</button>
                                             }
                                             @if (ContenidoArticulo(fuente) is not null)
                                             {
@@ -118,6 +118,27 @@
                                                 <button type="button" @onclick="() => NoSirvio(m)">No</button>
                                             </div>
                                         }
+                                    }
+                                    @if (m.Pregunta is { } pregunta)
+                                    {
+                                        <div class="asis-chips asis-opciones" role="group" aria-label="Elegí una respuesta">
+                                            @foreach (var o in pregunta.Opciones)
+                                            {
+                                                <button type="button" class="asis-chip @(m.Elegida == o.Texto ? "is-elegida" : null)" disabled="@m.Respondida" @onclick="() => ResponderAsync(m, o)">@o.Texto</button>
+                                            }
+                                        </div>
+                                    }
+                                    @if (m.Manual is { } manual)
+                                    {
+                                        <div class="asis-msg__acciones">
+                                            <button type="button" class="asis-btn" @onclick="() => VerManual(manual.Tema, manual.Articulo)">Ver los pasos en el manual</button>
+                                        </div>
+                                    }
+                                    @if (m.GuiaDirecta is { } directa)
+                                    {
+                                        <div class="asis-msg__acciones">
+                                            <button type="button" class="asis-btn asis-btn--primario" @onclick="() => IniciarGuiaAsync(directa)"><i class="bi bi-hand-index" aria-hidden="true"></i> Empezar</button>
+                                        </div>
                                     }
                                     @if (m.OfrecerSoporte)
                                     {
@@ -183,6 +204,14 @@
         public bool PasosAbiertos { get; set; }
         public bool? Sirvio { get; set; }
         public bool OfrecerSoporte { get; set; }
+        // Entrevista: la pregunta con sus respuestas, la guía a la que lleva y qué eligió.
+        public AyudaPregunta? Pregunta { get; init; }
+        public AyudaEntrevista? Entrevista { get; init; }
+        public AyudaGuia? GuiaDeEntrevista { get; init; }
+        public bool Respondida { get; set; }
+        public string? Elegida { get; set; }
+        public AyudaFuente? Manual { get; init; }
+        public AyudaGuia? GuiaDirecta { get; init; }
     }
     private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos);
 
@@ -191,12 +220,16 @@
         "¿Cómo hago una factura?",
         "¿Cómo registro un cobro?",
         "¿Cómo doy de alta un artículo?",
-        "¿Cómo cargo una factura de compra?"
+        "¿Cómo cargo una factura de compra?",
+        "¿Cómo conecto WhatsApp?",
+        "¿Cómo vendo en el punto de venta?"
     ];
     private static readonly Dictionary<string, string> GuiaDeSugerencia = new()
     {
         ["¿Cómo hago una factura?"] = "facturar", ["¿Cómo registro un cobro?"] = "cobrar",
-        ["¿Cómo doy de alta un artículo?"] = "articulo", ["¿Cómo cargo una factura de compra?"] = "compra"
+        ["¿Cómo doy de alta un artículo?"] = "articulo", ["¿Cómo cargo una factura de compra?"] = "compra",
+        ["¿Cómo conecto WhatsApp?"] = "whatsapp",
+        ["¿Cómo vendo en el punto de venta?"] = "vender-mostrador"
     };
 
     private ElementReference _raiz;
@@ -248,7 +281,7 @@
                 <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@TextoDelPaso(guia.Pasos[_pasoGuia])</p>
                 @if (_pasoNoEncontrado)
                 {
-                    <p><small>Todavía no lo veo en la pantalla: puede que aparezca después de hacer lo anterior. Cuando aparezca te lo marco; si no, tocá «Siguiente».</small></p>
+                    <p><small>Todavía no lo veo en la pantalla: puede que aparezca después de hacer lo anterior. Cuando aparezca te lo marco; si no, tocá «Saltear este paso».</small></p>
                 }
                 <div class="asis-msg__acciones">
                     @if (PuedeVolver)
@@ -257,7 +290,18 @@
                     }
                     @if (_pasoGuia < guia.Pasos.Count - 1)
                     {
-                        <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">Siguiente</button>
+                        @* Si el paso espera que toque o complete algo, se puede saltear (por ejemplo, un dato que no tiene). *@
+                        var espera = guia.Pasos[_pasoGuia] is { } actual && (actual.Selector is not null || actual.Etiqueta is not null);
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="SiguientePasoAsync">
+                            @if (espera)
+                            {
+                                <text>Saltear este paso </text><i class="bi bi-skip-forward" aria-hidden="true"></i>
+                            }
+                            else
+                            {
+                                <text>Siguiente</text>
+                            }
+                        </button>
                     }
                     else
                     {
@@ -475,6 +519,45 @@
         await OnVerManual.InvokeAsync(new AyudaFuente(tema, articulo, titulo, ""));
     }
 
+    // ---- Entrevista: preguntas antes de guiar (por ejemplo, para conectar WhatsApp) ----
+    private async Task GuiarAsync(AyudaGuia guia)
+    {
+        if (AyudaEntrevistas.Obtener(guia.Entrevista) is not { } entrevista)
+        {
+            await IniciarGuiaAsync(guia);
+            return;
+        }
+        _enChat = true;
+        _mensajes.Add(new Mensaje { Texto = entrevista.Inicio });
+        HacerPregunta(entrevista, guia, entrevista.Primera);
+    }
+
+    private void HacerPregunta(AyudaEntrevista entrevista, AyudaGuia guia, string clave)
+    {
+        if (entrevista.Pregunta(clave) is { } pregunta)
+            _mensajes.Add(new Mensaje { Texto = pregunta.Texto, Pregunta = pregunta, Entrevista = entrevista, GuiaDeEntrevista = guia });
+        _bajarAlFinal = true;
+    }
+
+    private async Task ResponderAsync(Mensaje m, AyudaOpcion opcion)
+    {
+        if (m.Respondida || m.Entrevista is not { } entrevista || m.GuiaDeEntrevista is not { } guia) return;
+        m.Respondida = true;
+        m.Elegida = opcion.Texto;
+        _mensajes.Add(new Mensaje { DelUsuario = true, Texto = opcion.Texto });
+        if (opcion.Respuesta is not null)
+            _mensajes.Add(new Mensaje
+            {
+                Texto = opcion.Respuesta,
+                Manual = opcion.Articulo is null ? null : new AyudaFuente(entrevista.Tema, opcion.Articulo, "", "")
+            });
+        if (opcion.Siguiente is not null) HacerPregunta(entrevista, guia, opcion.Siguiente);
+        if (opcion.Empezar)
+            _mensajes.Add(new Mensaje { Texto = "¡Tenés todo lo que hace falta! Te llevo a la pantalla y te marco cada botón. Son unos 10 minutos.", GuiaDirecta = guia });
+        _bajarAlFinal = true;
+        if (opcion.Soporte) await HablarConSoporteAsync();
+    }
+
     // ---- Primeros pasos y guías ----
     private async Task ElegirPrimerPasoAsync(AsistentePrimerPaso paso)
     {
@@ -527,7 +610,10 @@
         if (paso.Ruta is { } ruta)
         {
             // Llevar a la pantalla y pasar solo al paso siguiente (el de ahí).
-            if (AyudaIaService.RutaRelativa(Nav.Uri) != AyudaIaService.RutaRelativa(ruta))
+            // Con "?seccion=…" también hay que ir aunque ya esté en la pantalla (puede estar en otra sección).
+            var consulta = ruta.Contains('?') ? ruta[ruta.IndexOf('?')..] : "";
+            if (AyudaIaService.RutaRelativa(Nav.Uri) != AyudaIaService.RutaRelativa(ruta)
+                || (consulta.Length > 0 && !Nav.Uri.EndsWith(consulta, StringComparison.OrdinalIgnoreCase)))
                 Nav.NavigateTo(RouteContext.BuildRoute(ruta));
             if (_pasoGuia < guia.Pasos.Count - 1)
             {
@@ -545,7 +631,7 @@
                 // ("Completá «Teléfono»", "Elegí «Provincia»", "Tocá la solapa «Condiciones»").
                 var globo = paso.Parte ? null : paso.Texto;
                 var encontrado = paso.Selector is { } selector
-                    ? await JS.InvokeAsync<string?>("asistenteBurbuja.resaltar", selector, globo)
+                    ? await JS.InvokeAsync<string?>("asistenteBurbuja.resaltar", selector, globo, paso.Opcional)
                     : await JS.InvokeAsync<string?>("asistenteBurbuja.resaltarElemento", paso.Icono, paso.Etiqueta, globo, paso.Opcional);
                 if (_guia != guia || guia.Pasos[_pasoGuia] != paso || !string.IsNullOrEmpty(encontrado)) return;
                 // No es la primera de su línea y no está (un valor de una lista, algo que esta pantalla no tiene): se salta.

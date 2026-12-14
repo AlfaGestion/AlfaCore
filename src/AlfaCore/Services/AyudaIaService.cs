@@ -83,7 +83,7 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     /// <summary>Opción del menú del usuario que lleva a esa ruta (o a la pantalla que la contiene), o null.</summary>
     internal static ShellMenuSearchItemDto? ItemMenu(string ruta,IReadOnlyList<ShellMenuSearchItemDto> menu)
     {
-        var buscada="/"+ruta.Trim().TrimEnd('$').Trim('/').ToLowerInvariant();
+        var buscada="/"+ruta.Split('?','#')[0].Trim().TrimEnd('$').Trim('/').ToLowerInvariant();
         if(buscada=="/")return null;
         return menu.Where(m=>!string.IsNullOrWhiteSpace(m.RutaWeb))
             .Select(m=>(m,r:RutaRelativa(m.RutaWeb)))

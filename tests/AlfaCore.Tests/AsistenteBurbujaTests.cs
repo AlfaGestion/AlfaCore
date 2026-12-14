@@ -16,6 +16,9 @@ public sealed class AsistenteBurbujaTests
             var manual = AyudaManuales.Obtener(guia.Tema);
             Assert.Equal(guia.Tema, manual.Tema.Clave);
             Assert.Contains(manual.Articulos, a => a.Id == guia.Articulo);
+            foreach (var otro in guia.TambienPara ?? [])
+                Assert.Contains(manual.Articulos, a => a.Id == otro);
+            if (guia.Entrevista is not null) Assert.NotNull(AyudaEntrevistas.Obtener(guia.Entrevista));
         }
     }
 
@@ -41,6 +44,20 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void CadaSelectorDeLasGuiasEstaEnAlgunaPantalla()
+    {
+        var pantallas = Directory.GetFiles(Path.Combine(FindRepoRoot(), "src", "AlfaCore", "Components"), "*.razor", SearchOption.AllDirectories)
+            .Select(File.ReadAllText).ToArray();
+        foreach (var paso in AyudaGuias.Todas.SelectMany(g => g.Pasos).Where(p => p.Selector is not null))
+        {
+            var clave = Regex.Match(paso.Selector!, @"^\[data-ayuda='([^']+)'\]$").Groups[1].Value;
+            Assert.False(string.IsNullOrEmpty(clave), paso.Selector);
+            // data-ayuda="clave" escrito en la pantalla, o la Key de un botón de la barra de arriba, o calculado ("…" ? "clave").
+            Assert.Contains(pantallas, t => t.Contains($"\"{clave}\"", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void LaBarraDeArribaMarcaCadaBotonConSuKey()
     {
         var raiz = FindRepoRoot();
@@ -52,13 +69,14 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
-    public void SinConfiguracionLaBurbujaEstaPrendidaYOcultaEnPuntoDeVentaYConversaciones()
+    public void SinConfiguracionLaBurbujaSoloSeOcultaEnLaBandejaDeConversaciones()
     {
         var config = AsistenteAyudaService.Desde(new Dictionary<string, string>());
         Assert.True(config.Habilitada);
         Assert.Equal("", config.SoporteWhatsapp);
-        Assert.True(config.OcultaEn("https://x/ventas/punto-venta/mostrador"));
+        Assert.False(config.OcultaEn("https://x/ventas/punto-venta/mostrador"));
         Assert.True(config.OcultaEn("https://x/alfanet/4264/conversaciones?id=3"));
+        Assert.False(config.OcultaEn("https://x/alfanet/4264/conversaciones/configuracion?seccion=canales"));
         Assert.False(config.OcultaEn("https://x/ventas/carga-comprobantes"));
         Assert.False(config.OcultaEn("https://x/conversaciones-informe"));
     }
@@ -175,6 +193,41 @@ public sealed class AsistenteBurbujaTests
         Assert.Empty(AyudaGuias.Marcas("1. En **Archivos → Artículos**, buscá el artículo."));
         Assert.Equal(new (string?, string)[] { ("floppy", "Guardar"), (null, "Email") },
             AyudaGuias.Marcas("Tocá [[bi:floppy]] **Guardar** y revisá **Email** y **Email**."));
+    }
+
+    [Fact]
+    public void LaEntrevistaDeWhatsappNoTieneCaminosSinSalida()
+    {
+        foreach (var e in AyudaEntrevistas.Todas)
+        {
+            var manual = AyudaManuales.Obtener(e.Tema);
+            Assert.NotNull(e.Pregunta(e.Primera));
+            var alcanzadas = new HashSet<string> { e.Primera };
+            foreach (var p in e.Preguntas)
+            foreach (var o in p.Opciones)
+            {
+                // Cada respuesta lleva a algo: otra pregunta, la guía, soporte o un mensaje final.
+                Assert.True(o.Siguiente is not null || o.Empezar || o.Soporte || o.Respuesta is not null, $"{p.Clave}: {o.Texto}");
+                if (o.Siguiente is not null) { Assert.NotNull(e.Pregunta(o.Siguiente)); alcanzadas.Add(o.Siguiente); }
+                if (o.Articulo is not null) Assert.Contains(manual.Articulos, a => a.Id == o.Articulo);
+            }
+            Assert.Equal(e.Preguntas.Select(p => p.Clave).OrderBy(x => x), alcanzadas.OrderBy(x => x));
+            Assert.Contains(e.Preguntas.SelectMany(p => p.Opciones), o => o.Empezar);
+        }
+    }
+
+    [Fact]
+    public void ComoConectoWhatsappOfreceLaEntrevista()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/conversaciones/configuracion", ModuloNombre = "Conversaciones", SeccionNombre = "Módulo principal", Nombre = "Configuración" } };
+        foreach (var articulo in new[] { "vincular-whatsapp-business-a-alfacore", "activacion-de-chip-y-configuracion-de-whatsapp-business" })
+        {
+            var guia = AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("conversaciones", articulo, "x", "")]), menu, AsistenteConfig.PorDefecto.OcultaEn);
+            Assert.Equal("whatsapp", guia?.Clave);
+            Assert.Equal("whatsapp", guia!.Entrevista);
+        }
+        // Sin permiso para configurar Conversaciones no hay guía (la respuesta dice que lo pida al administrador).
+        Assert.Null(AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("conversaciones", "vincular-whatsapp-business-a-alfacore", "x", "")]), [], AsistenteConfig.PorDefecto.OcultaEn));
     }
 
     private static string FindRepoRoot()
