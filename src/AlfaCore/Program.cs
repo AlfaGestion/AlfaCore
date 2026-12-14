@@ -418,6 +418,7 @@ public class Program
         builder.Services.AddScoped<ICentralMcpService, CentralMcpService>();
         builder.Services.AddScoped<ICentralAlfaGoService, CentralAlfaGoService>();
         builder.Services.AddScoped<IAlfaGoAuthService, AlfaGoAuthService>();
+        builder.Services.AddScoped<AlfaGoApiSessionResolver>();
         builder.Services.AddScoped<IConversacionesHabilitacionService, ConversacionesHabilitacionService>();
         builder.Services.AddScoped<IWorkerAssignmentService, WorkerAssignmentService>();
         builder.Services.AddSingleton<InterfacesCompraIaWorkerState>();
@@ -1864,14 +1865,104 @@ public class Program
         // La app móvil no necesita sincronizar CORE_DocumentTemplate: cada pedido vuelve a resolver
         // la plantilla de la unidad de negocio antes de generar el archivo.
         app.MapGet("/api/comprobantes/{tc}/{idComprobante}/pdf", async (
+            HttpRequest request,
             string tc,
             string idComprobante,
             ICargaComprobantesService comprobantes,
+            AlfaGoApiSessionResolver alfaGoSession,
+            IAppEventService events,
             CancellationToken ct) =>
         {
-            var bytes = await comprobantes.GetPdfComprobanteAsync(tc, idComprobante, ct);
-            var nombre = $"{tc.Trim()}-{idComprobante.Trim()}.pdf";
-            return Results.File(bytes, "application/pdf", nombre);
+            var authorization = request.Headers.Authorization.ToString();
+            if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var session = await alfaGoSession.ActivateAsync(authorization[7..], ct);
+                if (!session.Ok)
+                {
+                    var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
+                        ? StatusCodes.Status403Forbidden
+                        : StatusCodes.Status401Unauthorized;
+                    return Results.Json(new { ok = false, error = session.Code, message = session.Message }, statusCode: status);
+                }
+            }
+
+            try
+            {
+                var bytes = await comprobantes.GetPdfComprobanteAsync(tc, idComprobante, ct);
+                var nombre = $"{tc.Trim()}-{idComprobante.Trim()}.pdf";
+                return Results.File(bytes, "application/pdf", nombre);
+            }
+            catch (CargaComprobantesReglaException ex)
+            {
+                var noEncontrado = ex.Message.Contains("No se encontró el comprobante", StringComparison.OrdinalIgnoreCase);
+                return Results.Json(new
+                {
+                    ok = false,
+                    error = noEncontrado ? "COMPROBANTE_NO_ENCONTRADO" : "OPERACION_NO_PERMITIDA",
+                    message = ex.Message
+                }, statusCode: noEncontrado ? StatusCodes.Status404NotFound : StatusCodes.Status403Forbidden);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "PDF_ERROR", message = ex.UserMessage, correlationId = ex.ErrorCode },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("Comprobantes", "PdfApi", ex,
+                    "No se pudo generar el PDF del comprobante.", new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
+                return Results.Json(new { ok = false, error = "PDF_ERROR", message = "No se pudo generar el PDF del comprobante.", correlationId = incident },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        // Cuenta corriente para clientes móviles autenticados por Alfa GO. Reutiliza la misma
+        // consulta del Portal Cliente después de activar la base mediante el accessToken.
+        app.MapGet("/api/alfago/cuenta-corriente", async (
+            HttpRequest request,
+            AlfaGoApiSessionResolver alfaGoSession,
+            IAppUserSessionService users,
+            IPortalClienteService portalCliente,
+            IAppEventService events,
+            CancellationToken ct) =>
+        {
+            var authorization = request.Headers.Authorization.ToString();
+            if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                return Results.Json(new { ok = false, error = "TOKEN_REQUERIDO", message = "La sesión de Alfa GO es obligatoria." }, statusCode: StatusCodes.Status401Unauthorized);
+
+            var session = await alfaGoSession.ActivateAsync(authorization[7..], ct);
+            if (!session.Ok)
+            {
+                var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
+                    ? StatusCodes.Status403Forbidden
+                    : StatusCodes.Status401Unauthorized;
+                return Results.Json(new { ok = false, error = session.Code, message = session.Message }, statusCode: status);
+            }
+
+            try
+            {
+                var codigoCliente = users.CurrentUser?.IdCliente?.Trim() ?? string.Empty;
+                var desde = DateTime.TryParse(request.Query["desde"], out var d) ? d.Date : (DateTime?)null;
+                var hasta = DateTime.TryParse(request.Query["hasta"], out var h) ? h.Date : (DateTime?)null;
+                var ocultar = string.Equals(request.Query["ocultarSaldoCero"], "true", StringComparison.OrdinalIgnoreCase);
+                var resultado = await portalCliente.GetEstadoCuentaAsync(new PortalClienteEstadoCuentaFiltroDto
+                {
+                    CodigoCliente = codigoCliente, FechaDesde = desde, FechaHasta = hasta, OcultarSaldoCero = ocultar
+                }, ct);
+                return Results.Ok(resultado);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "CUENTA_CORRIENTE_ERROR", message = ex.UserMessage, correlationId = ex.ErrorCode },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("AlfaGo", "CuentaCorrienteApi", ex,
+                    "No se pudo consultar la cuenta corriente desde Alfa GO.", ct: ct);
+                return Results.Json(new { ok = false, error = "CUENTA_CORRIENTE_ERROR", message = "No se pudo consultar la cuenta corriente.", correlationId = incident },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
         });
 
         static string BuildAbsolutePublicUrl(HttpRequest request, IConfiguration config, string relativeUrl)

@@ -6,6 +6,8 @@
     Idempotente.
 */
 
+SET QUOTED_IDENTIFIER ON;
+
 IF OBJECT_ID(N'dbo.CAL_EVENTOS', N'U') IS NULL
     RETURN;
 
@@ -19,5 +21,5 @@ IF OBJECT_ID(N'dbo.CAL_EVENTOS', N'U') IS NOT NULL
     CREATE NONCLUSTERED INDEX IX_CAL_EVENTOS_Indicador
         ON dbo.CAL_EVENTOS (FechaInicio)
         INCLUDE (FechaFin, Estado, Baja)
-        WHERE MostrarEnIndicador = 1;
+        WHERE MostrarEnIndicador = CONVERT(bit, 1);
 GO

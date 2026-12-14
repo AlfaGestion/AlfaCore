@@ -1,4 +1,5 @@
 SET NOCOUNT ON;
+SET QUOTED_IDENTIFIER ON;
 
 BEGIN TRY
     BEGIN TRAN;
@@ -69,7 +70,7 @@ BEGIN TRY
     BEGIN
         CREATE UNIQUE INDEX UX_ALFACORE_TAREAS_COMPARTIDOS_PUBLICO
             ON dbo.ALFACORE_TAREAS_COMPARTIDOS (TipoObjeto, IdObjeto, EsPublico)
-            WHERE EsPublico = 1 AND Activa = 1;
+            WHERE EsPublico = CONVERT(bit, 1) AND Activa = CONVERT(bit, 1);
     END;
 
     IF NOT EXISTS
@@ -82,7 +83,7 @@ BEGIN TRY
     BEGIN
         CREATE UNIQUE INDEX UX_ALFACORE_TAREAS_COMPARTIDOS_USUARIO
             ON dbo.ALFACORE_TAREAS_COMPARTIDOS (TipoObjeto, IdObjeto, UsuarioDestino)
-            WHERE EsPublico = 0 AND Activa = 1;
+            WHERE EsPublico = CONVERT(bit, 0) AND Activa = CONVERT(bit, 1);
     END;
 
     IF NOT EXISTS
