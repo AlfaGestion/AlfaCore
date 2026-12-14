@@ -1898,23 +1898,27 @@ public class Program
             catch (CargaComprobantesReglaException ex)
             {
                 var noEncontrado = ex.Message.Contains("No se encontró el comprobante", StringComparison.OrdinalIgnoreCase);
+                var incident = await events.LogErrorAsync("Comprobantes", "PdfApi", ex,
+                    noEncontrado ? "No se encontró el comprobante solicitado." : "La operación de PDF no está permitida.",
+                    new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
                 return Results.Json(new
                 {
                     ok = false,
                     error = noEncontrado ? "COMPROBANTE_NO_ENCONTRADO" : "OPERACION_NO_PERMITIDA",
-                    message = ex.Message
+                    message = ex.Message,
+                    correlationId = incident
                 }, statusCode: noEncontrado ? StatusCodes.Status404NotFound : StatusCodes.Status403Forbidden);
             }
             catch (AppUserFacingException ex)
             {
-                return Results.Json(new { ok = false, error = "PDF_ERROR", message = ex.UserMessage, correlationId = ex.ErrorCode },
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = ex.UserMessage, correlationId = ex.ErrorCode },
                     statusCode: StatusCodes.Status500InternalServerError);
             }
             catch (Exception ex)
             {
                 var incident = await events.LogErrorAsync("Comprobantes", "PdfApi", ex,
                     "No se pudo generar el PDF del comprobante.", new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
-                return Results.Json(new { ok = false, error = "PDF_ERROR", message = "No se pudo generar el PDF del comprobante.", correlationId = incident },
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = "No se pudo generar el PDF del comprobante.", correlationId = incident },
                     statusCode: StatusCodes.Status500InternalServerError);
             }
         });
