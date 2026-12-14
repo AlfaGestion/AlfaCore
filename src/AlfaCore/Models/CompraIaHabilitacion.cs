@@ -12,7 +12,8 @@ public static class CompraIaHabilitacion
     {
         CodigoModulo,
         ConversacionesHabilitacion.CodigoModulo,
-        ConsultasIaClaves.CodigoModuloCentral
+        ConsultasIaClaves.CodigoModuloCentral,
+        ConsultasIaClaves.CodigoModuloConector
     };
 
     public static bool RequiereActivacionExplicita(string? codigo)

@@ -189,8 +189,19 @@ public sealed class MemoryAccesoStore : IAccesoStore
 
 // ---------------------------------------------------------------------------------------------------------------
 /// <summary>ALFA_CENTRAL: tablas MCP_ACCESO / MCP_BASE / MCP_CODIGO_EMAIL (script 014) + lectura de users, bases y Clientes.</summary>
-public sealed class SqlAccesoStore(string connectionString) : IAccesoStore
+public sealed class SqlAccesoStore(string connectionString, ILogger<SqlAccesoStore>? log = null) : IAccesoStore
 {
+    /// <summary>Módulo que se vende (dbo.Modulos). Mientras no exista en el catálogo no se exige nada.</summary>
+    public const string ModuloConector = "CONECTOR_IA";
+
+    // El cliente dueño de la base tiene que tener el módulo activo o en una prueba vigente.
+    private const string ModuloVigente = """
+         AND (NOT EXISTS (SELECT 1 FROM dbo.Modulos WHERE Codigo = @modulo)
+              OR EXISTS (SELECT 1 FROM dbo.ClienteModulos cm JOIN dbo.Modulos m ON m.Id = cm.IdModulo
+                         WHERE m.Codigo = @modulo AND LTRIM(RTRIM(cm.IdCliente)) = LTRIM(RTRIM(b.idcliente))
+                           AND (cm.Estado = N'Activo' OR (cm.Estado = N'Prueba' AND cm.PruebaVenceUtc > GETUTCDATE()))))
+        """;
+
     private async Task<SqlConnection> AbrirAsync(CancellationToken ct)
     {
         var cn = new SqlConnection(connectionString);
@@ -210,13 +221,24 @@ public sealed class SqlAccesoStore(string connectionString) : IAccesoStore
     public async Task<IReadOnlyList<AccesoBase>> AccesosAsync(string email, CancellationToken ct)
     {
         await using var cn = await AbrirAsync(ct);
-        var r = await cn.QueryAsync<AccesoBase>(new CommandDefinition($"""
-            SELECT DISTINCT a.IdBase, ISNULL(b.nombre, N'') AS NombreBase, ISNULL(c.nombre, N'') AS Cliente
-            {JoinVigente}
-            WHERE a.Email = @email AND a.Activo = 1
-            ORDER BY 2
-            """, new { email }, cancellationToken: ct));
-        return r.ToList();
+        async Task<IReadOnlyList<AccesoBase>> ConsultarAsync(string condicionModulo)
+            => (await cn.QueryAsync<AccesoBase>(new CommandDefinition($"""
+                SELECT DISTINCT a.IdBase, ISNULL(b.nombre, N'') AS NombreBase, ISNULL(c.nombre, N'') AS Cliente
+                {JoinVigente}
+                WHERE a.Email = @email AND a.Activo = 1 {condicionModulo}
+                ORDER BY 2
+                """, new { email, modulo = ModuloConector }, cancellationToken: ct))).ToList();
+
+        try
+        {
+            return await ConsultarAsync(ModuloVigente);
+        }
+        catch (SqlException ex) when (ex.Number is 229 or 230)
+        {
+            // Falta el GRANT del script 2026-12-14-001: no se deja afuera a todos por un paso de instalación.
+            log?.LogWarning(ex, "El login del conector no puede leer los modulos: no se esta exigiendo el modulo {Modulo}.", ModuloConector);
+            return await ConsultarAsync("");
+        }
     }
 
     public async Task<BaseMcp?> GetBaseAsync(int idBase, CancellationToken ct)

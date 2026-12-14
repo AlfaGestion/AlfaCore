@@ -42,6 +42,10 @@ public sealed class LandingContenido
     public IReadOnlyList<LandingPregunta> Preguntas { get; init; } = [];
     /// <summary>Texto que llega escrito al abrir el WhatsApp de ventas desde esta landing.</summary>
     public string MensajeWhatsApp { get; init; } = string.Empty;
+    /// <summary>El módulo no se contrata registrándose: los botones llevan a pedirlo por WhatsApp.</summary>
+    public bool AltaPorPedido { get; init; }
+    /// <summary>La landing no se muestra hasta que el módulo tenga un plan activo y visible en el catálogo.</summary>
+    public bool PublicarSoloConPlanes { get; init; }
 }
 
 public sealed record LandingFeature(string Icono, string Titulo, string Texto);
@@ -70,6 +74,49 @@ public static class LandingContenidoCatalogo
 {
     public static readonly IReadOnlyList<LandingContenido> Todos =
     [
+        new LandingContenido
+        {
+            Codigo = ConsultasIaClaves.CodigoModuloConector,
+            Slug = "conector-ia",
+            Nombre = "Conector IA",
+            Icono = "bi-plug",
+            Titular = "Preguntale a tu propia IA cómo va tu negocio",
+            Tagline = "Tus datos de gestión, desde ChatGPT o Claude.",
+            Descripcion = "Conectás tu cuenta de ChatGPT o de Claude con tu base y preguntás en lenguaje común por ventas, compras, clientes, proveedores, stock y contabilidad. Para clientes de Alfa Gestión y AlfaCore.",
+            MetaDescripcion = "Consultá ventas, deudas, stock y más de tu sistema de gestión desde ChatGPT o Claude, con acceso de solo lectura.",
+            MensajeWhatsApp = "Hola, quiero activar el Conector IA de AlfaCore.",
+            AltaPorPedido = true,
+            PublicarSoloConPlanes = true,
+            Confianza =
+            [
+                new("bi-eye", "Solo lectura", "no modifica ni borra nada"),
+                new("bi-envelope-check", "Ingreso por correo", "con código de un solo uso"),
+                new("bi-person-workspace", "Activación incluida", "te ayudamos a conectarlo"),
+            ],
+            Features =
+            [
+                new("bi-graph-up", "Ventas", "Cuánto vendiste, qué artículos y qué clientes, y la comparación entre períodos."),
+                new("bi-cash-stack", "Cuenta corriente", "Quién te debe, a quién le debés y qué está vencido."),
+                new("bi-box-seam", "Stock", "Saldos, artículos críticos, sin movimiento y cuánto te dura lo que tenés."),
+                new("bi-truck", "Compras", "Qué compraste, a quién y a qué precio."),
+                new("bi-bank", "Cheques y contabilidad", "Cheques propios y de terceros, plan de cuentas, mayor y extractos."),
+                new("bi-chat-dots", "Preguntás como hablás", "Sin armar reportes: hacés la pregunta y seguís preguntando sobre la respuesta."),
+            ],
+            Pasos =
+            [
+                new("Pedís la activación", "Nos decís qué correos van a tener acceso."),
+                new("Conectás tu IA", "Agregás el conector en ChatGPT o Claude siguiendo la guía."),
+                new("Preguntás", "Te identificás con el código que llega a tu correo y listo."),
+            ],
+            Preguntas =
+            [
+                new("¿Qué necesito?", "Usar Alfa Gestión o AlfaCore y tener una cuenta propia de ChatGPT o de Claude cuyo plan permita agregar conectores. Ese plan lo contratás vos y no está incluido."),
+                new("¿Puede modificar mis datos?", "No. El acceso es de solo lectura."),
+                new("¿Quién ve la información?", "Cada correo que autorices ve todos los datos disponibles en el conector, incluidos costos y márgenes. Vos decidís a quién se lo das."),
+                new("¿Mis datos pasan por ChatGPT o Claude?", "Sí: lo que consultás lo procesa el servicio que hayas elegido, con las condiciones de tu cuenta."),
+                new("¿Las respuestas son siempre correctas?", "La IA puede equivocarse. Verificá los datos importantes antes de decidir."),
+            ]
+        },
         new LandingContenido
         {
             Codigo = "CONVERSACIONES",

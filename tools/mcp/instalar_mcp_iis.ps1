@@ -11,7 +11,7 @@ param(
     [string]$Sitio = "AlfaCoreMcp",
     [string]$Carpeta = "C:\inetpub\AlfaCoreMcp",
     [string]$Secretos = "C:\ProgramData\AlfaCoreMcp",
-    [string]$HostPublico = "alfacore-mcp.ddns.net",   # nombre PROPIO del MCP (claude.ai no llega a puertos no estandar)
+    [string]$HostPublico = "ia.alfanet.com.ar",   # nombre PROPIO del MCP (claude.ai no llega a puertos no estandar)
     [int]$Puerto = 443,
     [int]$PuertoCertificado = 443   # certificado del binding https de HostPublico (lo crea y renueva Certify, sitio AlfaCoreMcp)
 )

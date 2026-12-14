@@ -127,7 +127,7 @@ Antes de empezar hace falta:
 Los datos del conector son estos. No te van a pedir claves de SQL ni datos del servidor de tu empresa.
 
 - **Nombre:** AlfaCore IA
-- **Dirección del servidor:** `https://alfacore-mcp.ddns.net/mcp`
+- **Dirección del servidor:** `https://ia.alfanet.com.ar/mcp`
 - **Autenticación:** OAuth
 
 Los nombres de los menús de ChatGPT y de Claude pueden cambiar. Si no encontrás la opción, consultá a quien administra la cuenta de tu empresa o escribile a soporte de ALFA NET.

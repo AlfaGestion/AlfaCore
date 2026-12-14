@@ -26,7 +26,7 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
     IServiceScopeFactory scopeFactory) : ICentralMcpService
 {
     private const string Modulo = "ConsultasIaMcp";
-    private const string UrlMcpPorDefecto = "https://alfacore-mcp.ddns.net/mcp";
+    private const string UrlMcpPorDefecto = "https://ia.alfanet.com.ar/mcp";
 
     private string CentralCs => configuration.GetConnectionString("AlfaCentral")
         ?? throw new InvalidOperationException("No está configurada la conexión central.");
@@ -295,6 +295,10 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
             var agregar = elegidas.Where(id => !activas.Contains(id)).ToList();
             var quitar = activas.Where(id => !elegidas.Contains(id)).ToList();
 
+            // Sin el módulo el conector no deja entrar: avisar acá y no después de mandar la invitación.
+            if ((agregar.Count > 0 || (invitar && elegidas.Count > 0)) && await FaltaModuloConectorAsync(cn, cliente, ct))
+                throw new InvalidOperationException("Este cliente no tiene activo el módulo Conector IA. Activalo (o iniciá la prueba) antes de dar accesos.");
+
             await using (var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct))
             {
                 foreach (var id in agregar)
@@ -326,6 +330,16 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                 "Accesos al Asistente IA actualizados.", new { IdCliente = cliente, Bases = elegidas, Agregadas = agregar, Quitadas = quitar, Invitacion = enviada }, ct);
             return new McpAccesosGuardadosDto(agregar.Count, quitar.Count, enviada);
         }, ct);
+
+    private static async Task<bool> FaltaModuloConectorAsync(SqlConnection cn, string idCliente, CancellationToken ct)
+        => await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            IF OBJECT_ID(N'dbo.Modulos', N'U') IS NULL SELECT 0;
+            ELSE SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.Modulos WHERE Codigo = @modulo)
+                              AND NOT EXISTS (SELECT 1 FROM dbo.ClienteModulos cm JOIN dbo.Modulos m ON m.Id = cm.IdModulo
+                                              WHERE m.Codigo = @modulo AND LTRIM(RTRIM(cm.IdCliente)) = @idCliente
+                                                AND (cm.Estado = N'Activo' OR (cm.Estado = N'Prueba' AND cm.PruebaVenceUtc > GETUTCDATE())))
+                             THEN 1 ELSE 0 END;
+            """, new { modulo = ConsultasIaClaves.CodigoModuloConector, idCliente }, cancellationToken: ct)) == 1;
 
     private async Task EnviarInvitacionAsync(string email, IReadOnlyList<string> bases, CancellationToken ct)
     {

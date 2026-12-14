@@ -1,6 +1,9 @@
 # Publicación del servidor MCP en el IIS de ALFACENTRAL (etapa 5b)
 
-> **Estado (27/11/2026): publicado y funcionando.** claude.ai y Claude Code se conectan por `https://alfacore-mcp.ddns.net/mcp` con login OAuth + segundo factor (TOTP).
+> **Estado (27/11/2026): publicado y funcionando.** claude.ai y Claude Code se conectan por `https://ia.alfanet.com.ar/mcp` con login OAuth + segundo factor (TOTP).
+> Desde el 14/12/2026 la dirección es `https://ia.alfanet.com.ar/mcp` (antes `alfacore-mcp.ddns.net`, que ya no sirve). El certificado
+> de Certify incluye los dos nombres. Para cambiar solo el nombre alcanza con la variable `Mcp__Auth__Issuer` del pool y reciclarlo:
+> el instalador no hace falta (pide otra vez las claves SQL). La versión gratuita de Certify no dejó agregar un cuarto certificado.
 > Por ahora apunta a la base de **pruebas**. ChatGPT: pendiente de probar (ver paso 6).
 
 ## Decisión de diseño: sitio IIS propio, con nombre propio, en 443
@@ -9,10 +12,10 @@
 | Sitio / *app pool* | `AlfaCoreMcp` (pool propio, sin código administrado, `ApplicationPoolIdentity`) |
 | Carpeta publicada | `C:\inetpub\AlfaCoreMcp` |
 | Carpeta de secretos y claves | `C:\ProgramData\AlfaCoreMcp` (solo administradores, SYSTEM y la identidad del pool) |
-| Nombre público | `alfacore-mcp.ddns.net` (No-IP, misma IP pública que `alfacentral.ddns.net`) |
-| URL del MCP | `https://alfacore-mcp.ddns.net/mcp` |
-| `Mcp__Auth__Issuer` | `https://alfacore-mcp.ddns.net` (sin barra final, sin puerto) |
-| Binding | `https` puerto **443**, host `alfacore-mcp.ddns.net`, **SNI** (`sslFlags=1`) |
+| Nombre público | `ia.alfanet.com.ar` (CNAME a `alfacentral.ddns.net`, en la zona DNS de DonWeb) |
+| URL del MCP | `https://ia.alfanet.com.ar/mcp` |
+| `Mcp__Auth__Issuer` | `https://ia.alfanet.com.ar` (sin barra final, sin puerto) |
+| Binding | `https` puerto **443**, host `ia.alfanet.com.ar`, **SNI** (`sslFlags=1`) |
 | Certificado | Let's Encrypt propio del nombre, pedido y renovado por **Certify The Web** |
 
 Por qué así:
@@ -25,7 +28,7 @@ Por qué así:
 1. **SQL**: el esquema `dir` (vistas, auditoría y claves `IA_MCP_*`) lo crea **AlfaCore** con su actualización
    `2026-11-27-040__ia_mcp_esquema_dir.sql`. A mano: `dir-mcp/005` (login `mcp_dir_ro`) en la base de datos; en `ALFA_CENTRAL`,
    `2026-11-27-041__alfa_central_mcp_oauth.sql`, `-042__alfa_central_mcp_multibase.sql` y `dir-mcp/011` (login `mcp_auth_rw`).
-2. **DNS:** crear el nombre en No-IP (registro A con la IP pública) y mantenerlo actualizado igual que `alfacentral.ddns.net`.
+2. **DNS:** registro **CNAME** `ia` → `alfacentral.ddns.net` en la zona de `alfanet.com.ar` (en el panel, el nombre va completo).
 3. **Red:** el 443 ya está abierto hacia `10.8.0.53` por AlfaCore. No hace falta abrir nada más.
 4. **Hosting Bundle:** AlfaCore ya corre sobre .NET 8 ahí. Verificar con `dotnet --list-runtimes` (debe aparecer `Microsoft.AspNetCore.App 8.x`). **No reiniciar IIS.**
 5. **Carga sobre SQL:** el MCP lee con `READ UNCOMMITTED` y baja prioridad ante deadlocks (`IA_MCP_LECTURA_SIN_BLOQUEOS`, por defecto `SI`). La primera semana, mirar `DuracionMs` en `IA_LOG_CONSULTAS`.
@@ -40,21 +43,21 @@ copy tools\mcp\usuarios_mcp.ps1 C:\temp\AlfaCoreMcp\
 Copiar el contenido de `C:\temp\AlfaCoreMcp` a `C:\inetpub\AlfaCoreMcp` en el servidor. Verificar que estén `AlfaCore.Mcp.dll`, `web.config` y los dos `.ps1`.
 
 ## 2. Certificado (Certify The Web) — ANTES del instalador
-El instalador toma el certificado del binding `443 + alfacore-mcp.ddns.net`, así que ese binding tiene que existir con su certificado.
+El instalador toma el certificado del binding `443 + ia.alfanet.com.ar`, así que ese binding tiene que existir con su certificado.
 
 1. Si el sitio `AlfaCoreMcp` todavía no existe, crearlo vacío para que Certify pueda validar (http-01 usa el puerto 80):
-   `New-Website -Name AlfaCoreMcp -PhysicalPath C:\inetpub\AlfaCoreMcp -Port 80 -HostHeader alfacore-mcp.ddns.net`
-2. En Certify: *New Certificate* → sitio `AlfaCoreMcp` → dominio `alfacore-mcp.ddns.net` → validación **http-01** → *Test* → *Request certificate*.
+   `New-Website -Name AlfaCoreMcp -PhysicalPath C:\inetpub\AlfaCoreMcp -Port 80 -HostHeader ia.alfanet.com.ar`
+2. En Certify: *New Certificate* → sitio `AlfaCoreMcp` → dominio `ia.alfanet.com.ar` → validación **http-01** → *Test* → *Request certificate*.
 3. **Trampa:** con *Deployment = Auto*, Certify solo **actualiza** bindings https que ya existen; **no los crea**. Si no había binding 443, el certificado queda instalado
    pero sin asociar (y el navegador da error de TLS / conexión reiniciada). Crearlo a mano una vez:
    ```powershell
    Import-Module WebAdministration
-   $c = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq "CN=alfacore-mcp.ddns.net" } | Sort-Object NotAfter -Descending | Select-Object -First 1
-   New-WebBinding -Name AlfaCoreMcp -Protocol https -Port 443 -HostHeader alfacore-mcp.ddns.net -SslFlags 1
-   New-Item "IIS:\SslBindings\!443!alfacore-mcp.ddns.net" -Thumbprint $c.Thumbprint -SSLFlags 1
+   $c = Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -eq "CN=ia.alfanet.com.ar" } | Sort-Object NotAfter -Descending | Select-Object -First 1
+   New-WebBinding -Name AlfaCoreMcp -Protocol https -Port 443 -HostHeader ia.alfanet.com.ar -SslFlags 1
+   New-Item "IIS:\SslBindings\!443!ia.alfanet.com.ar" -Thumbprint $c.Thumbprint -SSLFlags 1
    ```
    Desde ahí, las renovaciones de Certify actualizan ese binding solas.
-4. **Verificar:** `Get-ChildItem IIS:\SslBindings | Where-Object Host -eq alfacore-mcp.ddns.net` muestra la huella. El binding 443 de AlfaCore sigue igual.
+4. **Verificar:** `Get-ChildItem IIS:\SslBindings | Where-Object Host -eq ia.alfanet.com.ar` muestra la huella. El binding 443 de AlfaCore sigue igual.
 
 ## 3. Instalador (pool, permisos, variables y sitio)
 En el servidor, PowerShell **como administrador**, todo en la **misma** consola:
@@ -95,23 +98,23 @@ En producción el programa se niega a arrancar si `SigningKeyPath` no es una rut
 
 ## 5. Verificar antes de conectar nada
 ```powershell
-curl.exe -i https://alfacore-mcp.ddns.net/health                                   # 200 {"estado":"ok"}
-curl.exe -i -X POST https://alfacore-mcp.ddns.net/mcp -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{}"
-#   -> 401 con:  WWW-Authenticate: Bearer resource_metadata="https://alfacore-mcp.ddns.net/.well-known/oauth-protected-resource/mcp"
-curl.exe https://alfacore-mcp.ddns.net/.well-known/oauth-protected-resource/mcp   # "resource" y "authorization_servers" con https://alfacore-mcp.ddns.net
-curl.exe https://alfacore-mcp.ddns.net/.well-known/oauth-authorization-server      # authorization_endpoint, token_endpoint, registration_endpoint
+curl.exe -i https://ia.alfanet.com.ar/health                                   # 200 {"estado":"ok"}
+curl.exe -i -X POST https://ia.alfanet.com.ar/mcp -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{}"
+#   -> 401 con:  WWW-Authenticate: Bearer resource_metadata="https://ia.alfanet.com.ar/.well-known/oauth-protected-resource/mcp"
+curl.exe https://ia.alfanet.com.ar/.well-known/oauth-protected-resource/mcp   # "resource" y "authorization_servers" con https://ia.alfanet.com.ar
+curl.exe https://ia.alfanet.com.ar/.well-known/oauth-authorization-server      # authorization_endpoint, token_endpoint, registration_endpoint
 ```
-Probar también **desde afuera** (celular con datos móviles): `https://alfacore-mcp.ddns.net/health`. Y confirmar que AlfaCore sigue respondiendo igual.
+Probar también **desde afuera** (celular con datos móviles): `https://ia.alfanet.com.ar/health`. Y confirmar que AlfaCore sigue respondiendo igual.
 Si algo falla: log de IIS (`C:\inetpub\logs\LogFiles\W3SVC<id del sitio>\`) para ver si el pedido llega; `C:\inetpub\AlfaCoreMcp\logs\`
 (activar `stdoutLogEnabled="true"` en el `web.config` solo mientras se diagnostica) y el Visor de eventos.
 
 ## 6. Conectar los clientes
-**claude.ai** (probado): *Settings → Connectors → Add custom connector* → URL `https://alfacore-mcp.ddns.net/mcp`, registro de cliente automático (DCR).
+**claude.ai** (probado): *Settings → Connectors → Add custom connector* → URL `https://ia.alfanet.com.ar/mcp`, registro de cliente automático (DCR).
 Se abre el login de AlfaCore: usuario, clave y código de 6 dígitos. La *redirect URI* de claude.ai (`https://claude.ai/api/mcp/auth_callback`) ya está en la lista blanca.
 En cada chat, verificar que el conector esté **activado** (menú de herramientas); si no, Claude responde de memoria. Para estar seguro, pedir
 *"Usando el conector AlfaCore: ..."* y comprobar que aparece la llamada a la herramienta.
 
-**Claude Code** (probado): `claude.cmd mcp add --scope user --transport http alfacore-dir-prod https://alfacore-mcp.ddns.net/mcp` → `/mcp` → *Authenticate*.
+**Claude Code** (probado): `claude.cmd mcp add --scope user --transport http alfacore-dir-prod https://ia.alfanet.com.ar/mcp` → `/mcp` → *Authenticate*.
 
 **ChatGPT** (pendiente): *Settings → Apps & Connectors* → modo desarrollador → crear conector con la URL y autenticación OAuth. **Ver la redirect URI que muestra ChatGPT**
 y, si no está en `IA_MCP_OAUTH_REDIRECTS`, agregarla (se aplica en ≤30 s, sin reiniciar):
@@ -167,6 +170,18 @@ personal de ALFA NET.
 nueva le llega por mail ("si no fuiste vos, avisá"). Protecciones: código de un solo uso, vence en 10 min, 3 intentos, 3 códigos
 cada 15 min por mail, el código de un mail no sirve para otro y la pantalla no revela qué mails tienen acceso.
 
+## 8. Venderlo: módulo CONECTOR_IA
+El acceso por mail exige que el cliente tenga activo (o en prueba vigente) el módulo `CONECTOR_IA`. **Mientras el módulo no
+exista en `/admin/modulos` no se exige nada.** Orden:
+1. `docs/base-datos/sql-referencia/2026-12-14-001__alfa_central_mcp_modulo_conector.sql` en `ALFA_CENTRAL`. Sin ese permiso
+   el conector sigue dejando entrar y lo avisa en el log.
+2. Publicar AlfaCore y el conector.
+3. Crear el módulo con código `CONECTOR_IA` y **activarlo a quienes ya usan el conector** (incluida ALFA NET): desde ese
+   momento los demás quedan afuera.
+4. Cargar sus planes. La landing `/landing/conector-ia` recién aparece con un plan activo y visible en el catálogo.
+
+El ingreso con usuario + clave + TOTP (personal de ALFA NET) no depende del módulo.
+
 ## Diagnóstico del login
 `SELECT TOP 10 DATEADD(HOUR,-3,Fecha) Hora, Evento, Usuario, Detalle FROM dbo.MCP_EVENTO ORDER BY Id DESC` en `ALFA_CENTRAL`:
 | Evento | Significa |
@@ -194,7 +209,7 @@ cada 15 min por mail, el código de un mail no sirve para otro y la pantalla no 
 | Actualizar la aplicación | Desde la PC de desarrollo: `scripts\actualizar_mcp.bat` (publica, apaga solo el MCP con `app_offline.htm`, copia a `\\10.8.0.53\c\inetpub\AlfaCoreMcp` preservando `web.config` y `appsettings*.json`, lo enciende y prueba que responda). No toca IIS, AlfaCore ni `C:\ProgramData\AlfaCoreMcp`. Las vistas `dir` nuevas llegan con el deploy de AlfaCore |
 | **Respaldo** | Incluir `C:\ProgramData\AlfaCoreMcp\` (clave de firma y `*.totp-key`). Sin la clave de cifrado hay que reinscribir el segundo factor de todos |
 | Rotar la clave de firma | Detener el sitio, borrar `signing-key.pem`, iniciar (se genera una nueva). Todos vuelven a iniciar sesión |
-| Marcha atrás completa | `Stop-Website AlfaCoreMcp`; opcional `Remove-Website` / `Remove-WebAppPool` y baja del nombre en No-IP. AlfaCore no se ve afectado |
+| Marcha atrás completa | `Stop-Website AlfaCoreMcp`; opcional `Remove-Website` / `Remove-WebAppPool` y borrar el CNAME `ia`. AlfaCore no se ve afectado |
 
 ## Antes de abrirlo al equipo
 - El segundo factor (TOTP) ya viene exigido (`IA_MCP_OAUTH_REQUIERE_TOTP = SI`): nadie entra sin su app autenticadora.
