@@ -30,7 +30,7 @@ public sealed record AyudaNavegacion(string Ubicacion,IReadOnlyList<ShellMenuSea
 // Solo documentación publicada. No tiene herramientas ni acceso a movimientos del cliente.
 public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,ISessionService sessions,
     IAppUserSessionService users,IAppEventService eventos,IConversacionesConfigService? configConversaciones=null,
-    IMenuService? menu=null) : IAyudaIaService
+    IMenuService? menu=null,ILogger<AyudaIaService>? logger=null) : IAyudaIaService
 {
     public bool Disponible => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
     internal const string SinDocumentacion="No encontré documentación suficiente para responder esa consulta. Probá indicar el módulo y la tarea que querés realizar, o consultá las guías disponibles.";
@@ -167,6 +167,8 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 // "presupuesto", "lo que me deben") y por palabras sueltas el artículo justo quedaba afuera de los 6.
                 // La IA elige primero en el índice de todos los manuales; lo que elige va antes que lo de las palabras.
                 var (ids,charla)=await ElegirArticulosAsync(pregunta,historial,clave,modelo,sesion.Value,usuario,ct);
+                // Solo los ids (nunca la pregunta): para ver por qué una consulta terminó en "no encontré".
+                logger?.LogInformation("Ayuda: el buscador eligió [{Ids}] (charla: {Charla}).",string.Join(", ",ids),charla is not null);
                 if(ids.Count==0 && !string.IsNullOrWhiteSpace(charla))return new(Recortar(charla.Trim(),600),[]);
                 fuentes=ids.Select(Articulo).OfType<AyudaFuente>().Concat(fuentes).DistinctBy(f=>f.Id).Take(8).ToArray();
             }
@@ -182,7 +184,7 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 Respondé sólo si algún fragmento explica esa misma tarea. Si los fragmentos tratan algo parecido pero no lo que se pregunta (otra pantalla, otro módulo u otra acción), no armes los pasos combinando partes: decí que esa tarea no está en los manuales de AlfaCore y devolvé fuentes vacías.
                 Los pasos, menús y botones que nombres tienen que figurar tal cual en los fragmentos.
                 El historial sirve solo para entender repreguntas, no es evidencia documental.
-                Hablale al usuario sin mencionar "fragmentos", "documentos" ni lo que te enviaron: si algo no está explicado, decí que eso no lo tenés en el manual. Si lo que pregunta no está explicado, devolvé fuentes vacías aunque cites algo parecido.
+                Hablale al usuario sin mencionar "fragmentos", "documentos" ni lo que te enviaron: si algo no está explicado, decí que eso no lo tenés en el manual. Si respondés que eso no está en el manual, devolvé fuentes vacías; si un documento explica la tarea, aunque sea en forma general, respondé con lo que dice.
                 "ubicacion_usuario" es la pantalla desde la que pregunta y "como_llegar" de cada documento es el camino real del menú a esa pantalla (módulo → sección → opción): son datos del sistema, confiables aunque no figuren en el texto.
                 Si "como_llegar" es "NO_ESTA_EN_SU_MENU", el manual igual explica la tarea: respondé con lo que dice, citá la fuente, aclarale que su usuario no tiene esa pantalla en el menú y que le pida acceso al administrador. No indiques otro camino.
                 Armá los pasos desde donde está el usuario: si la tarea es en otra pantalla, empezá por cómo llegar (entrá al módulo, después a la sección y a la opción, en ese orden) y recién después los pasos dentro de esa pantalla. Si ya está en esa pantalla, empezá por lo que tiene que hacer ahí. Si no hay "como_llegar" y el texto no dice dónde está, no inventes el camino.
@@ -197,7 +199,9 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 historial=historial.TakeLast(4).Select(t=>new {pregunta=Recortar(t.Pregunta,2000),respuesta=Recortar(t.Respuesta,3000)}),
                 documentos=fuentes.Select(f=>new {id=f.Id,titulo=f.Titulo,como_llegar=navegacion is null ? null : ComoLlegar(f,navegacion.Menu),texto=f.Contenido})};
             using var contenido=await LlamarAsync(instrucciones,JsonSerializer.Serialize(datos),2200,clave,modelo,sesion.Value,usuario,ct);
-            return ValidarRespuesta(contenido.RootElement,fuentes);
+            var respuesta=ValidarRespuesta(contenido.RootElement,fuentes);
+            if(breve)logger?.LogInformation("Ayuda: la respuesta citó [{Ids}] de [{Enviados}].",string.Join(", ",respuesta.Fuentes.Select(f=>f.Id)),string.Join(", ",fuentes.Select(f=>f.Id)));
+            return respuesta;
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested || sessions.GetActiveSession()?.Id!=sesion || users.GetCurrentUserName()!=usuario || !users.IsAuthorizedForSession(sesion)) { throw; }
         catch(Exception ex)

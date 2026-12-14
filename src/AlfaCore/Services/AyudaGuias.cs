@@ -99,6 +99,8 @@ public static class AyudaGuias
     private static readonly Regex Negrita=new(@"(?:\[\[bi:([a-z0-9-]{1,60})\]\]\s*\(?)?\*\*([^*\n]{2,80})\*\*",RegexOptions.Compiled);
     private static readonly Regex PasoNumerado=new(@"^\s*\d+\.\s",RegexOptions.Compiled|RegexOptions.Multiline);
     internal const int MaximoBotones=3;
+    private static readonly Regex Imperativo=new(@"\b(?:[Tt]ocá|[Pp]ulsá|[Pp]resioná|[Uu]sá|[Hh]acé clic|[Ee]legí|[Aa]brí|[Ee]ntrá|[Ss]eleccioná|[Mm]arcá|[Tt]ildá)\b",RegexOptions.Compiled);
+    private static IEnumerable<string> Oraciones(string linea)=>PrimeraOracion.Split(linea);
 
     /// <summary>
     /// Guía armada con el artículo del manual (2026-12-11, "igual no me guía" en CRM): lleva a la pantalla del
@@ -117,7 +119,9 @@ public static class AyudaGuias
         // Sin pasos ni botones en el artículo, igual lo lleva a la pantalla.
         var pasos=PasosDelManual(articulo.Contenido);
         // Mostrador (2026-12-14): sus pantallas cuelgan del selector de punto de venta; se entra por la tarjeta.
-        if(fuente.Tema=="mostrador" && destino.StartsWith("/ventas/punto-venta",StringComparison.OrdinalIgnoreCase))
+        // Solo el selector y el mostrador: el informe (/ventas/punto-venta/informe) tiene pantalla propia.
+        if(fuente.Tema=="mostrador" && (destino.Equals("/ventas/punto-venta",StringComparison.OrdinalIgnoreCase)
+            || destino.StartsWith("/ventas/punto-venta/mostrador",StringComparison.OrdinalIgnoreCase)))
         {
             // "¿Cómo hago para vender?" citaba la presentación del manual, sin pasos: mejor el recorrido de una venta.
             if(pasos.Count==0 && Obtener("vender-mostrador") is { } venta && Disponible(venta,menu))return venta;
@@ -152,6 +156,7 @@ public static class AyudaGuias
 
     /// <summary>Lo que va en negrita en una línea, en orden, con su ícono si lo tiene. Un camino de menú
     /// ("**Archivos → Artículos**") no cuenta: a la pantalla ya lleva el primer paso.</summary>
+    private static readonly Regex Alternativas=new(@"(?<!\]\]\s*)\([^()]*\)",RegexOptions.Compiled);
     private static readonly Regex PrimeraOracion=new(@"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡\[])",RegexOptions.Compiled);
 
     internal static IReadOnlyList<(string? Icono,string Etiqueta)> Marcas(string linea)
@@ -160,6 +165,9 @@ public static class AyudaGuias
         // Solo la primera oración es lo que hay que hacer; lo que sigue son aclaraciones ("**Cancelar** descarta
         // la carga", "**Volver** sale") y la guía terminaba pidiendo tocar Cancelar (2026-12-14).
         linea=PrimeraOracion.Split(PasoNumerado.Replace(linea,""),2)[0];
+        // Entre paréntesis van alternativas ("Elegí el **Cliente** (**Buscar cliente existente**, o **Cambiar**…)"):
+        // eran pasos que no aparecían y repetían el mismo texto. El paréntesis pegado a un ícono es el nombre del botón.
+        linea=Alternativas.Replace(linea,"");
         foreach(Match m in Negrita.Matches(linea))
         {
             var etiqueta=m.Groups[2].Value.Trim().TrimEnd(':').TrimEnd();
@@ -180,8 +188,12 @@ public static class AyudaGuias
         return t.Length>260 ? t[..257].TrimEnd()+"…" : t;
     }
 
+    /// <summary>Botones que el texto manda tocar, o que se listan de a uno ("- [[bi:lock]] **Cerrar caja:** …"). Los que
+    /// solo se describen ("los botones **Área**, **Línea** y **Barras** cambian el tipo de gráfico") no son pasos: la
+    /// guía de "¿cuánto vendí este mes?" pedía tocarlos (2026-12-14).</summary>
     internal static IReadOnlyList<(string Icono,string Etiqueta)> Botones(string contenido)
-        => BotonDelManual.Matches(contenido).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim().TrimEnd(':').TrimEnd()))
+        => contenido.Split('\n').SelectMany(l=>l.TrimStart().StartsWith("- ") ? [l] : Oraciones(l).Where(o=>Imperativo.IsMatch(o)))
+            .SelectMany(o=>BotonDelManual.Matches(o)).Select(m=>(m.Groups[1].Value,m.Groups[2].Value.Trim().TrimEnd(':').TrimEnd()))
             .DistinctBy(b=>b.Item2,StringComparer.OrdinalIgnoreCase).Take(MaximoBotones).ToArray();
 
     /// <summary>
@@ -192,6 +204,16 @@ public static class AyudaGuias
     {
         // Por cada fuente, en el orden que las citó la IA: primero la guía escrita a mano, si no la armada con el manual.
         // Una pantalla sin burbuja (Conversaciones, punto de venta) no sirve: al llegar, la guía desaparecería.
+        // Antes, una guía escrita a mano para otro artículo citado del mismo manual: "¿cómo hago una venta?" citó primero
+        // "Antes de empezar" (crear el punto de venta) y después "Cobrar", que tiene el recorrido de la venta (2026-12-14).
+        if(respuesta.Fuentes.Count>0)
+        {
+            var tema=respuesta.Fuentes[0].Tema;
+            var aMano=respuesta.Fuentes.Where(f=>f.Tema==tema)
+                .Select(f=>Todas.FirstOrDefault(g=>g.Cita(f.Tema,f.Articulo) && Disponible(g,menu)))
+                .FirstOrDefault(g=>g is not null && !(oculta?.Invoke(g.Ruta) ?? false));
+            if(aMano is not null)return aMano;
+        }
         foreach(var f in respuesta.Fuentes)
         {
             var guia=Todas.FirstOrDefault(g=>g.Cita(f.Tema,f.Articulo) && Disponible(g,menu)) ?? Automatica(f,menu);

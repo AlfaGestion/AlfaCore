@@ -97,6 +97,17 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void ConVariosArticulosDelMismoManualGanaLaGuiaEscritaAMano()
+    {
+        var respuesta = new AyudaRespuesta("Para vender…", [
+            new AyudaFuente("mostrador", "antes-de-empezar", "Antes de empezar", ""),
+            new AyudaFuente("mostrador", "cobrar", "Cobrar", "")]);
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/ventas/punto-venta", ModuloNombre = "Ventas", Nombre = "Punto de venta" },
+            new ShellMenuSearchItemDto { RutaWeb = "/ventas/puntos-venta", ModuloNombre = "Ventas", Nombre = "Puntos de venta" } };
+        Assert.Equal("vender-mostrador", AyudaGuias.ParaRespuesta(respuesta, menu)?.Clave);
+    }
+
+    [Fact]
     public void GuiameSoloSiLaRespuestaCitaElArticuloYElUsuarioTieneLaPantalla()
     {
         var respuesta = new AyudaRespuesta("Entrá a Ventas…", [
@@ -193,6 +204,25 @@ public sealed class AsistenteBurbujaTests
         Assert.Empty(AyudaGuias.Marcas("1. En **Archivos → Artículos**, buscá el artículo."));
         Assert.Equal(new (string?, string)[] { ("floppy", "Guardar"), (null, "Email") },
             AyudaGuias.Marcas("Tocá [[bi:floppy]] **Guardar** y revisá **Email** y **Email**."));
+    }
+
+    [Fact]
+    public void LoQueVaEntreParentesisEsUnaAlternativaYNoUnPaso()
+    {
+        Assert.Equal(new (string?, string)[] { (null, "Cliente") },
+            AyudaGuias.Marcas("2. Elegí el **Cliente** (**Buscar cliente existente**, o [[bi:pencil]] **Cambiar** para reemplazarlo)."));
+        // Pegado al ícono, el paréntesis es el nombre del botón.
+        Assert.Equal(new (string?, string)[] { ("graph-up-arrow", "Crear oportunidad") },
+            AyudaGuias.Marcas("1. Tocá [[bi:graph-up-arrow]] (**Crear oportunidad**)."));
+    }
+
+    [Fact]
+    public void LosBotonesQueSoloSeDescribenNoSonPasos()
+    {
+        var ventas = AyudaManuales.Temas.SelectMany(t => AyudaManuales.Obtener(t.Clave).Articulos).First(a => a.Titulo == "Inicio de Ventas (tablero)");
+        Assert.Empty(AyudaGuias.Botones(ventas.Contenido));
+        Assert.Empty(AyudaGuias.Botones("Los filtros están arriba. Con [[bi:file-earmark-excel]] **Excel** bajás la solapa completa."));
+        Assert.Equal(new[] { "Nuevo" }, AyudaGuias.Botones("Arriba está la lista. Tocá [[bi:plus]] **Nuevo** para cargar uno.").Select(b => b.Etiqueta));
     }
 
     [Fact]
