@@ -29,13 +29,21 @@ public sealed class VentaFamilia
 /// Rubro de la página de venta. <paramref name="Demo"/> es la clave de su demo propia en dbo.VentaDemos
 /// (letras, hasta 5: arma el cliente central DEMO{Demo}); vacía = usa la demo de la familia.
 /// </summary>
-public sealed record VentaRubro(string Slug, string Nombre, string Demo = "", string NegocioEjemplo = "");
+public sealed record VentaRubro(string Slug, string Nombre, string Demo = "", string NegocioEjemplo = "")
+{
+    /// <summary>Pantalla en la que abre la demo de este rubro. Null = la de la familia; vacía = menú principal.</summary>
+    public string? RutaInicial { get; init; }
+}
 
 /// <summary>
 /// Una demo posible: la de una familia (su rubro principal) o la propia de un rubro. <see cref="Clave"/> es
 /// dbo.VentaDemos.Familia; módulos y pantalla inicial salen siempre de la familia.
 /// </summary>
-public sealed record VentaDemoDefinicion(string Clave, string Titulo, VentaFamilia Familia, string NegocioEjemplo, string SlugPrueba);
+public sealed record VentaDemoDefinicion(string Clave, string Titulo, VentaFamilia Familia, string NegocioEjemplo, string SlugPrueba)
+{
+    public string? RutaPropia { get; init; }
+    public string RutaInicial => RutaPropia ?? Familia.RutaInicial;
+}
 
 /// <summary>Estado de una familia en Administrar → Demos (exista o no su demo).</summary>
 public sealed class VentaDemoAdminDto
@@ -124,7 +132,7 @@ public static class VentaRubrosCatalogo
                 new("casas-de-electricidad", "Casas de electricidad", "ELECT", "Electricidad Volta"),
                 new("pet-shops", "Pet shops", "PETSH", "Pet Shop Huellitas"),
                 new("dieteticas", "Dietéticas", "DIETE", "Dietética Vida Natural"),
-                new("bazares", "Bazares", "BAZAR", "Bazar El Andén"),
+                new("bazares", "Bazares", "BAZAR", "Bazar El Andén") { RutaInicial = "" },
             ],
         },
         new VentaFamilia
@@ -183,7 +191,7 @@ public static class VentaRubrosCatalogo
             f.Titulo + " — " + string.Join(", ", f.Rubros.Where(r => r.Demo.Length == 0).Select(r => r.Nombre)),
             f, f.NegocioEjemplo, f.Rubros.FirstOrDefault(r => r.Demo.Length == 0)?.Slug ?? f.Clave.ToLowerInvariant()))
         .Concat(Familias.SelectMany(f => f.Rubros.Where(r => r.Demo.Length > 0)
-            .Select(r => new VentaDemoDefinicion(r.Demo, r.Nombre, f, r.NegocioEjemplo, r.Slug))))
+            .Select(r => new VentaDemoDefinicion(r.Demo, r.Nombre, f, r.NegocioEjemplo, r.Slug) { RutaPropia = r.RutaInicial })))
         .ToList();
 
     /// <summary>Demo por su clave de dbo.VentaDemos.Familia. Null si no existe.</summary>
