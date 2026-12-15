@@ -32,6 +32,10 @@ public interface IConsultasIaService
     /// <summary>Hace la pregunta a la IA (con las herramientas de negocio) y la graba en el historial.</summary>
     Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default);
 
+    /// <summary>Pregunta con una planilla adjunta ("dame de alta estos artículos"). La planilla no se guarda: queda la tarea con su vista previa.</summary>
+    Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default)
+        => planilla is null ? PreguntarAsync(idConversacion, idProyecto, pregunta, ct) : throw new NotSupportedException();
+
     /// <summary>
     /// Botón del micrófono: pasa a texto la pregunta grabada (OpenAI, en castellano) para que el usuario la revise y la
     /// mande. Mismos controles que <see cref="PreguntarAsync"/> (módulo, permiso, topes); el consumo va a IA_USO como
@@ -307,9 +311,13 @@ public sealed partial class ConsultasIaService(
 
     // ---- preguntar ---------------------------------------------------------------------------------------------------
 
-    public async Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default)
+    public Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default)
+        => PreguntarAsync(idConversacion, idProyecto, pregunta, null, ct);
+
+    public async Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default)
     {
         var texto = (pregunta ?? string.Empty).Trim();
+        if (texto.Length == 0 && planilla is not null) texto = "¿Qué puedo hacer con esta planilla?";
         if (texto.Length == 0) throw new InvalidOperationException("Escribí tu consulta.");
         if (texto.Length > MaxLargoPregunta) throw new InvalidOperationException($"La consulta es muy larga (máximo {MaxLargoPregunta} caracteres).");
 
@@ -345,7 +353,7 @@ public sealed partial class ConsultasIaService(
             }
             else
             {
-                var titulo = texto.ReplaceLineEndings(" ");
+                var titulo = (planilla is null ? texto : $"{texto} ({planilla.Nombre})").ReplaceLineEndings(" ");
                 idConv = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
                     INSERT INTO dbo.CONSULTAS_IA_CONVERSACION (Usuario, IdProyecto, Titulo)
                     SELECT @Usuario, p.IdProyecto, @Titulo
@@ -370,13 +378,13 @@ public sealed partial class ConsultasIaService(
         var tareas = servicios.GetService<IConsultasIaTareasService>();
         var conArticulos = tareas is not null && await tareas.DisponibleAsync(ct);
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
-            conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas);
+            conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas, planilla);
         sw.Stop();
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
 
         var mensaje = new ConsultasIaMensajeDto
         {
-            Pregunta = texto,
+            Pregunta = planilla is null ? texto : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre} ({planilla.Filas.Count:N0} filas)\n{texto}",
             Respuesta = resultado.Respuesta,
             Herramientas = resultado.Llamadas,
             Creditos = creditos,
@@ -664,7 +672,7 @@ public sealed partial class ConsultasIaService(
 
     private async Task<ResultadoChat> ConversarAsync(string apiKey, string modelo, string pregunta, IReadOnlyList<(string Pregunta, string? Respuesta)> historial,
         bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
-        IConsultasIaTareasService? tareas = null, bool conTareas = false)
+        IConsultasIaTareasService? tareas = null, bool conTareas = false, ConsultasIaPlanilla? planilla = null)
     {
         var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio,
             presupuestos is not null, tareas is not null && conTareas) } };
@@ -675,7 +683,7 @@ public sealed partial class ConsultasIaService(
             mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
             if (!string.IsNullOrWhiteSpace(r)) mensajes.Add(new JsonObject { ["role"] = "assistant", ["content"] = r });
         }
-        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = pregunta });
+        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = planilla is null ? pregunta : pregunta + "\n\n" + planilla.ParaLaIa() });
 
         var llamadas = new List<ConsultasIaLlamadaDto>();
         int entrada = 0, cacheada = 0, salida = 0;
@@ -692,7 +700,7 @@ public sealed partial class ConsultasIaService(
                 {
                     ["model"] = modelo,
                     ["messages"] = mensajes.DeepClone(),
-                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null, tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas)),
+                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null, tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas, planilla is not null)),
                     // En la última ronda tiene que contestar con lo que ya tiene.
                     ["tool_choice"] = ronda == MaxRondas ? "none" : "auto"
                 };
@@ -758,7 +766,12 @@ public sealed partial class ConsultasIaService(
                                 ["content"] = JsonSerializer.Serialize(new { resultado = "sin_permiso", indicacion = ConsultasIaTareasService.ReglasPromptSinPermiso }) });
                             continue;
                         }
-                        var (paraModeloTarea, llamadaTarea) = await tareas.PrepararAsync(nombre!, argsTexto, veCostos, ct);
+                        var (paraModeloTarea, llamadaTarea) = nombre == ConsultasIaTareasService.AltaArticulosPlanilla
+                            ? planilla is null
+                                ? (JsonSerializer.Serialize(new { resultado = "error", indicacion = "No hay ninguna planilla adjunta en este mensaje: pedile que la adjunte de nuevo." }),
+                                   new ConsultasIaLlamadaDto { Herramienta = nombre, Error = "No hay planilla adjunta." })
+                                : await tareas.PrepararAltaDesdePlanillaAsync(planilla, argsTexto, veCostos, ct)
+                            : await tareas.PrepararAsync(nombre!, argsTexto, veCostos, ct);
                         llamadas.Add(llamadaTarea);
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloTarea });
                         continue;
@@ -801,7 +814,7 @@ public sealed partial class ConsultasIaService(
     {
         usa_alfa_gestion = r.UsaAlfaGestion,
         opciones_menu = r.Opciones.Select(o => new { sistema = o.Sistema, camino = o.Camino }),
-        documentos = r.Fragmentos.Select(f => new { sistema = f.Sistema, fuente = f.Fuente, titulo = f.Titulo, como_llegar = f.ComoLlegar, texto = f.Texto }),
+        documentos = r.Fragmentos.Select(f => new { id = f.Id, sistema = f.Sistema, fuente = f.Fuente, titulo = f.Titulo, como_llegar = f.ComoLlegar, texto = f.Texto }),
         avisos = r.Avisos
     });
 
@@ -872,7 +885,9 @@ public sealed partial class ConsultasIaService(
                       "o 'Alfa Gestión' (el programa de escritorio). Si la tarea está en los dos, explicá primero cómo se hace en AlfaCore y al final " +
                       "agregá una nota corta de cómo es en Alfa Gestión. Si solo está en Alfa Gestión, decí que se hace desde el programa Alfa Gestión " +
                       "y en qué menú. Usá 'como_llegar' o el camino de menú para decir dónde está. Al final nombrá la fuente (el manual o la base de conocimientos). " +
-                      "Si no hay documentación de esa tarea, decilo y sugerí consultar a soporte de ALFA NET; no la armes con partes de otros temas.");
+                      "Si no hay documentación de esa tarea, decilo y sugerí consultar a soporte de ALFA NET; no la armes con partes de otros temas. " +
+                      $"Si respondiste con un documento de AlfaCore que tiene 'id', terminá con una línea aparte {ConsultasIaFuenteAyuda.Ejemplo} con el id del documento " +
+                      "que explica la tarea (el usuario no la ve: con eso le ofrecemos que lo guíen en pantalla). Si no usaste ninguno, no la pongas.");
         if (!veCostos)
             sb.AppendLine("- El usuario NO tiene permiso para ver costos, márgenes ni ganancias: no los menciones, no los calcules ni los estimes. " +
                           "Si los pide, explicale que su usuario no tiene ese permiso.");

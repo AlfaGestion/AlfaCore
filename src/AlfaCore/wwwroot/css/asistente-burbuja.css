@@ -245,3 +245,20 @@
 
 /* «Guardar» no guardó: lo dice la guía en vez de seguir. */
 .asis-guia__error { color: var(--alfa-danger, #d93025); font-weight: 600; }
+
+/* Asistente IA dentro de la burbuja (2026-12-15): tarea preparada, tablas chicas y planilla adjunta. */
+.asis-tarea { margin-top: 8px; padding: 10px; border: 1px solid var(--alfa-border-default, #d0d7de); border-left: 3px solid var(--alfa-accent, #2563eb); border-radius: 8px; background: var(--alfa-surface-raised, #fff); }
+.asis-tarea.is-cerrada { border-left-color: var(--alfa-border-default, #d0d7de); }
+.asis-tarea strong { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.asis-tarea p { margin: 4px 0; }
+.asis-tarea__aviso { font-size: 12px; color: var(--alfa-text-secondary, #57606a); }
+.asis-tabla-ia { margin-top: 8px; }
+.asis-tabla-ia__marco { overflow-x: auto; margin: 6px 0 2px; }
+.asis-tabla-ia__marco table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.asis-tabla-ia__marco th, .asis-tabla-ia__marco td { padding: 3px 6px; border-bottom: 1px solid var(--alfa-border-default, #d0d7de); text-align: left; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.asis-tabla-ia__marco th { font-weight: 600; color: var(--alfa-text-secondary, #57606a); }
+.asis-adjunto { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 8px; border-radius: 8px; background: var(--alfa-state-selected, #eef4ff); font-size: 12px; }
+.asis-adjunto span { flex: 1; }
+.asis-adjunto--error { background: transparent; color: var(--alfa-danger, #cf222e); }
+.asis-adjuntar { cursor: pointer; flex: none; }
+.asis-msg--usuario { white-space: pre-line; }

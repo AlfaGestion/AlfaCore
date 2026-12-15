@@ -12,7 +12,7 @@ namespace AlfaCore.Services.ConsultasIa;
 public sealed record AyudaOpcionMenu(string Sistema, string Camino);
 
 /// <summary>Fragmento de documentación: manual de AlfaCore o base de conocimientos de Alfa Gestión (AlfaKnowledge).</summary>
-public sealed record AyudaFragmento(string Sistema, string Fuente, string Titulo, string Texto, string? ComoLlegar = null);
+public sealed record AyudaFragmento(string Sistema, string Fuente, string Titulo, string Texto, string? ComoLlegar = null, string? Id = null);
 
 public sealed class AyudaSistemaResultado
 {
@@ -66,7 +66,7 @@ public sealed class AyudaSistemaService(
         catch (Exception ex) when (ex is not OperationCanceledException) { resultado.Avisos.Add("No se pudo leer el menú de AlfaCore."); }
         resultado.Opciones.AddRange(OpcionesWeb(web, terminos));
         resultado.Fragmentos.AddRange(AyudaIaService.Recuperar(consulta, string.Empty).Take(MaxFragmentos)
-            .Select(f => new AyudaFragmento(AlfaCore, "Manual de AlfaCore", f.Titulo, f.Contenido, AyudaIaService.ComoLlegar(f, web))));
+            .Select(f => new AyudaFragmento(AlfaCore, "Manual de AlfaCore", f.Titulo, f.Contenido, AyudaIaService.ComoLlegar(f, web), f.Id)));
 
         if (!resultado.UsaAlfaGestion) return resultado;
 

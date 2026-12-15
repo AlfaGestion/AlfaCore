@@ -131,6 +131,14 @@ Criterio aplicado:
 - Datos que usa: catálogo estático; el rubro lo resuelve `AsistenteAyudaService.RecorridoAsync` sin preguntarle al cliente lo que ya se sabe: primero la demo de la página de venta (`IVentaDemoService.GetDemoPorLoginAsync`), después el rubro asignado por ALFA NET (`IRubrosService.GetFamiliaDeBaseAsync`) y, si no hay, la actividad del CUIT en ARCA (`IRubrosService.ProponerFamiliaAsync`, solo lectura, con la caché y el límite del padrón central), que se confirma con un toque. Lo elegido y lo hecho se guardan en el navegador del usuario (no en la base).
 - Observaciones: las tareas sin pantalla en el menú del usuario no se muestran; las que ya están hechas según los datos (artículos y clientes propios, sin contar el artículo "*" ni el consumidor final que trae una base nueva; facturas; punto de venta de mostrador o de salón) tampoco. Una tarea con `Requiere` (abrir la caja, vender, las mesas) no se puede empezar hasta hacer la previa (armar el punto de venta o el salón). En las guías, después de «Guardar» la burbuja mira si quedó una casilla en rojo o salió un aviso de error: si es así no sigue y lo dice. Al terminar una guía del recorrido la burbuja festeja y ofrece la siguiente. `AsistenteBurbujaTests` falla si una familia no tiene recorrido, si una tarea apunta a una guía o artículo que no existe o si una guía escrita a mano tiene más de 6 pasos.
 
+### ConsultasIaPlanilla
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaPlanilla.cs`
+- Propósito: planilla (xlsx, xls o csv) adjunta al Asistente IA o a la burbuja para que haga una tarea con todas sus filas ("dame de alta estos artículos").
+- Datos que usa: el archivo, solo en memoria durante la pregunta (no se guarda). Busca la fila de títulos (la primera con dos celdas completas), descarta columnas vacías y toma hasta 1000 filas.
+- Observaciones: a la IA le llegan solo los títulos y 8 filas de muestra (`ParaLaIa`); ella dice qué columna es cada dato (`preparar_alta_articulos_planilla`) y `ConsultasIaTareasService.PrepararAltaDesdePlanillaAsync` arma la tarea con todas las filas, leyendo los artículos de la base una sola vez: los que ya existen (mismo código, código de barras o descripción) no se tocan y se listan aparte. Se graba recién con «Confirmar», con las mismas rutinas que la pantalla de Artículos y el permiso del usuario. `Numero` entiende "1.234,50", "1,234.50" y "1.500" (mil quinientos); las celdas numéricas con tres decimales justos llegan con un cero de más para no confundirse. Con el módulo, la burbuja del Asistente Alfa usa este mismo chat (`IConsultasIaService`), y la respuesta sacada del manual deja una marca `[[fuente:id]]` (`ConsultasIaFuenteAyuda`) que la pantalla oculta y con la que la burbuja ofrece «Guiame». Pruebas: `AsistenteIaPlanillaTests`, y `AsistenteIaPlanillaIntegracionTests` contra una base de pruebas (opt-in).
+
 ### AyudaEntrevistas
 
 - Tipo: Service

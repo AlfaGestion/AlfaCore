@@ -19,38 +19,59 @@ public interface IConsultasIaTareasService
     /// <summary>El usuario ve Archivos > Maestros > Artículos en su menú (permiso + módulo).</summary>
     Task<bool> DisponibleAsync(CancellationToken ct = default);
     Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAsync(string herramienta, string argumentosJson, bool veCostos, CancellationToken ct = default);
+    /// <summary>Alta de artículos con las filas de una planilla adjunta: la IA dice qué columna es cada dato y acá se usan todas las filas.</summary>
+    Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAltaDesdePlanillaAsync(ConsultasIaPlanilla planilla, string argumentosJson, bool veCostos, CancellationToken ct = default)
+        => throw new NotSupportedException();
     /// <summary>Hace la tarea ya confirmada. Devuelve el resultado para el usuario.</summary>
     Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default);
 }
 
-public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos) : IConsultasIaTareasService
+public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null) : IConsultasIaTareasService
 {
     public const string ResumenArticulos = "resumen_articulos";
     public const string CambioPrecios = "preparar_cambio_precios";
     public const string AltaArticulos = "preparar_alta_articulos";
+    public const string AltaArticulosPlanilla = "preparar_alta_articulos_planilla";
     public const string RutaArticulos = "/articulos";
     public const string RutaBorradorPrecios = "/articulos/borrador-precios";
     internal const int MaxAltas = 100;
     private const int PaginaBusqueda = 200;
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
 
-    public static bool EsHerramienta(string? nombre) => nombre is ResumenArticulos or CambioPrecios or AltaArticulos;
-    public static bool EsTarea(string? nombre) => nombre is CambioPrecios or AltaArticulos;
+    public static bool EsHerramienta(string? nombre) => nombre is ResumenArticulos or CambioPrecios or AltaArticulos or AltaArticulosPlanilla;
+    public static bool EsTarea(string? nombre) => nombre is CambioPrecios or AltaArticulos or AltaArticulosPlanilla;
 
     public async Task<bool> DisponibleAsync(CancellationToken ct = default) => await menu.GetNodeByRouteAsync(RutaArticulos, ct) is not null;
 
     // ---- definiciones para OpenAI -----------------------------------------------------------------------------------
 
-    internal static JsonArray Definiciones(bool conTareas)
+    internal static JsonArray Definiciones(bool conTareas, bool conPlanilla = false)
     {
         var arr = new JsonArray { DefinicionResumen() };
         if (conTareas)
         {
             arr.Add(DefinicionPrecios());
             arr.Add(DefinicionAlta());
+            if (conPlanilla) arr.Add(DefinicionAltaPlanilla());
         }
         return arr;
     }
+
+    private static JsonObject DefinicionAltaPlanilla() => Funcion(AltaArticulosPlanilla,
+        "Prepara el alta de artículos con TODAS las filas de la planilla que adjuntó el usuario. NO graba: arma la vista previa y el usuario confirma. " +
+        "Indicá el título exacto de la columna que tiene cada dato (como aparece en 'Columnas'), o vacío si la planilla no lo trae. " +
+        "Usar cuando el usuario adjuntó una planilla y pide cargar, importar o dar de alta los artículos o productos que tiene.",
+        new JsonObject
+        {
+            ["columna_codigo"] = Texto("Columna con el código del artículo, o vacío para que el sistema proponga los códigos."),
+            ["columna_descripcion"] = Texto("Columna con la descripción o nombre del producto (obligatoria)."),
+            ["columna_codigo_barra"] = Texto("Columna con el código de barras (EAN), o vacío."),
+            ["columna_rubro"] = Texto("Columna con el rubro, categoría o familia, o vacío."),
+            ["columna_unidad"] = Texto("Columna con la unidad de medida, o vacío."),
+            ["columna_costo"] = Texto("Columna con el costo, o vacío."),
+            ["columna_precio"] = Texto("Columna con el precio de venta, o vacío."),
+            ["rubro_para_todos"] = Texto("Rubro para todos los artículos si el usuario lo dijo y la planilla no tiene columna de rubro; si no, vacío.")
+        }, "columna_codigo", "columna_descripcion", "columna_codigo_barra", "columna_rubro", "columna_unidad", "columna_costo", "columna_precio", "rubro_para_todos");
 
     private static JsonObject Funcion(string nombre, string descripcion, JsonObject propiedades, params string[] requeridos) => new()
     {
@@ -132,6 +153,8 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         "Antes de preparar un cambio de precios tienen que estar claros los artículos (rubro, marca, texto o códigos), el porcentaje y si va a los precios, " +
         "al costo o a ambos; si falta algo, preguntá. Si la herramienta encuentra varios rubros o marcas parecidos, mostrale las opciones y preguntá cuál. " +
         "Para dar de alta, si el usuario no dio rubro, unidad o precio, armá igual la propuesta con lo que tengas y avisale qué quedó sin completar. " +
+        "Si el usuario adjuntó una planilla y pide cargar sus artículos, usá preparar_alta_articulos_planilla indicando qué columna es cada dato (no copies las filas a mano). " +
+        "Si no queda claro qué columna es la descripción, preguntá. Los artículos que ya existen no se tocan: se listan aparte. " +
         "Al terminar resumí qué va a pasar (cuántos artículos, de cuánto a cuánto), contale las advertencias (por ejemplo, si algún precio baja) y recordale que tiene que confirmar.";
 
     internal const string ReglasPromptSinPermiso =
@@ -353,75 +376,182 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
 
     // ---- alta de artículos -------------------------------------------------------------------------------------------
 
-    private async Task<(string, ConsultasIaLlamadaDto)> PrepararAltaAsync(ConsultasIaLlamadaDto llamada, Args args, bool veCostos, CancellationToken ct)
+    /// <summary>Un artículo pedido (por chat o por una fila de planilla), antes de validarlo.</summary>
+    internal sealed record ItemAlta(string Codigo, string Descripcion, string CodigoBarra, string Rubro, string Unidad, decimal Costo, decimal Precio, decimal Utilidad);
+
+    private Task<(string, ConsultasIaLlamadaDto)> PrepararAltaAsync(ConsultasIaLlamadaDto llamada, Args args, bool veCostos, CancellationToken ct)
     {
-        llamada.Titulo = "Alta de artículos preparada";
         var items = args.Objetos("articulos");
         if (items.Count == 0) throw new InvalidOperationException("No hay artículos para dar de alta: pedile al usuario la lista.");
         if (items.Count > MaxAltas) throw new InvalidOperationException($"Se pueden preparar hasta {MaxAltas} artículos por vez: pedile que lo haga por partes.");
+        return PrepararAltasAsync(llamada, items.Select(it => new ItemAlta(it.Texto("codigo"), it.Texto("descripcion"), it.Texto("codigo_barra"),
+            it.Texto("rubro"), it.Texto("unidad"), it.Numero("costo"), it.Numero("precio"), it.Numero("utilidad"))).ToList(), veCostos, null, ct);
+    }
 
+    public async Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAltaDesdePlanillaAsync(ConsultasIaPlanilla planilla, string argumentosJson,
+        bool veCostos, CancellationToken ct = default)
+    {
+        var llamada = new ConsultasIaLlamadaDto { Herramienta = AltaArticulosPlanilla, ArgumentosJson = argumentosJson };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var args = Args.Leer(argumentosJson);
+            var (items, faltan) = FilasDePlanilla(planilla, args);
+            if (faltan is not null) throw new InvalidOperationException(faltan);
+            var existentes = await LeerExistentesAsync(ct);
+            var r = await PrepararAltasAsync(llamada, items, veCostos, existentes, ct);
+            llamada.Titulo = $"Alta de artículos desde {planilla.Nombre}";
+            if (planilla.Recortada) llamada.Advertencias.Insert(0, $"La planilla tiene más de {ConsultasIaPlanilla.MaxFilas} filas: se tomaron las primeras {ConsultasIaPlanilla.MaxFilas}.");
+            return r;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            llamada.Error = ex.Message;
+            llamada.Tarea = null;
+            return (Json(new { resultado = "error", indicacion = ex.Message }), llamada);
+        }
+        finally { llamada.DuracionMs = (int)sw.ElapsedMilliseconds; }
+    }
+
+    /// <summary>Filas de la planilla con las columnas que eligió la IA. Error si la columna de descripción no existe.</summary>
+    internal static (List<ItemAlta> Items, string? Error) FilasDePlanilla(ConsultasIaPlanilla planilla, string columnaCodigo, string columnaDescripcion,
+        string columnaBarra, string columnaRubro, string columnaUnidad, string columnaCosto, string columnaPrecio, string rubroParaTodos)
+    {
+        var desc = planilla.Indice(columnaDescripcion);
+        if (desc < 0)
+            return ([], $"La planilla no tiene la columna '{columnaDescripcion}'. Las columnas son: {string.Join(", ", planilla.Columnas)}. Elegí la que tiene la descripción.");
+        int cod = planilla.Indice(columnaCodigo), barra = planilla.Indice(columnaBarra), rubro = planilla.Indice(columnaRubro),
+            unidad = planilla.Indice(columnaUnidad), costo = planilla.Indice(columnaCosto), precio = planilla.Indice(columnaPrecio);
+        var items = planilla.Filas.Select(f => new ItemAlta(
+            ConsultasIaPlanilla.Valor(f, cod), ConsultasIaPlanilla.Valor(f, desc), ConsultasIaPlanilla.Valor(f, barra),
+            rubro >= 0 ? ConsultasIaPlanilla.Valor(f, rubro) : (rubroParaTodos ?? string.Empty).Trim(), ConsultasIaPlanilla.Valor(f, unidad),
+            ConsultasIaPlanilla.Numero(ConsultasIaPlanilla.Valor(f, costo)), ConsultasIaPlanilla.Numero(ConsultasIaPlanilla.Valor(f, precio)), 0)).ToList();
+        return (items, null);
+    }
+
+    private static (List<ItemAlta>, string?) FilasDePlanilla(ConsultasIaPlanilla planilla, Args a) => FilasDePlanilla(planilla,
+        a.Texto("columna_codigo"), a.Texto("columna_descripcion"), a.Texto("columna_codigo_barra"), a.Texto("columna_rubro"),
+        a.Texto("columna_unidad"), a.Texto("columna_costo"), a.Texto("columna_precio"), a.Texto("rubro_para_todos"));
+
+    /// <summary>Los artículos de la base, leídos una vez: con una planilla de cientos de filas no se busca fila por fila.</summary>
+    internal sealed class Existentes
+    {
+        public HashSet<string> Codigos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, (string Codigo, string Descripcion)> PorBarra { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> PorDescripcion { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, List<string>> PorRubro { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public void Agregar(string codigo, string descripcion, string barra, string rubro)
+        {
+            codigo = codigo.Trim(); descripcion = descripcion.Trim(); barra = barra.Trim(); rubro = rubro.Trim();
+            if (codigo.Length == 0) return;
+            Codigos.Add(codigo);
+            if (barra.Length > 0) PorBarra.TryAdd(barra, (codigo, descripcion));
+            if (descripcion.Length > 0) PorDescripcion.TryAdd(descripcion, codigo);
+            if (rubro.Length > 0)
+            {
+                if (!PorRubro.TryGetValue(rubro, out var l)) PorRubro[rubro] = l = [];
+                l.Add(codigo);
+            }
+        }
+    }
+
+    private async Task<Existentes?> LeerExistentesAsync(CancellationToken ct)
+    {
+        if (sesion?.GetConnectionString() is not { Length: > 0 } cs) return null;
+        await using var cn = new Microsoft.Data.SqlClient.SqlConnection(cs);
+        await cn.OpenAsync(ct);
+        var filas = await Dapper.SqlMapper.QueryAsync<(string Codigo, string Descripcion, string Barra, string Rubro)>(cn, new Dapper.CommandDefinition("""
+            SELECT LTRIM(RTRIM(IDARTICULO)), ISNULL(LTRIM(RTRIM(DESCRIPCION)), ''), ISNULL(LTRIM(RTRIM(CODIGOBARRA)), ''), ISNULL(LTRIM(RTRIM(IDRUBRO)), '')
+            FROM dbo.V_MA_ARTICULOS WHERE IDARTICULO IS NOT NULL;
+            """, cancellationToken: ct, commandTimeout: 60));
+        var e = new Existentes();
+        foreach (var f in filas) e.Agregar(f.Codigo, f.Descripcion, f.Barra, f.Rubro);
+        return e;
+    }
+
+    private async Task<(string, ConsultasIaLlamadaDto)> PrepararAltasAsync(ConsultasIaLlamadaDto llamada, List<ItemAlta> items, bool veCostos,
+        Existentes? existentes, CancellationToken ct)
+    {
+        llamada.Titulo = "Alta de artículos preparada";
         var lookups = await articulos.GetLookupDataAsync(ct);
         var avisos = new List<string>();
+        var yaExisten = new List<string>();
         var propuestos = new List<ConsultasIaAltaArticuloDto>();
         var usados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? siguienteNumerico = null;
+        var sinDescripcion = 0;
 
         foreach (var it in items)
         {
-            var descripcion = Regex.Replace(it.Texto("descripcion"), @"\s+", " ").Trim().ToUpperInvariant();
-            if (descripcion.Length == 0) { avisos.Add("Se salteó un renglón sin descripción."); continue; }
+            ct.ThrowIfCancellationRequested();
+            var descripcion = Regex.Replace(it.Descripcion ?? string.Empty, @"\s+", " ").Trim().ToUpperInvariant();
+            if (descripcion.Length == 0) { sinDescripcion++; continue; }
             if (descripcion.Length > 100) descripcion = descripcion[..100];
 
-            var codigoBarra = it.Texto("codigo_barra");
-            if (codigoBarra.Length > 0 && (await BuscarTodosAsync(new ArticuloFilters { Texto = codigoBarra, Activo = null }, 20, ct))
-                    .FirstOrDefault(a => string.Equals(a.CodigoBarra.Trim(), codigoBarra, StringComparison.OrdinalIgnoreCase)) is { } conBarra)
+            var codigoBarra = (it.CodigoBarra ?? string.Empty).Trim();
+            var pedido = (it.Codigo ?? string.Empty).Trim().ToUpperInvariant();
+            if (existentes is not null)
             {
-                avisos.Add($"{descripcion}: ya existe con ese código de barras ({conBarra.Codigo.Trim()} {conBarra.Descripcion.Trim()}); no se da de alta.");
-                continue;
+                // Planilla: lo que ya existe no se toca (ni precio ni descripción); se lista aparte.
+                if (pedido.Length > 0 && existentes.Codigos.Contains(pedido)) { yaExisten.Add($"{pedido} {descripcion}"); continue; }
+                if (codigoBarra.Length > 0 && existentes.PorBarra.TryGetValue(codigoBarra, out var b)) { yaExisten.Add($"{b.Codigo} {b.Descripcion} (mismo código de barras)"); continue; }
+                if (existentes.PorDescripcion.TryGetValue(descripcion, out var c)) { yaExisten.Add($"{c} {descripcion}"); continue; }
             }
-            if ((await BuscarTodosAsync(new ArticuloFilters { Texto = descripcion, Activo = null }, 50, ct))
-                    .FirstOrDefault(a => string.Equals(a.Descripcion.Trim(), descripcion, StringComparison.OrdinalIgnoreCase)) is { } igual)
+            else
             {
-                avisos.Add($"{descripcion}: ya existe ({igual.Codigo.Trim()}); no se da de alta.");
-                continue;
+                if (codigoBarra.Length > 0 && (await BuscarTodosAsync(new ArticuloFilters { Texto = codigoBarra, Activo = null }, 20, ct))
+                        .FirstOrDefault(a => string.Equals(a.CodigoBarra.Trim(), codigoBarra, StringComparison.OrdinalIgnoreCase)) is { } conBarra)
+                {
+                    avisos.Add($"{descripcion}: ya existe con ese código de barras ({conBarra.Codigo.Trim()} {conBarra.Descripcion.Trim()}); no se da de alta.");
+                    continue;
+                }
+                if ((await BuscarTodosAsync(new ArticuloFilters { Texto = descripcion, Activo = null }, 50, ct))
+                        .FirstOrDefault(a => string.Equals(a.Descripcion.Trim(), descripcion, StringComparison.OrdinalIgnoreCase)) is { } igual)
+                {
+                    avisos.Add($"{descripcion}: ya existe ({igual.Codigo.Trim()}); no se da de alta.");
+                    continue;
+                }
             }
             if (propuestos.Any(p => p.Descripcion == descripcion)) { avisos.Add($"{descripcion}: estaba repetido en la lista; va una sola vez."); continue; }
 
             var alta = new ConsultasIaAltaArticuloDto { Descripcion = descripcion, CodigoBarra = codigoBarra };
-            if (it.Texto("rubro") is { Length: > 0 } rubroTxt)
+            if (it.Rubro is { Length: > 0 } rubroTxt)
             {
                 var rubro = ResolverOpcional(lookups.Rubros, rubroTxt);
                 if (rubro is not null) { alta.RubroCodigo = rubro.Codigo; alta.RubroDescripcion = rubro.Descripcion.Trim(); }
                 else { alta.RubroDescripcion = rubroTxt.Trim().ToUpperInvariant(); alta.RubroNuevo = true; }
             }
-            if (it.Texto("unidad") is { Length: > 0 } unidadTxt)
+            if (it.Unidad is { Length: > 0 } unidadTxt)
             {
                 var unidad = ResolverOpcional(lookups.Unidades, unidadTxt);
                 if (unidad is not null) { alta.UnidadCodigo = unidad.Codigo; alta.UnidadDescripcion = unidad.Descripcion.Trim(); }
                 else { alta.UnidadDescripcion = unidadTxt.Trim().ToUpperInvariant(); alta.UnidadNueva = true; }
             }
 
-            alta.Costo = veCostos ? Math.Max(0, Math.Round(it.Numero("costo"), 2)) : 0;
-            alta.Utilidad = veCostos ? Math.Max(0, Math.Round(it.Numero("utilidad"), 2)) : 0;
-            alta.Precio = Math.Max(0, Math.Round(it.Numero("precio"), 2));
+            alta.Costo = veCostos ? Math.Max(0, Math.Round(it.Costo, 2)) : 0;
+            alta.Utilidad = veCostos ? Math.Max(0, Math.Round(it.Utilidad, 2)) : 0;
+            alta.Precio = Math.Max(0, Math.Round(it.Precio, 2));
             if (alta.Precio == 0 && alta.Costo > 0 && alta.Utilidad > 0)
                 alta.Precio = ArticuloLoteCalculo.PrecioDesdeUtilidad(alta.Costo, alta.Utilidad, lookups.PrecioIncluyeIva ? lookups.TasaIvaDefault : 0, 0);
             else if (alta.Precio > 0 && alta.Costo > 0 && alta.Utilidad == 0)
                 alta.Utilidad = UtilidadDesdePrecio(alta.Costo, alta.Precio, lookups.PrecioIncluyeIva ? lookups.TasaIvaDefault : 0);
 
             // Código: el pedido si está libre; si no, el que sigue al de su rubro (MP031 -> MP032) o el próximo numérico.
-            var pedido = it.Texto("codigo").ToUpperInvariant();
-            if (pedido.Length > 0 && !usados.Contains(pedido) && !await ExisteCodigoAsync(pedido, ct))
+            if (pedido.Length > 25) { avisos.Add($"{descripcion}: el código {pedido} es muy largo (máximo 25); se propone otro."); pedido = string.Empty; }
+            if (pedido.Length > 0 && !usados.Contains(pedido) && !await ExisteAsync(pedido, existentes, ct))
                 alta.Codigo = pedido;
             else
             {
                 if (pedido.Length > 0) avisos.Add($"{descripcion}: el código {pedido} ya está usado; se propone otro.");
-                var delRubro = alta.RubroCodigo.Length == 0 ? [] : (await BuscarTodosAsync(new ArticuloFilters { RubroCodigo = alta.RubroCodigo, Activo = null }, 2000, ct)).Select(a => a.Codigo.Trim()).ToList();
+                var delRubro = alta.RubroCodigo.Length == 0 ? []
+                    : existentes is not null ? (existentes.PorRubro.TryGetValue(alta.RubroCodigo.Trim(), out var r) ? r : [])
+                    : (await BuscarTodosAsync(new ArticuloFilters { RubroCodigo = alta.RubroCodigo, Activo = null }, 2000, ct)).Select(a => a.Codigo.Trim()).ToList();
                 var sugerido = SiguienteCodigoDelRubro(delRubro, usados);
                 if (sugerido is null)
                 {
                     siguienteNumerico ??= await articulos.GetNextCodigoAsync(ct);
-                    while (usados.Contains(siguienteNumerico) || await ExisteCodigoAsync(siguienteNumerico, ct))
+                    while (usados.Contains(siguienteNumerico) || await ExisteAsync(siguienteNumerico, existentes, ct))
                         siguienteNumerico = (long.Parse(siguienteNumerico, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
                     sugerido = siguienteNumerico;
                     siguienteNumerico = (long.Parse(siguienteNumerico, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
@@ -432,6 +562,9 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
             propuestos.Add(alta);
         }
 
+        if (sinDescripcion > 0) avisos.Add(sinDescripcion == 1 ? "Se salteó un renglón sin descripción." : $"Se saltearon {sinDescripcion} renglones sin descripción.");
+        if (yaExisten.Count > 0)
+            avisos.Insert(0, $"{yaExisten.Count} ya existen y no se tocan: {string.Join(", ", yaExisten.Take(8))}{(yaExisten.Count > 8 ? $" y {yaExisten.Count - 8} más" : "")}.");
         if (propuestos.Count == 0)
             throw new InvalidOperationException("No queda ningún artículo para dar de alta: " + string.Join(" ", avisos));
 
@@ -464,7 +597,9 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
             resultado = "preparado",
             hecho = false,
             resumen,
-            articulos = propuestos.Select(p => new { p.Codigo, p.Descripcion, rubro = p.RubroDescripcion, unidad = p.UnidadDescripcion, p.Precio }),
+            articulos = propuestos.Take(20).Select(p => new { p.Codigo, p.Descripcion, rubro = p.RubroDescripcion, unidad = p.UnidadDescripcion, p.Precio }),
+            total = propuestos.Count,
+            ya_existen = yaExisten.Count,
             avisos,
             indicacion = "No se grabó nada. El usuario tiene que revisar la lista y tocar 'Confirmar'."
         }), llamada);
@@ -606,6 +741,9 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         }
         return todos.Count > maximo ? todos.Take(maximo).ToList() : todos;
     }
+
+    private async Task<bool> ExisteAsync(string codigo, Existentes? existentes, CancellationToken ct) =>
+        existentes is not null ? existentes.Codigos.Contains(codigo.Trim()) : await ExisteCodigoAsync(codigo, ct);
 
     private async Task<bool> ExisteCodigoAsync(string codigo, CancellationToken ct) =>
         (await BuscarTodosAsync(new ArticuloFilters { Texto = codigo, Activo = null }, 50, ct))

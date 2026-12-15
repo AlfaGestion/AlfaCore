@@ -12,6 +12,7 @@
 @inject ISessionService Sessions
 @inject IAppUserSessionService Users
 @inject ILogger<AsistenteBurbuja> Logger
+@inject AlfaCore.Services.ConsultasIa.IConsultasIaService Consultas
 
 @* Asistente Alfa (2026-12-11): burbuja de ayuda en todas las pantallas. Responde corto con los manuales,
    "Guiame" lleva a la pantalla e ilumina el botón, y si no alcanza deriva a soporte de ALFA NET. *@
@@ -37,8 +38,14 @@
                     <span class="asis-panel__avatar" aria-hidden="true">@Icono(20)</span>
                     <span class="asis-panel__titulo">
                         <strong>Asistente Alfa</strong>
-                        <small>Te ayudo con los manuales de AlfaCore</small>
+                        <small>@(_ia is null ? "Te ayudo con los manuales de AlfaCore" : "Te ayudo a usar el sistema y hago tareas por vos")</small>
                     </span>
+                    @if (_ia is not null)
+                    {
+                        <button type="button" class="asis-icono-btn" @onclick="PantallaCompleta" aria-label="Abrir esta conversación en pantalla completa" title="Pantalla completa">
+                            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                    }
                     <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Esconder la burbuja">
                         <i class="bi bi-eye-slash" aria-hidden="true"></i>
                     </button>
@@ -178,6 +185,10 @@
                             {
                                 <div class="asis-msg asis-msg--asistente">
                                     @((MarkupString)AyudaManuales.Html(m.Texto))
+                                    @if (m.Ia is { } ia)
+                                    {
+                                        @ResultadosIa(ia)
+                                    }
                                     @if (m.Fuente is { } fuente)
                                     {
                                         <div class="asis-msg__acciones">
@@ -247,12 +258,36 @@
                 </div>
 
                 <footer class="asis-panel__pie">
+                    @if (_planilla is { } adjunta)
+                    {
+                        <div class="asis-adjunto" role="status">
+                            <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
+                            <span><strong>@adjunta.Nombre</strong> · @adjunta.Filas.Count.ToString("N0") filas. Decime qué hago, por ejemplo «dame de alta estos artículos».</span>
+                            <button type="button" class="asis-icono-btn" @onclick="() => _planilla = null" aria-label="Quitar la planilla" title="Quitar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </div>
+                    }
+                    @if (_errorPlanilla is not null)
+                    {
+                        <p class="asis-adjunto asis-adjunto--error" role="alert">@_errorPlanilla</p>
+                    }
                     <form class="asis-entrada" @onsubmit="EnviarAsync" @onsubmit:preventDefault>
-                        <input @bind="_pregunta" @bind:event="oninput" maxlength="500" placeholder="Escribí tu pregunta…" aria-label="Tu pregunta para el asistente" disabled="@_pensando" />
-                        <button type="submit" class="asis-btn asis-btn--primario" disabled="@(_pensando || string.IsNullOrWhiteSpace(_pregunta))" aria-label="Enviar pregunta">
+                        @if (_ia?.Permisos.HaceTareas == true)
+                        {
+                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (por ejemplo, artículos para dar de alta)">
+                                <i class="bi bi-paperclip" aria-hidden="true"></i>
+                                <span class="visually-hidden">Adjuntar una planilla</span>
+                                <InputFile @key="_versionPlanilla" class="visually-hidden" accept="@AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Acepta" disabled="@_pensando" OnChange="AdjuntarPlanillaAsync" />
+                            </label>
+                        }
+                        <input @bind="_pregunta" @bind:event="oninput" maxlength="500" placeholder="@(_ia is null ? "Escribí tu pregunta…" : "Preguntame o pedime algo…")" aria-label="Tu pregunta para el asistente" disabled="@_pensando" />
+                        <button type="submit" class="asis-btn asis-btn--primario" disabled="@(_pensando || (string.IsNullOrWhiteSpace(_pregunta) && _planilla is null))" aria-label="Enviar pregunta">
                             <i class="bi bi-send" aria-hidden="true"></i>
                         </button>
                     </form>
+                    @if (_ia is null && _ofrecerModuloIa)
+                    {
+                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos desde un Excel? Conocé el Asistente IA</button>
+                    }
                     <button type="button" class="asis-soporte-link" @onclick="HablarConSoporteAsync">Prefiero hablar con una persona de soporte</button>
                 </footer>
             </section>
@@ -303,6 +338,8 @@
         public string? Elegida { get; set; }
         public AyudaFuente? Manual { get; init; }
         public AyudaGuia? GuiaDirecta { get; init; }
+        /// <summary>Respuesta del Asistente IA (tablas, tareas): con el módulo, la burbuja es ese mismo chat.</summary>
+        public AlfaCore.Models.ConsultasIaMensajeDto? Ia { get; init; }
     }
     private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos, string? Rubro);
     private sealed record TareaVisible(AyudaTarea Tarea, AyudaGuia Guia);
@@ -428,6 +465,218 @@
 
     };
 
+    // ---- Asistente IA (2026-12-15) ----
+    // Si la empresa tiene el Asistente IA y el usuario lo puede usar, la burbuja es ese mismo chat: queda en su historial,
+    // trae datos, prepara tareas (que se confirman acá) y acepta una planilla. Sin el módulo, la burbuja es solo ayuda.
+    private AlfaCore.Models.ConsultasIaContextoDto? _ia;
+    private int? _idConversacionIa;
+    private bool _ofrecerModuloIa;
+    private AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla? _planilla;
+    private string? _errorPlanilla;
+    private int _versionPlanilla;
+    private string? _tareaConfirmando;
+    private const string RutaAsistenteIa = "/consultas-ia";
+    private const int FilasEnBurbuja = 5;
+
+    private async Task CargarAsistenteIaAsync()
+    {
+        try
+        {
+            var ctx = await Consultas.GetContextoAsync();
+            _ia = ctx.Disponible && ctx.Permisos.PuedeUsar ? ctx : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sin poder leerlo, la burbuja sigue como ayuda.
+            Logger.LogWarning(ex, "Asistente Alfa: no se pudo ver si la empresa tiene el Asistente IA.");
+            _ia = null;
+        }
+        _ofrecerModuloIa = _ia is null && AyudaIaService.CaminoMenu(RutaAsistenteIa, _menu) is not null;
+    }
+
+    private async Task PreguntarAlAsistenteIaAsync(string pregunta)
+    {
+        var planilla = _planilla;
+        _planilla = null; _errorPlanilla = null;
+        var texto = pregunta.Length > 0 ? pregunta : "Dame de alta los artículos de esta planilla.";
+        _mensajes.Add(new Mensaje { DelUsuario = true, Texto = planilla is null ? texto : $"📎 {planilla.Nombre}\n{texto}" });
+        _pensando = true;
+        _bajarAlFinal = true;
+        StateHasChanged();
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token);
+            _idConversacionIa = r.IdConversacion;
+            var m = r.Mensaje;
+            if (m.Error is { } error)
+            {
+                _mensajes.Add(new Mensaje { Texto = error, OfrecerSoporte = true });
+                return;
+            }
+            var (respuesta, id) = AlfaCore.Services.ConsultasIa.ConsultasIaFuenteAyuda.Separar(m.Respuesta);
+            var fuente = id is null ? null : AyudaIaService.Articulo(id);
+            var guia = fuente is null ? null : AyudaGuias.ParaRespuesta(new AyudaRespuesta(respuesta, [fuente]), _menu, _config.OcultaEn);
+            _mensajes.Add(new Mensaje { Texto = respuesta, Fuente = fuente, Guia = guia, Ia = m });
+        }
+        catch (OperationCanceledException) { }
+        catch (InvalidOperationException ex)
+        {
+            // Sin créditos, sin permiso o la conversación ya no existe: se muestra tal cual y se empieza una nueva.
+            _idConversacionIa = null;
+            _mensajes.Add(new Mensaje { Texto = ex.Message, OfrecerSoporte = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Asistente Alfa: falló la consulta al Asistente IA.");
+            _mensajes.Add(new Mensaje { Texto = "No pude responder ahora. Probá de nuevo en un rato.", OfrecerSoporte = true });
+        }
+        finally
+        {
+            _pensando = false;
+            _bajarAlFinal = true;
+        }
+    }
+
+    private async Task AdjuntarPlanillaAsync(InputFileChangeEventArgs e)
+    {
+        _errorPlanilla = null;
+        try
+        {
+            var f = e.File;
+            if (f.Size > AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("La planilla es muy grande (máximo 10 MB).");
+            await using var s = f.OpenReadStream(AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.MaxBytes);
+            using var ms = new MemoryStream();
+            await s.CopyToAsync(ms);
+            _planilla = AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Leer(f.Name, ms.ToArray());
+            _enChat = true;
+        }
+        catch (InvalidOperationException ex) { _errorPlanilla = ex.Message; }
+        catch (IOException) { _errorPlanilla = "No pude leer la planilla. Probá adjuntarla de nuevo."; }
+        finally { _versionPlanilla++; }
+    }
+
+    private void PantallaCompleta()
+        => Nav.NavigateTo(RouteContext.BuildRoute(_idConversacionIa is int id ? $"{RutaAsistenteIa}?conversacion={id}" : RutaAsistenteIa));
+
+    private void IrAlModuloIa() => Nav.NavigateTo(RouteContext.BuildRoute(RutaAsistenteIa));
+
+    private async Task ConfirmarTareaIaAsync(AlfaCore.Models.ConsultasIaMensajeDto m, int indice, bool confirmar)
+    {
+        if (_tareaConfirmando is not null) return;
+        _tareaConfirmando = $"{m.IdMensaje}-{indice}";
+        try
+        {
+            m.Herramientas[indice].Tarea = confirmar
+                ? await Consultas.ConfirmarTareaAsync(m.IdMensaje, indice)
+                : await Consultas.DescartarTareaAsync(m.IdMensaje, indice);
+            if (confirmar && m.Herramientas[indice].Tarea is { Estado: AlfaCore.Models.ConsultasIaTareaDto.Hecha })
+                _info = await Asistente.RecorridoAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
+        {
+            _mensajes.Add(new Mensaje { Texto = ex is AppUserFacingException u ? u.UserMessage : ex.Message });
+            _bajarAlFinal = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Asistente Alfa: falló la tarea del Asistente IA.");
+            _mensajes.Add(new Mensaje { Texto = "No pude hacer la tarea. Abrila en pantalla completa y probá de nuevo." });
+            _bajarAlFinal = true;
+        }
+        finally { _tareaConfirmando = null; }
+    }
+
+    private static string Celda(object? v) => AlfaCore.Services.ConsultasIa.ConsultasIaHerramientas.Formato(v);
+
+    // Lo que trajo la IA, en chico: la tarea con su vista previa y sus botones, y las tablas con sus primeras filas.
+    private RenderFragment ResultadosIa(AlfaCore.Models.ConsultasIaMensajeDto m) => __builder =>
+    {
+        for (var i = 0; i < m.Herramientas.Count; i++)
+        {
+            var indice = i;
+            var l = m.Herramientas[i];
+            if (l.Error is not null || (l.EsBusqueda && l.Tarea is null)) continue;
+            var columnas = Math.Min(l.Columnas.Count, 3);
+            @if (l.Tarea is { } t)
+            {
+                var pendiente = t.Estado is AlfaCore.Models.ConsultasIaTareaDto.Pendiente or AlfaCore.Models.ConsultasIaTareaDto.EnCurso;
+                <div class="asis-tarea @(pendiente ? null : "is-cerrada")" role="group" aria-label="Tarea preparada">
+                    @if (pendiente)
+                    {
+                        <strong><i class="bi bi-list-check" aria-hidden="true"></i> Todavía no se hizo</strong>
+                        <p>@t.Resumen</p>
+                        @foreach (var a in l.Advertencias.Take(3))
+                        {
+                            <p class="asis-tarea__aviso"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @a</p>
+                        }
+                        @TablaChica(l, columnas)
+                        <div class="asis-msg__acciones">
+                            <button type="button" class="asis-btn" disabled="@(_tareaConfirmando is not null)" @onclick="() => ConfirmarTareaIaAsync(m, indice, false)">Descartar</button>
+                            <button type="button" class="asis-btn asis-btn--primario" disabled="@(_tareaConfirmando is not null || _ia?.Permisos.HaceTareas != true || t.Estado == AlfaCore.Models.ConsultasIaTareaDto.EnCurso)"
+                                    @onclick="() => ConfirmarTareaIaAsync(m, indice, true)">
+                                @(_tareaConfirmando == $"{m.IdMensaje}-{indice}" ? "Haciendo…" : "Confirmar")
+                            </button>
+                        </div>
+                    }
+                    else if (t.Estado == AlfaCore.Models.ConsultasIaTareaDto.Hecha)
+                    {
+                        <p><i class="bi bi-check-circle-fill" aria-hidden="true"></i> @(t.Resultado ?? "Listo.")</p>
+                    }
+                    else if (t.Estado == AlfaCore.Models.ConsultasIaTareaDto.Fallida)
+                    {
+                        <p><i class="bi bi-x-circle" aria-hidden="true"></i> No se pudo hacer: @t.Resultado</p>
+                    }
+                    else
+                    {
+                        <p>Tarea descartada (no se hizo) · @t.Resumen</p>
+                    }
+                </div>
+            }
+            else if (l.Presupuesto is not null || l.Filas.Count > 0)
+            {
+                <div class="asis-tabla-ia">
+                    @if (l.Presupuesto is not null)
+                    {
+                        <p>Te dejé el presupuesto preparado: abrilo en pantalla completa para revisarlo y grabarlo.</p>
+                    }
+                    else
+                    {
+                        <small>@l.Titulo</small>
+                        @TablaChica(l, Math.Min(l.Columnas.Count, 4))
+                    }
+                    <button type="button" class="asis-link" @onclick="PantallaCompleta">Ver todo en pantalla completa</button>
+                </div>
+            }
+        }
+        @if (m.Email is { Estado: AlfaCore.Models.ConsultasIaEmailDto.Pendiente })
+        {
+            <p class="asis-tarea__aviso">Te dejé un email preparado: revisalo y mandalo desde la pantalla completa.</p>
+            <button type="button" class="asis-link" @onclick="PantallaCompleta">Abrir en pantalla completa</button>
+        }
+    };
+
+    private RenderFragment TablaChica(AlfaCore.Models.ConsultasIaLlamadaDto l, int columnas) => __builder =>
+    {
+        if (columnas == 0 || l.Filas.Count == 0) return;
+        <div class="asis-tabla-ia__marco">
+            <table>
+                <thead><tr>@for (var c = 0; c < columnas; c++) { <th>@l.Columnas[c]</th> }</tr></thead>
+                <tbody>
+                    @foreach (var f in l.Filas.Take(FilasEnBurbuja))
+                    {
+                        <tr>@for (var c = 0; c < columnas; c++) { <td>@(c < f.Count ? Celda(f[c]) : "")</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (l.Filas.Count > FilasEnBurbuja)
+        {
+            <small>y @((l.Filas.Count - FilasEnBurbuja).ToString("N0")) más</small>
+        }
+    };
+
     // Un robotito sonriente: el asistente (2026-12-14, reemplaza al globito de chat).
     private static RenderFragment Icono(int tam) => __builder =>
     {
@@ -448,7 +697,10 @@
         {
             _config = await Asistente.ConfigAsync();
             if (_config.Habilitada)
+            {
                 _menu = await Menu.GetSearchItemsAsync();
+                await CargarAsistenteIaAsync();
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -551,7 +803,7 @@
     private async Task EnviarAsync()
     {
         var pregunta = _pregunta.Trim();
-        if (pregunta.Length == 0 || _pensando) return;
+        if ((pregunta.Length == 0 && _planilla is null) || _pensando) return;
         _pregunta = "";
         await PreguntarAsync(pregunta);
     }
@@ -559,6 +811,11 @@
     private async Task PreguntarAsync(string pregunta)
     {
         _enChat = true;
+        if (_ia is not null)
+        {
+            await PreguntarAlAsistenteIaAsync(pregunta);
+            return;
+        }
         _mensajes.Add(new Mensaje { DelUsuario = true, Texto = pregunta });
         if (!Ia.Disponible)
         {
