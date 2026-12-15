@@ -211,7 +211,7 @@ public sealed class ConciliacionIaTests
     [ConciliacionSqlFact]
     public async Task AnalizaTodoElFiltroAuditaYConfirmaUnGrupoRevalidandoSesionHuellasCriteriosConRollback()
     {
-        var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var sesion=new SessionDto();var original=sesion;var modelo=new ModeloFalso();
         var service=new ConciliacionBancariaService(Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null}),
             Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null}),

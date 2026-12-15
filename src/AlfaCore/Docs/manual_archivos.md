@@ -122,9 +122,9 @@ Las ocho clases de precio se pueden mostrar por separado, con los nombres que te
 
 ### Imprimir etiquetas de artículos y góndolas
 
-Entrá en **Artículos → Etiquetas** y elegí **Etiqueta de artículo** o **Etiqueta de góndola**. Buscá por el código exacto de un artículo, descripción, código de barras, rubro, marca o proveedor. Elegí la clase de precio del maestro y cuántas copias querés por artículo. Tocá **Buscar** para revisar la tanda y después **Generar PDF**. Al imprimir, elegí **Tamaño real / 100 %**.
+Entrá en **Artículos → Etiquetas** y elegí **Etiqueta de artículo** o **Etiqueta de góndola**. Buscá por el código exacto de un artículo, descripción, código de barras, rubro, marca o proveedor. Si la empresa usa listas de precios, en **Precio de** elegís **Maestro de artículos** o la lista de venta que se imprime. Elegí la clase de precio y cuántas copias querés por artículo. Tocá **Buscar** para revisar la tanda y después **Generar PDF**. Al imprimir, elegí **Tamaño real / 100 %**.
 
-Para imprimir por tandas de cambios, activá **Solo artículos que cambiaron de precio** e ingresá fecha y hora de inicio y fin. Por ejemplo, buscá de **10:00 a 12:00** y después de **16:00 a 18:00**. Se incluye el instante inicial y se excluye el final. Un artículo aparece una sola vez por tanda, aunque haya cambiado varias veces. La etiqueta usa el precio vigente del maestro de la clase elegida.
+Para imprimir por tandas de cambios, activá **Solo artículos que cambiaron de precio** e ingresá fecha y hora de inicio y fin. Por ejemplo, buscá de **10:00 a 12:00** y después de **16:00 a 18:00**. Se incluye el instante inicial y se excluye el final. Un artículo aparece una sola vez por tanda, aunque haya cambiado varias veces. La etiqueta usa el precio vigente, del maestro o de la lista elegida, para esa clase.
 
 En **Configurar modelo** podés ajustar el ancho y alto en milímetros, usar hoja A4 o rollo, elegir margen y separación de la hoja, y decidir si se imprime el precio, el código de artículo y el código de barras. Cada modelo se guarda para la empresa. La acción requiere **Configurar modelos de etiquetas**, que se asigna en **Seguridad → Autorización de tareas**. Si se imprime con barras, la consulta indica los artículos omitidos por falta de un código de barras válido.
 

@@ -15,7 +15,7 @@ El 28/10/2026 se verificó el incidente 7244 de GENESIS (base central 97): SQL S
 ## Artículos: unidades dentro de combos
 
 `/ventas/articulos` suma a cada artículo las unidades que salieron como componente de un combo o pack armado al vender (café y medialuna de un "Combo Desayuno").
-- **Qué es un combo:** un artículo cuyo rubro figura en `TA_CONFIGURACION.ESTADISTICA-COMBOS-RUBROS` (grupo VENTAS, códigos de rubro separados por coma; vacío = sin desglose). Crea el script `2026-12-11-002__ventas_estadistica_combos_config.sql`.
+- **Qué es un combo:** un artículo cuyo rubro figura en `TA_CONFIGURACION.COMBOS-RUBROS` (grupo STOCK, códigos de rubro separados por coma; vacío = sin desglose). Crea el script `2026-12-11-002__ventas_estadistica_combos_config.sql`.
 - **De dónde sale:** de los PE de insumos con origen en la venta (`V_MV_STOCK` TC = PE, `ControladoPor` = el combo). Las NC restan. Respeta los mismos filtros del ranking.
 - **Columnas:** Cantidad (venta propia), En combos, Total unidades. El importe queda solo en la línea del combo; los componentes no llevan importe.
 - **No sirve para recetas:** la harina de una receta no debe estar en un rubro de combos; si no, aparece como unidades "vendidas".

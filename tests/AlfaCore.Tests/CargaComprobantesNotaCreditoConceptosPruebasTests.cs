@@ -12,7 +12,7 @@ namespace AlfaCore.Tests;
 
 /// <summary>
 /// Nota de crédito electrónica con otros conceptos contra una factura (C de abono) emitida por AlfaCore, en
-/// ALFANET2007_PRUEBAS (homologación): trae los conceptos de la factura, acredita una parte, pide CAE y graba.
+/// ALFANET2007_PRUEBA (homologación): trae los conceptos de la factura, acredita una parte, pide CAE y graba.
 /// Requiere ALFACORE_TEST_SQL, ALFACORE_FA_PRUEBAS=1 y ALFACORE_NC_EMITIR=1 (si no, solo valida sin grabar).
 /// </summary>
 [Collection("CargaComprobantes SQL")]
@@ -24,7 +24,7 @@ public sealed class CargaComprobantesNotaCreditoConceptosPruebasTests(ITestOutpu
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var repo = new CargaComprobantesRepository();
         var planner = new CargaComprobantesPlanificador(repo);
         var sender = new CargaComprobantesElectronicaEmisor(runtime.Config, runtime.Wsaa, runtime.Wsfe, runtime.Events);

@@ -278,6 +278,7 @@ public class Program
         builder.Services.AddScoped<IPlanesService, PlanesService>();
         builder.Services.AddScoped<IPaymentProvider, ManualPaymentProvider>();
         builder.Services.AddScoped<IBillingService, BillingService>();
+        builder.Services.AddScoped<CobroSuscripcionesService>();
         builder.Services.AddScoped<ICentralAuthService, CentralAuthService>();
         builder.Services.AddScoped<IRecaptchaValidationService, RecaptchaValidationService>();
         builder.Services.AddScoped<ICentralProvisioningService, CentralProvisioningService>();
@@ -418,6 +419,8 @@ public class Program
         builder.Services.AddScoped<ICentralMcpService, CentralMcpService>();
         builder.Services.AddScoped<ICentralAlfaGoService, CentralAlfaGoService>();
         builder.Services.AddScoped<IAlfaGoAuthService, AlfaGoAuthService>();
+        builder.Services.AddScoped<AlfaGoApiSessionResolver>();
+        builder.Services.AddScoped<AlfaGoServerPdfContextService>();
         builder.Services.AddScoped<IConversacionesHabilitacionService, ConversacionesHabilitacionService>();
         builder.Services.AddScoped<IWorkerAssignmentService, WorkerAssignmentService>();
         builder.Services.AddSingleton<InterfacesCompraIaWorkerState>();
@@ -473,6 +476,11 @@ public class Program
         builder.Services.AddScoped<IStockMovimientosService, StockMovimientosService>();
         builder.Services.AddScoped<IStockComprobanteService, StockComprobanteService>();
         builder.Services.AddScoped<IStockReportesService, StockReportesService>();
+        builder.Services.AddScoped<IPedidosTableroService, PedidosTableroService>();
+        builder.Services.AddScoped<IPedidoListoAvisoService, PedidoListoAvisoService>();
+        builder.Services.AddScoped<IProduccionPlanService, ProduccionPlanService>();
+        builder.Services.AddScoped<IProduccionOpService, ProduccionOpService>();
+        builder.Services.AddScoped<IProduccionSectorService, ProduccionSectorService>();
         builder.Services.AddScoped<CompraDocumentoMailService>();
         builder.Services.AddScoped<ProveedorAltaRapidaService>();
         builder.Services.AddScoped<IConciliacionIaModelo, ConciliacionIaModelo>();
@@ -1861,14 +1869,184 @@ public class Program
         // La app móvil no necesita sincronizar CORE_DocumentTemplate: cada pedido vuelve a resolver
         // la plantilla de la unidad de negocio antes de generar el archivo.
         app.MapGet("/api/comprobantes/{tc}/{idComprobante}/pdf", async (
+            HttpRequest request,
             string tc,
             string idComprobante,
             ICargaComprobantesService comprobantes,
+            AlfaGoApiSessionResolver alfaGoSession,
+            IAppEventService events,
             CancellationToken ct) =>
         {
-            var bytes = await comprobantes.GetPdfComprobanteAsync(tc, idComprobante, ct);
-            var nombre = $"{tc.Trim()}-{idComprobante.Trim()}.pdf";
-            return Results.File(bytes, "application/pdf", nombre);
+            var authorization = request.Headers.Authorization.ToString();
+            if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var session = await alfaGoSession.ActivateAsync(authorization[7..], request.Path, tc, idComprobante, ct);
+                if (!session.Ok)
+                {
+                    var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
+                        ? StatusCodes.Status403Forbidden
+                        : session.Code is "SERVICIO_NO_DISPONIBLE" or "SERVICIO_NO_CONFIGURADO"
+                            ? StatusCodes.Status503ServiceUnavailable
+                            : StatusCodes.Status401Unauthorized;
+                    return Results.Json(new { ok = false, error = session.Code, message = session.Message, correlationId = session.CorrelationId }, statusCode: status);
+                }
+            }
+
+            try
+            {
+                var bytes = await comprobantes.GetPdfComprobanteAsync(tc, idComprobante, ct);
+                var nombre = $"{tc.Trim()}-{idComprobante.Trim()}.pdf";
+                return Results.File(bytes, "application/pdf", nombre);
+            }
+            catch (CargaComprobantesReglaException ex)
+            {
+                var noEncontrado = ex.Message.Contains("No se encontró el comprobante", StringComparison.OrdinalIgnoreCase);
+                var incident = await events.LogErrorAsync("Comprobantes", "PdfApi", ex,
+                    noEncontrado ? "No se encontró el comprobante solicitado." : "La operación de PDF no está permitida.",
+                    new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
+                return Results.Json(new
+                {
+                    ok = false,
+                    error = noEncontrado ? "COMPROBANTE_NO_ENCONTRADO" : "OPERACION_NO_PERMITIDA",
+                    message = ex.Message,
+                    correlationId = incident
+                }, statusCode: noEncontrado ? StatusCodes.Status404NotFound : StatusCodes.Status403Forbidden);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = ex.UserMessage, correlationId = ex.ErrorCode },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("Comprobantes", "PdfApi", ex,
+                    "No se pudo generar el PDF del comprobante.", new { Tc = tc, IdComprobante = idComprobante }, ct: ct);
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = "No se pudo generar el PDF del comprobante.", correlationId = incident },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        // Puente servidor-servidor para wsAlfa. wsAlfa autentica al usuario y la licencia;
+        // AlfaCore valida la X-Api-Key, resuelve la base indicada y reutiliza el mismo
+        // FacturaDocumentService que usa el diseñador y la vista previa.
+        app.MapGet("/api/comprobantes/pdf", async (
+            HttpRequest request,
+            string? tc,
+            string? idComprobante,
+            string? comprobante,
+            string? licenciaPrincipal,
+            string? nombreBase,
+            IConfiguration config,
+            AlfaGoServerPdfContextService pdfContext,
+            IFacturaDocumentService documents,
+            IAppEventService events,
+            CancellationToken ct) =>
+        {
+            var configuredKey = config["BackupStatus:ApiKey"]?.Trim() ?? string.Empty;
+            if (configuredKey.Length == 0)
+                return Results.Json(new { ok = false, error = "SERVICIO_NO_CONFIGURADO", message = "AlfaCore no tiene configurada la clave de API." }, statusCode: StatusCodes.Status500InternalServerError);
+            if (!CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(request.Headers["X-Api-Key"].ToString()),
+                    Encoding.UTF8.GetBytes(configuredKey)))
+                return Results.Json(new { ok = false, error = "API_KEY_INVALIDA", message = "La clave de API no es válida." }, statusCode: StatusCodes.Status401Unauthorized);
+
+            var tipo = (tc ?? string.Empty).Trim();
+            var id = (idComprobante ?? string.Empty).Trim();
+            if (tipo.Length == 0 && id.Length == 0 && !string.IsNullOrWhiteSpace(comprobante))
+            {
+                var separador = comprobante.IndexOf('/');
+                if (separador > 0 && separador == comprobante.LastIndexOf('/'))
+                {
+                    tipo = comprobante[..separador].Trim();
+                    id = comprobante[(separador + 1)..].Trim();
+                }
+            }
+
+            if (tipo.Length is 0 or > 4 || id.Length is 0 or > 20
+                || !Regex.IsMatch(tipo, "^[A-Za-z0-9]+$", RegexOptions.CultureInvariant)
+                || !Regex.IsMatch(id, "^[A-Za-z0-9]+$", RegexOptions.CultureInvariant)
+                || string.IsNullOrWhiteSpace(licenciaPrincipal)
+                || string.IsNullOrWhiteSpace(nombreBase))
+                return Results.Json(new { ok = false, error = "DATOS_INVALIDOS", message = "Informá un comprobante, licenciaPrincipal y nombreBase válidos." }, statusCode: StatusCodes.Status400BadRequest);
+
+            try
+            {
+                if (!await pdfContext.ActivateAsync(licenciaPrincipal.Trim(), nombreBase.Trim(), ct))
+                    return Results.Json(new { ok = false, error = "BASE_NO_ENCONTRADA", message = "La licencia o la base no están autorizadas." }, statusCode: StatusCodes.Status404NotFound);
+
+                var bytes = await documents.GeneratePdfAsync(tipo, id, null, ct);
+                if (bytes is not { Length: > 4 } || bytes[0] != 0x25 || bytes[1] != 0x50 || bytes[2] != 0x44 || bytes[3] != 0x46)
+                    return Results.Json(new { ok = false, error = "PDF_INVALIDO", message = "AlfaCore no generó un PDF válido." }, statusCode: StatusCodes.Status502BadGateway);
+
+                return Results.File(bytes, "application/pdf", $"{tipo}-{id}.pdf");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no existe", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("no es una factura", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { ok = false, error = "COMPROBANTE_NO_ENCONTRADO", message = "No se encontró el comprobante solicitado." }, statusCode: StatusCodes.Status404NotFound);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = ex.UserMessage, correlationId = ex.ErrorCode }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("AlfaGo", "ComprobantePdfServidor", ex,
+                    "No se pudo generar el PDF solicitado por wsAlfa.",
+                    new { Tc = tipo, IdComprobante = id, LicenciaPrincipal = licenciaPrincipal.Trim(), NombreBase = nombreBase.Trim() }, ct: ct);
+                return Results.Json(new { ok = false, error = "ERROR_GENERANDO_PDF", message = "No se pudo generar el PDF.", correlationId = incident }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        // Cuenta corriente para clientes móviles autenticados por Alfa GO. Reutiliza la misma
+        // consulta del Portal Cliente después de activar la base mediante el accessToken.
+        app.MapGet("/api/alfago/cuenta-corriente", async (
+            HttpRequest request,
+            AlfaGoApiSessionResolver alfaGoSession,
+            IAppUserSessionService users,
+            IPortalClienteService portalCliente,
+            IAppEventService events,
+            CancellationToken ct) =>
+        {
+            var authorization = request.Headers.Authorization.ToString();
+            if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                return Results.Json(new { ok = false, error = "TOKEN_REQUERIDO", message = "La sesión de Alfa GO es obligatoria." }, statusCode: StatusCodes.Status401Unauthorized);
+
+            var session = await alfaGoSession.ActivateAsync(authorization[7..], request.Path, ct: ct);
+            if (!session.Ok)
+            {
+                var status = session.Code is "PERMISO_DENEGADO" or "BASE_NO_HABILITADA" or "BASE_SIN_CONFIGURAR"
+                    ? StatusCodes.Status403Forbidden
+                    : session.Code is "SERVICIO_NO_DISPONIBLE" or "SERVICIO_NO_CONFIGURADO"
+                        ? StatusCodes.Status503ServiceUnavailable
+                        : StatusCodes.Status401Unauthorized;
+                return Results.Json(new { ok = false, error = session.Code, message = session.Message, correlationId = session.CorrelationId }, statusCode: status);
+            }
+
+            try
+            {
+                var codigoCliente = users.CurrentUser?.IdCliente?.Trim() ?? string.Empty;
+                var desde = DateTime.TryParse(request.Query["desde"], out var d) ? d.Date : (DateTime?)null;
+                var hasta = DateTime.TryParse(request.Query["hasta"], out var h) ? h.Date : (DateTime?)null;
+                var ocultar = string.Equals(request.Query["ocultarSaldoCero"], "true", StringComparison.OrdinalIgnoreCase);
+                var resultado = await portalCliente.GetEstadoCuentaAsync(new PortalClienteEstadoCuentaFiltroDto
+                {
+                    CodigoCliente = codigoCliente, FechaDesde = desde, FechaHasta = hasta, OcultarSaldoCero = ocultar
+                }, ct);
+                return Results.Ok(resultado);
+            }
+            catch (AppUserFacingException ex)
+            {
+                return Results.Json(new { ok = false, error = "CUENTA_CORRIENTE_ERROR", message = ex.UserMessage, correlationId = ex.ErrorCode },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+            catch (Exception ex)
+            {
+                var incident = await events.LogErrorAsync("AlfaGo", "CuentaCorrienteApi", ex,
+                    "No se pudo consultar la cuenta corriente desde Alfa GO.", ct: ct);
+                return Results.Json(new { ok = false, error = "CUENTA_CORRIENTE_ERROR", message = "No se pudo consultar la cuenta corriente.", correlationId = incident },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
         });
 
         static string BuildAbsolutePublicUrl(HttpRequest request, IConfiguration config, string relativeUrl)
@@ -3492,6 +3670,43 @@ public class Program
         app.MapGet("/webchat/soporte", (HttpRequest request, IConfiguration config) =>
             Results.Content(BuildWebChatSoporteHtml(request, config), "text/html; charset=utf-8"));
 
+        // Cobro de suscripciones de ALFA NET (link del mail de aviso y confirmación de Mercado Pago).
+        app.MapGet("/pagar/gracias", () => PaginaPago(
+            "Recibimos tu pago. Cuando Mercado Pago lo confirme, el servicio queda al día sin que tengas que hacer nada.",
+            "/conector-ia/guia", "Si contrataste el Conector IA: guía para conectarlo a ChatGPT o Claude"));
+        app.MapGet("/pagar/{token}", async (string token, CobroSuscripcionesService cobro, IAppEventService appEvents, CancellationToken ct) =>
+        {
+            try
+            {
+                var enlace = await cobro.PrepararPagoAsync(token, ct);
+                if (enlace?.Url is not null)
+                    return Results.Redirect(enlace.Url);
+                return PaginaPago(enlace?.Mensaje ?? "El link de pago no es válido. Escribinos y te ayudamos.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var incidente = await appEvents.LogErrorAsync("CobroSuscripciones", "Pagar", ex, "No se pudo iniciar un pago.", ct: ct);
+                return PaginaPago($"No pudimos iniciar el pago. Probá de nuevo en unos minutos (incidente {incidente}).");
+            }
+        });
+        app.MapPost("/api/billing/mercadopago/webhook", async (HttpRequest request, CobroSuscripcionesService cobro, IAppEventService appEvents, CancellationToken ct) =>
+        {
+            var tipo = request.Query["type"].FirstOrDefault() ?? request.Query["topic"].FirstOrDefault();
+            var idPago = request.Query["data.id"].FirstOrDefault() ?? request.Query["id"].FirstOrDefault();
+            if (tipo != "payment" || string.IsNullOrWhiteSpace(idPago))
+                return Results.Ok();
+            try
+            {
+                await cobro.ProcesarPagoAsync(idPago, ct);
+                return Results.Ok();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await appEvents.LogErrorAsync("CobroSuscripciones", "Webhook", ex, "No se pudo registrar un pago de Mercado Pago.", new { IdPago = idPago }, ct: ct);
+                return Results.StatusCode(StatusCodes.Status500InternalServerError);   // Mercado Pago reintenta.
+            }
+        });
+
         // Mercado Pago (pagos con terminal Point) -- no confundir con Mercado Libre arriba.
         app.MapPost("/api/mercadopago/point/webhook/{token}", async (
             string token,
@@ -4697,6 +4912,13 @@ public class Program
         response.Headers.Pragma = "no-cache";
         response.Headers.Expires = "0";
     }
+
+    private static IResult PaginaPago(string mensaje, string? enlace = null, string? textoEnlace = null)
+        => Results.Content(
+            $"<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Alfa Net - Pagos</title></head><body style=\"font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 16px\"><h1>Alfa Net</h1><p>{System.Net.WebUtility.HtmlEncode(mensaje)}</p>"
+            + (enlace is null ? string.Empty : $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(enlace)}\">{System.Net.WebUtility.HtmlEncode(textoEnlace ?? enlace)}</a></p>")
+            + "</body></html>",
+            "text/html; charset=utf-8");
 
     /// <summary>
     /// Webhook de Mercado Pago (terminal Point). Nunca se confía en el body de la notificación --

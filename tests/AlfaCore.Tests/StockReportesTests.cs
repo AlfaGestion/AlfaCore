@@ -8,6 +8,32 @@ namespace AlfaCore.Tests;
 
 public sealed class StockReportesCalculoTests
 {
+    [Theory]
+    [InlineData(5, 10, 0, 3, "BAJO")]        // por debajo del mínimo
+    [InlineData(-4, 10, 0, 3, "BAJO")]       // stock negativo con mínimo
+    [InlineData(0, 0, 0, 3, "SINSTOCK")]     // consume, sin mínimo y sin stock
+    [InlineData(8, 0, 0, 3, "SINMIN")]       // consume y no tiene mínimo cargado
+    [InlineData(80, 10, 50, 3, "SOBRE")]     // por encima del máximo
+    [InlineData(20, 10, 50, 3, "OK")]
+    [InlineData(10, 10, 0, 0, "OK")]         // justo en el mínimo no es bajo
+    [InlineData(0, 0, 0, 0, "OK")]           // sin consumo y sin mínimo
+    public void EstadoDeReposicion(int stock, int minimo, int maximo, int consumo, string esperado)
+        => Assert.Equal(esperado, StockReportesCalculo.EstadoReposicion(stock, minimo, maximo, consumo));
+
+    [Fact]
+    public void MinimoSugeridoYCobertura()
+    {
+        Assert.Equal(11, StockReportesCalculo.MinimoSugerido(10.4m, 1));      // hacia arriba
+        Assert.Equal(21, StockReportesCalculo.MinimoSugerido(10.4m, 2));
+        Assert.Equal(0, StockReportesCalculo.MinimoSugerido(0m, 1));
+        Assert.Equal(0, StockReportesCalculo.MinimoSugerido(5m, 0));
+        Assert.Equal(2.5m, StockReportesCalculo.CoberturaDias(25, 10));
+        Assert.Equal(0m, StockReportesCalculo.CoberturaDias(-30, 10));        // stock negativo = sin cobertura
+        Assert.Null(StockReportesCalculo.CoberturaDias(25, 0));
+        Assert.True(StockReportesCalculo.OrdenEstado("BAJO") < StockReportesCalculo.OrdenEstado("SINMIN"));
+        Assert.True(StockReportesCalculo.OrdenEstado("SOBRE") < StockReportesCalculo.OrdenEstado("OK"));
+    }
+
     [Fact]
     public void VencimientoComoElLegacy()
     {

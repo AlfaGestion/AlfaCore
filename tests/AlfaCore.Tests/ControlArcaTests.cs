@@ -113,7 +113,7 @@ public sealed class ControlArcaTests(ITestOutputHelper output)
     }
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS (solo lectura): un «emitidos» armado con las ventas de octubre, sin una factura
+/// <summary>Contra ALFANET2007_PRUEBA (solo lectura): un «emitidos» armado con las ventas de octubre, sin una factura
 /// y con otra alterada. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class ControlArcaPruebasTests(ITestOutputHelper output)
@@ -124,7 +124,7 @@ public sealed class ControlArcaPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };

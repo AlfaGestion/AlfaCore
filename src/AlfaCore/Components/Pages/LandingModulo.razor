@@ -35,15 +35,16 @@
 else
 {
     var c = _contenido;
-    var registro = $"/registrarme?modulo={c.Slug}";
+    var whatsApp = ArmarWhatsApp(c.MensajeWhatsApp);
+    var porPedido = c.AltaPorPedido;
+    var registro = porPedido ? whatsApp ?? "/login" : $"/registrarme?modulo={c.Slug}";
     var familias = c.FamiliasRubros
         .Select(VentaRubrosCatalogo.BuscarFamilia)
         .Where(f => f is not null)
         .Cast<VentaFamilia>()
         .ToList();
-    var whatsApp = ArmarWhatsApp(c.MensajeWhatsApp);
     var conCaptura = !string.IsNullOrWhiteSpace(c.CapturaPortada);
-    var textoBotonPrincipal = _planes.Count > 0 ? "Probalo gratis" : "Probar 30 días gratis";
+    var textoBotonPrincipal = porPedido ? "Pedir activación" : _planes.Count > 0 ? "Probalo gratis" : "Probar 30 días gratis";
 
     <header class="venta-topnav landing-topnav">
         <div class="venta-topnav__inner">
@@ -239,7 +240,7 @@ else
                     }
                 </ol>
                 <div class="venta-pasos__cta">
-                    <a href="@registro" class="btn btn--primary btn--lg">Crear mi cuenta</a>
+                    <a href="@registro" class="btn btn--primary btn--lg">@(porPedido ? textoBotonPrincipal : "Crear mi cuenta")</a>
                 </div>
             </div>
         </section>
@@ -250,7 +251,7 @@ else
         <section id="precios" class="landing-planes">
             <div class="landing-planes__inner">
                 <h2>Precios claros, sin sorpresas</h2>
-                <p class="landing-planes__lead">Empezás con la prueba gratis y elegís el plan al crear tu cuenta. Soporte, capacitación y puesta en marcha incluidos.</p>
+                <p class="landing-planes__lead">@(porPedido ? "Pedís la activación y elegimos el plan juntos. Soporte y puesta en marcha incluidos." : "Empezás con la prueba gratis y elegís el plan al crear tu cuenta. Soporte, capacitación y puesta en marcha incluidos.")</p>
                 <div class="landing-planes__grid">
                     @foreach (var plan in _planes)
                     {
@@ -267,7 +268,7 @@ else
                             {
                                 <span class="landing-plan-card__desc">@plan.Descripcion</span>
                             }
-                            <a href="@($"{registro}&plan={plan.Id}")" class="btn btn--primary landing-plan-card__cta">@(plan.DiasPrueba > 0 ? "Empezar la prueba" : "Contratar")</a>
+                            <a href="@(porPedido ? registro : $"{registro}&plan={plan.Id}")" class="btn btn--primary landing-plan-card__cta">@(porPedido ? textoBotonPrincipal : plan.DiasPrueba > 0 ? "Empezar la prueba" : "Contratar")</a>
                         </article>
                     }
                 </div>
@@ -283,7 +284,7 @@ else
                 }
                 else
                 {
-                    <p class="landing-planes__note">Elegís el plan al registrarte. Si el plan tiene prueba gratuita, arranca sola, sin pedirte ningún dato de pago.</p>
+                    <p class="landing-planes__note">@(porPedido ? "Escribinos y te lo activamos." : "Elegís el plan al registrarte. Si el plan tiene prueba gratuita, arranca sola, sin pedirte ningún dato de pago.")</p>
                 }
             </div>
         </section>
@@ -372,11 +373,11 @@ else
         <div class="landing-cta__inner">
             <h2>Empezá a usar @c.Nombre hoy</h2>
             <p>
-                @(_planes.Count > 0
+                @(porPedido ? "Escribinos, decinos qué correos van a usarlo y te lo dejamos andando." : _planes.Count > 0
                     ? $"Creá tu cuenta en un minuto y probalo gratis con tus datos, sin tarjeta{(SinPermanencia ? " y sin permanencia" : string.Empty)}."
                     : "Creá tu cuenta, confirmá el email y elegí este módulo en la prueba gratuita de 30 días.")
             </p>
-            <a href="@registro" class="btn btn--primary btn--lg">Registrarme gratis</a>
+            <a href="@registro" class="btn btn--primary btn--lg">@(porPedido ? textoBotonPrincipal : "Registrarme gratis")</a>
         </div>
     </section>
 
@@ -401,11 +402,15 @@ else
                 {
                     <a href="@($"/landing/{c.Slug}#preguntas")">Preguntas frecuentes</a>
                 }
+                @if (string.Equals(c.Slug, "conector-ia", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a href="/conector-ia/guia">Guía para conectarlo</a>
+                }
                 <a href="/modulos">Todos los módulos</a>
             </nav>
             <nav aria-label="Tu cuenta">
                 <strong>Tu cuenta</strong>
-                <a href="@registro">Registrarme</a>
+                <a href="@registro">@(porPedido ? textoBotonPrincipal : "Registrarme")</a>
                 <a href="/login">Ingresar</a>
             </nav>
             @if (whatsApp is not null)
@@ -476,6 +481,9 @@ else
                 {
                     _planes = [];
                 }
+
+                if (_contenido.PublicarSoloConPlanes && _planes.Count == 0)
+                    _contenido = null;
             }
         }
     }
@@ -506,7 +514,7 @@ else
 
         var desde = $"desde {FormatearPrecio(masBarato)}{PlanDisplayHelper.FormatPeriodoCorto(masBarato.TipoFacturacion)}";
         var cierre = SinPermanencia ? " Sin permanencia." : string.Empty;
-        return diasPrueba > 0
+        return diasPrueba > 0 && _contenido?.AltaPorPedido != true
             ? $"{diasPrueba} días gratis, sin tarjeta. Después, {desde}.{cierre}"
             : $"Precio {desde}.{cierre}";
     }

@@ -1,0 +1,24 @@
+.planprod-page { display: flex; flex-direction: column; gap: .75rem; padding: .75rem 1rem; min-height: 0; overflow: auto; }
+.planprod-filtros, .planprod-acciones { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.planprod-filtros label { display: flex; gap: .35rem; align-items: center; font-size: .85rem; }
+.planprod-n { width: 4rem; }
+.planprod-btn { padding: .3rem .8rem; border: 1px solid var(--alfa-border-strong, #cbd5e1); border-radius: 6px; background: var(--alfa-bg-surface-raised, #f1f5f9); color: var(--alfa-text-primary, #111827); cursor: pointer; }
+.planprod-btn.is-primary { background: var(--alfa-accent, #1d4ed8); color: var(--alfa-on-accent, #fff); border-color: transparent; }
+.planprod-btn:disabled { opacity: .55; cursor: default; }
+.planprod-aviso { color: var(--alfa-text-primary, #111827); background: color-mix(in srgb, var(--alfa-warning, #b45309) 16%, transparent); border-left: 3px solid var(--alfa-warning, #b45309); padding: .4rem .7rem; border-radius: 6px; margin: 0; font-size: .85rem; }
+.planprod-scroll { overflow: auto; }
+.planprod-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.planprod-table th, .planprod-table td { padding: .3rem .5rem; border-bottom: 1px solid var(--alfa-border-default, #e2e8f0); text-align: left; }
+.planprod-table .num { text-align: right; white-space: nowrap; }
+.planprod-table small { color: var(--alfa-text-secondary, #64748b); margin-left: .3rem; }
+.planprod-table tfoot td { font-weight: 600; }
+.planprod-in { width: 5.5rem; text-align: right; }
+.planprod-ap { font-weight: 700; }
+.planprod-sec { width: 7rem; }
+.planprod-table .neg, .is-neg .neg { color: var(--alfa-danger, #b91c1c); }
+.is-falta td { background: color-mix(in srgb, var(--alfa-danger, #b91c1c) 12%, transparent); }
+.planprod-insumos h3 { font-size: 1rem; margin: .5rem 0; }
+.planprod-nota, .planprod-vacio { color: var(--alfa-text-secondary, #64748b); font-size: .8rem; }
+.planprod-n, .planprod-in, .planprod-sec, .planprod-sector, .planprod-filtros input[type=date] { background: var(--alfa-bg-input, #fff); color: var(--alfa-text-primary, #111827); border: 1px solid var(--alfa-border-default, #e2e8f0); border-radius: 6px; padding: .2rem .4rem; }
+.planprod-otros { display: block; color: var(--alfa-text-secondary, #9aa4b2); font-size: .72rem; white-space: nowrap; }
+.planprod-elabora { margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; font-size: .72rem; background: color-mix(in srgb, var(--alfa-accent, #1d4ed8) 22%, transparent); }

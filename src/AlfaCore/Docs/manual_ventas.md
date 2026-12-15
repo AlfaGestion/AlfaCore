@@ -24,6 +24,12 @@ Lista de comprobantes del período con el **Resumen por tipo de comprobante** (f
 
 Lo vendido agrupado por rubro, por familia o por artículo (**Artículos más vendidos**). Hacé clic en una fila para ver su evolución. [[bi:file-earmark-excel]] **Excel** descarga la tabla.
 
+## Rentabilidad, proveedores y marcas
+
+**Rentabilidad** muestra la venta neta sin IVA (la misma de Artículos), el **Costo**, la **Utilidad** y el **Margen** del período. Arriba de la tabla elegís cómo agrupar: artículo, rubro, familia, marca, proveedor del artículo, cliente, categoría de cliente, zona o vendedor; y cómo ordenar: venta, utilidad, margen o cantidad. Con **Familia** aparece el nivel: **Completa** (la familia de cada artículo) o **Nivel 1**, **Nivel 2**... para totalizar por las familias de arriba de la jerarquía. Categoría y zona son las de la ficha actual del cliente. **Proveedores** y **Marcas** son la misma lectura agrupada por el proveedor y la marca de cada artículo.
+
+El costo es el que quedó guardado en cada renglón al vender. Si un renglón no lo tiene, se estima con el costo actual del artículo (solo si está en moneda local) y la fila lo indica como **costo estimado**. Lo vendido sin ningún costo figura como **sin costo** y no entra en la utilidad ni en el margen. **Margen** es utilidad sobre venta; **Recargo**, utilidad sobre costo.
+
 ## Comparativo de ventas y compras
 
 Compara **Ventas vs. Compras por mes**, con la **Evolución ventas**, la **Evolución compras** y el **Detalle mensual**.
@@ -62,6 +68,18 @@ La pestaña **Diferencias mínimas** lista los comprobantes con saldos chicos (h
 En la pestaña **Mensaje y configuración** se definen los **tramos** de atraso (**Tramo 1: hasta (días)**, **Tramo 2: hasta (días)**), el **Saldo mínimo a reclamar**, la **Tolerancia por comprobante**, los **Días mínimos entre reclamos** (para no reclamar dos veces seguidas), la **Vigencia del enlace al portal**, el **Asunto del email**, el **Número de WhatsApp que envía** y la **Plantilla de reclamo** de WhatsApp.
 
 Para usar esta pantalla hace falta el permiso **Reclamo de saldos**.
+
+## Preparación de pedidos
+
+En **Ventas → Preparación** se sigue cada nota de pedido hasta que se entrega. No modifica el comprobante: solo guarda en qué estado está la preparación.
+
+- **Columnas:** Nuevo, Planificado, En preparación, Listo y Entregado hoy. «Entregado» aparece solo cuando el pedido se factura o se cierra.
+- **Atrasado:** es la marca roja de un pedido cuya entrega ya pasó y todavía no está listo.
+- **Vista:** «Hoy» y «Esta semana» incluyen lo atrasado; «Mañana» muestra solo ese día. Se puede buscar por cliente o número, y filtrar por sector si hay sectores cargados.
+- **Cambiar el estado:** arrastrá la tarjeta a otra columna. Para mover varias, marcalas y elegí el estado en los botones de arriba.
+- **Detalle:** tocá una tarjeta para ver los artículos, la seña y el historial, o agregar una nota al cambio.
+
+Si la preparación usa órdenes de producción, la tarjeta muestra el número de orden y el avance, y el estado cambia solo al generarla, empezarla y confirmarla. Un pedido cargado después se vincula con **Actualizar pedidos**, en el plan de producción.
 
 ## Configuración de ventas
 

@@ -108,7 +108,7 @@
     {
         <div class="panel-card empty-state">
             <p>No se pudo cargar el salón.</p>
-            <a class="btn btn--ghost btn--sm" href="@RouteCtx.BuildRoute("/ventas/punto-venta")">Volver a puntos de venta</a>
+            <a class="btn btn--ghost btn--sm" href="@RouteCtx.BuildRoute("/ventas/punto-venta?salir=1")">Volver a puntos de venta</a>
         </div>
     }
     else if (_salon.Sectores.Count == 0 || _salon.Sectores.All(s => s.Mesas.Count == 0))
@@ -602,7 +602,7 @@
     private void SalirDelSalon()
     {
         _menuCaja = false;
-        Nav.NavigateTo(RouteCtx.BuildRoute("/ventas/punto-venta"));
+        Nav.NavigateTo(RouteCtx.BuildRoute("/ventas/punto-venta?salir=1"));
     }
 
     private PeriodicTimer? _timer;

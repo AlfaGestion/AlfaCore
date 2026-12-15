@@ -15,7 +15,7 @@ public sealed class ConciliacionPosibleDuplicadoTests
     public async Task AvisoActualDetectaReciboConOtraFechaYRedondeoAunqueLaPropuestaGuardadaSeaAnticipo()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         var session=new SessionDto();
         T Proxy<T>(Func<MethodInfo,object?[]?,object?> handler) where T:class
         {

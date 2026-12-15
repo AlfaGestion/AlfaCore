@@ -17,6 +17,12 @@ Consejos: nombrá el período ("en octubre", "este año", "del 1 al 15 de noviem
 
 Las preguntas de ejemplo que aparecen al empezar dependen del rubro de tu negocio (por ejemplo, un corralón y un kiosco ven ejemplos distintos). El rubro lo configura ALFA NET.
 
+### Preguntar con un audio
+
+1. Tocá [[bi:mic]] en la caja de la pregunta y hablá (hasta 2 minutos).
+2. Tocá **Detener**. El audio pasa a texto en la caja.
+3. Revisalo, corregí lo que haga falta y tocá **Enviar**.
+
 ### Preguntar cómo se usa el sistema
 
 También podés preguntar cómo se hace algo: «¿cómo cargo un cheque?», «¿dónde anulo una factura?». La IA te explica los pasos y en qué menú está, según los manuales de AlfaCore. Si tu empresa usa también el programa **Alfa Gestión**, busca además en la base de conocimientos de Alfa Gestión: si la tarea se puede hacer en los dos, primero te explica cómo es en AlfaCore y al final cómo es en Alfa Gestión. Al final de la respuesta dice de dónde sacó la información. Si no hay documentación de esa tarea, te lo dice en lugar de inventar pasos.
@@ -64,9 +70,33 @@ Por ejemplo: «cargame estos artículos: harina 000 x 25 kg costo 18000, azúcar
 
 Hasta 100 artículos por vez. La tarea preparada vale 24 horas: después hay que pedirla de nuevo.
 
+### Preparar un presupuesto
+
+Pedilo como lo dirías: «hacele un presupuesto a Juan Pérez por 2 bolsas de harina y 1 de azúcar, válido 10 días». Si falta el cliente o los artículos, te los pregunta.
+
+1. Revisá en la respuesta el cliente, los renglones y el total.
+2. Tocá **Abrir en Carga directa**.
+3. Revisalo ahí y grabalo. **Hasta que no lo grabás, el presupuesto no existe.**
+
+Hace falta que tu usuario pueda cargar comprobantes de ventas y que la empresa tenga talonario de presupuestos (PR).
+
 ### Qué no hace
 
 No factura, no cobra, no hace asientos y no borra nada. También podés preguntarle cosas de los artículos sin hacer cambios: «¿cuántos artículos tengo?», «¿cuáles no tienen precio?».
+
+## Adjuntar un archivo
+
+Con [[bi:paperclip]] en la caja de la pregunta le pasás un archivo al asistente. La IA lo lee y lo deja preparado; **lo grabás o procesás vos en su pantalla**. Solo aparecen las opciones de las pantallas que tu usuario puede usar.
+
+| Opción | Qué adjuntás | Dónde sigue |
+|---|---|---|
+| **Cargar comprobante de compra** | PDF o fotos. Hasta 5 archivos, que son las páginas del mismo comprobante | Carga de compras, con el borrador armado |
+| **Conciliar extracto bancario** | Excel, CSV o PDF, de a uno | Conciliación bancaria: elegís la cuenta y procesás |
+| **Conciliar liquidación de tarjeta** | PDF o Excel (.xlsx), de a una | Conciliación de tarjetas: confirmás la cuenta e importás |
+| **Importar lista de costos de proveedor** | Excel (.xlsx), CSV o TXT | Costos → Nueva importación |
+| **Dar de alta un cliente** o **un proveedor** | PDF o fotos, hasta 3 (por ejemplo, la constancia de inscripción) | La ficha nueva, con los datos leídos. Antes avisa si ya existe |
+
+Después de adjuntar, revisá los datos y los avisos que muestra la respuesta y tocá el botón para abrir la pantalla.
 
 ## Organizar el historial
 
@@ -83,6 +113,59 @@ Agrupan consultas por tema ("Ventas mensuales", "Cobranzas"). Con [[bi:plus-lg]]
 ### Consultas frecuentes
 
 En una respuesta, **Guardar como consulta frecuente** guarda qué datos se consultaron. Después, en **Consultas frecuentes**, la tocás para ver el último resultado y con [[bi:arrow-clockwise]] la actualizás: se vuelven a traer los datos **sin pasar por la IA y sin gastar créditos**. Las fechas como "este mes", "el mes pasado", "este año" u "hoy" se corren solas: "ventas de este mes" guardada en noviembre muestra diciembre cuando la actualizás en diciembre.
+
+## Consultar tus datos desde ChatGPT o Claude
+
+Además del Asistente IA que está dentro de AlfaCore, podés hacer preguntas sobre ventas, compras, clientes, proveedores y stock desde tu propia cuenta de ChatGPT o de Claude, con el conector **AlfaCore IA**. No hay que instalar nada en la computadora. El acceso es de **solo lectura**: no puede modificar ni borrar datos.
+
+Antes de empezar hace falta:
+
+- Que ALFA NET haya habilitado tu base y tu correo para el conector.
+- Una cuenta de ChatGPT o de Claude cuyo plan permita agregar conectores propios.
+- Hacer la conexión desde el navegador de una computadora.
+
+Los datos del conector son estos. No te van a pedir claves de SQL ni datos del servidor de tu empresa.
+
+- **Nombre:** AlfaCore IA
+- **Dirección del servidor:** `https://ia.alfanet.com.ar/mcp`
+- **Autenticación:** OAuth
+
+Los nombres de los menús de ChatGPT y de Claude pueden cambiar. Si no encontrás la opción, consultá a quien administra la cuenta de tu empresa o escribile a soporte de ALFA NET.
+
+### Conectar con ChatGPT
+
+1. Entrá en `chatgpt.com` e iniciá sesión. Si tenés varios espacios de trabajo, elegí el de tu empresa.
+2. En el menú, abrí **Complementos** (Plugins), tocá **+** y elegí **Agregar servidor MCP personalizado**.
+3. Completá el nombre, la dirección del servidor y la autenticación **OAuth**. Los campos avanzados quedan vacíos, salvo que soporte te indique otra cosa.
+4. Aceptá la advertencia y tocá **Crear como complemento**.
+5. Identificate en AlfaCore (ver **Identificarte en AlfaCore**, más abajo) y terminá de instalar el complemento.
+6. En un chat nuevo escribí **@**, elegí **AlfaCore IA** y hacé tu pregunta.
+
+### Conectar con Claude
+
+1. Entrá en `claude.ai` e iniciá sesión.
+2. En la configuración, abrí **Conectores** y agregá un **conector personalizado** con el nombre y la dirección del servidor.
+3. Identificate en AlfaCore (ver **Identificarte en AlfaCore**).
+4. En cada chat, revisá en el menú de herramientas que el conector **AlfaCore IA** esté activado. Si no lo está, Claude contesta sin consultar tus datos.
+
+### Identificarte en AlfaCore
+
+1. En la pantalla de AlfaCore que se abre, escribí tu correo autorizado y pedí el código.
+2. Copiá el código de seis dígitos que te llega por mail y escribilo. Vence a los 10 minutos.
+3. Si tenés acceso a varias empresas, elegí cuál querés consultar y completá la autorización.
+
+Si el código no llega, mirá en correo no deseado. Si tu correo no está autorizado o el problema sigue, escribile a soporte de ALFA NET.
+
+### Preguntas para empezar
+
+- «¿Cuánto vendí este mes?»
+- «¿Cuáles son mis 10 mejores clientes?»
+- «¿Cuánto me deben mis clientes?»
+- «¿Cuánto les debo a mis proveedores?»
+- «¿Qué productos tienen stock crítico?»
+- «Compará las ventas de este mes con las del anterior.»
+
+Revisá los resultados importantes antes de tomar decisiones.
 
 ## Configuración del Asistente IA
 

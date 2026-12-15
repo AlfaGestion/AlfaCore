@@ -10651,6 +10651,11 @@ public sealed partial class ConversacionesService(
                 if (await UltimoEntranteEsEncuestaAsync(idConversacion, token).ConfigureAwait(false))
                     return;
 
+                // Mientras la IA pensaba alguien pudo pausar el asistente o contestarle al cliente: el bot
+                // respondía igual porque sólo se miraba antes de llamar a la IA (DiegoL, ALFA NET 2026-12-15).
+                if (await AsistenteDebeCallarseAsync(idConversacion, config.BotPausaTrasTecnicoHoras, token).ConfigureAwait(false))
+                    return;
+
                 // Nunca tres aclaraciones seguidas: si el bot ya repreguntó dos veces y vuelve a necesitar
                 // preguntar, pasa a un operador (contención estándar) en vez de insistir. Antes cortaba en la
                 // segunda: "te hago una consulta más" → "¿cuál?" ya contaba y después no podía pedir un dato del
@@ -10852,6 +10857,8 @@ public sealed partial class ConversacionesService(
                 }
 
                 if (await UltimoEntranteEsEncuestaAsync(idConversacion, token).ConfigureAwait(false))
+                    return;
+                if (await AsistenteDebeCallarseAsync(idConversacion, config.BotPausaTrasTecnicoHoras, token).ConfigureAwait(false))
                     return;
 
                 await SendMessageAsync(new ConversacionSendMessageRequest
@@ -12006,6 +12013,26 @@ public sealed partial class ConversacionesService(
                 new { idConversacion }, AppEventSeverity.Warning, ct).ConfigureAwait(false);
             return ConversacionAsistenteEstado.Activo;
         }
+    }
+
+    /// <summary>
+    /// Último control antes de mandar la respuesta del bot: pausado a mano o ya atiende una persona
+    /// (le contestó o se asignó la charla mientras la IA armaba la respuesta). Deja constancia en auditoría.
+    /// </summary>
+    private async Task<bool> AsistenteDebeCallarseAsync(long idConversacion, int horas, CancellationToken ct)
+    {
+        var estado = await GetEstadoAsistenteCoreAsync(idConversacion, horas, ct).ConfigureAwait(false);
+        if (estado is not (ConversacionAsistenteEstado.PausadoAMano or ConversacionAsistenteEstado.AtiendeElEquipo))
+            return false;
+
+        await _appEvents.LogAuditAsync(
+            "Conversaciones", "BotPausadoPorTecnico", "CONV_CONVERSACIONES",
+            idConversacion.ToString(CultureInfo.InvariantCulture),
+            estado == ConversacionAsistenteEstado.PausadoAMano
+                ? "Pausaron el asistente mientras armaba la respuesta: no se mandó."
+                : "Una persona del equipo tomó la conversación mientras el asistente armaba la respuesta: no se mandó.",
+            new { idConversacion, estado = estado.ToString(), horas, momento = "antes de enviar" }, ct).ConfigureAwait(false);
+        return true;
     }
 
     public async Task<ConversacionAsistenteEstado> GetEstadoAsistenteAsync(long idConversacion, CancellationToken ct = default)

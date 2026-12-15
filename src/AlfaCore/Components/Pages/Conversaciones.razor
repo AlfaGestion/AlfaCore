@@ -6870,6 +6870,10 @@
         }
         if (item.FijadaPorUsuario)
             classes += " is-pinned";
+        // Sin leer: la fila se resalta y el resto queda más apagado, para ver de un vistazo quién escribió
+        // (pedido de ALFA NET, 2026-12-15: "entre tanto color cuesta ver quién escribió").
+        if (GetInboxDisplayNewCount(item) > 0)
+            classes += " is-unread";
         if (!string.IsNullOrWhiteSpace(item.IdTecnico))
             classes += " has-technician";
         // Avisos del sistema (Monitor de Clientes, backups) en la bandeja Todos: resaltados para que se vean.
@@ -14957,7 +14961,10 @@
             return string.Join("; ",
             [
                 $"--preview-pan-x: {_previewPanX.ToString("0.###", culture)}px",
-                $"--preview-pan-y: {_previewPanY.ToString("0.###", culture)}px"
+                $"--preview-pan-y: {_previewPanY.ToString("0.###", culture)}px",
+                // Fotos: el zoom agranda el recuadro y el navegador redibuja la imagen a ese tamaño. Con
+                // transform: scale() se estiraba la copia chica ya dibujada y se veía borrosa (2026-12-15).
+                $"--preview-frame-zoom: {(_previewAttachment is not null && !IsVideoAttachment(_previewAttachment) ? _previewZoom : 1d).ToString("0.###", culture)}"
             ]);
         }
     }

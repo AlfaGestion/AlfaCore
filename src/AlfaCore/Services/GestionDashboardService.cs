@@ -188,6 +188,7 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string ventasWhere = """
                 WHERE (
@@ -211,8 +212,16 @@ public sealed partial class GestionDashboardService(
                     ISNULL(CASE WHEN COUNT(DISTINCT l.TC + l.IdComprobante) = 0 THEN 0
                                 ELSE SUM(l.IMPORTE) / COUNT(DISTINCT l.TC + l.IdComprobante) END, 0) AS TicketPromedio,
                     COUNT(DISTINCT l.TC + l.IdComprobante) AS Comprobantes,
-                    COUNT(DISTINCT l.CUENTA) AS ClientesActivos
-                FROM dbo.Libro_VentasConFP l
+                    COUNT(DISTINCT l.CUENTA) AS ClientesActivos,
+                    -- Neto e IVA con la misma fórmula que el Reporte de Ventas (ReporteComercialService.Libro).
+                    ISNULL(SUM(CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP', 'NCFP')
+                        THEN COALESCE(l.IMPORTE_SINIVA, ISNULL(l.LIVA_ImpNetoGrav, 0) + ISNULL(l.LIVA_ImpNetoNGrav, 0) + ISNULL(l.LIVA_EXENTO, 0))
+                        ELSE ISNULL(l.LIVA_ImpNetoGrav, 0) + ISNULL(l.LIVA_ImpNetoNGrav, 0) + ISNULL(l.LIVA_EXENTO, 0) END), 0) AS Neto,
+                    ISNULL(SUM(CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP', 'NCFP') AND l.IMPORTE_SINIVA IS NOT NULL
+                        THEN ISNULL(l.IMPORTE, 0) - l.IMPORTE_SINIVA
+                        ELSE ISNULL(l.LIVA_ImpIVA, 0) + ISNULL(l.LIVA_ImpIVARec, 0) + ISNULL(l.LIVA_ImpIva2, 0)
+                        + ISNULL(l.LIVA_ImpIVA3, 0) + ISNULL(l.LIVA_ImpIVA4, 0) END), 0) AS Iva
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
                   AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
                   AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
@@ -224,8 +233,10 @@ public sealed partial class GestionDashboardService(
                     TotalFacturadoMes = GetDecimal(r, 0),
                     TicketPromedioMes = GetDecimal(r, 1),
                     ComprobantesMes = GetInt(r, 2),
-                    ClientesActivos = GetInt(r, 3)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasDashboardDto();
+                    ClientesActivos = GetInt(r, 3),
+                    TotalNeto = GetDecimal(r, 4),
+                    TotalIva = GetDecimal(r, 5)
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasDashboardDto();
 
             var evolucion = await QueryMonthlyAsync("""
                 WITH Meses AS (
@@ -239,7 +250,7 @@ public sealed partial class GestionDashboardService(
                     SELECT
                         DATEADD(day, 1 - DAY(l.FECHA), CAST(l.FECHA AS date)) AS MesInicio,
                         SUM(l.IMPORTE) AS Total
-                    FROM dbo.Libro_VentasConFP l
+                    FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                     WHERE l.FECHA >= DATEADD(month, -11, DATEADD(day, 1 - DAY(DATEADD(day, -1, ISNULL(@FechaHastaExclusive, DATEADD(day, 1, GETDATE())))), CAST(DATEADD(day, -1, ISNULL(@FechaHastaExclusive, DATEADD(day, 1, GETDATE()))) AS date)))
                       AND l.FECHA < ISNULL(@FechaHastaExclusive, DATEADD(day, 1, GETDATE()))
                       AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
@@ -255,14 +266,14 @@ public sealed partial class GestionDashboardService(
                 LEFT JOIN VentasMensuales v ON v.MesInicio = m.MesInicio
                 ORDER BY m.MesInicio
                 OPTION (MAXRECURSION 12)
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var topClientes = await QueryCategoryAsync("""
                 SELECT TOP (8)
                     ISNULL(NULLIF(LTRIM(RTRIM(l.CABNOMBRE)), ''), l.CUENTA) AS Categoria,
                     l.CUENTA AS Codigo,
                     SUM(l.IMPORTE) AS Total
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
                   AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
                   AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
@@ -271,22 +282,31 @@ public sealed partial class GestionDashboardService(
                   AND (@TipoComprobante IS NULL OR l.TC = @TipoComprobante)
                 GROUP BY l.CUENTA, l.CABNOMBRE
                 ORDER BY SUM(l.IMPORTE) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
-            var topArticulos = await QueryCategoryAsync($"""
+            // Mismo origen que la pantalla Artículos (neto por renglón, NC restando, sin anulados):
+            // antes salía de V_MV_CpteInsumos con las NC sumando y los anulados incluidos.
+            var topArticulos = await QueryCategoryAsync("""
                 SELECT TOP (8)
-                    i.DESCRIPCION AS Categoria,
-                    CONVERT(varchar(50), i.IDARTICULO) AS Codigo,
-                    SUM(i.TOTAL) AS Total
-                FROM dbo.V_MV_CpteInsumos i
-                INNER JOIN dbo.V_MV_Cpte c
-                    ON c.TC = i.TC
-                   AND c.IDCOMPROBANTE = i.IDCOMPROBANTE
-                   AND c.IDCOMPLEMENTO = i.IDCOMPLEMENTO
-                {ventasWhere}
-                GROUP BY i.IDARTICULO, i.DESCRIPCION
-                ORDER BY SUM(i.TOTAL) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                    d.DESCRIPCION AS Categoria,
+                    CONVERT(varchar(50), d.Articulo) AS Codigo,
+                    SUM(d.ValorVenta) AS Total
+                FROM dbo.VT_DETALLEIVAPROFORMA d
+                WHERE EXISTS (
+                    SELECT 1 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
+                    WHERE l.TC = d.TC
+                      AND l.IdComprobante = d.IDCOMPROBANTE
+                      AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
+                      AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
+                      AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
+                      AND (@Usuario IS NULL OR l.USUARIO_LOGEADO = @Usuario)
+                      AND (@Sucursales IS NULL OR ',' + @Sucursales + ',' LIKE '%,' + LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))) + ',%')
+                      AND (@TipoComprobante IS NULL OR l.TC = @TipoComprobante)
+                )
+                GROUP BY d.Articulo, d.DESCRIPCION
+                HAVING SUM(d.ValorVenta) > 0
+                ORDER BY SUM(d.ValorVenta) DESC
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var ultimos = await QueryMovementsAsync($"""
                 SELECT TOP (10)
@@ -298,7 +318,7 @@ public sealed partial class GestionDashboardService(
                 FROM dbo.V_MV_Cpte c
                 {ventasWhere}
                 ORDER BY c.FECHA DESC, c.ID DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             return new VentasDashboardDto
             {
@@ -306,6 +326,8 @@ public sealed partial class GestionDashboardService(
                 TicketPromedioMes = kpis.TicketPromedioMes,
                 ComprobantesMes = kpis.ComprobantesMes,
                 ClientesActivos = kpis.ClientesActivos,
+                TotalNeto = kpis.TotalNeto,
+                TotalIva = kpis.TotalIva,
                 EvolucionMensual = evolucion,
                 TopClientes = topClientes,
                 TopArticulos = topArticulos,
@@ -322,17 +344,19 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             // KPI — total ventas del período (misma fuente que el dashboard de ventas)
             decimal totalVentas = 0;
             await using (var cmd = new SqlCommand("""
                 SELECT ISNULL(SUM(l.IMPORTE), 0)
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
                   AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
                 """, cn))
             {
                 BindDateRange(cmd, filters.FechaDesde, filters.FechaHasta);
+                cmd.Parameters.AddWithValue("@IncluirProforma", proformas);
                 await using var rd = await cmd.ExecuteReaderAsync(token);
                 if (await rd.ReadAsync(token)) totalVentas = GetDecimal(rd, 0);
             }
@@ -366,7 +390,7 @@ public sealed partial class GestionDashboardService(
             var ventasMes = new Dictionary<string, decimal>();
             await using (var cmd = new SqlCommand("""
                 SELECT CONVERT(char(7), l.FECHA, 126), ISNULL(SUM(l.IMPORTE), 0)
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 WHERE l.FECHA >= @EvolucionDesde
                   AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
                 GROUP BY CONVERT(char(7), l.FECHA, 126)
@@ -374,6 +398,7 @@ public sealed partial class GestionDashboardService(
             {
                 cmd.Parameters.AddWithValue("@EvolucionDesde", meses[0]);
                 cmd.Parameters.AddWithValue("@FechaHastaExclusive", fechaHastaExcl);
+                cmd.Parameters.AddWithValue("@IncluirProforma", proformas);
                 await using var rd = await cmd.ExecuteReaderAsync(token);
                 while (await rd.ReadAsync(token))
                     ventasMes[rd.GetString(0)] = GetDecimal(rd, 1);
@@ -440,6 +465,7 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string libWhere = """
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -456,25 +482,25 @@ public sealed partial class GestionDashboardService(
                     COUNT(DISTINCT l.CUENTA),
                     ISNULL(CASE WHEN COUNT(DISTINCT l.TC + l.IdComprobante) = 0 THEN 0
                                 ELSE SUM(l.IMPORTE) / COUNT(DISTINCT l.TC + l.IdComprobante) END, 0)
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 {libWhere}
                 """, cn, r => new VentasClientesPageDto
                 {
                     TotalFacturado = GetDecimal(r, 0),
                     ClientesActivos = GetInt(r, 1),
                     TicketPromedio = GetDecimal(r, 2)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasClientesPageDto();
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasClientesPageDto();
 
             var top = await QueryCategoryAsync($"""
                 SELECT TOP (10)
                     ISNULL(NULLIF(LTRIM(RTRIM(l.CABNOMBRE)), ''), l.CUENTA) AS Categoria,
                     l.CUENTA AS Codigo,
                     SUM(l.IMPORTE) AS Total
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 {libWhere}
                 GROUP BY l.CUENTA, l.CABNOMBRE
                 ORDER BY SUM(l.IMPORTE) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var clientes = await QueryVentasClientesAsync($"""
                 SELECT
@@ -485,11 +511,11 @@ public sealed partial class GestionDashboardService(
                     ISNULL(CASE WHEN COUNT(DISTINCT l.TC + l.IdComprobante) = 0 THEN 0
                                 ELSE SUM(l.IMPORTE) / COUNT(DISTINCT l.TC + l.IdComprobante) END, 0) AS TicketPromedio,
                     MAX(l.FECHA) AS UltimaVenta
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 {libWhere}
                 GROUP BY l.CUENTA, l.CABNOMBRE
                 ORDER BY SUM(l.IMPORTE) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var total = clientes.Sum(x => x.TotalFacturado);
             var normalized = clientes.Select(x => WithParticipacion(x, total)).ToList();
@@ -513,10 +539,11 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string detWhere = """
                 WHERE EXISTS (
-                    SELECT 1 FROM dbo.Libro_VentasConFP l
+                    SELECT 1 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                     WHERE l.TC = d.TC
                       AND l.IdComprobante = d.IDCOMPROBANTE
                       AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -548,7 +575,7 @@ public sealed partial class GestionDashboardService(
                 {
                     TotalVendido = GetDecimal(r, 0),
                     RubrosActivos = GetInt(r, 1)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasRubrosPageDto();
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasRubrosPageDto();
 
             var top = await QueryCategoryAsync($"""
                 SELECT TOP (10)
@@ -559,7 +586,7 @@ public sealed partial class GestionDashboardService(
                 {detWhere}
                 GROUP BY d.IDRUBRO, d.DescRubro
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var rubros = await QueryVentasRubrosAsync($"""
                 SELECT
@@ -571,7 +598,7 @@ public sealed partial class GestionDashboardService(
                 {detWhere}
                 GROUP BY d.IDRUBRO, d.DescRubro
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var porUnidad = await QueryVentasRubrosPorUnidadAsync($"""
                 SELECT
@@ -586,7 +613,7 @@ public sealed partial class GestionDashboardService(
                         l.IdComprobante,
                         LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))) AS CodigoUnidadNegocio,
                         ISNULL(NULLIF(LTRIM(RTRIM(u.Descripcion)), ''), LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO)))) AS UnidadNegocio
-                    FROM dbo.Libro_VentasConFP l
+                    FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                     LEFT JOIN dbo.V_TA_UnidadNegocio u ON LTRIM(RTRIM(u.Codigo)) = LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO)))
                     WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
                       AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
@@ -608,7 +635,7 @@ public sealed partial class GestionDashboardService(
                 ) vf ON vf.TC = d.TC AND vf.IdComprobante = d.IDCOMPROBANTE
                 GROUP BY d.IDRUBRO, d.DescRubro, vf.CodigoUnidadNegocio, vf.UnidadNegocio
                 ORDER BY ISNULL(NULLIF(LTRIM(RTRIM(d.DescRubro)), ''), CONVERT(varchar(50), d.IDRUBRO)), SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var total = rubros.Sum(x => x.TotalVendido);
             var unidades = porUnidad
@@ -666,10 +693,11 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string detWhereFam = """
                 WHERE EXISTS (
-                    SELECT 1 FROM dbo.Libro_VentasConFP l
+                    SELECT 1 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                     WHERE l.TC = d.TC
                       AND l.IdComprobante = d.IDCOMPROBANTE
                       AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -692,7 +720,7 @@ public sealed partial class GestionDashboardService(
                 {
                     TotalVendido = GetDecimal(r, 0),
                     FamiliasActivas = GetInt(r, 1)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasFamiliasPageDto();
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasFamiliasPageDto();
 
             var top = await QueryCategoryAsync($"""
                 SELECT TOP (10)
@@ -705,7 +733,7 @@ public sealed partial class GestionDashboardService(
                 {detWhereFam}
                 GROUP BY a.IdFamilia, fj.Descripcion
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var familias = await QueryVentasFamiliasAsync($"""
                 SELECT
@@ -720,7 +748,7 @@ public sealed partial class GestionDashboardService(
                 {detWhereFam}
                 GROUP BY a.IdFamilia, fj.Descripcion
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var total = familias.Sum(x => x.TotalVendido);
             var normalized = familias.Select(x => WithParticipacion(x, total)).ToList();
@@ -743,10 +771,11 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string detWhereArt = """
                 WHERE EXISTS (
-                    SELECT 1 FROM dbo.Libro_VentasConFP l
+                    SELECT 1 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                     WHERE l.TC = d.TC
                       AND l.IdComprobante = d.IDCOMPROBANTE
                       AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -770,7 +799,7 @@ public sealed partial class GestionDashboardService(
                     TotalVendido = GetDecimal(r, 0),
                     ArticulosActivos = GetInt(r, 1),
                     CantidadVendida = GetDecimal(r, 2)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasArticulosPageDto();
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasArticulosPageDto();
 
             var topTotal = await QueryCategoryAsync($"""
                 SELECT TOP (10)
@@ -781,7 +810,7 @@ public sealed partial class GestionDashboardService(
                 {detWhereArt}
                 GROUP BY d.Articulo, d.DESCRIPCION
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var topCantidad = await QueryCategoryAsync($"""
                 SELECT TOP (10)
@@ -792,7 +821,7 @@ public sealed partial class GestionDashboardService(
                 {detWhereArt}
                 GROUP BY d.Articulo, d.DESCRIPCION
                 ORDER BY SUM(d.Consumo) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var articulos = await QueryVentasArticulosAsync($"""
                 SELECT
@@ -806,9 +835,9 @@ public sealed partial class GestionDashboardService(
                 {detWhereArt}
                 GROUP BY d.Articulo, d.DESCRIPCION
                 ORDER BY SUM(d.ValorVenta) DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
-            var enCombos = await QueryVentasEnCombosAsync(cn, filters, token);
+            var enCombos = await QueryVentasEnCombosAsync(cn, filters, proformas, token);
             var articulosConCombos = CombinarConConsumoEnCombos(articulos, enCombos);
 
             return new VentasArticulosPageDto
@@ -832,6 +861,7 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string libWhere = """
                 WHERE (c.TC LIKE 'FC%'
@@ -861,7 +891,7 @@ public sealed partial class GestionDashboardService(
                     TotalComprobantes = GetInt(r, 1),
                     ClientesActivos = GetInt(r, 2),
                     TicketPromedio = GetDecimal(r, 3)
-                }, cmd => BindVentasFilters(cmd, filters), token) ?? new VentasComprobantesPageDto();
+                }, cmd => BindVentasFilters(cmd, filters, proformas), token) ?? new VentasComprobantesPageDto();
 
             var rows = await QueryVentasComprobantesAsync($"""
                 SELECT TOP (501)
@@ -875,7 +905,7 @@ public sealed partial class GestionDashboardService(
                 FROM dbo.V_MV_Cpte c
                 {libWhere}
                 ORDER BY c.FECHA DESC, c.IDCOMPROBANTE DESC, c.ID DESC
-                """, cn, cmd => BindVentasFilters(cmd, filters), token);
+                """, cn, cmd => BindVentasFilters(cmd, filters, proformas), token);
 
             var hayMas = rows.Count > 500;
 
@@ -923,6 +953,7 @@ public sealed partial class GestionDashboardService(
             filters ??= new VentasDashboardFilters();
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string libWhere = """
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -952,8 +983,8 @@ public sealed partial class GestionDashboardService(
                     SUM(CASE WHEN l.TC NOT IN ('FP','NCFP') THEN ISNULL(l.LIVA_Ret_IBtos, 0) ELSE 0 END)                                                  AS RetIIBB,
                     SUM(CASE WHEN l.TC NOT IN ('FP','NCFP') THEN ISNULL(l.LIVA_Ret_Ganancias, 0) ELSE 0 END)                                              AS RetGanancias,
                     SUM(CASE WHEN l.TC NOT IN ('FP','NCFP') THEN ISNULL(l.LIVA_Ret_Perc, 0) ELSE 0 END)                                                   AS RetIVA,
-                    SUM(CASE WHEN l.TC IN ('FP','NCFP') THEN l.IMPORTE ELSE ISNULL(l.LIVA_TOTAL, 0) END)                                                  AS Total
-                FROM dbo.Libro_VentasConFP l
+                    SUM(l.IMPORTE)                                                                                                                          AS Total
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 {libWhere}
                 GROUP BY l.TC
                 ORDER BY l.TC
@@ -961,7 +992,7 @@ public sealed partial class GestionDashboardService(
 
             var filas = new List<VentasResumenTcDto>();
             await using var cmd = new SqlCommand(sql, cn);
-            BindVentasFilters(cmd, filters);
+            BindVentasFilters(cmd, filters, proformas);
             await using var rd = await cmd.ExecuteReaderAsync(token);
             while (await rd.ReadAsync(token))
             {
@@ -997,6 +1028,7 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             var desde = filters.FechaDesde ?? DateTime.Today;
             var hasta = filters.FechaHasta ?? DateTime.Today;
@@ -1008,9 +1040,9 @@ public sealed partial class GestionDashboardService(
             var anioAnteriorDesde = desde.Date.AddYears(-1);
             var anioAnteriorHasta = hasta.Date.AddYears(-1);
 
-            var actual = await GetPeriodoKpiAsync(cn, filters, desde.Date, hasta.Date, token);
-            var periodoAnterior = await GetPeriodoKpiAsync(cn, filters, periodoAnteriorDesde, periodoAnteriorHasta, token);
-            var anioAnterior = await GetPeriodoKpiAsync(cn, filters, anioAnteriorDesde, anioAnteriorHasta, token);
+            var actual = await GetPeriodoKpiAsync(cn, filters, proformas, desde.Date, hasta.Date, token);
+            var periodoAnterior = await GetPeriodoKpiAsync(cn, filters, proformas, periodoAnteriorDesde, periodoAnteriorHasta, token);
+            var anioAnterior = await GetPeriodoKpiAsync(cn, filters, proformas, anioAnteriorDesde, anioAnteriorHasta, token);
 
             return new VentasComparativoPeriodoDto
             {
@@ -1021,7 +1053,7 @@ public sealed partial class GestionDashboardService(
         }, "No se pudo cargar el comparativo por período.", ct);
     }
 
-    private async Task<VentasPeriodoKpiDto> GetPeriodoKpiAsync(SqlConnection cn, VentasDashboardFilters filters, DateTime fechaDesde, DateTime fechaHasta, CancellationToken ct)
+    private async Task<VentasPeriodoKpiDto> GetPeriodoKpiAsync(SqlConnection cn, VentasDashboardFilters filters, bool proformas, DateTime fechaDesde, DateTime fechaHasta, CancellationToken ct)
     {
         const string sql = """
             SELECT
@@ -1029,7 +1061,7 @@ public sealed partial class GestionDashboardService(
                 COUNT(DISTINCT l.TC + l.IdComprobante) AS Comprobantes,
                 ISNULL(CASE WHEN COUNT(DISTINCT l.TC + l.IdComprobante) = 0 THEN 0
                             ELSE SUM(l.IMPORTE) / COUNT(DISTINCT l.TC + l.IdComprobante) END, 0) AS TicketPromedio
-            FROM dbo.Libro_VentasConFP l
+            FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
             WHERE l.FECHA >= @FechaDesde
               AND l.FECHA < @FechaHastaExclusive
               AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
@@ -1045,6 +1077,7 @@ public sealed partial class GestionDashboardService(
         AddNullableString(cmd, "@Usuario", filters.Usuario);
         AddNullableString(cmd, "@Sucursales", JoinCodes(filters.UnidadesNegocio));
         AddNullableString(cmd, "@TipoComprobante", filters.TipoComprobante);
+        cmd.Parameters.AddWithValue("@IncluirProforma", proformas);
 
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         if (await rd.ReadAsync(ct))
@@ -1070,6 +1103,7 @@ public sealed partial class GestionDashboardService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
 
             const string sql = """
                 SELECT
@@ -1102,7 +1136,7 @@ public sealed partial class GestionDashboardService(
 
             var items = new List<VentasUnidadNegocioResumenDto>();
             await using var cmd = new SqlCommand(sql, cn);
-            BindVentasFilters(cmd, filters);
+            BindVentasFilters(cmd, filters, proformas);
             await using var rd = await cmd.ExecuteReaderAsync(token);
             while (await rd.ReadAsync(token))
             {
@@ -1119,6 +1153,71 @@ public sealed partial class GestionDashboardService(
 
             return (IReadOnlyList<VentasUnidadNegocioResumenDto>)items;
         }, "No se pudo cargar la comparativa por unidad de negocio.", ct);
+    }
+
+    /// <summary>
+    /// Tabla "Unidades de negocio" del Dashboard de Ventas: misma fuente y filtros que el total del tablero
+    /// (Libro_VentasConFP, NC restando), agrupada por UNEGOCIO. La suma de las filas da el "Facturado período".
+    /// GetVentasPorUnidadNegocioAsync agrupa por punto de venta y es del informe del Punto de Venta.
+    /// </summary>
+    public async Task<IReadOnlyList<VentasUnidadNegocioResumenDto>> GetVentasDashboardPorUnidadNegocioAsync(VentasDashboardFilters filters, CancellationToken ct = default)
+    {
+        filters ??= new VentasDashboardFilters();
+
+        return await ExecuteLoggedAsync("Ventas", "GetDashboardPorUnidadNegocio", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
+
+            const string sql = """
+                SELECT
+                    v.Codigo,
+                    COALESCE(NULLIF(LTRIM(RTRIM(u.Descripcion)), ''), NULLIF(v.Codigo, ''), 'Sin unidad de negocio') AS Descripcion,
+                    v.TotalFacturado,
+                    v.Comprobantes,
+                    CASE WHEN v.Comprobantes = 0 THEN 0 ELSE v.TotalFacturado / v.Comprobantes END AS TicketPromedio,
+                    v.ClientesActivos
+                FROM (
+                    SELECT
+                        ISNULL(LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))), '') AS Codigo,
+                        ISNULL(SUM(l.IMPORTE), 0) AS TotalFacturado,
+                        COUNT(DISTINCT l.TC + l.IdComprobante) AS Comprobantes,
+                        COUNT(DISTINCT l.CUENTA) AS ClientesActivos
+                    FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
+                    WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
+                      AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)
+                      AND (@ClienteLike IS NULL OR l.CUENTA LIKE @ClienteLike OR l.CABNOMBRE LIKE @ClienteLike)
+                      AND (@Usuario IS NULL OR l.USUARIO_LOGEADO = @Usuario)
+                      AND (@Sucursales IS NULL OR ',' + @Sucursales + ',' LIKE '%,' + LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))) + ',%')
+                      AND (@TipoComprobante IS NULL OR l.TC = @TipoComprobante)
+                    GROUP BY ISNULL(LTRIM(RTRIM(CONVERT(varchar(50), l.UNEGOCIO))), '')
+                ) v
+                LEFT JOIN (SELECT LTRIM(RTRIM(CONVERT(varchar(50), Codigo))) AS Codigo, MAX(Descripcion) AS Descripcion
+                           FROM dbo.V_TA_UnidadNegocio GROUP BY LTRIM(RTRIM(CONVERT(varchar(50), Codigo)))) u
+                    ON u.Codigo = v.Codigo
+                ORDER BY v.TotalFacturado DESC
+                """;
+
+            var items = new List<VentasUnidadNegocioResumenDto>();
+            await using var cmd = new SqlCommand(sql, cn);
+            BindVentasFilters(cmd, filters, proformas);
+            await using var rd = await cmd.ExecuteReaderAsync(token);
+            while (await rd.ReadAsync(token))
+            {
+                items.Add(new VentasUnidadNegocioResumenDto
+                {
+                    Codigo = GetStringValue(rd, 0),
+                    Descripcion = GetStringValue(rd, 1),
+                    TotalFacturado = GetDecimal(rd, 2),
+                    Comprobantes = GetInt(rd, 3),
+                    TicketPromedio = GetDecimal(rd, 4),
+                    ClientesActivos = GetInt(rd, 5)
+                });
+            }
+
+            return (IReadOnlyList<VentasUnidadNegocioResumenDto>)items;
+        }, "No se pudo cargar la tabla por unidad de negocio.", ct);
     }
 
     public async Task<StockDashboardDto> GetStockAsync(StockDashboardFilters filters, CancellationToken ct = default)
@@ -1999,14 +2098,14 @@ public sealed partial class GestionDashboardService(
     /// <summary>
     /// Unidades de cada componente que bajaron del stock porque se vendió un combo/pack: el PE de insumos que graba la venta
     /// (TC = PE, TC_Origen/IdComprobante_Origen = la venta, cantidad con el signo del comprobante, así que una NC resta).
-    /// Solo cuentan los PE de artículos cuyo rubro figura en ESTADISTICA-COMBOS-RUBROS: así la harina de una receta no se confunde
+    /// Solo cuentan los PE de artículos cuyo rubro figura en COMBOS-RUBROS: así la harina de una receta no se confunde
     /// con una venta. Los filtros son los mismos que los de las líneas de venta del ranking. Sin clave configurada devuelve vacío.
     /// </summary>
-    private async Task<List<ConsumoEnCombo>> QueryVentasEnCombosAsync(SqlConnection cn, VentasDashboardFilters filters, CancellationToken ct)
+    private async Task<List<ConsumoEnCombo>> QueryVentasEnCombosAsync(SqlConnection cn, VentasDashboardFilters filters, bool proformas, CancellationToken ct)
     {
         var items = new List<ConsumoEnCombo>();
         string? rubros;
-        await using (var cfg = new SqlCommand("SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(varchar(max), ValorAux), ''), VALOR))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'ESTADISTICA-COMBOS-RUBROS'", cn))
+        await using (var cfg = new SqlCommand("SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(varchar(max), ValorAux), ''), VALOR))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = N'" + StockComprobanteReglas.ClaveCombosRubros + "'", cn))
             rubros = (await cfg.ExecuteScalarAsync(ct)) as string;
         rubros = string.Join(",", (rubros ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (rubros.Length == 0) return items;
@@ -2024,7 +2123,7 @@ public sealed partial class GestionDashboardService(
                   AND (@FechaDesde IS NULL OR s.FECHA >= @FechaDesde)
                   AND (@FechaHastaExclusive IS NULL OR s.FECHA < @FechaHastaExclusive)
                   AND EXISTS (
-                      SELECT 1 FROM dbo.Libro_VentasConFP l
+                      SELECT 1 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                       WHERE l.TC = s.TC_Origen
                         AND l.IdComprobante = s.IdComprobante_Origen
                         AND (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -2039,7 +2138,7 @@ public sealed partial class GestionDashboardService(
             WHERE c.Cantidad <> 0
             """;
         await using var cmd = new SqlCommand(sql, cn);
-        BindVentasFilters(cmd, filters);
+        BindVentasFilters(cmd, filters, proformas);
         cmd.Parameters.AddWithValue("@RubrosCombo", rubros);
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         while (await rd.ReadAsync(ct))
@@ -2214,8 +2313,18 @@ public sealed partial class GestionDashboardService(
         return await rd.ReadAsync(ct) ? map(rd) : default;
     }
 
-    private static void BindVentasFilters(SqlCommand cmd, VentasDashboardFilters filters)
+    /// <summary>
+    /// Proformas (FP, NCFP, CBFP) en el Dashboard de Ventas: misma regla que el Reporte de Ventas
+    /// (USAFACTURAPROFORMA=SI y TA_USUARIOS.VerProforma=1), para que los totales coincidan.
+    /// El informe del Punto de Venta pide todas con <see cref="VentasDashboardFilters.IncluirTodasLasProformas"/>.
+    /// </summary>
+    private async Task<bool> IncluirProformasAsync(SqlConnection cn, VentasDashboardFilters filters, CancellationToken ct)
+        => filters.IncluirTodasLasProformas
+           || await ReporteComercialService.PuedeIncluirProformaAsync(cn, users.GetCurrentUserName(), users.CurrentUser?.SystemCode, ct);
+
+    private static void BindVentasFilters(SqlCommand cmd, VentasDashboardFilters filters, bool proformas)
     {
+        cmd.Parameters.AddWithValue("@IncluirProforma", proformas);
         BindDateRange(cmd, filters.FechaDesde, filters.FechaHasta);
         AddNullableString(cmd, "@ClienteLike", Like(filters.Cliente));
         AddNullableString(cmd, "@Usuario", filters.Usuario);

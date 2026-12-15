@@ -196,6 +196,39 @@ html body #conversations-page .conversation-row.has-new .conversation-row__summa
     color: var(--alfa-text-primary) !important;
 }
 
+/* Sin leer: fondo verde suave y nombre en verde, para encontrar de un vistazo quién escribió.
+   Las filas ya leídas bajan el color (avatar, prioridad, técnico, espera) para que no compitan. */
+html body #conversations-page .conversation-row.is-unread {
+    background: color-mix(in srgb, var(--alfa-success) 14%, transparent) !important;
+    border-left-color: var(--alfa-success) !important;
+}
+
+html body #conversations-page .conversation-row.is-unread:hover {
+    background: color-mix(in srgb, var(--alfa-success) 20%, transparent) !important;
+}
+
+html body #conversations-page .conversation-row.is-unread .conversation-row__name {
+    font-weight: 800 !important;
+}
+
+html body #conversations-page .conversation-row.is-unread .conversation-row__date {
+    color: var(--alfa-success) !important;
+    font-weight: 700 !important;
+}
+
+html body #conversations-page .conversation-row:not(.is-unread):not(.is-selected) .conversation-row__avatar,
+html body #conversations-page .conversation-row:not(.is-unread):not(.is-selected) .conversation-row__priority,
+html body #conversations-page .conversation-row:not(.is-unread):not(.is-selected) .conversation-row__tech,
+html body #conversations-page .conversation-row:not(.is-unread):not(.is-selected) .conversation-badge--etiqueta i {
+    filter: saturate(0.45) !important;
+    opacity: 0.8 !important;
+}
+
+html body #conversations-page .conversation-row:not(.is-unread) .conversation-row__wait {
+    color: var(--alfa-text-secondary) !important;
+    font-weight: 500 !important;
+}
+
 html body #conversations-page .conversation-row__delivery {
     flex: none !important;
     color: var(--alfa-text-secondary) !important;
@@ -2952,6 +2985,11 @@ html body .attachment-preview-modal--viewer .attachment-preview-canvas {
 
 html body .attachment-preview-modal--viewer .attachment-preview-canvas img {
     max-height: calc(100vh - 160px) !important;
+}
+
+/* Dentro del recuadro manda su tamaño (con zoom): el tope de alto achicaba la foto al agrandarla. */
+html body .attachment-preview-modal--viewer .attachment-preview-media-frame img {
+    max-height: none !important;
     border-radius: 4px !important;
 }
 

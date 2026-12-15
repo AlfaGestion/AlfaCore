@@ -10,9 +10,9 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Ensayo explícito contra ALFANET2007_PRUEBAS: arma la factura automática de cada cliente en condiciones
+/// Ensayo explícito contra ALFANET2007_PRUEBA: arma la factura automática de cada cliente en condiciones
 /// y ejecuta la validación del motor (grabación completa revertida). No pide CAE ni deja cambios.
-/// Requiere ALFACORE_TEST_SQL apuntando a ALFANET2007_PRUEBAS y ALFACORE_FA_PRUEBAS=1.
+/// Requiere ALFACORE_TEST_SQL apuntando a ALFANET2007_PRUEBA y ALFACORE_FA_PRUEBAS=1.
 /// </summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class CargaComprobantesFacturacionAutomaticaPruebasTests(ITestOutputHelper output)
@@ -22,7 +22,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaPruebasTests(ITestOutp
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var repo = new CargaComprobantesRepository();
         var ctx = await repo.GetContextoAsync(cn, Environment.GetEnvironmentVariable("ALFACORE_FA_USUARIO") ?? "Administrador", default);
         var planner = new CargaComprobantesPlanificador(repo);
@@ -57,7 +57,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaPruebasTests(ITestOutp
 }
 
 /// <summary>
-/// Emisión real en homologación contra ALFANET2007_PRUEBAS de los clientes de ALFACORE_FA_EMITIR (separados
+/// Emisión real en homologación contra ALFANET2007_PRUEBA de los clientes de ALFACORE_FA_EMITIR (separados
 /// por coma): pide CAE de prueba, graba la factura y actualiza la facturación automática. Repetirla el mismo
 /// día devuelve la misma factura (borrador determinístico).
 /// </summary>
@@ -69,7 +69,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaEmisionPruebasTests(IT
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var repo = new CargaComprobantesRepository();
         var ctx = await repo.GetContextoAsync(cn, Environment.GetEnvironmentVariable("ALFACORE_FA_USUARIO") ?? "Administrador", default);
         var planner = new CargaComprobantesPlanificador(repo);
@@ -106,7 +106,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaEmisionPruebasTests(IT
 }
 
 /// <summary>
-/// Vista previa impresa (PDF con marca) de la factura automática de ALFACORE_FA_PDF contra ALFANET2007_PRUEBAS.
+/// Vista previa impresa (PDF con marca) de la factura automática de ALFACORE_FA_PDF contra ALFANET2007_PRUEBA.
 /// No graba nada: verifica que la facturación automática del cliente quede igual. El PDF va a ALFACORE_FA_PDF_DESTINO.
 /// </summary>
 [Collection("CargaComprobantes SQL")]
@@ -117,7 +117,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaPdfPruebasTests(ITestO
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var repo = new CargaComprobantesRepository();
         var ctx = await repo.GetContextoAsync(cn, "Administrador", default);
         var planner = new CargaComprobantesPlanificador(repo);
@@ -159,7 +159,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaPdfPruebasTests(ITestO
     }
 }
 
-/// <summary>Carga directa con otros conceptos, fecha y vendedor elegidos: ensayo revertido contra ALFANET2007_PRUEBAS.</summary>
+/// <summary>Carga directa con otros conceptos, fecha y vendedor elegidos: ensayo revertido contra ALFANET2007_PRUEBA.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class CargaDirectaConceptosPruebasTests(ITestOutputHelper output)
 {
@@ -168,7 +168,7 @@ public sealed class CargaDirectaConceptosPruebasTests(ITestOutputHelper output)
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var repo = new CargaComprobantesRepository();
         var ctx = await repo.GetContextoAsync(cn, "Administrador", default);
         var planner = new CargaComprobantesPlanificador(repo);
@@ -210,7 +210,7 @@ public sealed class FacturacionAutomaticaPdfFactAttribute : FactAttribute
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_FA_PDF")) ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")))
-            Skip = "Vista previa explícita: requiere ALFACORE_FA_PDF=cuenta y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBAS.";
+            Skip = "Vista previa explícita: requiere ALFACORE_FA_PDF=cuenta y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBA.";
     }
 }
 
@@ -220,7 +220,7 @@ public sealed class FacturacionAutomaticaEmisionFactAttribute : FactAttribute
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_FA_EMITIR")) ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")))
-            Skip = "Emisión explícita en homologación: requiere ALFACORE_FA_EMITIR=cuenta[,cuenta] y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBAS.";
+            Skip = "Emisión explícita en homologación: requiere ALFACORE_FA_EMITIR=cuenta[,cuenta] y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBA.";
     }
 }
 
@@ -230,6 +230,6 @@ public sealed class FacturacionAutomaticaPruebasFactAttribute : FactAttribute
     {
         if (Environment.GetEnvironmentVariable("ALFACORE_FA_PRUEBAS") != "1" ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")))
-            Skip = "Ensayo explícito: requiere ALFACORE_FA_PRUEBAS=1 y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBAS.";
+            Skip = "Ensayo explícito: requiere ALFACORE_FA_PRUEBAS=1 y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBA.";
     }
 }

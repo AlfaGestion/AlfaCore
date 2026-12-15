@@ -21,6 +21,11 @@ public sealed class ArticuloFormulaDto
     /// <summary>Procedencia = 'PRODUCCION': los insumos se descuentan del stock solo al producir, no al vender.</summary>
     public bool DescuentaSoloPorProduccion { get; set; }
 
+    /// <summary>Excepción de sector del artículo (PROD_ARTICULO); vacío = el de su rubro. Null = no se cargó y no se graba.</summary>
+    public string? SectorProduccion { get; set; }
+    public string SectorDelRubro { get; set; } = "";
+    public List<string> SectoresDisponibles { get; set; } = [];
+
     public List<ArticuloFormulaInsumoDto> Insumos { get; set; } = [];
     public List<ArticuloFormulaTareaDto> Tareas { get; set; } = [];
 

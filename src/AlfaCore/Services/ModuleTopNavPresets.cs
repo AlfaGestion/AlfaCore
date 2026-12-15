@@ -71,9 +71,13 @@ public static class ModuleTopNavPresets
             ("reportes", "Reporte de Ventas", "/ventas/reportes"),
             ("clientes", "Clientes", "/ventas/clientes"),
             ("comprobantes", "Comprobantes", "/ventas/comprobantes"),
+            ("pedidos", "Preparación", "/ventas/pedidos"),
             ("rubros", "Rubros", "/ventas/rubros"),
             ("familias", "Familias", "/ventas/familias"),
             ("articulos", "Artículos", "/ventas/articulos"),
+            ("rentabilidad", "Rentabilidad", "/ventas/rentabilidad"),
+            ("proveedores", "Proveedores", "/ventas/proveedores"),
+            ("marcas", "Marcas", "/ventas/marcas"),
             ("comparativo", "Comparativo", "/ventas/comparativo"),
             ("vendedores", "Vendedores", "/ventas/vendedores"),
             ("unidades-negocio", "U. de negocio", "/ventas/unidades-negocio"),
@@ -120,7 +124,10 @@ public static class ModuleTopNavPresets
         [
             ("resumen", "Resumen", "/stock"),
             ("movimientos", "Movimientos", "/stock/movimientos"),
-            ("reportes", "Reportes", "/stock/reportes")
+            ("reportes", "Reportes", "/stock/reportes"),
+            ("plan-produccion", "Plan de producción", "/stock/plan-produccion"),
+            ("ordenes-produccion", "Órdenes de producción", "/stock/ordenes-produccion"),
+            ("obrador", "Obrador", "/stock/obrador")
         ]);
 
     public static IReadOnlyList<PageHeaderTopNavItem> BuildCotizaciones(IRouteContextService routeContext, NavigationManager nav, string activeKey)

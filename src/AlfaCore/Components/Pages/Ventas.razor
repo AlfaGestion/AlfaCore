@@ -31,7 +31,7 @@
     {
         <section class="kpi-grid">
             <article class="kpi-card">
-                <div class="kpi-card__label">Facturado período</div>
+                <div class="kpi-card__label">Facturado período <span title="Total con IVA, igual al Total vendido del Reporte de Ventas">(con IVA)</span></div>
                 <div class="kpi-card__value">@FmtMoney(_data.TotalFacturadoMes)</div>
                 @if (_comparativo is not null)
                 {
@@ -40,6 +40,14 @@
                         @VariacionTexto("vs. año anterior", _comparativo.VariacionAnioAnterior)
                     </div>
                 }
+            </article>
+            <article class="kpi-card">
+                <div class="kpi-card__label">Neto sin IVA</div>
+                <div class="kpi-card__value">@FmtMoney(_data.TotalNeto)</div>
+                <div class="kpi-card__compare">
+                    <span class="kpi-card__compare-item kpi-card__compare-item--neutral">IVA: @FmtMoney(_data.TotalIva)</span>
+                    <span class="kpi-card__compare-item kpi-card__compare-item--neutral" title="Percepciones, impuestos internos y otros conceptos">Otros: @FmtMoney(_data.TotalOtros)</span>
+                </div>
             </article>
             <article class="kpi-card"><div class="kpi-card__label">Ticket promedio</div><div class="kpi-card__value">@FmtMoney(_data.TicketPromedioMes)</div></article>
             <article class="kpi-card"><div class="kpi-card__label">Comprobantes</div><div class="kpi-card__value">@_data.ComprobantesMes</div></article>
@@ -106,7 +114,7 @@
 
         <section class="two-grid">
             <article class="panel-card">
-                <HorizontalBarChart Data="_data.TopArticulos" Titulo="Top artículos vendidos" Subtitulo="Artículos más relevantes del período" />
+                <HorizontalBarChart Data="_data.TopArticulos" Titulo="Top artículos vendidos" Subtitulo="Neto sin IVA por renglón, como en la pantalla Artículos" />
             </article>
             <article class="panel-card">
                 <HorizontalBarChart Data="_data.TopClientes" Titulo="Top clientes" Subtitulo="Concentración de facturación" />
@@ -147,6 +155,16 @@
         }
 
         _redirigiendoAPuntoVenta = true;
+
+        // 2026-12-15: el menu legacy de Alfa Gestion (TA_MENU D9020 "Tablero de Ventas (web)") tiene fija la URL
+        // /ventas?directo=1: es el tablero, no el Punto de Venta (REN-FOR).
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        if (query.TryGetValue("directo", out var directo) && directo == "1")
+        {
+            Nav.NavigateTo(RouteContext.BuildRoute("/ventas-dashboard") + "?directo=1", replace: true);
+            return;
+        }
+
         Nav.NavigateTo(RouteContext.BuildRoute("/ventas/punto-venta"), replace: true);
     }
 
@@ -225,7 +243,7 @@
             _data = await GestionSvc.GetVentasAsync(_filters);
             _comparativo = await GestionSvc.GetVentasComparativoPeriodoAsync(_filters);
             _porUnidad = SepararPorUnidad
-                ? await GestionSvc.GetVentasPorUnidadNegocioAsync(_filters)
+                ? await GestionSvc.GetVentasDashboardPorUnidadNegocioAsync(_filters)
                 : [];
         }
         catch (Exception ex) { _error = ex.Message; }

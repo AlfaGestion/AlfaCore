@@ -25,7 +25,7 @@ public sealed class UnidadesNegocioClavesTests
 }
 
 /// <summary>
-/// Ensayo explícito contra ALFANET2007_PRUEBAS: graba la unidad 1 sin cambios (todo debe quedar igual)
+/// Ensayo explícito contra ALFANET2007_PRUEBA: graba la unidad 1 sin cambios (todo debe quedar igual)
 /// y crea/borra una unidad de prueba. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.
 /// </summary>
 [Collection("CargaComprobantes SQL")]
@@ -37,7 +37,7 @@ public sealed class UnidadesNegocioPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetConnectionString" => cs, _ => null };
         var svc = new UnidadesNegocioService(runtime.Configuration, runtime.Sessions, runtime.Events);

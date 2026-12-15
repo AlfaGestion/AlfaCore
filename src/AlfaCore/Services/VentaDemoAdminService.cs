@@ -90,7 +90,7 @@ public sealed partial class VentaDemoAdminService(
                 DbName = fila?.DbName ?? string.Empty,
                 CentralLogin = fila?.CentralLogin ?? LoginDe(f.Clave),
                 NegocioEjemplo = fila?.NegocioEjemplo is { Length: > 0 } n ? n : f.NegocioEjemplo,
-                RutaInicial = fila?.RutaInicial ?? f.Familia.RutaInicial,
+                RutaInicial = fila?.RutaInicial ?? f.RutaInicial,
                 Activo = fila?.Activo ?? false,
                 BackupDorado = fila?.BackupDorado,
                 BackupDoradoUtc = fila?.BackupDoradoUtc,
@@ -141,6 +141,9 @@ public sealed partial class VentaDemoAdminService(
             await FijarTopeIaAsync(idCliente, ct);
             await AplicarActualizacionesAsync(baseDemo, usuario, ct);
             await PrepararBaseDemoAsync(baseDemo, login, negocio, ct);
+            // La demo que abre en el menú principal deja el punto de venta a mano en favoritos.
+            if (fam.RutaInicial.Length == 0 && fam.Familia.Modulos.Contains("POS - PUNTO DE VENTA"))
+                await AgregarFavoritoAsync(baseDemo, login, "D6054", ct);
 
             await central.ExecuteAsync(new CommandDefinition("""
                 IF EXISTS (SELECT 1 FROM dbo.VentaDemos WHERE Familia = @Familia)
@@ -151,7 +154,7 @@ public sealed partial class VentaDemoAdminService(
                 ELSE
                     INSERT INTO dbo.VentaDemos (Familia, IdBase, CentralLogin, RutaInicial, NegocioEjemplo, Activo, Clave)
                     VALUES (@Familia, @IdBase, @Login, @Ruta, @Negocio, 1, @Clave);
-                """, new { Familia = fam.Clave, baseDemo.IdBase, Login = login, Ruta = fam.Familia.RutaInicial, Negocio = negocio, Clave = clave },
+                """, new { Familia = fam.Clave, baseDemo.IdBase, Login = login, Ruta = fam.RutaInicial, Negocio = negocio, Clave = clave },
                 cancellationToken: ct));
 
             ventaDemos.LimpiarCache();
@@ -402,6 +405,18 @@ public sealed partial class VentaDemoAdminService(
         await cn.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) LIKE N'%[_]GOUR[_]CPTE[_]PC';", cancellationToken: ct));
         await GuardarConfigAsync(cn, "NOMBRE", negocio, ct);
+    }
+
+    private static async Task AgregarFavoritoAsync(FilaBase b, string login, string clave, CancellationToken ct)
+    {
+        await using var cn = new SqlConnection(ConexionBase(b));
+        await cn.OpenAsync(ct);
+        await cn.ExecuteAsync(new CommandDefinition("""
+            IF OBJECT_ID(N'dbo.ALFACORE_FAVORITOS', N'U') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM dbo.ALFACORE_FAVORITOS
+                               WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Login) AND Sistema = @Sistema AND Clave = @Clave)
+                INSERT INTO dbo.ALFACORE_FAVORITOS (Usuario, Sistema, Clave, Orden) VALUES (@Login, @Sistema, @Clave, 1);
+            """, new { Login = login, Sistema = SistemaLegacy, Clave = clave }, cancellationToken: ct));
     }
 
     private static async Task GuardarConfigAsync(SqlConnection cn, string clave, string valor, CancellationToken ct)

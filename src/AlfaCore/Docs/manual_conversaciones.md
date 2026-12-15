@@ -66,7 +66,7 @@ A la derecha de la caja también están:
 - [[bi:plus-lg]] **Más opciones**: abre un panel con solapas:
   - [[bi:emoji-smile]] **Emojis**.
   - [[bi:star-fill]] **Stickers**: los stickers que guardaste como favoritos.
-  - [[bi:paperclip]] **Adjuntos**: [[bi:paperclip]] **Archivo** para mandar fotos, documentos o videos, y [[bi:mic-fill]] **Audio** para grabar un mensaje de voz (tocá [[bi:stop-circle-fill]] para terminar).
+  - [[bi:paperclip]] **Adjuntos**: [[bi:paperclip]] **Archivo** para mandar fotos, documentos o videos, y [[bi:mic-fill]] **Audio** para grabar un mensaje de voz (tocá [[bi:stop-fill]] para terminar).
   - [[bi:fonts]] **Tono**: reescribe lo que escribiste en otro tono (**Formal**, **Cordial**, más corto, **Más amable**) o lo traduce a inglés o portugués.
   - [[bi:clock-history]] **Programar**: elegí fecha y hora y tocá **Programar** para que el mensaje salga solo. Los programados se ven abajo y se cancelan con [[bi:x-lg]].
   - [[bi:journal-text]] **Nota**: una nota interna (ver **Notas internas**).
@@ -85,6 +85,10 @@ Al pasar el mouse por un mensaje aparecen botones chicos al costado:
 - En las respuestas del asistente de IA: [[bi:hand-thumbs-up]] **Esta respuesta del asistente estuvo bien** y [[bi:mortarboard]] **Enseñarle al asistente** (qué tendría que haber respondido).
 
 En fotos, audios y archivos: [[bi:download]] los descarga, [[bi:arrows-fullscreen]] muestra el video en grande y [[bi:star]] guarda un sticker en favoritos. Si el cliente comparte un contacto, [[bi:person-plus-fill]] **Agendar** lo guarda.
+
+## Pasar un audio a texto
+
+Debajo de un audio de la charla, tocá [[bi:text-paragraph]] **Transcribir**. La IA lo pasa a texto y queda guardado debajo del audio, en **Transcripción**. Lo ve solo tu equipo: el cliente no lo recibe.
 
 ## Respuestas rápidas
 

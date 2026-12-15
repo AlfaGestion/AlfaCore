@@ -35,7 +35,7 @@
 <section class="landing-features">
     <div class="landing-features__inner">
         <div class="landing-modulos-grid">
-            @foreach (var modulo in LandingContenidoCatalogo.Todos.Where(m => !_suspendidos.Contains(m.Slug)))
+            @foreach (var modulo in LandingContenidoCatalogo.Todos.Where(m => !_suspendidos.Contains(m.Slug) && (!m.PublicarSoloConPlanes || _planesPorModulo.ContainsKey(m.Codigo))))
             {
                 <a href="@($"/landing/{modulo.Slug}")" class="landing-modulo-card">
                     <span class="landing-modulo-card__icon"><i class="bi @modulo.Icono"></i></span>

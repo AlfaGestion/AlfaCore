@@ -15,6 +15,11 @@ public static class StockComprobanteReglas
     /// <summary>TA_CONFIGURACION: SI = la Carga de ventas / de compras también descarga los insumos de la fórmula (PE). Por defecto NO.</summary>
     public const string ClaveInsumosCargaVentas = "STOCK_INSUMOS_CARGA_VENTAS";
     public const string ClaveInsumosCargaCompras = "STOCK_INSUMOS_CARGA_COMPRAS";
+    /// <summary>
+    /// TA_CONFIGURACION: códigos de rubro (separados por coma) de los combos/packs que se arman al vender. Un combo descarga sus
+    /// componentes en el PE y no deja stock propio (si no, quedaría negativo); la estadística de ventas suma esos componentes.
+    /// </summary>
+    public const string ClaveCombosRubros = "COMBOS-RUBROS";
     public const string CircuitoVentas = "VENTAS";
     public const string CircuitoCompras = "COMPRAS";
     public const string ClaveDepositoDefault = "DEPOSITODEFAULT";

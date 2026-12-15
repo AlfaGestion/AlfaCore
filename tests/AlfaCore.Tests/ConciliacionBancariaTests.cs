@@ -186,7 +186,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task AliasYPropuestasHistoricasResuelvenRazonSocialDesdeVistaOficial()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         await using var cn=new SqlConnection(connection);await cn.OpenAsync();
         using var tx=cn.BeginTransaction();
         var repo=new AlfaCore.ConciliacionBancaria.Infrastructure.ConciliacionRepository(cn,tx);
@@ -209,7 +209,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
         var builder=new SqlConnectionStringBuilder(connection);
-        Assert.Equal("ALFANET2007_PRUEBAS",builder.InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",builder.InitialCatalog);
         await using var cn=new SqlConnection(connection);await cn.OpenAsync();
         using var runtime=new CargaComprobantesArcaRuntime();
         var sesion=new SessionDto();
@@ -397,7 +397,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task CobranzaBancoRetencionParcialIdempotenciaYRollback()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime(); var sesion=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch {"GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null});
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name switch {"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null});
@@ -553,7 +553,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task ReclasificacionPersisteSinCambiarReglasYRegeneraSoloElMovimientoCorregido()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var sesion=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null});
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null});
@@ -594,7 +594,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task ContextoConsultaFechasSaldosConceptosYOrigenDePropuestasReales()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var sesion=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null});
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null});
@@ -615,7 +615,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task CuentaCorrienteIncluyeCbLegacyContrapartidasAplicacionYSaldosCompletos()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var sesion=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null});
         var username="Alberto";
@@ -711,6 +711,8 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
         var services=new ServiceCollection();services.AddLogging();
         services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);services.AddSingleton(runtime.Events);
         services.AddSingleton(new CobranzasService(sessions,users,permissions,runtime.Events));
+        services.AddSingleton(new OrdenPagoService(sessions,users,permissions,runtime.Events));
+        services.AddSingleton(new AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos());
         services.AddSingleton<IPageHeaderService,PageHeaderService>();services.AddSingleton<IAppUiOperationService,AppUiOperationService>();
         services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton<IRouteContextService,RouteContextService>();
@@ -892,7 +894,7 @@ public sealed class ConciliacionBancariaTests(ITestOutputHelper output)
     public async Task FiltrosBusquedaYOrdenSeAplicanAntesDePaginarYCompartenConteo()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var sesion=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch { "GetConnectionString"=>connection,"GetActiveSession"=>sesion,_=>null });
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name switch { "get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"PRUEBA_CONCILIACION_FILTROS",_=>null });
@@ -985,6 +987,6 @@ public sealed class ConciliacionSqlFactAttribute:FactAttribute
 {
     public ConciliacionSqlFactAttribute()
     {
-        if(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL"))) Skip="Requiere CONCILIACION_TEST_SQL sobre ALFANET2007_PRUEBAS.";
+        if(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL"))) Skip="Requiere CONCILIACION_TEST_SQL sobre ALFANET2007_PRUEBA.";
     }
 }

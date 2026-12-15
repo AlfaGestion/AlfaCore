@@ -91,8 +91,8 @@ WHERE Menu = N'ALFA'
 -- D6000 → Dashboard de Ventas (antes workspace bajo D60)
 -- El Punto de venta (D6054) se mueve directamente bajo D60
 UPDATE dbo.ALFACORE_MENU_WEB
-SET RutaWeb    = N'/ventas',
-    Componente = N'VentasComprobantes',
+SET RutaWeb    = N'/ventas-dashboard', -- 2026-12-15: antes /ventas, que redirige al Punto de Venta
+    Componente = N'Ventas',
     NombreWeb  = N'Dashboard de Ventas',
     DescripcionWeb = N'Dashboard de ventas y acceso a comprobantes comerciales del circuito.',
     PadreClave = N'DTABLEROS',

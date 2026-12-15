@@ -106,7 +106,7 @@ public sealed class CobranzaMultipleTests
     public async Task UnReciboCancelaDosFacturasConRetencionEsIdempotenteYRevierteTodo()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var session=new SessionDto();
         var sessions=Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>session,_=>null});
         var users=Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null});
@@ -181,7 +181,7 @@ public sealed class CobranzaMultipleTests
     public async Task AjustesCancelanFacturaBalanceanYRecuerdanCuentaSoloEnTransaccionDeEnsayo()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var session=new SessionDto();
         var service=new CobranzasService(Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>session,_=>null}),
             Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null}),
@@ -247,7 +247,7 @@ public sealed class CobranzaMultipleTests
     public async Task BusquedaDePagadoresSoloConsultaPendientesAutorizadosHastaFechaDelBanco()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var session=new SessionDto();
         var service=new CobranzasService(Proxy<ISessionService>((m,_)=>m.Name switch{"GetConnectionString"=>connection,"GetActiveSession"=>session,_=>null}),
             Proxy<IAppUserSessionService>((m,_)=>m.Name switch{"get_IsAuthenticated"=>true,"IsAuthorizedForSession"=>true,"GetCurrentUserName"=>"Alberto",_=>null}),

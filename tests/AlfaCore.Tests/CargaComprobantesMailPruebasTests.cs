@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Ensayo explícito contra ALFANET2007_PRUEBAS del mail de comprobantes: lee la configuración del VB6,
+/// Ensayo explícito contra ALFANET2007_PRUEBA del mail de comprobantes: lee la configuración del VB6,
 /// arma destinatarios/asunto/mensaje de la última factura y, sin cuenta de correo cargada, confirma que el
 /// envío informa qué falta en lugar de fallar. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class CargaComprobantesMailPruebasTests(ITestOutputHelper output)
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var factura = await cn.QueryFirstAsync<(string Tc, string Id)>("""
             SELECT TOP (1) LTRIM(RTRIM(TC)), LTRIM(RTRIM(IDCOMPROBANTE)) FROM V_MV_CPTE
             WHERE TC IN ('FC','FP') AND ISNULL(ANULADA,0) = 0 ORDER BY FECHAHORA_GRABACION DESC, IDCOMPROBANTE DESC;

@@ -245,7 +245,7 @@ public sealed class StockMovimientosService(
         if (!ctx.AdminCentral && unidad != ctx.UnidadNegocio)
             throw new CargaComprobantesReglaException("La unidad de negocio no pertenece al usuario actual.");
         if (!ctx.Publico.UnidadesNegocio.Any(u => u.Codigo == unidad)) throw new CargaComprobantesReglaException("Elegí la unidad de negocio.");
-        var tipo = TipoPara(ctx, tc, unidad) ?? throw new CargaComprobantesReglaException($"El comprobante {tc} no está configurado en Stock para la unidad {unidad}.");
+        var tipo = StockMovimientosCalculo.TipoPara(ctx.Publico.Tipos, tc, unidad) ?? throw new CargaComprobantesReglaException($"El comprobante {tc} no está configurado en Stock para la unidad {unidad}.");
 
         var fecha = b.Fecha.Date;
         ValidarFecha(ctx, fecha);
@@ -553,10 +553,6 @@ public sealed class StockMovimientosService(
 
     // ---------------------------------------------------------------- Validaciones comunes
 
-    private static StockMovimientoTipo? TipoPara(Contexto ctx, string tc, string unidad)
-        => ctx.Publico.Tipos.Where(t => t.Tc == tc && (t.UnidadNegocio.Length == 0 || t.UnidadNegocio == unidad))
-            .OrderBy(t => t.UnidadNegocio == unidad ? 0 : 1).FirstOrDefault();
-
     private static void ValidarFecha(Contexto ctx, DateTime fecha, string prefijo = "La fecha")
     {
         var c = ctx.Publico;
@@ -631,14 +627,17 @@ public sealed class StockMovimientosService(
             CierreStock = Fecha(cfg, "CIERRESTOCK"), OperativaDesde = Fecha(cfg, "FECHAOPERDESDE"), OperativaHasta = Fecha(cfg, "FECHAOPERHASTA"),
             UsaPerecederos = Si(cfg, "USAPERECEDEROS")
         };
-        publico.Tipos = (await cn.QueryAsync<StockMovimientoTipo>(Cmd($"""
+        var consultaTipos = Cmd($"""
             SELECT LTRIM(RTRIM(CODIGO)) Tc, LTRIM(RTRIM(ISNULL(DESCRIPCION,''))) Descripcion, ISNULL(LTRIM(RTRIM(UNEGOCIO)),'') UnidadNegocio,
                 UPPER(LTRIM(RTRIM(ISNULL(ES,'')))) Es, {(esquema.CpteDeposito ? "ISNULL(LTRIM(RTRIM(IdDeposito)),'')" : "''")} IdDeposito
             FROM dbo.V_TA_CPTE
             WHERE UPPER(LTRIM(RTRIM(SISTEMA)))='STOCK' AND LTRIM(RTRIM(CODIGO)) IN @Tipos
               AND (@Admin=1 OR ISNULL(LTRIM(RTRIM(UNEGOCIO)),'') IN ('',@Unidad))
             ORDER BY CODIGO, Talonario;
-            """, new { Tipos = StockMovimientosCalculo.Tipos.ToArray(), unidadFiltro.Admin, unidadFiltro.Unidad }, null, ct))).ToList();
+            """, new { Tipos = StockMovimientosCalculo.Tipos.ToArray(), unidadFiltro.Admin, unidadFiltro.Unidad }, null, ct);
+        publico.Tipos = (await cn.QueryAsync<StockMovimientoTipo>(consultaTipos)).ToList();
+        if (await AsegurarTiposBasicosAsync(cn, publico.Tipos, ct))
+            publico.Tipos = (await cn.QueryAsync<StockMovimientoTipo>(consultaTipos)).ToList();
         publico.UnidadesNegocio = (await cn.QueryAsync<CargaComprobantesOpcionFiltro>(Cmd("""
             SELECT LTRIM(RTRIM(Codigo)) Codigo, LTRIM(RTRIM(Descripcion)) Descripcion FROM dbo.V_TA_UnidadNegocio
             WHERE @Admin=1 OR LTRIM(RTRIM(Codigo))=@Unidad ORDER BY Codigo;
@@ -666,6 +665,22 @@ public sealed class StockMovimientosService(
             HayInsumos = esquema.Insumos, HayControlComprobantes = esquema.Control, HayAcciones = esquema.Acciones,
             HayAplicacion = esquema.Aplicacion, HayInventarios = esquema.Inventarios, HayViaje = esquema.Viaje
         };
+    }
+
+    /// <summary>
+    /// El ingreso (IR) y la salida (VS) tienen que estar siempre: si el código no existe en la tabla de comprobantes se da de
+    /// alta general (todas las unidades). Si ya existe, aunque sea de otra forma, no se toca. Devuelve si agregó alguno.
+    /// </summary>
+    private async Task<bool> AsegurarTiposBasicosAsync(SqlConnection cn, IReadOnlyList<StockMovimientoTipo> tipos, CancellationToken ct)
+    {
+        var agregados = new List<string>();
+        foreach (var t in StockMovimientosCalculo.TiposBasicos.Where(b => tipos.All(x => x.Tc != b.Tc)))
+            if (await cn.ExecuteScalarAsync<int>(Cmd(StockMovimientosCalculo.SqlAltaTipoBasico, new { t.Tc, t.Descripcion, t.Es }, null, ct)) == 1)
+                agregados.Add(t.Tc);
+        if (agregados.Count == 0) return false;
+        await events.LogAuditAsync(Modulo, "AltaComprobante", "V_TA_CPTE", string.Join(",", agregados),
+            $"Se dio de alta en la tabla de comprobantes: {string.Join(", ", agregados)} (no existía).", new { Comprobantes = agregados }, ct);
+        return true;
     }
 
     // FMT_VALIDA_DEPOSITO acepta el depósito de la unidad del usuario o uno compartido.

@@ -168,7 +168,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
 - Propósito: configuración de la burbuja del Asistente Alfa y "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo).
-- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-15-041__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-15-090__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
 - Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto.
 
 ### AsistenteBurbuja
@@ -935,7 +935,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/StockMovimientosService.cs`
-- Propósito: valida, calcula y graba movimientos de stock en `V_MV_STOCK` como el legacy (sin cabecera), numera con `V_TA_CPTE` (SISTEMA='Stock') y deja `V_MV_CPTEACCIONES`/`V_MV_CTROL_CPTE`.
+- Propósito: valida, calcula y graba movimientos de stock en `V_MV_STOCK` como el legacy (sin cabecera), numera con `V_TA_CPTE` (SISTEMA='Stock') y deja `V_MV_CPTEACCIONES`/`V_MV_CTROL_CPTE`. El talonario se elige con `StockMovimientosCalculo.TipoPara` (el de la unidad o el general, sin unidad) y, si `IR` o `VS` no existen en `V_TA_CPTE`, se dan de alta al leer el contexto.
 - Datos que usa: `V_MV_STOCK`, `V_TA_CPTE`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `S_TA_EQUIV` (vía `CargaComprobantesUnidades`), `TA_CONFIGURACION`, `ALFACORE_STOCK_MOV_OPERACION`.
 - Observaciones: AJP/SI graban la diferencia contra el saldo a la fecha (hasta ese día inclusive, sin el propio comprobante) y rechazan si el saldo cambió desde el cálculo; TR graba salida y entrada en el mismo comprobante; anular marca `Anulado=1`. Rechaza lotes/series/talle, insumos en IR/VS/TR, asientos de stock y depósitos de otra empresa (quedan en Alfa Gestión).
 
@@ -951,7 +951,7 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Pages/StockReportes.razor`
-- Propósito: reportes de stock (port de V_Cons_Ficha_Stock): saldos a una fecha en unidades y bultos (o con depósitos en columnas), movimientos del período, ficha con saldo inicial y acumulado, y perecederos por vencimiento.
+- Propósito: reportes de stock (port de V_Cons_Ficha_Stock): saldos a una fecha en unidades y bultos (o con depósitos en columnas), movimientos del período, ficha con saldo inicial y acumulado, perecederos por vencimiento, y **Consumo vs mínimo** (consumo del período contra el stock mínimo, con mínimo y máximo editables).
 - Datos que usa: `IStockReportesService`, `ArticuloStockBuscadorDialog` (F5 en la ficha). Filtros en el Smart Search del header y paginador en el Context Toolbar.
 - Observaciones: menú web `D80-RPTSTOCK`; `?tipo=`, `?articulo=` y `?deposito=` abren directo; doble clic en un renglón abre la ficha. Excel por solapa completa.
 
@@ -959,9 +959,9 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/StockReportesService.cs`
-- Propósito: consultas de solo lectura de saldos, período, ficha y perecederos, y exportación a Excel (ClosedXML).
-- Datos que usa: `V_MV_STOCK` (no anulado, `SUM(CantidadUD)`), `V_MA_ARTICULOS`, `V_TA_RUBROS`, `V_TA_FAMILIAS`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MV_CPTE`, `MA_CUENTAS`, `S_TA_EQUIV`, `TA_CONFIGURACION` (`UNIDADDEMEDIDA_BL`, `UsaPerecederos`).
-- Observaciones: saldo a fecha = movimientos hasta ese día inclusive; bultos por equivalencia del artículo y, sin equivalencia, suma de `CANT_BL`. Perecederos: vencimiento del `NroLote` yyyymmdd o fecha de ingreso + `Largo` (estimado).
+- Propósito: consultas de saldos, período, ficha, perecederos y consumo vs mínimo, exportación a Excel (ClosedXML) y `GuardarMinimosAsync` (único que escribe: `PUNTOPEDIDO`/`PUNTOMAXIMO`, con permiso D010115).
+- Datos que usa: `V_MV_STOCK` (no anulado, `SUM(CantidadUD)`), `V_MA_ARTICULOS`, `V_TA_RUBROS`, `V_TA_FAMILIAS`, `V_TA_DEPOSITO`, `V_TA_MotivoStock`, `V_MV_CPTE`, `MA_CUENTAS`, `S_TA_EQUIV`, `TA_CONFIGURACION` (`UNIDADDEMEDIDA_BL`, `UsaPerecederos`, `STOCK_DIAS_COBERTURA_MINIMO`), `V_TA_CPTE`.
+- Observaciones: Consumo vs mínimo = salidas de comprobantes del sistema Ventas más partes de consumo `PE`, netas de devoluciones; mínimo sugerido = promedio diario por los días de cobertura (script `2026-12-11-003`); `PUNTOPEDIDO` es entero. Saldo a fecha = movimientos hasta ese día inclusive; bultos por equivalencia del artículo y, sin equivalencia, suma de `CANT_BL`. Perecederos: vencimiento del `NroLote` yyyymmdd o fecha de ingreso + `Largo` (estimado).
 
 ### StockReportesCalculo
 
@@ -970,6 +970,135 @@ Criterio aplicado:
 - Propósito: reparto del stock de un perecedero entre sus ingresos más nuevos, estado del vencimiento y saldo acumulado de la ficha.
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/StockReportesTests.cs`.
+
+### VentasPedidos
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/VentasPedidos.razor`
+- Propósito: tablero de notas de pedido por estado de producción (Atrasado, Nuevo, Planificado, En producción, Listo), con panel de detalle, cambio de estado e historial.
+- Datos que usa: `IPedidosTableroService`.
+- Observaciones: menú web `D60-PEDIDOS` (`/ventas/pedidos`); fase 2 de `docs/produccion/PLAN.md`.
+
+### PedidosTableroService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidosTableroService.cs`
+- Propósito: lista las NP con sus líneas, seña y estado, y guarda el estado de producción (`CambiarEstadoAsync`, único que escribe).
+- Datos que usa: `V_MV_CPTE` (TC `NP`), `V_MV_CPTEINSUMOS`, `V_MA_ARTICULOS`, `NotaPedidoAnticipo`, `PROD_PEDIDO_ESTADO` (script `2026-12-11-004`).
+- Observaciones: no modifica el comprobante; Entregado = `FINALIZADA`, Anulado = `ANULADA`; tope de 300 pedidos por consulta.
+
+### PedidosTableroCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidosTableroCalculo.cs`
+- Propósito: estado visible del pedido (incluye Atrasado), estados que se pueden fijar a mano y orden de columnas.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/PedidosTableroCalculoTests.cs`.
+
+### StockPlanProduccion
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockPlanProduccion.razor`
+- Propósito: plan de producción por fecha: pedidos, venta esperada, mínimo, stock y OP pendientes por artículo de producción, cantidad a producir editable y materias primas necesarias.
+- Datos que usa: `IProduccionPlanService`.
+- Observaciones: menú web `D80-PRODPLAN`; fase 3 de `docs/produccion/PLAN.md`; todavía no genera OP.
+
+### ProduccionPlanService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionPlanService.cs`
+- Propósito: calcula el plan y las materias primas; `GuardarArticulosAsync` (único que escribe) graba tanda y sector.
+- Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`).
+- Observaciones: update `2026-12-11-005`; un pack (artículo con fórmula y sin marca de producción) se reconoce por su fórmula, no por el rubro.
+
+### ProduccionPlanCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionPlanCalculo.cs`
+- Propósito: necesidad, redondeo a tanda, venta esperada, conversión de unidades (`Convertir`) y materias primas abriendo fórmulas de varios niveles (`AbrirFormulas`). `ExplotarDemanda` baja la demanda de pack a receta y de receta a receta (pack → pizza → prepizza) descontando stock y OP en cada nivel.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs` y `ProduccionPackRecetasTests.cs`.
+
+### StockOrdenesProduccion
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockOrdenesProduccion.razor`
+- Propósito: lista y detalle de órdenes de producción; iniciar, confirmar con la cantidad real y anular.
+- Datos que usa: `IProduccionOpService`.
+- Observaciones: menú web `D80-PRODOP`; las órdenes se generan desde el Plan de producción (fase 4 de `docs/produccion/PLAN.md`).
+
+### ProduccionOpService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionOpService.cs`
+- Fase 6: `RendimientoAsync` (planificado vs real por artículo, órdenes confirmadas); `ProduccionOpCalculo.PorcentajeDiferencia` y `TextoFaltantes`.
+- Propósito: crea órdenes desde el plan y las gestiona; al confirmar graba ingreso (`IR`) y, opcional, salida de insumos (`VS`) con `IStockMovimientosService`.
+- Datos que usa: `PROD_OP`, `PROD_OP_LINEA`, `V_MA_INSUMOS`, `V_MA_ARTICULOS`, `V_MV_STOCK`, `TA_CONFIGURACION` (`PROD_DESCUENTA_INSUMOS`).
+- Observaciones: update `2026-12-11-006`; operación de stock fija por orden (reintento sin duplicar); no usa el comprobante `OP` del legacy.
+
+### ProduccionOpCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionOpCalculo.cs`
+- Propósito: transiciones de estado, cantidad a confirmar y operación determinística del motor de stock.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionOpCalculoTests.cs`.
+
+### StockObrador
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockObrador.razor`
+- Propósito: vista para tablet de la cocina: órdenes de producción abiertas con botones grandes (empezar, ajustar cantidad, terminar).
+- Datos que usa: `IProduccionOpService`.
+- Observaciones: `/stock/obrador`; permiso `D80-PRODOP`; fase 5 de `docs/produccion/PLAN.md`.
+
+### ProduccionSectorService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionSectorService.cs`
+- Propósito: sectores de producción (lista, sector por rubro y excepción por artículo) para el plan, el tablero de pedidos y la fórmula.
+- Datos que usa: `TA_CONFIGURACION` (`PROD_SECTORES`, `COMBOS-RUBROS`), `PROD_RUBRO_SECTOR`, `PROD_ARTICULO`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `v_ta_rubros`.
+- Observaciones: update `2026-12-12-001`; el sector del artículo manda sobre el del rubro.
+
+### ProduccionSectorCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionSectorCalculo.cs`
+- Propósito: lee la lista de sectores y resuelve el sector que vale para un artículo.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionSectorCalculoTests.cs`.
+
+### ProduccionSectoresPanel
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/ProduccionSectoresPanel.razor`
+- Propósito: configurar la lista de sectores y el sector de cada rubro desde el Plan de producción.
+- Datos que usa: `IProduccionSectorService`.
+- Observaciones: guardar requiere el permiso `D80-PRODPLAN`.
+
+### ProduccionVinculoCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionVinculoCalculo.cs`
+- Propósito: reparte stock y órdenes entre pedidos, y calcula el estado y el avance de cada pedido.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionVinculoCalculoTests.cs`.
+
+### ProduccionVinculos
+
+- Tipo: Repository
+- Ubicación: `src/AlfaCore/Services/ProduccionVinculos.cs`
+- Propósito: lee y graba el vínculo órdenes ↔ pedidos y actualiza el estado de los pedidos.
+- Datos que usa: `PROD_OP_PEDIDO`, `PROD_OP`, `PROD_OP_LINEA`, `PROD_PEDIDO_ESTADO`, `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MV_STOCK`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`.
+- Observaciones: update `2026-12-12-003`; lo usan `ProduccionOpService` y `PedidosTableroService`.
+
+### PedidoListoAvisoService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoListoAvisoService.cs`
+- Propósito: avisa por WhatsApp (plantilla aprobada) que el pedido está listo; nunca lanza, devuelve el texto del resultado.
+- Datos que usa: `IConversacionesService`, `IConversacionesConfigService`, `TA_CONFIGURACION` (`PROD_AVISO_LISTO_WHATSAPP`, `PROD_WA_LISTO_*`).
+- Observaciones: apagado por defecto; update `2026-12-11-007`; lo llama `PedidosTableroService` al pasar a Listo.
 
 ### ArticuloStockBuscadorDialog
 

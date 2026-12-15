@@ -1,0 +1,88 @@
+@page "/conector-ia/guia"
+@layout AlfaCore.Components.Layout.PublicLayout
+@inject IConfiguration Configuration
+
+@* Guía pública para conectar el Conector IA a ChatGPT o Claude. Es la misma que está en el manual de
+   Consultas IA (manual_consultas_ia.md), pero sin pedir login: la leen quienes recién contrataron. *@
+
+<PageTitle>Cómo conectar el Conector IA | AlfaNet</PageTitle>
+<HeadContent>
+    <link rel="stylesheet" href="/css/landing.css?v=20261130b" />
+    <meta name="robots" content="noindex" />
+</HeadContent>
+
+<header class="venta-topnav landing-topnav">
+    <div class="venta-topnav__inner">
+        <a href="/landing/conector-ia" class="venta-topnav__brand">
+            <img src="/logos/Logo.png" alt="" />
+            <span>AlfaNet</span>
+        </a>
+    </div>
+</header>
+
+<section class="landing-faq">
+    <div class="landing-faq__inner" style="max-width:760px;margin:0 auto;padding:32px 16px;">
+        <h1>Cómo conectar el Conector IA</h1>
+        <p>
+            Con el conector hacés preguntas sobre ventas, compras, clientes, proveedores y stock desde tu propia cuenta de
+            ChatGPT o de Claude. No se instala nada en la computadora y el acceso es de <strong>solo lectura</strong>.
+        </p>
+
+        <h2>Antes de empezar</h2>
+        <ul>
+            <li>Que ALFA NET haya habilitado tu base y tu correo (te avisamos cuando esté listo).</li>
+            <li>Una cuenta de ChatGPT o de Claude cuyo plan permita agregar conectores propios.</li>
+            <li>Hacer la conexión desde el navegador de una computadora.</li>
+        </ul>
+
+        <h2>Los datos del conector</h2>
+        <p>No te van a pedir claves de SQL ni datos del servidor de tu empresa.</p>
+        <ul>
+            <li><strong>Nombre:</strong> AlfaCore IA</li>
+            <li><strong>Dirección del servidor:</strong> <code>@UrlMcp</code></li>
+            <li><strong>Autenticación:</strong> OAuth</li>
+        </ul>
+
+        <h2>Conectar con Claude</h2>
+        <ol>
+            <li>Entrá en <strong>claude.ai</strong> e iniciá sesión.</li>
+            <li>En la configuración, abrí <strong>Conectores</strong> y agregá un <strong>conector personalizado</strong> con el nombre y la dirección del servidor.</li>
+            <li>Identificate en AlfaCore (ver más abajo).</li>
+            <li>En cada chat, revisá en el menú de herramientas que <strong>AlfaCore IA</strong> esté activado. Si no lo está, Claude contesta sin consultar tus datos.</li>
+        </ol>
+
+        <h2>Conectar con ChatGPT</h2>
+        <ol>
+            <li>Entrá en <strong>chatgpt.com</strong> e iniciá sesión. Si tenés varios espacios de trabajo, elegí el de tu empresa.</li>
+            <li>En el menú, abrí <strong>Complementos</strong> (Plugins), tocá <strong>+</strong> y elegí <strong>Agregar servidor MCP personalizado</strong>.</li>
+            <li>Completá el nombre, la dirección del servidor y la autenticación <strong>OAuth</strong>. Los campos avanzados quedan vacíos.</li>
+            <li>Aceptá la advertencia y tocá <strong>Crear como complemento</strong>.</li>
+            <li>Identificate en AlfaCore (ver más abajo) y terminá de instalar el complemento.</li>
+            <li>En un chat nuevo escribí <strong>@@</strong>, elegí <strong>AlfaCore IA</strong> y hacé tu pregunta.</li>
+        </ol>
+
+        <h2>Identificarte en AlfaCore</h2>
+        <ol>
+            <li>En la pantalla de AlfaCore que se abre, escribí tu correo autorizado y pedí el código.</li>
+            <li>Copiá el código de seis dígitos que te llega por mail y escribilo. Vence a los 10 minutos.</li>
+            <li>Si tenés acceso a varias empresas, elegí cuál querés consultar y completá la autorización.</li>
+        </ol>
+        <p>Si el código no llega, mirá en correo no deseado. Si tu correo no está autorizado o el problema sigue, escribinos.</p>
+
+        <h2>Preguntas para empezar</h2>
+        <ul>
+            <li>«¿Cuánto vendí este mes?»</li>
+            <li>«¿Cuáles son mis 10 mejores clientes?»</li>
+            <li>«¿Cuánto me deben mis clientes?»</li>
+            <li>«¿Qué productos tienen stock crítico?»</li>
+            <li>«Compará las ventas de este mes con las del anterior.»</li>
+        </ul>
+        <p>Los nombres de los menús de ChatGPT y de Claude pueden cambiar. Revisá los resultados importantes antes de tomar decisiones.</p>
+    </div>
+</section>
+
+@code {
+    private string UrlMcp => string.IsNullOrWhiteSpace(Configuration["Mcp:UrlPublica"])
+        ? "https://ia.alfanet.com.ar/mcp"
+        : Configuration["Mcp:UrlPublica"]!.Trim();
+}

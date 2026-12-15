@@ -12,6 +12,8 @@ public static class ConsultasIaClaves
     /// explícita también para los clientes legacy. Mientras no exista en Modulos, Asistente IA no se bloquea.
     /// </summary>
     public const string CodigoModuloCentral = "CONSULTAS_IA";
+    /// <summary>Conector para ChatGPT / Claude (servidor MCP). Repetido en AlfaCore.Mcp (SqlAccesoStore.ModuloConector).</summary>
+    public const string CodigoModuloConector = "CONECTOR_IA";
 
     /// <summary>TA_CONFIGURACION de la base: cuándo y quién pidió la prueba ("aaaa-MM-dd HH:mm|usuario").</summary>
     public const string PedidoPrueba = "CONSULTAS_IA_PEDIDO_PRUEBA";

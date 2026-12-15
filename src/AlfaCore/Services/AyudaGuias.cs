@@ -185,7 +185,8 @@ public static class AyudaGuias
             new("Tocá la solapa «Acceso».",Etiqueta:"Acceso"),
             new("Escribí la nueva contraseña (hasta 13 caracteres).",Etiqueta:"Contraseña",Opcional:true),
             new("Escribila otra vez, igual.",Etiqueta:"Confirmación de contraseña",Opcional:true),
-            new("Tocá «Guardar», arriba. La próxima vez que entre, usa la nueva.",Selector:"[data-ayuda='guardar']")]),
+            new("Tocá «Guardar», arriba.",Selector:"[data-ayuda='guardar']"),
+            new("¡Listo! La próxima vez que entre, usa la nueva contraseña.")]),
         // Antes de guiar pregunta (AyudaEntrevistas "whatsapp"): todos llegan acá con WhatsApp Business ya en el celular.
         new AyudaGuia("whatsapp","Conectar WhatsApp","conversaciones","vincular-whatsapp-business-a-alfacore",
             "/conversaciones/configuracion?seccion=canales&subseccion=whatsapp-api",[

@@ -16,7 +16,7 @@ public sealed class OrdenPagoSqlFactAttribute : FactAttribute
     public OrdenPagoSqlFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ORDENPAGO_TEST_SQL")))
-            Skip = "Requiere ORDENPAGO_TEST_SQL sobre ALFANET_DEMO o ALFANET2007_PRUEBAS.";
+            Skip = "Requiere ORDENPAGO_TEST_SQL sobre ALFANET_DEMO o ALFANET2007_PRUEBA.";
     }
 }
 
@@ -115,7 +115,7 @@ public sealed class OrdenPagoTests(ITestOutputHelper output)
     private static (OrdenPagoService Service, string Connection) Servicio(string usuario)
     {
         var connection = Environment.GetEnvironmentVariable("ORDENPAGO_TEST_SQL")!;
-        Assert.Contains(new SqlConnectionStringBuilder(connection).InitialCatalog, new[] { "ALFANET_DEMO", "ALFANET2007_PRUEBAS", "PRUEBAS02122025" });
+        Assert.Contains(new SqlConnectionStringBuilder(connection).InitialCatalog, new[] { "ALFANET_DEMO", "ALFANET2007_PRUEBA", "PRUEBAS02122025" });
         using var runtime = new CargaComprobantesArcaRuntime(); var sesion = new SessionDto();
         var sessions = Proxy<ISessionService>((m, _) => m.Name switch { "GetConnectionString" => connection, "GetActiveSession" => sesion, _ => null });
         var users = Proxy<IAppUserSessionService>((m, _) => m.Name switch { "get_IsAuthenticated" => true, "IsAuthorizedForSession" => true, "GetCurrentUserName" => usuario, _ => null });

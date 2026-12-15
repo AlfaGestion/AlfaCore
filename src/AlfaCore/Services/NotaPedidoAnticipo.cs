@@ -90,6 +90,35 @@ public static class NotaPedidoAnticipo
         return resumen.TotalAnticipos > 0m ? resumen : null;
     }
 
+    /// <summary>
+    /// Total de anticipos de varios pedidos (por ID de la NP) en una sola consulta, con las mismas reglas que
+    /// <see cref="LeerAsync"/>. Para listados: pedirlos de a uno repite la lectura de cobranzas de cada cuenta.
+    /// Los pedidos sin anticipos no figuran en el resultado.
+    /// </summary>
+    public static async Task<Dictionary<int, decimal>> TotalesAsync(SqlConnection cn, IReadOnlyCollection<int> idsPedido, CancellationToken ct = default)
+    {
+        if (idsPedido.Count == 0) return [];
+        var filas = await cn.QueryAsync<(int Id, decimal Total)>(new CommandDefinition("""
+            SELECT x.Id, CONVERT(decimal(18,2), SUM(x.Importe))
+            FROM (
+                SELECT n.ID AS Id, c.ID AS IdCobranza, ISNULL(c.IMPORTE, 0) AS Importe
+                FROM dbo.V_MV_CPTE n
+                INNER JOIN dbo.V_MV_CPTE c ON c.CUENTA = n.CUENTA AND c.PRVENTA = n.IDCOMPROBANTE
+                WHERE n.ID IN @Ids AND c.TC IN ('CB', 'CBCT', 'CBFP') AND ISNULL(c.ANULADA, 0) = 0
+                  AND c.FECHA >= DATEADD(day, -@DiasAtras, n.FECHA)
+                UNION
+                SELECT n.ID, c.ID, ISNULL(c.IMPORTE, 0)
+                FROM dbo.V_MV_CPTE n
+                INNER JOIN dbo.V_MV_CPTE c ON c.CUENTA = n.CUENTA
+                    AND CONVERT(nvarchar(200), c.OBSERVACIONES) = N'Cob.NP ' + LTRIM(RTRIM(n.IDCOMPROBANTE))
+                WHERE n.ID IN @Ids AND c.TC IN ('CB', 'CBCT', 'CBFP') AND ISNULL(c.ANULADA, 0) = 0
+                  AND c.FECHA >= DATEADD(day, -@DiasAtras, n.FECHA)
+            ) x
+            GROUP BY x.Id;
+            """, new { Ids = idsPedido, DiasAtras = DiasAtrasCobranzas }, commandTimeout: 60, cancellationToken: ct));
+        return filas.ToDictionary(x => x.Id, x => x.Total);
+    }
+
     /// <param name="incluirEntrega">false cuando la salida ya imprime retiro, domicilio y observaciones.</param>
     public static string Html(NotaPedidoAnticipoResumen r, bool incluirEntrega = true)
     {

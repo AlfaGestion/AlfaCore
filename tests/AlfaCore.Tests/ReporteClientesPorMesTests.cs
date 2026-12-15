@@ -74,7 +74,7 @@ public sealed class ReporteClientesPorMesTests
     }
 }
 
-/// <summary>Ensayo explícito contra ALFANET2007_PRUEBAS (solo lectura). Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
+/// <summary>Ensayo explícito contra ALFANET2007_PRUEBA (solo lectura). Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class ReporteClientesPorMesPruebasTests(ITestOutputHelper output)
 {
@@ -84,7 +84,7 @@ public sealed class ReporteClientesPorMesPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };

@@ -134,13 +134,15 @@ internal static class ConciliacionGastosBancarios
 
     private static bool Pendiente(ConciliacionFilaBanco m)=>!m.ConciliacionId.HasValue&&!EstadosRegistrados.Contains(m.Registracion);
 
-    public static ConciliacionGastosCalculo Calcular(IEnumerable<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config,decimal tolerancia)
+    /// <param name="forzados">Concepto elegido a mano por movimiento; prevalece sobre el reconocimiento por texto.</param>
+    public static ConciliacionGastosCalculo Calcular(IEnumerable<ConciliacionFilaBanco> movimientos,ConciliacionGastosConfig config,decimal tolerancia,
+        IReadOnlyDictionary<long,string>? forzados=null)
     {
         var errores=new List<string>();var avisos=new List<string>();var incluidos=new List<ConciliacionGastosMovimiento>();
         int conciliados=0,devoluciones=0;decimal devuelto=0;
         foreach(var m in movimientos.OrderBy(m=>m.Id))
         {
-            var clave=Clasificar(m.Detalle,config);
+            var clave=forzados?.GetValueOrDefault(m.Id) ?? Clasificar(m.Detalle,config);
             if(clave is null)continue;
             if(m.ConciliacionId.HasValue||EstadosRegistrados.Contains(m.Registracion)){conciliados++;continue;}
             // Una devolución (crédito) descuenta del concepto: el importe neto es el que informa el resumen del banco.

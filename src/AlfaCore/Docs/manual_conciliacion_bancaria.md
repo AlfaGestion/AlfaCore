@@ -273,3 +273,16 @@ Las sugerencias de IVA bancario y Ley 25.413 reconocen textos concretos del resu
 Este editor registra gastos, comisiones, impuestos, ajustes e ingresos contables. Cobranzas y transferencias entre bancos mantienen sus circuitos específicos. Distribuir entre cuentas no crea un comprobante fiscal ni registra IVA automáticamente.
 
 Desconciliar conserva el asiento. Para volver a vincularlo, usá la comparación: el sistema impide generar un segundo asiento para el mismo movimiento. Si todavía no hay conceptos configurados, podés imputar manualmente seleccionando las cuentas en el editor.
+
+## Administrativo bancario (simulación)
+
+La solapa **Administrativo bancario** ordena los movimientos pendientes ya importados. **No graba nada.**
+
+1. Elegí el período (hasta 94 días) y, si querés, una cuenta. Presioná **Simular**.
+2. Revisá cada grupo: **Vincular recibo**, **Cobranza nueva**, **Gastos e impuestos** (un asiento por cuenta y mes),
+   **Dudosos**, **Traspasos propios** y **Excluidos**. Cada renglón explica el motivo.
+3. Con **Corregir** podés cambiar qué es el movimiento, elegir cliente y facturas, o elegir el recibo.
+   Con **Excluir** lo sacás de la propuesta. **Volver a la propuesta** deshace tu corrección.
+
+Las correcciones se pierden al salir de la pantalla. Volver a presionar **Simular** también las descarta.
+Para registrar, usá por ahora **Revisión de movimientos** y **Conciliar cuenta**.

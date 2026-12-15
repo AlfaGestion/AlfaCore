@@ -117,7 +117,7 @@ public sealed class LibroIvaComprasTests
     }
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS (solo lectura): el libro del mes anterior cuadra con los asientos y exporta.
+/// <summary>Contra ALFANET2007_PRUEBA (solo lectura): el libro del mes anterior cuadra con los asientos y exporta.
 /// Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class LibroIvaVentasPruebasTests(ITestOutputHelper output)
@@ -128,7 +128,7 @@ public sealed class LibroIvaVentasPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };

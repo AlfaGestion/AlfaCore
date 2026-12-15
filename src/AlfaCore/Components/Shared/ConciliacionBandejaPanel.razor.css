@@ -1,0 +1,18 @@
+.bandeja { display: grid; gap: var(--alfa-space-12); min-width: 0; }
+.bandeja p { margin: 0; }
+.bandeja__filtros { display: flex; flex-wrap: wrap; gap: var(--alfa-space-12); align-items: end; }
+.bandeja__aviso { color: var(--alfa-warning); }
+.bandeja__error { color: var(--alfa-danger); }
+.bandeja__secundario { color: var(--alfa-text-secondary); font-size: var(--alfa-font-small); }
+.bandeja__scroll { overflow: auto; max-height: 56vh; }
+.bandeja__tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bandeja__tabla th, .bandeja__tabla td { border-bottom: 1px solid var(--alfa-border-default); padding: 8px 12px; text-align: left; vertical-align: top; }
+.bandeja__tabla th { position: sticky; top: 0; background: var(--alfa-bg-surface); white-space: nowrap; z-index: 1; }
+.bandeja__numero { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bandeja__tabla td.bandeja__numero { text-align: right; }
+.bandeja__texto { min-width: 220px; max-width: 360px; overflow-wrap: anywhere; }
+.bandeja__acciones { white-space: nowrap; }
+.bandeja__asiento { display: grid; gap: var(--alfa-space-8); border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-sm); padding: var(--alfa-space-12); }
+.bandeja__asiento h4 { margin: 0; font-size: var(--alfa-font-body); }
+.bandeja__pie { display: flex; gap: var(--alfa-space-12); align-items: center; flex-wrap: wrap; }
+.bandeja__factura { display: flex; gap: var(--alfa-space-12); align-items: end; flex-wrap: wrap; margin-block: var(--alfa-space-8); }

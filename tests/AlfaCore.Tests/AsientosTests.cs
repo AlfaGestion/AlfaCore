@@ -289,7 +289,7 @@ public sealed class AsientosTests
     }
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS: cheques de terceros (entrada y salida de cartera), cheque propio de chequera, moneda extranjera y chequeras.</summary>
+/// <summary>Contra ALFANET2007_PRUEBA: cheques de terceros (entrada y salida de cartera), cheque propio de chequera, moneda extranjera y chequeras.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class AsientosChequesPruebasTests(ITestOutputHelper output)
 {
@@ -299,7 +299,7 @@ public sealed class AsientosChequesPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (m, _) => m.Name switch { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };
         var user = await cn.QuerySingleAsync<AppUserSessionInfo>("SELECT LTRIM(RTRIM(NOMBRE)) UserName,LTRIM(RTRIM(SISTEMA)) SystemCode FROM TA_USUARIOS WHERE NOMBRE='Alberto'");
@@ -447,7 +447,7 @@ public sealed class AsientosChequesPruebasTests(ITestOutputHelper output)
     }
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS: alta, modificación y anulación de un asiento manual. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
+/// <summary>Contra ALFANET2007_PRUEBA: alta, modificación y anulación de un asiento manual. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class AsientosPruebasTests(ITestOutputHelper output)
 {
@@ -457,7 +457,7 @@ public sealed class AsientosPruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (m, _) => m.Name switch { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };
         var user = await cn.QuerySingleAsync<AppUserSessionInfo>("SELECT LTRIM(RTRIM(NOMBRE)) UserName,LTRIM(RTRIM(SISTEMA)) SystemCode FROM TA_USUARIOS WHERE NOMBRE='Alberto'");

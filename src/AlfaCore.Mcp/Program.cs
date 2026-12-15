@@ -57,8 +57,9 @@ if (authOpt.Enabled)
     if (authOpt.Store.Equals("Memory", StringComparison.OrdinalIgnoreCase))
         builder.Services.AddSingleton<MemoryAccesoStore>().AddSingleton<IAccesoStore>(sp => sp.GetRequiredService<MemoryAccesoStore>());
     else
-        builder.Services.AddSingleton<IAccesoStore>(new SqlAccesoStore(
-            builder.Configuration["ALFACORE_MCP_AUTH_CONNECTION"] ?? builder.Configuration.GetConnectionString("AlfaMcpAuth")!));
+        builder.Services.AddSingleton<IAccesoStore>(sp => new SqlAccesoStore(
+            builder.Configuration["ALFACORE_MCP_AUTH_CONNECTION"] ?? builder.Configuration.GetConnectionString("AlfaMcpAuth")!,
+            sp.GetRequiredService<ILogger<SqlAccesoStore>>()));
     builder.Services.AddSingleton<IConexionResolver>(sp => new ConexionPorBaseResolver(
         sp.GetRequiredService<IHttpContextAccessor>(), sp.GetRequiredService<IAccesoStore>(), sp.GetRequiredService<SecretProtector>(),
         connectionString, sp.GetRequiredService<ILogger<ConexionPorBaseResolver>>()));

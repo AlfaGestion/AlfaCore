@@ -1365,6 +1365,9 @@ public sealed class CentralAdminService(
         // (contratación directa). Ver PlanBillingHelper para el detalle de cada TipoFacturacion.
         var baseCiclo = pruebaVenceUtc ?? DateTime.UtcNow;
         var fechaProximoCobro = PlanBillingHelper.CalcularProximoCobro(plan.TipoFacturacion, baseCiclo, plan.CantidadIncluida);
+        // Cobro por adelantado: el primer cargo sale al contratar (o al terminar la prueba).
+        if (fechaProximoCobro is not null && await CobroSuscripcionesReglas.EsAdelantadoAsync(cn, plan.Id, ct).ConfigureAwait(false))
+            fechaProximoCobro = baseCiclo;
 
         const string contratoSql = """
             UPDATE dbo.ClienteModulos
@@ -1479,15 +1482,24 @@ public sealed class CentralAdminService(
                 cm.IdModulo,
                 m.Codigo,
                 m.Nombre,
-                -- El precio del plan contratado (snapshot) si lo hay; si no, el de lista del módulo.
-                COALESCE(cm.PrecioContratado, m.Precio) AS Precio,
-                COALESCE(NULLIF(LTRIM(RTRIM(cm.MonedaContratada)), ''), N'USD') AS Moneda,
-                p.Nombre AS PlanNombre,
-                p.TipoFacturacion,
+                -- Precio y moneda salen siempre del mismo origen, en este orden: lo contratado, el plan
+                -- contratado y el plan mensual más barato del catálogo del módulo (los planes sí tienen
+                -- moneda). El precio de lista de Modulos no tiene moneda: solo se usa si no hay ningún
+                -- plan, y se informa en USD.
+                COALESCE(cm.PrecioContratado, p.Precio, pd.Precio, m.Precio) AS Precio,
+                COALESCE(NULLIF(LTRIM(RTRIM(cm.MonedaContratada)), ''), NULLIF(LTRIM(RTRIM(p.Moneda)), ''), NULLIF(LTRIM(RTRIM(pd.Moneda)), ''), N'USD') AS Moneda,
+                COALESCE(p.Nombre, pd.Nombre) AS PlanNombre,
+                COALESCE(p.TipoFacturacion, pd.TipoFacturacion) AS TipoFacturacion,
                 cm.PruebaVenceUtc
             FROM dbo.ClienteModulos cm
             JOIN dbo.Modulos m ON m.Id = cm.IdModulo
             LEFT JOIN dbo.Planes p ON p.Id = cm.IdPlan
+            OUTER APPLY (
+                SELECT TOP (1) x.Nombre, x.Precio, x.Moneda, x.TipoFacturacion
+                FROM dbo.Planes x
+                WHERE x.IdModulo = cm.IdModulo AND x.Activo = 1 AND x.VisibleCatalogo = 1 AND x.TipoFacturacion = N'MENSUAL'
+                ORDER BY x.Precio
+            ) pd
             JOIN dbo.Clientes c ON c.idcliente = cm.IdCliente
             LEFT JOIN dbo.users u ON u.idcliente = cm.IdCliente
             WHERE cm.Estado = N'Prueba'

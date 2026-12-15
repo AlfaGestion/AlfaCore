@@ -23,6 +23,8 @@ public sealed partial class GestionDashboardService
                     ON u.Codigo = LTRIM(RTRIM(CONVERT(nvarchar(50),l.UNEGOCIO)))
                 """;
             await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            var proformas = await IncluirProformasAsync(cn, filters, token);
             // Materializar una sola vez evita que ranking y detalle usen universos distintos.
             var sql = $"""
                 SELECT ISNULL(LTRIM(RTRIM({dimension})), '') Codigo,
@@ -30,7 +32,7 @@ public sealed partial class GestionDashboardService
                     l.FECHA Fecha, LTRIM(RTRIM(l.TC)) Tc, LTRIM(RTRIM(l.IdComprobante)) IdComprobante,
                     LTRIM(RTRIM(l.CUENTA)) Cuenta, l.CABNOMBRE Cliente, l.IMPORTE Total
                 INTO #VentasAnalisis
-                FROM dbo.Libro_VentasConFP l
+                FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 {join}
                 WHERE (@Desde IS NULL OR l.FECHA >= @Desde)
                   AND (@Hasta IS NULL OR l.FECHA < @Hasta)
@@ -76,7 +78,7 @@ public sealed partial class GestionDashboardService
                 Cliente = Like(filters.Cliente), Usuario = Clean(filters.Usuario),
                 SinUnidades = filters.UnidadesNegocio.Count == 0, Unidades = filters.UnidadesNegocio.Select(x => x.Trim()).ToArray(),
                 Tc = Clean(filters.TipoComprobante), Deposito = Clean(filters.Deposito),
-                Codigo = codigo?.Trim(), SinAsignar = sinAsignar, Skip = checked((pagina - 1) * 50)
+                Codigo = codigo?.Trim(), SinAsignar = sinAsignar, IncluirProforma = proformas, Skip = checked((pagina - 1) * 50)
             }, commandTimeout: 60, cancellationToken: token));
             return new VentasAnalisisDto
             {

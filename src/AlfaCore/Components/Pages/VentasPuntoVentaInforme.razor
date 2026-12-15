@@ -213,7 +213,8 @@
     private VentasDashboardFilters _filters = new()
     {
         FechaDesde = DateTime.Today,
-        FechaHasta = DateTime.Today
+        FechaHasta = DateTime.Today,
+        IncluirTodasLasProformas = true
     };
     private VentasFilterOptionsDto _options = new();
     private IReadOnlyList<VentasUnidadNegocioResumenDto> _rows = [];
@@ -494,7 +495,8 @@
         _filters = new VentasDashboardFilters
         {
             FechaDesde = DateTime.Today,
-            FechaHasta = DateTime.Today
+            FechaHasta = DateTime.Today,
+            IncluirTodasLasProformas = true
         };
         _rango = "hoy";
         await CargarAsync();
@@ -559,7 +561,9 @@
                 Usuario = _filters.Usuario,
                 TipoComprobante = _filters.TipoComprobante,
                 Deposito = _filters.Deposito,
-                UnidadesNegocio = [.. _filters.UnidadesNegocio]
+                UnidadesNegocio = [.. _filters.UnidadesNegocio],
+                // Las ventas de mostrador son proformas: el informe de caja las suma siempre.
+                IncluirTodasLasProformas = true
             };
             _filters = filters;
             _rows = await GestionSvc.GetVentasPorUnidadNegocioAsync(filters);
