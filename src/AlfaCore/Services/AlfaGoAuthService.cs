@@ -20,7 +20,6 @@ public sealed class AlfaGoAuthService(
     IAppEventService events) : IAlfaGoAuthService
 {
     private const string SystemCode = "CN000PR";
-    private const string PermissionKey = "D015-WEB-ALFAGO";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromDays(30);
 
     private string CentralConnectionString => configuration.GetConnectionString("AlfaCentral")
@@ -39,9 +38,7 @@ public sealed class AlfaGoAuthService(
             await central.OpenAsync(ct);
 
             var schemaReady = await central.ExecuteScalarAsync<bool>(new CommandDefinition("""
-                SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL
-                                  AND OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
-                                  AND OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NOT NULL
+                SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
                 """, cancellationToken: ct));
             if (!schemaReady)
@@ -135,8 +132,6 @@ public sealed class AlfaGoAuthService(
                     StatusCodes.Status401Unauthorized, email, access.IdBase,
                     new AlfaGoBaseReferenceDto { IdBase = access.IdBase, IdCliente = access.IdCliente.Trim(), Nombre = access.NombreBase.Trim() },
                     superAdmin: user.SuperAdmin);
-            if (!await HasPermissionAsync(local, localUser.Usuario, ct))
-                return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
 
             return (await CreateSessionAsync(central, email, user, access, localUser, vendedor, ct), null);
@@ -162,9 +157,7 @@ public sealed class AlfaGoAuthService(
             await using var central = new SqlConnection(CentralConnectionString);
             await central.OpenAsync(ct);
             var schemaReady = await central.ExecuteScalarAsync<bool>(new CommandDefinition("""
-                SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_ACCESO', N'U') IS NOT NULL
-                                  AND OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
-                                  AND OBJECT_ID(N'dbo.ALFAGO_CLIENTE_CONFIG', N'U') IS NOT NULL
+                SELECT CAST(CASE WHEN OBJECT_ID(N'dbo.ALFAGO_BASE_CONFIG', N'U') IS NOT NULL
                                   AND OBJECT_ID(N'dbo.ALFAGO_SESIONES', N'U') IS NOT NULL THEN 1 ELSE 0 END AS bit);
                 """, cancellationToken: ct));
             if (!schemaReady)
@@ -176,7 +169,7 @@ public sealed class AlfaGoAuthService(
             email = user.UserName.Trim().ToLowerInvariant();
 
             var access = await central.QuerySingleOrDefaultAsync<CentralAccess>(new CommandDefinition("""
-                SELECT TOP (1) @Email AS Email, 1 AS Activo,
+                SELECT TOP (1) @Email AS Email, b.id AS IdBase, 1 AS Activo,
                        LTRIM(RTRIM(ISNULL(b.idcliente, ''))) AS IdCliente,
                        ISNULL(b.nombre, '') AS NombreBase,
                        ISNULL(c.nombre, '') AS Cliente,
@@ -186,12 +179,8 @@ public sealed class AlfaGoAuthService(
                 FROM dbo.bases b
                 LEFT JOIN dbo.Clientes c ON c.idcliente = b.idcliente
                 JOIN dbo.ALFAGO_BASE_CONFIG cfg ON cfg.IdBase = b.id AND cfg.Habilitado = 1
-                LEFT JOIN dbo.ALFAGO_ACCESO a ON a.IdBase = b.id
-                  AND UPPER(LTRIM(RTRIM(a.Email))) = UPPER(@Email) AND a.Activo = 1
-                LEFT JOIN dbo.ALFAGO_CLIENTE_CONFIG cc ON UPPER(LTRIM(RTRIM(cc.IdCliente))) = UPPER(LTRIM(RTRIM(b.idcliente)))
                 WHERE b.id = @IdBase
-                  AND (@SuperAdmin = 1 OR (a.Id IS NOT NULL AND cc.Habilitado = 1
-                      AND UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente)));
+                  AND (@SuperAdmin = 1 OR UPPER(LTRIM(RTRIM(ISNULL(b.idcliente, '')))) = UPPER(@IdCliente));
                 """, new { Email = email, request.IdBase, user.IdCliente, user.SuperAdmin }, cancellationToken: ct));
             if (access is null || !access.Activo)
                 return Fail("BASE_NO_AUTORIZADA", "El email no está autorizado para la base solicitada.", StatusCodes.Status403Forbidden, superAdmin: user.SuperAdmin);
@@ -214,8 +203,6 @@ public sealed class AlfaGoAuthService(
             var localUser = await LoadSystemUserAsync(local, usuario, ct);
             if (localUser is null || !VerifyPassword(request.Password, localUser.Password))
                 return Fail("CREDENCIALES_SISTEMA_INVALIDAS", "El usuario o la contraseña del sistema no son válidos.", StatusCodes.Status401Unauthorized);
-            if (!await HasPermissionAsync(local, localUser.Usuario, ct))
-                return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorAsync(local, localUser.IdVendedor, ct);
             return (await CreateSessionAsync(central, email, user, access,
                 new LocalUser { Usuario = localUser.Usuario, IdVendedor = localUser.IdVendedor, Activo = true, EsGrupo = false }, vendedor, ct), null);
@@ -275,8 +262,6 @@ public sealed class AlfaGoAuthService(
 
             await using var local = new SqlConnection(BuildConnectionString(baseInfo));
             await local.OpenAsync(ct);
-            if (!await HasPermissionAsync(local, usuario, ct))
-                return Fail("PERMISO_ALFAGO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", StatusCodes.Status403Forbidden);
             var vendedor = await LoadVendedorWithPasswordAsync(local, vendedorId, ct);
             if (vendedor is null || !VerifyPassword(request.Password, vendedor.Password))
                 return Fail("CREDENCIALES_VENDEDOR_INVALIDAS", "El código o la contraseña del vendedor no son válidos.", StatusCodes.Status401Unauthorized);
@@ -388,21 +373,6 @@ public sealed class AlfaGoAuthService(
                     : access.Ddns.Trim()
             }
         };
-    }
-
-    private static async Task<bool> HasPermissionAsync(SqlConnection cn, string userName, CancellationToken ct)
-    {
-        return await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
-            IF OBJECT_ID(N'dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS', N'U') IS NULL
-                SELECT CAST(0 AS bit);
-            ELSE
-                SELECT CAST(CASE WHEN EXISTS (
-                    SELECT 1 FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
-                    WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Usuario)
-                      AND UPPER(LTRIM(RTRIM(Sistema))) = @Sistema
-                      AND UPPER(LTRIM(RTRIM(Clave))) = @Clave
-                ) THEN 1 ELSE 0 END AS bit);
-            """, new { Usuario = userName, Sistema = SystemCode, Clave = PermissionKey }, cancellationToken: ct));
     }
 
     private static string BuildConnectionString(CentralBaseCredentials b) => new SqlConnectionStringBuilder

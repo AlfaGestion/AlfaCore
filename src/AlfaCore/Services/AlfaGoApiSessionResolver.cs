@@ -76,20 +76,6 @@ public sealed class AlfaGoApiSessionResolver(
             var connectionString = BuildConnectionString(baseInfo);
             await using var local = new SqlConnection(connectionString);
             await local.OpenAsync(ct);
-            var permitido = await local.ExecuteScalarAsync<bool>(new CommandDefinition("""
-                IF OBJECT_ID(N'dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS', N'U') IS NULL
-                    SELECT CAST(0 AS bit);
-                ELSE
-                    SELECT CAST(CASE WHEN EXISTS (
-                        SELECT 1 FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
-                        WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(LTRIM(RTRIM(@Usuario)))
-                          AND UPPER(LTRIM(RTRIM(Sistema))) = @Sistema
-                          AND UPPER(LTRIM(RTRIM(Clave))) = @Clave
-                    ) THEN 1 ELSE 0 END AS bit);
-                """, new { Usuario = session.UsuarioLocal, Sistema = SystemCode, Clave = PermissionKey }, cancellationToken: ct));
-            if (!permitido)
-                return await FalloAsync("PERMISO_DENEGADO", "El usuario no tiene habilitado Alfa GO en esta base.", trace with { IdBaseResuelto = session.IdBase, IdClienteResuelto = session.IdCliente.Trim() }, ct);
-
             var idSesion = SessionDto.BuildGuidFromBaseId(session.IdBase);
             sessions.SetWebhookOverride(new SessionDto
             {
