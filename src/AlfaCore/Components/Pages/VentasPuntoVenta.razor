@@ -12392,7 +12392,7 @@
     private void ConfirmCloseModule()
     {
         _showCloseModuleConfirm = false;
-        Nav.NavigateTo(RouteCtx.BuildRoute("/ventas/punto-venta"));
+        Nav.NavigateTo(RouteCtx.BuildRoute("/ventas/punto-venta?salir=1"));
     }
 
     private async Task ConfirmClearCart()
