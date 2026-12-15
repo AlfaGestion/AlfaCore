@@ -147,6 +147,16 @@
         }
 
         _redirigiendoAPuntoVenta = true;
+
+        // 2026-12-15: el menu legacy de Alfa Gestion (TA_MENU D9020 "Tablero de Ventas (web)") tiene fija la URL
+        // /ventas?directo=1: es el tablero, no el Punto de Venta (REN-FOR).
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        if (query.TryGetValue("directo", out var directo) && directo == "1")
+        {
+            Nav.NavigateTo(RouteContext.BuildRoute("/ventas-dashboard") + "?directo=1", replace: true);
+            return;
+        }
+
         Nav.NavigateTo(RouteContext.BuildRoute("/ventas/punto-venta"), replace: true);
     }
 
