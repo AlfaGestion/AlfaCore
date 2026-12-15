@@ -1,5 +1,9 @@
 # Conciliación bancaria inteligente
 
+## Bandeja «Administrativo bancario» (14/12/2026)
+
+Simulación sin grabar y diseño de la aprobación por lote: [conciliacion-bandeja-administrativa.md](conciliacion-bandeja-administrativa.md).
+
 ## Ajustes de cobranza y búsqueda de pagador (29/10/2026)
 
 `CobranzasService.Ajustes.cs` valida el catálogo de contrapartidas y la configuración

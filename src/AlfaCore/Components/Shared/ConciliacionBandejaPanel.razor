@@ -1,0 +1,271 @@
+@using System.Globalization
+@using AlfaCore.Services
+@using AlfaCore.ConciliacionBancaria.Application.DTOs
+@implements IDisposable
+@inject ConciliacionBancariaService Servicio
+@inject IAppUiOperationService UiOps
+
+<section class="panel-card bandeja" aria-busy="@_busy">
+    <h3 class="panel-card__title">Administrativo bancario · simulación</h3>
+    <p class="bandeja__aviso" role="note"><strong>No se graba nada.</strong> La bandeja propone qué hacer con los movimientos ya importados. Las correcciones valen mientras tengas abierta esta pantalla; la aprobación por lote todavía no está disponible.</p>
+    <AlfaFeedbackPanel Message="@_feedback" />
+    <div class="bandeja__filtros">
+        <AlfaInput Label="Desde" Type="date" Value="@_desde" ValueChanged="v=>_desde=v ?? string.Empty" Disabled="@_busy" />
+        <AlfaInput Label="Hasta" Type="date" Value="@_hasta" ValueChanged="v=>_hasta=v ?? string.Empty" Disabled="@_busy" />
+        <AlfaSelect Label="Cuenta bancaria" Value="@_cuenta" ValueChanged="v=>_cuenta=v ?? string.Empty" Options="@Cuentas" Placeholder="Todas las cuentas" Disabled="@_busy" />
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@_busy" OnClick="Simular">Simular</AlfaButton>
+    </div>
+    @if(_busy) { <p role="status">Analizando movimientos, recibos y saldos…</p> }
+
+    @if(_datos is { } datos)
+    {
+        <p class="bandeja__secundario">
+            Generada el @datos.Generada.ToString("dd/MM/yyyy HH:mm") · @datos.Items.Count movimientos pendientes · @datos.YaRegistrados ya registrados o conciliados (no se muestran).
+            @if(datos.CuitsPropios.Count>0) { <span> CUIT propios: @string.Join(", ",datos.CuitsPropios).</span> }
+        </p>
+        @foreach(var aviso in datos.Avisos) { <p class="bandeja__aviso">@aviso</p> }
+        <AlfaTabs Items="@Grupos" ActiveKey="@_grupo.ToString()" ActiveKeyChanged="CambiarGrupo" AriaLabel="Grupos de la bandeja" />
+
+        @if(_grupo==BandejaGrupo.GastosImpuestos)
+        {
+            @if(datos.Gastos.Count==0) { <AlfaEmptyState Title="Sin gastos ni impuestos pendientes" Message="En el período no hay movimientos reconocidos como gasto o impuesto bancario." /> }
+            @foreach(var g in datos.Gastos)
+            {
+                <div class="bandeja__asiento" @key="(g.Cuenta,g.Anio,g.Mes)">
+                    <h4>@g.CuentaNombre · @($"{g.Mes:00}/{g.Anio}") — asiento @g.Tc propuesto por @Dinero(g.Total)</h4>
+                    @foreach(var e in g.Errores) { <p class="bandeja__error" role="alert">@e</p> }
+                    @foreach(var a in g.Avisos) { <p class="bandeja__aviso">@a</p> }
+                    <div class="bandeja__scroll">
+                        <table class="bandeja__tabla">
+                            <thead><tr><th>Concepto</th><th>Cuenta contable</th><th>Movimientos</th><th>Debe</th><th>Haber</th></tr></thead>
+                            <tbody>
+                                @foreach(var r in g.Renglones)
+                                {
+                                    <tr><td>@r.Titulo</td><td>@r.Cuenta @r.CuentaNombre</td><td class="bandeja__numero">@r.Movimientos</td><td class="bandeja__numero">@Dinero(r.Importe)</td><td></td></tr>
+                                }
+                                <tr><td colspan="3">@g.Cuenta @g.CuentaNombre</td><td></td><td class="bandeja__numero">@Dinero(g.Total)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        }
+
+        @if(ItemsGrupo.Count==0)
+        {
+            @if(_grupo!=BandejaGrupo.GastosImpuestos) { <AlfaEmptyState Title="Sin movimientos" Message="No hay movimientos en este grupo." /> }
+        }
+        else
+        {
+            <div class="bandeja__scroll">
+                <table class="bandeja__tabla">
+                    <thead><tr><th>Fecha</th><th>Cuenta</th><th>Descripción del banco</th><th>Importe</th><th>Propuesta</th><th>Motivo</th><th>Acciones</th></tr></thead>
+                    <tbody>
+                        @foreach(var item in ItemsGrupo.Skip((_pagina-1)*Tamano).Take(Tamano))
+                        {
+                            <tr @key="item.MovimientoId">
+                                <td>@item.Fecha.ToString("dd/MM/yyyy")</td>
+                                <td>@item.CuentaNombre</td>
+                                <td class="bandeja__texto">@item.Descripcion</td>
+                                <td class="bandeja__numero">@Dinero(item.Importe)</td>
+                                <td class="bandeja__texto">
+                                    @if(item.ClienteNombre.Length>0||item.Cliente.Length>0) { <div><strong>@item.ClienteNombre</strong> @item.Cliente</div> }
+                                    @if(item.Concepto.Length>0) { <div>@ConciliacionGastosBancarios.Titulos[item.Concepto]</div> }
+                                    @foreach(var r in item.Recibos) { <div>@r.Display @(r.EnCuentaBanco ? "" : "(cargado fuera de esta cuenta)")</div> }
+                                    @foreach(var f in item.Facturas) { <div>@f.Display · aplica @Dinero(f.Aplicado) de @Dinero(f.Saldo)</div> }
+                                </td>
+                                <td class="bandeja__texto">@item.Motivo @if(item.Corregido) { <em>(corregido)</em> }</td>
+                                <td class="bandeja__acciones">
+                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="()=>Abrir(item)">Corregir</AlfaButton>
+                                    @if(item.Grupo!=BandejaGrupo.Excluido)
+                                    {
+                                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="()=>Corregir(new(item.MovimientoId,BandejaAccion.Excluir))">Excluir</AlfaButton>
+                                    }
+                                    @if(item.Corregido)
+                                    {
+                                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="()=>Deshacer(item.MovimientoId)">Volver a la propuesta</AlfaButton>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <footer class="bandeja__pie">
+                <span>@ItemsGrupo.Count movimientos · página @_pagina de @Paginas</span>
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(_busy||_pagina<=1)" OnClick="()=>_pagina--">Anterior</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(_busy||_pagina>=Paginas)" OnClick="()=>_pagina++">Siguiente</AlfaButton>
+            </footer>
+        }
+    }
+</section>
+
+<AlfaDialog CloseOnBackdrop="false" Open="@(_editando is not null)" Title="Corregir propuesta" Size="AlfaDialogSize.Lg" Loading="@_busy" OnClose="Cerrar">
+    <ChildContent>
+        @if(_editando is { } item)
+        {
+            <p><strong>@item.Fecha.ToString("dd/MM/yyyy") · @Dinero(item.Importe)</strong> · @item.Descripcion</p>
+            <AlfaSelect Label="Qué es este movimiento" Value="@_accion" ValueChanged="v=>_accion=v ?? string.Empty" Options="@Acciones(item)" Placeholder="Elegir" />
+            @if(_accion==nameof(BandejaAccion.Gasto))
+            {
+                <AlfaSelect Label="Concepto" Value="@_concepto" ValueChanged="v=>_concepto=v ?? string.Empty" Options="@Conceptos" Placeholder="Elegir concepto" />
+            }
+            @if(_accion==nameof(BandejaAccion.Excluir))
+            {
+                <AlfaInput Label="Motivo (opcional)" Value="@_motivo" ValueChanged="v=>_motivo=v ?? string.Empty" MaxLength="200" />
+            }
+            @if(_accion==nameof(BandejaAccion.Recibo))
+            {
+                <AlfaSelect Label="Recibo existente" Value="@_recibo" ValueChanged="v=>_recibo=v ?? string.Empty"
+                    Options="@item.Recibos.Select(r=>new AlfaSelectOption(r.Clave,$"{r.Display} · {r.Nombre}")).ToList()" Placeholder="Elegir recibo" />
+            }
+            @if(_accion==nameof(BandejaAccion.Cobranza))
+            {
+                <AlfaLookup TItem="ClientSearchResultDto" Label="Cliente" Placeholder="Buscar por nombre, código o CUIT"
+                    SearchText="@_buscarCliente" SearchTextChanged="v=>_buscarCliente=v"
+                    SelectedItem="@_clienteElegido" SelectedItemChanged="ElegirCliente"
+                    SearchFunc="Servicio.BuscarClientesAsync" ItemKey="c=>c.ClientCode">
+                    <ItemTemplate Context="c">@c.ClientCode · @c.ClientName · @c.Cuit</ItemTemplate>
+                </AlfaLookup>
+                <p class="bandeja__secundario">Cliente: <strong>@(_clienteElegido?.ClientName ?? (item.Cliente.Length>0 ? $"{item.ClienteNombre} {item.Cliente}" : "sin elegir"))</strong></p>
+                @if(_clienteElegido is null&&item.Pendientes.Count>0)
+                {
+                    <p class="bandeja__secundario">Marcá las facturas y el importe a aplicar. Sin marcar ninguna, se vuelve a proponer con saldos actuales.</p>
+                    @foreach(var f in item.Pendientes)
+                    {
+                        <div class="bandeja__factura" @key="f.FacturaId">
+                            <AlfaCheckbox Value="@_aplicar.ContainsKey(f.FacturaId)" ValueChanged="v=>Marcar(f,v==true)">@f.Display · saldo @Dinero(f.Saldo)</AlfaCheckbox>
+                            @if(_aplicar.TryGetValue(f.FacturaId,out var importe))
+                            {
+                                <AlfaInput Label="Aplicar" Type="number" Value="@importe" ValueChanged="v=>_aplicar[f.FacturaId]=v ?? string.Empty" />
+                            }
+                        </div>
+                    }
+                    <p class="bandeja__secundario">Aplicado @Dinero(Aplicaciones().Sum(a=>a.Importe)) de @Dinero(item.Importe).</p>
+                }
+                else if(_clienteElegido is not null)
+                {
+                    <p class="bandeja__secundario">Al aplicar se buscan sus facturas pendientes. Después podés volver a corregir para elegirlas.</p>
+                }
+            }
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="@_busy" OnClick="Cerrar">Cancelar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="@(_busy||!PuedeAplicar)" OnClick="Aplicar">Aplicar a la simulación</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private const int Tamano=50;
+    private readonly CancellationTokenSource _cts=new();
+    private readonly Dictionary<long,ConciliacionBandejaCorreccion> _correcciones=[];
+    private readonly Dictionary<int,string> _aplicar=[];
+    private IReadOnlyList<ConciliacionCuenta> _cuentas=[];
+    private ConciliacionBandejaSimulacion? _datos;
+    private AppUiMessage? _feedback;
+    private BandejaGrupo _grupo=BandejaGrupo.Vincular;
+    private ConciliacionBandejaItem? _editando;
+    private ClientSearchResultDto? _clienteElegido;
+    private bool _busy;
+    private int _pagina=1;
+    private string _desde=DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd"),_hasta=DateTime.Today.ToString("yyyy-MM-dd"),_cuenta="";
+    private string _accion="",_concepto="",_motivo="",_recibo="",_buscarCliente="";
+
+    private IReadOnlyList<AlfaSelectOption> Cuentas=>_cuentas.Select(c=>new AlfaSelectOption(c.Codigo,$"{c.Codigo} — {c.Descripcion}")).ToList();
+    private static readonly IReadOnlyList<AlfaSelectOption> Conceptos=ConciliacionGastosBancarios.Claves.Select(c=>new AlfaSelectOption(c,ConciliacionGastosBancarios.Titulos[c])).ToList();
+    private IReadOnlyList<AlfaTabItem> Grupos=>Enum.GetValues<BandejaGrupo>().Select(g=>new AlfaTabItem(g.ToString(),$"{Titulo(g)} ({_datos?.Cantidad(g) ?? 0})")).ToList();
+    private IReadOnlyList<ConciliacionBandejaItem> ItemsGrupo=>_datos?.Items.Where(i=>i.Grupo==_grupo).ToList() ?? [];
+    private int Paginas=>Math.Max(1,(ItemsGrupo.Count+Tamano-1)/Tamano);
+    private bool PuedeAplicar=>_editando is { } item&&_accion switch
+    {
+        ""=>false,
+        nameof(BandejaAccion.Gasto)=>_concepto.Length>0,
+        nameof(BandejaAccion.Recibo)=>_recibo.Length>0,
+        nameof(BandejaAccion.Cobranza)=>_clienteElegido is not null||item.Cliente.Length>0,
+        _=>true
+    };
+
+    private static string Titulo(BandejaGrupo g)=>g switch
+    {
+        BandejaGrupo.Vincular=>"Vincular recibo",BandejaGrupo.CobranzaNueva=>"Cobranza nueva",BandejaGrupo.GastosImpuestos=>"Gastos e impuestos",
+        BandejaGrupo.Dudoso=>"Dudosos",BandejaGrupo.Traspaso=>"Traspasos propios",_=>"Excluidos"
+    };
+
+    private static List<AlfaSelectOption> Acciones(ConciliacionBandejaItem item)
+    {
+        var lista=new List<AlfaSelectOption>();
+        if(item.Recibos.Count>0)lista.Add(new(nameof(BandejaAccion.Recibo),"Corresponde a un recibo existente"));
+        if(item.Importe>0)lista.Add(new(nameof(BandejaAccion.Cobranza),"Es una cobranza nueva"));
+        lista.Add(new(nameof(BandejaAccion.Gasto),"Es un gasto o impuesto bancario"));
+        lista.Add(new(nameof(BandejaAccion.Traspaso),"Es un traspaso entre cuentas propias"));
+        lista.Add(new(nameof(BandejaAccion.NoTraspaso),"No es un traspaso"));
+        lista.Add(new(nameof(BandejaAccion.Excluir),"Excluir de la bandeja"));
+        return lista;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _cuentas=await Servicio.CuentasAsync(_cts.Token); }
+        catch(OperationCanceledException) { }
+        catch(Exception ex) { _feedback=UiOps.BuildMessage(ex,"Bandeja administrativa"); }
+    }
+
+    private Task CambiarGrupo(string? grupo) { if(Enum.TryParse<BandejaGrupo>(grupo,out var g)){_grupo=g;_pagina=1;} return Task.CompletedTask; }
+
+    private async Task Simular() { _correcciones.Clear();await Calcular(); }
+
+    private async Task<bool> Calcular()
+    {
+        if(_busy)return false;
+        if(!DateTime.TryParse(_desde,CultureInfo.InvariantCulture,DateTimeStyles.None,out var desde)||!DateTime.TryParse(_hasta,CultureInfo.InvariantCulture,DateTimeStyles.None,out var hasta))
+        { _feedback=AppUiMessage.Warning("Revisá las fechas","Indicá desde y hasta.");return false; }
+        _busy=true;_feedback=null;
+        try
+        {
+            _datos=await Servicio.SimularBandejaAsync(new(desde,hasta,_cuenta),_correcciones.Values.ToList(),_cts.Token);
+            _pagina=Math.Min(_pagina,Paginas);
+            return true;
+        }
+        catch(OperationCanceledException) { return false; }
+        catch(Exception ex) { _feedback=UiOps.BuildMessage(ex,"Bandeja administrativa");return false; }
+        finally { _busy=false; }
+    }
+
+    private async Task Corregir(ConciliacionBandejaCorreccion correccion)
+    {
+        var habia=_correcciones.TryGetValue(correccion.MovimientoId,out var anterior);
+        _correcciones[correccion.MovimientoId]=correccion;
+        if(!await Calcular()) { if(habia)_correcciones[correccion.MovimientoId]=anterior!;else _correcciones.Remove(correccion.MovimientoId); }
+    }
+
+    private async Task Deshacer(long id) { _correcciones.Remove(id);await Calcular(); }
+
+    private void Abrir(ConciliacionBandejaItem item)
+    {
+        _editando=item;_accion=_concepto=_motivo=_recibo=_buscarCliente="";_clienteElegido=null;_aplicar.Clear();
+        foreach(var f in item.Facturas.Where(f=>item.Pendientes.Any(p=>p.FacturaId==f.FacturaId)))_aplicar[f.FacturaId]=f.Aplicado.ToString("0.00",CultureInfo.InvariantCulture);
+    }
+    private void Cerrar() { if(!_busy)_editando=null; }
+    private void ElegirCliente(ClientSearchResultDto? cliente) { _clienteElegido=cliente;_aplicar.Clear(); }
+    private void Marcar(ConciliacionBandejaFactura f,bool si)
+    {
+        if(!si){_aplicar.Remove(f.FacturaId);return;}
+        var resto=Math.Max(0,(_editando?.Importe ?? 0)-Aplicaciones().Sum(a=>a.Importe));
+        _aplicar[f.FacturaId]=Math.Min(resto,f.Saldo).ToString("0.00",CultureInfo.InvariantCulture);
+    }
+    private List<CobranzaAplicacion> Aplicaciones()=>_aplicar
+        .Select(a=>new CobranzaAplicacion(a.Key,decimal.TryParse(a.Value,NumberStyles.Number,CultureInfo.InvariantCulture,out var v) ? v : 0)).ToList();
+
+    private async Task Aplicar()
+    {
+        if(!PuedeAplicar||_editando is not { } item||!Enum.TryParse<BandejaAccion>(_accion,out var accion))return;
+        var cliente=accion==BandejaAccion.Cobranza ? _clienteElegido?.ClientCode ?? item.Cliente : "";
+        var aplicaciones=accion==BandejaAccion.Cobranza&&_clienteElegido is null&&_aplicar.Count>0 ? Aplicaciones() : null;
+        _editando=null;
+        await Corregir(new(item.MovimientoId,accion,_concepto,cliente,aplicaciones,_recibo,_motivo));
+    }
+
+    private static string Dinero(decimal importe)=>importe.ToString("N2",CultureInfo.GetCultureInfo("es-AR"));
+    public void Dispose() { _cts.Cancel();_cts.Dispose(); }
+}
