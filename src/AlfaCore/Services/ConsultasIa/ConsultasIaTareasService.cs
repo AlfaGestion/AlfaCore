@@ -26,7 +26,8 @@ public interface IConsultasIaTareasService
     Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default);
 }
 
-public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null) : IConsultasIaTareasService
+public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null,
+    ConsultasIaClientesTareas? clientes = null) : IConsultasIaTareasService
 {
     public const string ResumenArticulos = "resumen_articulos";
     public const string CambioPrecios = "preparar_cambio_precios";
@@ -640,6 +641,10 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
 
     public async Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default)
     {
+        // Clientes: su propio permiso (la pantalla de Clientes), no el de Artículos.
+        if (tarea.Tipo == ConsultasIaTareaDto.TipoAltaClientes)
+            return await (clientes ?? throw new InvalidOperationException("El alta de clientes no está disponible."))
+                .EjecutarAsync(tarea.Clientes ?? [], ct);
         if (!await DisponibleAsync(ct))
             throw new InvalidOperationException("Tu usuario no tiene acceso a Artículos: no se puede hacer la tarea.");
         return tarea.Tipo switch

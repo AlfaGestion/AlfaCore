@@ -99,4 +99,50 @@ public sealed class AsistenteIaPlanillaIntegracionTests(ITestOutputHelper output
         Assert.Equal(3, grabados.Count);
         Assert.Equal(2100m, grabados.Single(g => g.Codigo == $"QAX{sufijo}1").Costo);
     }
+
+    [Fact]
+    public async Task PlanillaDeClientes_PreparaSaltaLosExistentesYGraba()
+    {
+        var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_SQL");
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE") != "1" || string.IsNullOrWhiteSpace(cs)) return;
+
+        var sesiones = Proxy<ISessionService>((m, _) => m.Name == "GetConnectionString" ? cs : Vacio(m));
+        var eventos = Proxy<IAppEventService>((m, _) => Vacio(m));
+        var cuentas = new CuentasComercialesService(new ConfigurationBuilder().Build(), sesiones, eventos,
+            new CuentasComercialesValidator(new ConfigurationBuilder().Build(), sesiones));
+        var menu = Proxy<IMenuService>((m, _) => m.Name == nameof(IMenuService.GetNodeByRouteAsync)
+            ? Task.FromResult<ShellMenuNodeDto?>(new ShellMenuNodeDto()) : Vacio(m));
+        var clientes = new ConsultasIaClientesTareas(menu, cuentas, sesiones);
+
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync();
+        var existente = await cn.QueryFirstAsync<string>(
+            "SELECT TOP (1) LTRIM(RTRIM(RAZON_SOCIAL)) FROM dbo.VT_CLIENTES WHERE ISNULL(RAZON_SOCIAL,'') <> '' AND RAZON_SOCIAL NOT LIKE '%CONSUMIDOR%' ORDER BY CODIGO");
+        var n = DateTime.Now.ToString("HHmmss");
+        var cuit = AsistenteIaClientesPlanillaTests.Cuit("2" + n[..1] + n.PadLeft(8, '7')[..8]);
+        var dni = "4" + n + "1";
+        var csv = $"Cliente;CUIT/DNI;Direccion;Ciudad;Cond IVA;Telefono\n" +
+                  $"Prueba IA Kiosco {n};{cuit};Mitre 123;Rosario;RI;341 555-0001\n" +
+                  $"Prueba IA Juan {n};{dni};Sarmiento 45;Funes;;\n" +
+                  $"{existente};;Calle 1;Rosario;;\n" +
+                  $"Prueba IA Sin direccion {n};{dni[..7]}9;;;;\n";
+        var planilla = ConsultasIaPlanilla.Leer("clientes.csv", System.Text.Encoding.UTF8.GetBytes(csv));
+        const string args = """{"columna_razon_social":"Cliente","columna_documento":"CUIT/DNI","columna_calle":"Direccion","columna_numero":"","columna_localidad":"Ciudad","columna_provincia":"","columna_codigo_postal":"","columna_condicion_iva":"Cond IVA","columna_telefono":"Telefono","columna_email":"","columna_contacto":"","localidad_para_todos":"","provincia_para_todos":""}""";
+        var (paraModelo, llamada) = await clientes.PrepararAsync(planilla, args);
+        output.WriteLine(paraModelo);
+        Assert.Null(llamada.Error);
+        var tarea = Assert.IsType<ConsultasIaTareaDto>(llamada.Tarea);
+        Assert.Equal(2, tarea.Clientes!.Count);
+        Assert.Contains(llamada.Advertencias, a => a.Contains("ya existen y no se tocan"));
+        Assert.Contains(llamada.Advertencias, a => a.Contains("no se cargan") && a.Contains("Sin direccion"));
+
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_GRABAR") != "1") return;
+        var resultado = await clientes.EjecutarAsync(tarea.Clientes);
+        output.WriteLine(resultado);
+        var grabados = (await cn.QueryAsync<(string Codigo, string Razon, string Doc, string Calle)>(
+            "SELECT LTRIM(RTRIM(CODIGO)), LTRIM(RTRIM(RAZON_SOCIAL)), LTRIM(RTRIM(NUMERO_DOCUMENTO)), LTRIM(RTRIM(CALLE)) FROM dbo.VT_CLIENTES WHERE RAZON_SOCIAL LIKE @r",
+            new { r = $"Prueba IA % {n}" })).ToList();
+        foreach (var g in grabados) output.WriteLine($"Grabado: {g.Codigo} {g.Razon} {g.Doc} {g.Calle}");
+        Assert.Equal(2, grabados.Count);
+    }
 }

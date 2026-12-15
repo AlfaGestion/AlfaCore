@@ -262,7 +262,7 @@
                     {
                         <div class="asis-adjunto" role="status">
                             <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
-                            <span><strong>@adjunta.Nombre</strong> · @adjunta.Filas.Count.ToString("N0") filas. Decime qué hago, por ejemplo «dame de alta estos artículos».</span>
+                            <span><strong>@adjunta.Nombre</strong> · @adjunta.Filas.Count.ToString("N0") filas. Decime qué hago, por ejemplo «dame de alta estos artículos» o «cargá estos clientes».</span>
                             <button type="button" class="asis-icono-btn" @onclick="() => _planilla = null" aria-label="Quitar la planilla" title="Quitar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                         </div>
                     }
@@ -273,7 +273,7 @@
                     <form class="asis-entrada" @onsubmit="EnviarAsync" @onsubmit:preventDefault>
                         @if (_ia?.Permisos.HaceTareas == true)
                         {
-                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (por ejemplo, artículos para dar de alta)">
+                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (por ejemplo, artículos o clientes para dar de alta)">
                                 <i class="bi bi-paperclip" aria-hidden="true"></i>
                                 <span class="visually-hidden">Adjuntar una planilla</span>
                                 <InputFile @key="_versionPlanilla" class="visually-hidden" accept="@AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Acepta" disabled="@_pensando" OnChange="AdjuntarPlanillaAsync" />
@@ -286,7 +286,7 @@
                     </form>
                     @if (_ia is null && _ofrecerModuloIa)
                     {
-                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos desde un Excel? Conocé el Asistente IA</button>
+                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos o clientes desde un Excel? Conocé el Asistente IA</button>
                     }
                     <button type="button" class="asis-soporte-link" @onclick="HablarConSoporteAsync">Prefiero hablar con una persona de soporte</button>
                 </footer>
@@ -498,7 +498,7 @@
     {
         var planilla = _planilla;
         _planilla = null; _errorPlanilla = null;
-        var texto = pregunta.Length > 0 ? pregunta : "Dame de alta los artículos de esta planilla.";
+        var texto = pregunta.Length > 0 ? pregunta : "¿Qué puedo hacer con esta planilla?";
         _mensajes.Add(new Mensaje { DelUsuario = true, Texto = planilla is null ? texto : $"📎 {planilla.Nombre}\n{texto}" });
         _pensando = true;
         _bajarAlFinal = true;

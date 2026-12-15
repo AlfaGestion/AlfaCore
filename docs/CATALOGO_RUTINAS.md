@@ -139,6 +139,14 @@ Criterio aplicado:
 - Datos que usa: el archivo, solo en memoria durante la pregunta (no se guarda). Busca la fila de títulos (la primera con dos celdas completas), descarta columnas vacías y toma hasta 1000 filas.
 - Observaciones: a la IA le llegan solo los títulos y 8 filas de muestra (`ParaLaIa`); ella dice qué columna es cada dato (`preparar_alta_articulos_planilla`) y `ConsultasIaTareasService.PrepararAltaDesdePlanillaAsync` arma la tarea con todas las filas, leyendo los artículos de la base una sola vez: los que ya existen (mismo código, código de barras o descripción) no se tocan y se listan aparte. Se graba recién con «Confirmar», con las mismas rutinas que la pantalla de Artículos y el permiso del usuario. `Numero` entiende "1.234,50", "1,234.50" y "1.500" (mil quinientos); las celdas numéricas con tres decimales justos llegan con un cero de más para no confundirse. Con el módulo, la burbuja del Asistente Alfa usa este mismo chat (`IConsultasIaService`), y la respuesta sacada del manual deja una marca `[[fuente:id]]` (`ConsultasIaFuenteAyuda`) que la pantalla oculta y con la que la burbuja ofrece «Guiame». Pruebas: `AsistenteIaPlanillaTests`, y `AsistenteIaPlanillaIntegracionTests` contra una base de pruebas (opt-in).
 
+### ConsultasIaClientesTareas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaClientesTareas.cs`
+- Propósito: alta de clientes desde una planilla adjunta al Asistente IA o a la burbuja (`preparar_alta_clientes_planilla`): vista previa con todas las filas y grabado recién con «Confirmar».
+- Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes de la base (`VT_CLIENTES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
+- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes (lo vuelve a controlar al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
+
 ### AyudaEntrevistas
 
 - Tipo: Service

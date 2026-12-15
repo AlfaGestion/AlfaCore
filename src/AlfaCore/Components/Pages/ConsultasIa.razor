@@ -413,7 +413,7 @@
                                 else if (_planilla is { } adjunta)
                                 {
                                     <span class="cia-caja__ayuda cia-caja__planilla" role="status">
-                                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @adjunta.Nombre (@adjunta.Filas.Count.ToString("N0") filas) · decile qué hacer, por ejemplo «dame de alta estos artículos»
+                                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @adjunta.Nombre (@adjunta.Filas.Count.ToString("N0") filas) · decile qué hacer, por ejemplo «dame de alta estos clientes»
                                         <button type="button" class="cia-caja__quitar" aria-label="Quitar la planilla" @onclick="() => _planilla = null"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                                     </span>
                                 }
@@ -437,7 +437,7 @@
                                                     {
                                                         <label class="cia-adjuntar__opcion" role="menuitem">
                                                             <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
-                                                            <span><strong>Planilla para cargar datos</strong><small>Un Excel con artículos: el asistente prepara el alta y vos la confirmás</small></span>
+                                                            <span><strong>Planilla para cargar datos</strong><small>Un Excel con artículos o clientes: el asistente prepara el alta y vos la confirmás</small></span>
                                                             <InputFile @key="@($"planilla-{_versionAdjunto}")" class="visually-hidden" accept="@ConsultasIaPlanilla.Acepta"
                                                                        disabled="@(BloqueaAdjuntar)" OnChange="AdjuntarPlanillaAsync" />
                                                         </label>
@@ -1083,6 +1083,10 @@
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrABorradorPrecios">Ir al borrador de precios</AlfaButton>
                     }
+                    else if (t.Tipo == ConsultasIaTareaDto.TipoAltaClientes)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAClientes">Ver clientes</AlfaButton>
+                    }
                     else
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAArticulos">Ver artículos</AlfaButton>
@@ -1127,6 +1131,7 @@
 
     private void IrABorradorPrecios() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaBorradorPrecios));
     private void IrAArticulos() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaArticulos));
+    private void IrAClientes() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaClientes));
 
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch
