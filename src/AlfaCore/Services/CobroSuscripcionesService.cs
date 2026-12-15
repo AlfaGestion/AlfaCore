@@ -118,9 +118,11 @@ public sealed class CobroSuscripcionesService(
             SELECT c.Id, c.IdCliente, c.Concepto, c.Importe, c.Moneda, c.FechaVencimiento, p.DiasGracia,
                    {columnaEmail} AS EmailFacturacion,
                    ISNULL(cl.nombre, '') AS ClienteNombre,
+                   LTRIM(RTRIM(m.Codigo)) AS CodigoModulo,
                    CASE WHEN c.AvisoCargoUtc IS NULL THEN 0 ELSE 1 END AS EsVencimiento
             FROM dbo.Cargos c
             JOIN dbo.ClienteModulos cm ON cm.Id = c.IdClienteModulo
+            JOIN dbo.Modulos m ON m.Id = cm.IdModulo
             JOIN dbo.Planes p ON p.Id = cm.IdPlan
             LEFT JOIN dbo.Clientes cl ON cl.idcliente = c.IdCliente
             WHERE p.CobroAdelantado = 1
@@ -200,6 +202,7 @@ public sealed class CobroSuscripcionesService(
                 ["currency_id"] = "ARS",
                 ["unit_price"] = cargo.Importe
             }),
+            ["statement_descriptor"] = "ALFANET",
             ["external_reference"] = CobroSuscripcionesReglas.Referencia(cargo.Id),
             ["notification_url"] = $"{UrlPublica}/api/billing/mercadopago/webhook",
             ["back_urls"] = new JsonObject { ["success"] = retorno, ["pending"] = retorno, ["failure"] = retorno }
@@ -244,7 +247,13 @@ public sealed class CobroSuscripcionesService(
         var suspension = cargo.FechaVencimiento.Date.AddDays(cargo.DiasGracia);
         var boton = enlace is null
             ? string.Empty
-            : $"""<p style="margin:24px 0;"><a href="{E(enlace)}" style="background:#009ee3;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;">Pagar con Mercado Pago</a></p>""";
+            : $"""
+                <p style="margin:24px 0 8px;"><a href="{E(enlace)}" style="background:#009ee3;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;">Pagar con Mercado Pago</a></p>
+                <p style="color:#5b6b80;font-size:13px;margin:0 0 16px;">El botón te lleva a la página de pago de Mercado Pago, donde elegís cómo pagar. Si no se abre, copiá este link en el navegador: {E(enlace)}</p>
+                """;
+        var guia = string.Equals(cargo.CodigoModulo, ConsultasIaClaves.CodigoModuloConector, StringComparison.OrdinalIgnoreCase) && UrlPublica.Length > 0
+            ? $"""<p>Cuando esté pago, conectalo a ChatGPT o Claude con esta guía: <a href="{E(UrlPublica)}/conector-ia/guia">{E(UrlPublica)}/conector-ia/guia</a>.</p>"""
+            : string.Empty;
         var transferencia = DatosTransferencia.Length == 0
             ? string.Empty
             : $"<p>Si preferís transferir: <strong>{E(DatosTransferencia)}</strong>. Respondé este mail con el comprobante.</p>";
@@ -258,6 +267,7 @@ public sealed class CobroSuscripcionesService(
               <p>Para que el servicio no se corte, pagalo antes del <strong>{suspension:dd/MM/yyyy}</strong>.</p>
               {boton}
               {transferencia}
+              {guia}
               <p style="color:#5b6b80;font-size:13px;">Si ya lo pagaste, no hace falta que hagas nada más.</p>
             </body></html>
             """;
@@ -277,6 +287,7 @@ public sealed class CobroSuscripcionesService(
         public int DiasGracia { get; set; }
         public string ClienteNombre { get; set; } = string.Empty;
         public string? EmailFacturacion { get; set; }
+        public string? CodigoModulo { get; set; }
         public bool EsVencimiento { get; set; }
     }
 }
