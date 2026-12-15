@@ -26,6 +26,22 @@ public static class VentasRentabilidadAgrupaciones
         => Todas.FirstOrDefault(x => x.Clave == Normalizar(clave)).Titulo;
 }
 
+/// <summary>Contra qué período se compara cada fila de la rentabilidad.</summary>
+public static class VentasRentabilidadComparaciones
+{
+    public const string Anterior = "anterior";
+    public const string Anio = "anio";
+
+    public static string? Normalizar(string? clave)
+        => string.Equals(clave, Anterior, StringComparison.OrdinalIgnoreCase) ? Anterior
+         : string.Equals(clave, Anio, StringComparison.OrdinalIgnoreCase) ? Anio
+         : null;
+
+    /// <summary>Variación relativa (null si no hay base para comparar).</summary>
+    public static decimal? Variacion(decimal actual, decimal anterior)
+        => anterior == 0 ? null : (actual - anterior) / Math.Abs(anterior);
+}
+
 public sealed class VentasRentabilidadFilaDto
 {
     public string Codigo { get; init; } = "";
@@ -46,6 +62,15 @@ public sealed class VentasRentabilidadFilaDto
     /// <summary>Recargo sobre el costo (utilidad / costo).</summary>
     public decimal? MarkupCosto => Costo == 0 ? null : Utilidad / Costo;
     public decimal Participacion { get; set; }
+
+    // Período comparado (0 si no se pidió comparación).
+    public decimal VentaAnterior { get; init; }
+    public decimal VentaConCostoAnterior { get; init; }
+    public decimal CostoAnterior { get; init; }
+    public decimal UtilidadAnterior => VentaConCostoAnterior - CostoAnterior;
+    public decimal DiferenciaVenta => Venta - VentaAnterior;
+    public decimal? VariacionVenta => VentasRentabilidadComparaciones.Variacion(Venta, VentaAnterior);
+    public decimal? VariacionUtilidad => VentasRentabilidadComparaciones.Variacion(Utilidad, UtilidadAnterior);
 }
 
 public sealed class VentasRentabilidadDto
@@ -67,4 +92,15 @@ public sealed class VentasRentabilidadDto
     public decimal Utilidad => VentaConCosto - Costo;
     public decimal? MargenVenta => VentaConCosto == 0 ? null : Utilidad / VentaConCosto;
     public decimal? MarkupCosto => Costo == 0 ? null : Utilidad / Costo;
+
+    /// <summary>"anterior", "anio" o null si no se comparó.</summary>
+    public string? Comparacion { get; init; }
+    public DateTime? ComparadoDesde { get; init; }
+    public DateTime? ComparadoHasta { get; init; }
+    public decimal VentaAnterior { get; init; }
+    public decimal VentaConCostoAnterior { get; init; }
+    public decimal CostoAnterior { get; init; }
+    public decimal UtilidadAnterior => VentaConCostoAnterior - CostoAnterior;
+    public decimal? VariacionVenta => VentasRentabilidadComparaciones.Variacion(Venta, VentaAnterior);
+    public decimal? VariacionUtilidad => VentasRentabilidadComparaciones.Variacion(Utilidad, UtilidadAnterior);
 }

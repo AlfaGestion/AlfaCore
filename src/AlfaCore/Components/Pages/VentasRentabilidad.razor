@@ -31,9 +31,9 @@
     else
     {
         <div class="kpi-grid">
-            <KpiCard Titulo="Venta neta" Valor="@Moneda(_data.Venta)" Descripcion="Sin IVA, por renglón" Icono="$" />
+            <KpiCard Titulo="Venta neta" Valor="@Moneda(_data.Venta)" Descripcion="@(Comparando ? $"{TextoComparado}: {Moneda(_data.VentaAnterior)} ({Variacion(_data.VariacionVenta)})" : "Sin IVA, por renglón")" Icono="$" />
             <KpiCard Titulo="Costo" Valor="@Moneda(_data.Costo)" Descripcion="De las ventas con costo" Icono="C" />
-            <KpiCard Titulo="Utilidad" Valor="@Moneda(_data.Utilidad)" Descripcion="Venta con costo − costo" Icono="U" Destacado="true" />
+            <KpiCard Titulo="Utilidad" Valor="@Moneda(_data.Utilidad)" Descripcion="@(Comparando ? $"{TextoComparado}: {Moneda(_data.UtilidadAnterior)} ({Variacion(_data.VariacionUtilidad)})" : "Venta con costo − costo")" Icono="U" Destacado="true" />
             <KpiCard Titulo="Margen s/ venta" Valor="@Porcentaje(_data.MargenVenta)" Descripcion="@($"Recargo s/ costo: {Porcentaje(_data.MarkupCosto)}")" Icono="%" />
             @if (_data.VentaSinCosto != 0 || _data.VentaCostoEstimado != 0)
             {
@@ -79,11 +79,29 @@
                             }
                         </div>
                     }
-                    <div class="chart-type-switch" title="Ordenar por">
-                        @foreach (var (clave, titulo) in Ordenes)
+                    <div class="chart-type-switch" title="Comparar cada fila con otro período">
+                        @foreach (var (clave, titulo) in Comparaciones)
                         {
-                            <button class="chart-type-switch__btn @(_orden == clave ? "chart-type-switch__btn--active" : "")"
+                            <button class="chart-type-switch__btn @(_comparar == clave ? "chart-type-switch__btn--active" : "")"
+                                    @onclick="() => CambiarComparacionAsync(clave)">@titulo</button>
+                        }
+                    </div>
+                    <div class="chart-type-switch" title="Ordenar por">
+                        @foreach (var (clave, titulo) in OrdenesVisibles)
+                        {
+                            <button class="chart-type-switch__btn @(OrdenEfectivo == clave ? "chart-type-switch__btn--active" : "")"
                                     @onclick="() => _orden = clave">@titulo</button>
+                        }
+                        <button class="chart-type-switch__btn" title="@(_ascendente ? "De menor a mayor: muestra lo que menos rinde" : "De mayor a menor")"
+                                @onclick="() => _ascendente = !_ascendente">
+                            <i class="bi @(_ascendente ? "bi-sort-up" : "bi-sort-down")"></i>
+                        </button>
+                    </div>
+                    <div class="chart-type-switch" title="Cantidad de filas a mostrar">
+                        @foreach (var top in Tops)
+                        {
+                            <button class="chart-type-switch__btn @(_top == top ? "chart-type-switch__btn--active" : "")"
+                                    @onclick="() => _top = top">@(top == 0 ? "Todas" : $"Top {top}")</button>
                         }
                     </div>
                 </div>
@@ -95,6 +113,12 @@
                     <th style="text-align:right;">Venta neta</th>
                     <th style="text-align:right;">Costo</th>
                     <th style="text-align:right;">Utilidad</th>
+                    @if (Comparando)
+                    {
+                        <th style="text-align:right;" title="@TextoComparado">Venta ant.</th>
+                        <th style="text-align:right;" title="Variación de la venta contra el período comparado">Var. venta</th>
+                        <th style="text-align:right;" title="Variación de la utilidad contra el período comparado">Var. utilidad</th>
+                    }
                     <th style="text-align:right;" title="Utilidad / venta con costo">Margen</th>
                     <th style="text-align:right;" title="Utilidad / costo">Recargo</th>
                     <th style="text-align:right;">Particip.</th>
@@ -123,6 +147,12 @@
                         <td style="text-align:right;">@Moneda(f.Venta)</td>
                         <td style="text-align:right;">@Moneda(f.Costo)</td>
                         <td style="text-align:right;"><strong>@Moneda(f.Utilidad)</strong></td>
+                        @if (Comparando)
+                        {
+                            <td style="text-align:right;">@Moneda(f.VentaAnterior)</td>
+                            <td style="text-align:right;" title="@($"Diferencia: {Moneda(f.DiferenciaVenta)}")">@Variacion(f.VariacionVenta, f.Venta, f.VentaAnterior)</td>
+                            <td style="text-align:right;">@Variacion(f.VariacionUtilidad, f.Utilidad, f.UtilidadAnterior)</td>
+                        }
                         <td style="text-align:right;">@Porcentaje(f.MargenVenta)</td>
                         <td style="text-align:right;">@Porcentaje(f.MarkupCosto)</td>
                         <td style="text-align:right;">@Porcentaje(f.Participacion)</td>
@@ -138,6 +168,12 @@
     private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
     private static readonly IReadOnlyList<(string Clave, string Titulo)> Ordenes =
         [("venta", "Venta"), ("utilidad", "Utilidad"), ("margen", "Margen"), ("cantidad", "Cantidad")];
+    private static readonly IReadOnlyList<(string Clave, string Titulo)> OrdenesComparativo =
+        [("crecimiento", "Mayor crecimiento"), ("caida", "Mayor caída")];
+    private static readonly IReadOnlyList<(string? Clave, string Titulo)> Comparaciones =
+        [(null, "Sin comparar"), (VentasRentabilidadComparaciones.Anterior, "Vs. período anterior"), (VentasRentabilidadComparaciones.Anio, "Vs. año anterior")];
+    // Top N como el Ranking de Ventas legacy (0 = todas las filas).
+    private static readonly int[] Tops = [10, 20, 50, 100, 0];
 
     // Último encabezado publicado por esta página (ver VentasArticulos.razor).
     private PageHeaderConfig? _pageHeaderPublicado;
@@ -149,6 +185,16 @@
     private string _agrupacion = VentasRentabilidadAgrupaciones.Articulo;
     private string _orden = "venta";
     private int _nivelFamilia;
+    private string? _comparar;
+    private bool _ascendente;
+    private int _top = 20;
+
+    private bool Comparando => _data?.Comparacion is not null;
+    private IEnumerable<(string Clave, string Titulo)> OrdenesVisibles => Comparando ? Ordenes.Concat(OrdenesComparativo) : Ordenes;
+    private string OrdenEfectivo => !Comparando && OrdenesComparativo.Any(o => o.Clave == _orden) ? "venta" : _orden;
+    private string TextoComparado => _data?.ComparadoDesde is { } d && _data.ComparadoHasta is { } h
+        ? $"{(_data.Comparacion == VentasRentabilidadComparaciones.Anio ? "Año anterior" : "Período anterior")} ({d:dd/MM/yyyy} a {h:dd/MM/yyyy})"
+        : "";
     private string _tabActiva = "rentabilidad";
 
     private bool PermiteAgrupar => _tabActiva == "rentabilidad";
@@ -159,9 +205,10 @@
         "marcas" => "Ventas por marca",
         _ => "Rentabilidad"
     };
-    private string SubtituloTabla => _data?.Recortado == true
-        ? "Se muestran las 1000 filas de mayor venta; los indicadores son del período completo"
-        : "Venta neta sin IVA, costo, utilidad y margen del período";
+    private string SubtituloTabla => (_data?.Recortado == true
+        ? "Se consideran las 1000 filas de mayor venta; los indicadores son del período completo"
+        : "Venta neta sin IVA, costo, utilidad y margen del período")
+        + (Comparando ? $" · comparado con {TextoComparado}" : "");
 
     private bool _inicializado;
 
@@ -243,6 +290,14 @@
         await LoadAsync();
     }
 
+    private async Task CambiarComparacionAsync(string? clave)
+    {
+        if (_comparar == clave) return;
+        _comparar = clave;
+        _data = null;
+        await LoadAsync();
+    }
+
     private async Task CambiarNivelFamiliaAsync(int nivel)
     {
         if (_nivelFamilia == nivel) return;
@@ -254,20 +309,28 @@
     private async Task LoadAsync()
     {
         _error = null;
-        try { _data = await GestionSvc.GetVentasRentabilidadAsync(_filters, _agrupacion, _nivelFamilia); }
+        try { _data = await GestionSvc.GetVentasRentabilidadAsync(_filters, _agrupacion, _nivelFamilia, _comparar); }
         catch (Exception ex) { _error = ex.Message; }
     }
 
     private IEnumerable<VentasRentabilidadFilaDto> FilasOrdenadas()
     {
         var filas = _data?.Filas ?? [];
-        return _orden switch
+        // Margen sin costo queda siempre al final, en los dos sentidos.
+        Func<VentasRentabilidadFilaDto, decimal> clave = OrdenEfectivo switch
         {
-            "utilidad" => filas.OrderByDescending(f => f.Utilidad),
-            "margen" => filas.OrderByDescending(f => f.MargenVenta ?? decimal.MinValue).ThenByDescending(f => f.Venta),
-            "cantidad" => filas.OrderByDescending(f => f.Cantidad),
-            _ => filas.OrderByDescending(f => f.Venta)
+            "utilidad" => f => f.Utilidad,
+            "margen" => f => f.MargenVenta ?? 0m,
+            "cantidad" => f => f.Cantidad,
+            "crecimiento" => f => f.DiferenciaVenta,
+            "caida" => f => -f.DiferenciaVenta,
+            _ => f => f.Venta
         };
+        var ordenadas = OrdenEfectivo == "margen"
+            ? (_ascendente ? filas.OrderBy(f => f.MargenVenta is null).ThenBy(clave) : filas.OrderBy(f => f.MargenVenta is null).ThenByDescending(clave))
+            : (_ascendente ? filas.OrderBy(clave) : filas.OrderByDescending(clave));
+        var resultado = ordenadas.ThenByDescending(f => f.Venta);
+        return _top > 0 ? resultado.Take(_top) : resultado;
     }
 
     private IReadOnlyList<CategoryTotalDto> TopPor(Func<VentasRentabilidadFilaDto, decimal> valor)
@@ -281,5 +344,13 @@
             .Select(f => new CategoryTotalDto { Categoria = f.Nombre, Codigo = f.Codigo, Total = f.MargenVenta!.Value }).ToList();
 
     private static string Moneda(decimal valor) => valor.ToString("$ #,##0.00", Ar);
+    private static string Variacion(decimal? variacion) => variacion.HasValue
+        ? (variacion.Value >= 0 ? "▲ +" : "▼ ") + (variacion.Value * 100m).ToString("#,##0.0", Ar) + "%"
+        : "s/d";
+
+    // Sin base anterior: "nuevo" si ahora vende, "sin ventas" si dejó de vender.
+    private static string Variacion(decimal? variacion, decimal actual, decimal anterior)
+        => variacion.HasValue ? Variacion(variacion) : anterior == 0 && actual != 0 ? "nuevo" : actual == 0 && anterior != 0 ? "▼ sin ventas" : "—";
+
     private static string Porcentaje(decimal? valor) => valor.HasValue ? (valor.Value * 100m).ToString("#,##0.0", Ar) + "%" : "—";
 }
