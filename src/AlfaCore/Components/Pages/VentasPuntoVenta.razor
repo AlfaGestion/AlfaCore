@@ -7588,7 +7588,7 @@
                     <div class="pos-sidebar__footer">
                         @if (_pedidoContexto is not null && !EsCierrePedido)
                         {
-                            <button type="button" class="pos-charge" @onclick="GuardarPedidoDesdeCarritoAsync" disabled="@(!_cartItems.Any())">
+                            <button type="button" class="pos-charge" data-ayuda="pos-comanda" @onclick="GuardarPedidoDesdeCarritoAsync" disabled="@(!_cartItems.Any())">
                                 <i class="bi @(EsPedidoSalon ? "bi-send" : "bi-journal-check") pos-charge__icon"></i>
                                 <span class="pos-charge__label">@(EsPedidoSalon ? "Enviar comanda" : "Guardar pedido")</span>
                             </button>

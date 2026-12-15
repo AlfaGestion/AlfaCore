@@ -720,15 +720,15 @@
                                 <div class="pv-editor__grid">
                                     <div class="field">
                                         <label>Código</label>
-                                        <input maxlength="4" @bind="_puntoVentaForm.Codigo" placeholder="Ej: 001" />
+                                        <input maxlength="4" @bind="_puntoVentaForm.Codigo" placeholder="Ej: 001" data-ayuda="pv-codigo" />
                                     </div>
                                     <div class="field">
                                         <label>Nombre</label>
-                                        <input @bind="_puntoVentaForm.Nombre" placeholder="Ej: Salón principal" />
+                                        <input @bind="_puntoVentaForm.Nombre" placeholder="Ej: Salón principal" data-ayuda="pv-nombre" />
                                     </div>
                     <div class="field">
                         <label>Modo</label>
-                        <select @bind="_puntoVentaForm.Modo">
+                        <select @bind="_puntoVentaForm.Modo" data-ayuda="pv-modo">
                             <option value="@PuntoVentaModoKeys.Mostrador">Mostrador</option>
                             <option value="@PuntoVentaModoKeys.MostradorProduccion">Mostrador y Producción</option>
                             <option value="@PuntoVentaModoKeys.Salon">Salón</option>

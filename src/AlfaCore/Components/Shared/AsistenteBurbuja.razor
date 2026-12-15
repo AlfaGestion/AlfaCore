@@ -132,11 +132,12 @@
                             {
                                 var t = pendientes[i];
                                 var primera = i == 0;
-                                <div class="asis-paso @(primera ? "asis-paso--sugerido" : null)">
-                                    <button type="button" class="asis-paso__abrir" @onclick="() => EmpezarTareaAsync(t)">
+                                var antes = Previa(t.Tarea);
+                                <div class="asis-paso @(primera ? "asis-paso--sugerido" : null) @(antes is null ? null : "asis-paso--espera")">
+                                    <button type="button" class="asis-paso__abrir" disabled="@(antes is not null)" @onclick="() => EmpezarTareaAsync(t)">
                                         <span class="asis-paso__texto">
                                             <strong>@t.Tarea.Titulo</strong>
-                                            <small>@(primera ? "Te sugiero empezar por acá" : DuracionDe(t.Guia))</small>
+                                            <small>@(antes is not null ? $"Primero: «{antes.Titulo}»" : primera ? "Te sugiero empezar por acá" : DuracionDe(t.Guia))</small>
                                         </span>
                                         <span class="asis-paso__ir">Empezar</span>
                                     </button>
@@ -338,7 +339,7 @@
     private readonly List<Mensaje> _mensajes = [];
     private readonly Guid _conversacion = Guid.NewGuid();
     private CancellationTokenSource? _cts;
-    private bool _abierto, _enChat, _oculta, _mostrarAviso, _pensando, _pasoNoEncontrado, _bajarAlFinal;
+    private bool _abierto, _enChat, _oculta, _mostrarAviso, _pensando, _pasoNoEncontrado, _bajarAlFinal, _noSeGuardo;
     private string _pregunta = "";
     private int _noResueltas;
     private AyudaGuia? _guia;
@@ -359,7 +360,11 @@
     private AyudaRecorrido? Recorrido => _eligiendo ? null : AyudaRecorridos.Obtener(_rubroElegido);
     private IReadOnlyList<TareaVisible> TareasDisponibles => Recorrido is { } r
         ? r.Tareas.Select(t => t.GuiaPara(_menu) is { } g ? new TareaVisible(t, g) : null).OfType<TareaVisible>().ToArray() : [];
-    private bool Hecha(AyudaTarea t) => _hechosLocales.Contains(t.Clave) || (_info?.HechasPorDatos.Contains(t.Clave) ?? false);
+    private bool Hecha(AyudaTarea t) => Hecha(t.Clave);
+    private bool Hecha(string clave) => _hechosLocales.Contains(clave) || (_info?.HechasPorDatos.Contains(clave) ?? false);
+    // La tarea que falta hacer antes (sin punto de venta no hay caja que abrir); null si ya se puede empezar.
+    private AyudaTarea? Previa(AyudaTarea t)
+        => t.Requiere is { } clave && !Hecha(clave) ? Recorrido?.Tareas.FirstOrDefault(x => x.Clave == clave) : null;
     private IReadOnlyList<TareaVisible> TareasPendientes => TareasDisponibles.Where(t => !Hecha(t.Tarea)).ToArray();
     private static string DuracionDe(AyudaGuia g)
     {
@@ -383,6 +388,10 @@
                     }
                 </div>
                 <p><small>Paso @(_pasoGuia + 1) de @guia.Pasos.Count</small><br />@TextoDelPaso(guia.Pasos[_pasoGuia])</p>
+                @if (_noSeGuardo)
+                {
+                    <p class="asis-guia__error"><small>No se guardó: falta completar algo (lo marcado en rojo o el aviso de arriba). Completalo y tocá «Guardar» de nuevo.</small></p>
+                }
                 @if (_pasoNoEncontrado)
                 {
                     <p><small>Todavía no lo veo en la pantalla: puede que aparezca después de hacer lo anterior. Cuando aparezca te lo marco; si no, tocá «Saltear este paso».</small></p>
@@ -748,6 +757,7 @@
     {
         if (_guia is not { } guia) return;
         _pasoNoEncontrado = false;
+        _noSeGuardo = false;
         var paso = guia.Pasos[_pasoGuia];
         var haciaAtras = _haciaAtras;
         _haciaAtras = false;
@@ -774,6 +784,7 @@
                 // Una casilla de varias en la misma línea: el globo dice qué hacer según lo que encuentre
                 // ("Completá «Teléfono»", "Elegí «Provincia»", "Tocá la solapa «Condiciones»").
                 var globo = paso.Parte ? null : paso.Texto;
+                if (EsGuardar(paso)) await JS.InvokeVoidAsync("asistenteBurbuja.anotarErrores");
                 var encontrado = paso.Selector is { } selector
                     ? await JS.InvokeAsync<string?>("asistenteBurbuja.resaltar", selector, globo, paso.Opcional)
                     : await JS.InvokeAsync<string?>("asistenteBurbuja.resaltarElemento", paso.Icono, paso.Etiqueta, globo, paso.Opcional);
@@ -798,14 +809,41 @@
     {
         await InvokeAsync(async () =>
         {
-            if (_guia is { } guia && _pasoGuia < guia.Pasos.Count - 1)
+            // Tocó «Guardar»: sólo se sigue si se guardó (sin casillas en rojo ni aviso de error nuevo).
+            if (_guia is { } guia && _pasoGuia < guia.Pasos.Count - 1 && EsGuardar(guia.Pasos[_pasoGuia]))
             {
-                _pasoGuia++;
-                await EjecutarPasoAsync();
+                var paso = guia.Pasos[_pasoGuia];
+                var fallo = false;
+                try { fallo = await JS.InvokeAsync<bool>("asistenteBurbuja.noSeGuardo", 1800); }
+                catch (JSException) { }
+                catch (JSDisconnectedException) { return; }
+                if (_guia != guia || guia.Pasos[_pasoGuia] != paso) return;
+                if (fallo)
+                {
+                    await EjecutarPasoAsync();
+                    _noSeGuardo = true;
+                    StateHasChanged();
+                    return;
+                }
             }
-            StateHasChanged();
+            await AvanzarAsync();
         });
     }
+
+    private async Task AvanzarAsync()
+    {
+        if (_guia is { } guia && _pasoGuia < guia.Pasos.Count - 1)
+        {
+            _pasoGuia++;
+            await EjecutarPasoAsync();
+        }
+        StateHasChanged();
+    }
+
+    internal static bool EsGuardar(AyudaGuiaPaso paso)
+        => paso.Icono == "floppy"
+           || (paso.Etiqueta?.StartsWith("Guardar", StringComparison.OrdinalIgnoreCase) ?? false)
+           || (paso.Selector?.Contains("'guardar'", StringComparison.OrdinalIgnoreCase) ?? false);
 
     [JSInvokable]
     public async Task BotonAparecio()
@@ -816,7 +854,7 @@
     private async Task SiguientePasoAsync()
     {
         await QuitarResaltadoAsync();
-        await PasoHecho();
+        await AvanzarAsync();
     }
 
     private async Task TerminarGuiaAsync()

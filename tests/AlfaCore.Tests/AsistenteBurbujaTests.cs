@@ -97,12 +97,27 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void LaGuiaReconoceElPasoDeGuardarDeCadaTareaQueGraba()
+    {
+        // Ese paso espera a ver si se guardó: si quedó algo en rojo, la guía no sigue hasta "¡Listo!".
+        foreach (var clave in new[] { "articulo", "cliente-nuevo", "ticket-nuevo", "parte-nuevo", "cotizacion-nueva", "punto-venta-nuevo", "salon-nuevo" })
+        {
+            var guia = AyudaGuias.Obtener(clave)!;
+            Assert.True(guia.Pasos.Any(AlfaCore.Components.Shared.AsistenteBurbuja.EsGuardar), $"{clave}: no reconoce su «Guardar»");
+            Assert.False(AlfaCore.Components.Shared.AsistenteBurbuja.EsGuardar(guia.Pasos[^1]));
+        }
+    }
+
+    [Fact]
     public void CadaRubroDeLaPaginaDeVentaTieneSuRecorridoYCadaTareaSuGuia()
     {
         Assert.All(VentaRubrosCatalogo.Familias, f => Assert.NotNull(AyudaRecorridos.Obtener(f.Clave)));
         Assert.All(AyudaRecorridos.Todos, r =>
         {
             Assert.InRange(r.Tareas.Count, 3, 5);
+            // Lo que hay que armar antes (el punto de venta) es otra tarea del mismo recorrido, y va antes.
+            Assert.All(r.Tareas.Where(t => t.Requiere is not null), t =>
+                Assert.True(r.Tareas.TakeWhile(x => x != t).Any(x => x.Clave == t.Requiere), $"{r.Familia}/{t.Clave}: requiere {t.Requiere}, que no está antes"));
             Assert.Equal(r.Tareas.Count, r.Tareas.Select(t => t.Clave).Distinct().Count());
             Assert.All(r.Tareas, t =>
             {
@@ -110,8 +125,9 @@ public sealed class AsistenteBurbujaTests
                 {
                     var guia = AyudaGuias.Obtener(clave);
                     Assert.True(guia is not null, $"{r.Familia}/{t.Clave}: no existe la guía {clave}");
-                    // Recorridos cortos: los de más de 5 pasos casi nadie los termina.
-                    Assert.True(guia!.Pasos.Count(p => p.Ruta is null) <= 6, $"{clave} tiene demasiados pasos");
+                    // Cortas, pero con todas las casillas que la pantalla pide para guardar: una guía que termina
+                    // en "Revisá los datos" es peor que una con dos pasos más (2026-12-15, alta de cliente).
+                    Assert.True(guia!.Pasos.Count(p => p.Ruta is null) <= 9, $"{clave} tiene demasiados pasos");
                 }
                 else
                 {

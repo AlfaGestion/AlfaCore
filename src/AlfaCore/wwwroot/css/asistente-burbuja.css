@@ -5,8 +5,9 @@
     position: fixed;
     right: 24px;
     bottom: var(--asis-bottom, 24px);
-    /* Por encima de las ventanas (AlfaDialog 2100-2300): si no, en un "Nuevo parte" la guía quedaba tapada. */
-    z-index: 2400;
+    /* Por encima de las ventanas (AlfaDialog 2100-2300, y la de "Nuevo punto de venta", 30000): si no, la guía
+       quedaba tapada y no se podía tocar. */
+    z-index: 30100;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -178,7 +179,7 @@
     50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--alfa-accent, #2f6fed) 0%, transparent); }
 }
 .asis-globo {
-    position: fixed; z-index: 2410; max-width: 280px; padding: 10px 12px; border-radius: 10px;
+    position: fixed; z-index: 30110; max-width: 280px; padding: 10px 12px; border-radius: 10px;
     background: var(--alfa-accent, #2f6fed); color: var(--alfa-on-accent, #fff);
     font-size: 14px; line-height: 1.35; box-shadow: 0 10px 26px rgba(15, 23, 42, .28); pointer-events: none;
 }
@@ -237,3 +238,10 @@
 }
 .asis-festejo__sigue small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
 .asis-festejo__sigue span { font-weight: 600; }
+
+/* Tarea que espera a otra (sin punto de venta no hay caja que abrir). */
+.asis-paso--espera .asis-paso__abrir { cursor: default; opacity: .6; }
+.asis-paso--espera .asis-paso__ir { display: none; }
+
+/* «Guardar» no guardó: lo dice la guía en vez de seguir. */
+.asis-guia__error { color: var(--alfa-danger, #d93025); font-weight: 600; }

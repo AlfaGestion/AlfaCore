@@ -38,10 +38,15 @@ public static class AyudaGuias
             new("Entrá a Ventas → Cobranzas.","/ventas/cobranzas"),
             new("Tildá las facturas que te pagó el cliente y tocá «Cobrar seleccionados». Si es un anticipo, sin tildar nada tocá «Nueva cobranza».",Selector:"[data-ayuda='cobrar']"),
             new("En la ventana de cobro cargá cómo te pagó (efectivo, transferencia…) y confirmá el recibo.")]),
+        // Paso a paso por casilla (2026-12-15): con un solo paso de texto la gente no sabía qué era obligatorio.
         new AyudaGuia("articulo","Dar de alta un artículo","archivos","dar-de-alta-un-articulo","/articulos",[
             new("Entrá a Archivos → Artículos.","/articulos"),
             new("Tocá «Nuevo artículo», arriba.",Selector:"[data-ayuda='nuevo']"),
-            new("Completá el código, la descripción y el precio, y tocá «Guardar».")]),
+            new("Escribí un código para el artículo: el código de barras o uno tuyo, por ejemplo 1001.",Etiqueta:"Código de artículo"),
+            new("Escribí la descripción: el nombre con el que sale en el ticket.",Etiqueta:"Descripción"),
+            new("Tocá la solapa «Precios» y cargá el precio de venta.",Etiqueta:"Precios",Opcional:true),
+            new("Tocá «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
+            new("¡Listo! Ya lo podés vender. Rubro, marca y lo demás lo completás cuando quieras.")]),
         new AyudaGuia("compra","Cargar una factura de compra","carga-compras","cargar-una-factura-de-compra","/compras/carga",[
             new("Entrá a Compras → Carga de comprobantes.","/compras/carga"),
             new("Arrastrá acá el PDF o la foto de la factura (o hacé clic para elegirla): la IA completa la carga.",Selector:"[data-ayuda='soltar-comprobante']"),
@@ -66,36 +71,80 @@ public static class AyudaGuias
             new("Elegí cómo te pagan (efectivo, tarjeta…), revisá el importe y tocá «ACEPTAR» o «ACEPTAR E IMPRIMIR». ¡Venta hecha!")],
             TambienPara:["buscar-y-cargar-articulos","modificar-el-carrito","elegir-el-cliente","tipo-de-comprobante","cobrar"]),
         // Recorridos por rubro (AyudaRecorridos, 2026-12-15): guías de pocos pasos, solo lo justo para la primera vez.
+        // Con las casillas que pide CuentasComercialesValidator para guardar (2026-12-15): con sólo el nombre daba error.
+        // Provincia y país vienen elegidos de entrada.
         new AyudaGuia("cliente-nuevo","Cargar un cliente","archivos","dar-de-alta-un-cliente","/clientes",[
             new("Entrá a Archivos → Clientes.","/clientes"),
             new("Tocá «Nuevo cliente», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo cliente"),
             new("Escribí el nombre del cliente o de su empresa.",Etiqueta:"Razón social"),
-            new("Si lo tenés, escribí su teléfono. Si no, salteá este paso.",Etiqueta:"Teléfono",Opcional:true),
-            new("Tocá «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
-            new("¡Listo! El resto (domicilio, CUIT, condiciones) lo podés completar cuando quieras.")]),
+            new("Elegí el tipo de documento: C.U.I.T si tiene, o D.N.I si es una persona.",Etiqueta:"Tipo documento"),
+            new("Escribí el número, sin guiones. Si es un CUIT, tocá «Consultar ARCA» al lado: completa el nombre, el domicilio y el IVA solo.",Etiqueta:"CUIT / Nro. documento"),
+            new("Escribí la calle (y al lado, la altura). Si la completó ARCA, seguí.",Etiqueta:"Calle"),
+            new("Escribí la localidad. Si la completó ARCA, seguí.",Etiqueta:"Localidad"),
+            new("Elegí la condición frente al IVA (para un particular, Consumidor final).",Etiqueta:"Condición IVA",Opcional:true),
+            new("Tocá «Guardar». Si algo queda en rojo, completalo y volvé a tocar «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
+            new("¡Listo! Ya lo podés elegir cuando le vendés o le hacés una factura.")]),
         new AyudaGuia("ticket-nuevo","Crear un ticket","tickets","crear-un-ticket","/tickets",[
             new("Entrá a Tickets.","/tickets"),
             new("Tocá «Nuevo», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo"),
             new("Contá en pocas palabras qué hay que hacer.",Etiqueta:"Nombre del ticket"),
-            new("Buscá y elegí el cliente.",Etiqueta:"Cliente / empresa"),
+            new("Si es para un cliente, buscalo y elegilo. Si no, salteá este paso.",Etiqueta:"Cliente / empresa",Opcional:true),
             new("Tocá «Guardar», arriba a la izquierda.",Etiqueta:"Guardar"),
             new("¡Listo! El ticket queda en la mesa de ayuda para quien lo tenga asignado.")]),
+        // Con lo que pide PartesHorasService para guardar: cliente y minutos (el usuario ya viene puesto).
         new AyudaGuia("parte-nuevo","Cargar un parte de horas","tickets","cargar-un-parte","/partes-de-horas",[
             new("Entrá a Partes de horas.","/partes-de-horas"),
             new("Tocá «Nuevo parte», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo parte"),
-            new("Elegí la fecha y el cliente. En «Trabajo realizado» cargá qué hiciste y cuántos minutos te llevó."),
+            new("Escribí el código del cliente al que le hiciste el trabajo (lo ves en Archivos → Clientes).",Etiqueta:"Código cliente"),
+            new("Contá en pocas palabras qué hiciste.",Etiqueta:"Descripción de la tarea"),
+            new("Poné cuántos minutos te llevó.",Selector:"[data-ayuda='minutos']"),
             new("Tocá «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
-            new("¡Listo! Las horas quedan cargadas en el ticket y en el informe para el cliente.")]),
+            new("¡Listo! Las horas quedan cargadas para el informe del cliente.")]),
         new AyudaGuia("cotizacion-nueva","Hacer un presupuesto","crm","armar-una-cotizacion","/cotizaciones",[
             new("Entrá a CRM → Cotizaciones.","/cotizaciones"),
             new("Tocá «Nueva cotización», arriba.",Selector:"[data-ayuda='nueva']"),
-            new("Elegí el cliente: buscalo por nombre o CUIT."),
+            new("Elegí el cliente: tocá «Cambiar», al lado de «Sin cliente asignado», y buscalo por nombre o CUIT.",Selector:"[data-ayuda='cotiz-cliente']",Opcional:true),
             new("Tocá «Agregar» y cargá lo que cotizás, con la cantidad y el precio.",Etiqueta:"Agregar"),
             new("Tocá «Guardar borrador».",Selector:"[data-ayuda='guardar']"),
             new("¡Listo! Desde la cotización lo podés mandar por mail o imprimir.")]),
         new AyudaGuia("ver-ventas","Ver cuánto vendiste","ventas-modulo","inicio-de-ventas-tablero","/ventas-dashboard",[
             new("Entrá a Tableros → Ventas.","/ventas-dashboard"),
             new("Acá ves el total vendido y cómo vas mes a mes. Para elegir otro período, tocá el embudo del buscador de arriba.")]),
+        // Armar el punto de venta (2026-12-15): en una base nueva no hay ninguno, y sin él no hay caja ni venta.
+        // Pide código, nombre y modo (PuntoVentaConfigValidator); la caja sale del usuario o es la 1.
+        new AyudaGuia("punto-venta-nuevo","Armar tu punto de venta","mostrador","elegir-el-punto-de-venta","/ventas/puntos-venta",[
+            new("Entrá a Ventas → Punto de venta → Agregar o editar puntos.","/ventas/puntos-venta"),
+            new("Tocá «+ Nuevo».",Etiqueta:"+ Nuevo"),
+            new("Escribí un código corto, de hasta 4 letras o números: por ejemplo 001.",Selector:"[data-ayuda='pv-codigo']"),
+            new("Poné un nombre, por ejemplo Mostrador o Caja 1.",Selector:"[data-ayuda='pv-nombre']"),
+            new("Tocá «Guardar». El modo ya viene en Mostrador, que es para vender en la caja.",Etiqueta:"Guardar"),
+            new("¡Listo! Ya aparece en Ventas → Punto de venta. El comprobante y la lista de precios los ajustás después, si hace falta.")]),
+        // El salón: al guardarlo con modo Salón se arma solo un sector con barra y mesas (PuntoVentaAdministracion).
+        new AyudaGuia("salon-nuevo","Armar tu salón","salon","antes-de-empezar","/ventas/puntos-venta",[
+            new("Entrá a Ventas → Punto de venta → Agregar o editar puntos.","/ventas/puntos-venta"),
+            new("Tocá «+ Nuevo».",Etiqueta:"+ Nuevo"),
+            new("Escribí un código corto, de hasta 4 letras o números: por ejemplo SAL.",Selector:"[data-ayuda='pv-codigo']"),
+            new("Poné un nombre, por ejemplo Salón.",Selector:"[data-ayuda='pv-nombre']"),
+            new("En «Modo» elegí Salón.",Selector:"[data-ayuda='pv-modo']"),
+            new("Tocá «Guardar». Se arma solo el salón con una barra y algunas mesas.",Etiqueta:"Guardar"),
+            new("¡Listo! Abajo podés cambiar la cantidad de mesas y tocar «Aplicar». Para atender, entrá a Ventas → Punto de venta.")]),
+        // El salón, escrito a mano (2026-12-15): la guía armada con el manual no marcaba las mesas ni los botones.
+        new AyudaGuia("salon-mesa","Abrir una mesa y cargar lo que piden","salon","abrir-una-mesa","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá la tarjeta del salón.",Selector:"[data-ayuda='punto-venta-salon']",Opcional:true),
+            new("Tocá una mesa libre.",Selector:"[data-ayuda='mesa-libre']"),
+            new("Poné cuántas personas son. Si te pide mozo, elegilo.",Selector:"[data-ayuda='mesa-cubiertos']",Opcional:true),
+            new("Tocá «Abrir y cargar»: la mesa queda abierta y vas a cargar lo que piden.",Selector:"[data-ayuda='mesa-abrir-cargar']"),
+            new("Tocá lo que pidieron para sumarlo (cada toque suma uno).",Selector:"[data-ayuda='pos-catalogo']"),
+            new("Tocá «Enviar comanda»: se suma a la mesa y sale a la cocina o a la barra.",Selector:"[data-ayuda='pos-comanda']"),
+            new("¡Listo! En el plano la mesa queda ocupada. Si piden algo más, tocá la mesa y «Agregar artículos».")]),
+        new AyudaGuia("salon-cobrar","Cobrar una mesa","salon","precuenta-y-cobro","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá la tarjeta del salón.",Selector:"[data-ayuda='punto-venta-salon']",Opcional:true),
+            new("Tocá la mesa que se va.",Selector:"[data-ayuda='mesa-ocupada']"),
+            new("Si te piden la cuenta, tocá «Precuenta»: imprime lo consumido (no es factura). Si no, salteá este paso.",Selector:"[data-ayuda='mesa-precuenta']",Opcional:true),
+            new("Tocá «Cobrar». Si la caja está cerrada, primero te pide abrirla.",Selector:"[data-ayuda='mesa-cobrar']"),
+            new("Elegí cómo te pagan (efectivo, tarjeta…) y tocá «Aceptar» o «Aceptar e imprimir». La mesa queda libre.")]),
         // Abrir y cerrar la caja (demos, 2026-12-14): la guía automática no llegaba, sus pantallas cuelgan del selector.
         new AyudaGuia("abrir-caja","Abrir la caja","mostrador","abrir-la-caja","/ventas/punto-venta",[
             new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),

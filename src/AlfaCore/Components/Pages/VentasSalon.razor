@@ -150,6 +150,7 @@
                         var pos = GetPosicion(mesa, indice++);
                         <button type="button"
                                 data-mesa-id="@mesa.Id"
+                                data-ayuda="@(!mesa.Activo ? null : mesa.EstaLibre ? "mesa-libre" : "mesa-ocupada")"
                                 class="salon-mesa salon-mesa--@GetMesaFormatoCss(mesa) @GetMesaCss(mesa) @(!mesa.Activo ? "salon-mesa--inactiva" : string.Empty) @(mesa.IdPedido == _detalle?.IdPedido && _detalle is not null ? "salon-mesa--seleccionada" : string.Empty)"
                                 style="@pos"
                                 @onclick="() => OnMesaClickAsync(mesa)"
@@ -313,7 +314,7 @@
                 var pendientes = _detalle.Lineas.Count(l => l.Estado == PuntoVentaSalonLineaEstadoKeys.Pendiente);
                 var pendientesQr = _detalle.Lineas.Count(l => l.Estado == PuntoVentaSalonLineaEstadoKeys.Pendiente && l.Origen == PuntoVentaSalonOrigenKeys.Qr);
                 <div class="salon-panel__acciones">
-                    <button type="button" class="btn btn--primary" @onclick="AgregarArticulos" disabled="@_busy">
+                    <button type="button" class="btn btn--primary" @onclick="AgregarArticulos" disabled="@_busy" data-ayuda="mesa-agregar">
                         <i class="bi bi-plus-lg"></i> Agregar artículos
                     </button>
                     @if (pendientes > 0)
@@ -322,14 +323,14 @@
                             <i class="bi bi-send"></i> @(pendientesQr > 0 ? $"Aceptar pedido QR y enviar ({pendientes})" : $"Enviar {pendientes} a cocina/barra")
                         </button>
                     }
-                    <button type="button" class="btn btn--ghost" @onclick="PrecuentaAsync" disabled="@(_busy || _detalle.Total <= 0)">
+                    <button type="button" class="btn btn--ghost" @onclick="PrecuentaAsync" disabled="@(_busy || _detalle.Total <= 0)" data-ayuda="mesa-precuenta">
                         <i class="bi bi-printer"></i> Precuenta
                     </button>
                     @if (_detalle.Estado == PuntoVentaSalonMesaEstadoKeys.Cuenta)
                     {
                         <button type="button" class="btn btn--ghost" @onclick="ReabrirAsync" disabled="@_busy">Reabrir</button>
                     }
-                    <button type="button" class="btn btn--primary salon-btn-cobrar" @onclick="Cobrar" disabled="@(_busy || _detalle.Total <= 0)">
+                    <button type="button" class="btn btn--primary salon-btn-cobrar" @onclick="Cobrar" disabled="@(_busy || _detalle.Total <= 0)" data-ayuda="mesa-cobrar">
                         <i class="bi bi-cash-stack"></i> Cobrar
                     </button>
                 </div>
@@ -369,7 +370,7 @@
                     }
                     <div class="field">
                         <label>Cubiertos (personas)</label>
-                        <input type="number" min="0" max="99" @bind="_formCubiertos" />
+                        <input type="number" min="0" max="99" @bind="_formCubiertos" data-ayuda="mesa-cubiertos" />
                     </div>
                     <div class="field">
                         <label>Observaciones</label>
@@ -384,7 +385,7 @@
                         @if (_modal == ModalSalon.Abrir)
                         {
                             <button type="button" class="btn btn--ghost" @onclick="() => ConfirmarAbrirAsync(false)" disabled="@_busy">Solo abrir</button>
-                            <button type="button" class="btn btn--primary" @onclick="() => ConfirmarAbrirAsync(true)" disabled="@_busy">Abrir y cargar</button>
+                            <button type="button" class="btn btn--primary" @onclick="() => ConfirmarAbrirAsync(true)" disabled="@_busy" data-ayuda="mesa-abrir-cargar">Abrir y cargar</button>
                         }
                         else
                         {

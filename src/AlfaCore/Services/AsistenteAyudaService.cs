@@ -91,23 +91,35 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
             .Where(x=>x!="/" && x!="=/").Distinct().ToArray();
 
     public async Task<IReadOnlyList<AsistentePrimerPaso>> PrimerosPasosAsync(CancellationToken ct=default)
+        => (await PasosYDatosAsync(ct)).Pasos;
+
+    // Lo que ya está hecho según los datos de la base. Una base nueva trae de fábrica el artículo "*" y la cuenta de
+    // consumidor final: esos no cuentan. Vistas y tablas de siempre de Alfa Gestión; si una base no las tiene, queda sin tildar.
+    private async Task<(IReadOnlyList<AsistentePrimerPaso> Pasos,IReadOnlySet<string> Hechas)> PasosYDatosAsync(CancellationToken ct)
     {
-        // Vistas de lectura de siempre de Alfa Gestión; si una base no las tiene, el paso queda sin tildar.
         const string sql="""
-            DECLARE @Articulos int, @Ventas int;
-            SET @Articulos = 0; SET @Ventas = 0;
+            DECLARE @Articulos int, @Ventas int, @Clientes int, @Mostrador int, @Salon int;
+            SET @Articulos = 0; SET @Ventas = 0; SET @Clientes = 0; SET @Mostrador = 0; SET @Salon = 0;
             IF OBJECT_ID(N'dbo.V_MA_ARTICULOS') IS NOT NULL
-                IF EXISTS (SELECT 1 FROM dbo.V_MA_ARTICULOS) SET @Articulos = 1;
+                IF EXISTS (SELECT 1 FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(ISNULL(IDARTICULO, ''))) NOT IN ('', '*')) SET @Articulos = 1;
             IF OBJECT_ID(N'dbo.V_MV_CPTE') IS NOT NULL
                 IF EXISTS (SELECT 1 FROM dbo.V_MV_CPTE) SET @Ventas = 1;
-            SELECT @Articulos AS Articulos, @Ventas AS Ventas;
+            IF OBJECT_ID(N'dbo.VT_CLIENTES') IS NOT NULL
+                IF EXISTS (SELECT 1 FROM dbo.VT_CLIENTES WHERE ISNULL(TITULO, 0) = 0
+                           AND UPPER(ISNULL(RAZON_SOCIAL, '')) NOT LIKE '%CONSUMIDOR%FINAL%') SET @Clientes = 1;
+            IF OBJECT_ID(N'dbo.POS_PUNTOVENTA') IS NOT NULL
+            BEGIN
+                IF EXISTS (SELECT 1 FROM dbo.POS_PUNTOVENTA WHERE ACTIVO = 1 AND MODO IN ('MOSTRADOR', 'MOSTRADOR_PRODUCCION')) SET @Mostrador = 1;
+                IF EXISTS (SELECT 1 FROM dbo.POS_PUNTOVENTA WHERE ACTIVO = 1 AND MODO = 'SALON') SET @Salon = 1;
+            END
+            SELECT @Articulos AS Articulos, @Ventas AS Ventas, @Clientes AS Clientes, @Mostrador AS Mostrador, @Salon AS Salon;
             """;
-        var (articulos,ventas,logo)=(false,false,false);
+        var (articulos,ventas,clientes,mostrador,salon,logo)=(false,false,false,false,false,false);
         try
         {
             await using var cn=new SqlConnection(ConnectionString);
-            var fila=await cn.QuerySingleAsync<(int Articulos,int Ventas)>(new CommandDefinition(sql,cancellationToken:ct));
-            (articulos,ventas)=(fila.Articulos==1,fila.Ventas==1);
+            var fila=await cn.QuerySingleAsync<(int Articulos,int Ventas,int Clientes,int Mostrador,int Salon)>(new CommandDefinition(sql,cancellationToken:ct));
+            (articulos,ventas,clientes,mostrador,salon)=(fila.Articulos==1,fila.Ventas==1,fila.Clientes==1,fila.Mostrador==1,fila.Salon==1);
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
@@ -115,25 +127,31 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
         }
         try { logo=(await configuracionGeneral.GetLogoInfoAsync(ct)).TieneLogo; }
         catch(Exception ex) when(ex is not OperationCanceledException) { /* ya quedó registrado por ConfiguracionGeneralService */ }
-        return [
+        IReadOnlyList<AsistentePrimerPaso> pasos=[
             new("articulo","Cargá tus artículos","Lo que vendés, con su precio.",articulos,"articulo"),
             new("logo","Subí el logo de tu empresa","Así tus facturas salen con tu marca.",logo,"logo"),
             new("impresion","Elegí cómo se imprime la factura","Hoja A4 o ticketera: armá el diseño.",false,"impresion"),
             new("facturar","Hacé tu primera factura","Te acompaño paso a paso.",ventas,"facturar")];
+        var hechas=pasos.Where(p=>p.Hecho).Select(p=>p.Clave).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if(clientes)hechas.Add("cliente");
+        if(mostrador)hechas.Add(AyudaRecorridos.PuntoVenta);
+        if(salon)hechas.Add(AyudaRecorridos.Salon);
+        return (pasos,hechas);
     }
 
     public async Task<AsistenteRecorridoInfo> RecorridoAsync(CancellationToken ct=default)
     {
-        var pasos=await PrimerosPasosAsync(ct);
-        var hechas=pasos.Where(p=>p.Hecho).Select(p=>p.Clave).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (_,hechas)=await PasosYDatosAsync(ct);
         var idBase=sessionService.GetActiveSession()?.BaseId ?? 0;
         try
         {
             // 1) Entró por una demo de la página de venta: ya eligió el rubro ahí.
             if(demos is not null && usuarios?.CurrentUser?.CentralLogin is { Length: >0 } login
                 && await demos.GetDemoPorLoginAsync(login,ct) is { } demo && AyudaRecorridos.Obtener(demo.Familia) is not null)
-                // La demo ya trae datos de ejemplo: igual se muestran todas las tareas, para conocer el sistema.
-                return new(demo.Familia.ToUpperInvariant(),AsistenteOrigenRubro.Demo,demo.NegocioEjemplo,new HashSet<string>());
+                // La demo ya trae datos de ejemplo: igual se muestran todas las tareas, para conocer el sistema;
+                // sólo se da por hecho lo que hace falta antes (el punto de venta que la demo ya tiene armado).
+                return new(demo.Familia.ToUpperInvariant(),AsistenteOrigenRubro.Demo,demo.NegocioEjemplo,
+                    hechas.Where(AyudaRecorridos.EsPrevio).ToHashSet(StringComparer.OrdinalIgnoreCase));
             if(rubros is null || idBase<=0)return AsistenteRecorridoInfo.Vacio with { HechasPorDatos=hechas };
             // 2) ALFA NET ya le cargó el rubro.
             if(await rubros.GetFamiliaDeBaseAsync(idBase,ct) is { } familia)

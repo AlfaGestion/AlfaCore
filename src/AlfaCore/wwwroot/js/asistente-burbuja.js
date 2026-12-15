@@ -172,6 +172,14 @@
         return t2 ? seccionDe(t2) : null;
     }
 
+    function seLlamaAsi(el, etiqueta) {
+        const buscada = normalizar(etiqueta);
+        if (sinMarcas(el.innerText) === buscada || normalizar(el.getAttribute("placeholder")) === buscada
+            || normalizar(el.getAttribute("aria-label")) === buscada) return true;
+        const rotulo = (el.labels && el.labels[0]) || (el.parentElement && el.parentElement.querySelector("label"));
+        return !!rotulo && sinMarcas(rotulo.innerText) === buscada;
+    }
+
     function tipo(el) {
         const tag = el.tagName;
         if (tag === "SELECT") return "lista";
@@ -276,8 +284,21 @@
         resaltado.vigia = setInterval(() => {
             if (mio !== turno || !resaltado || resaltado.el !== el) return;
             if (el.isConnected) {
-                // Si se abrió una ventana encima, se apaga hasta que se cierre (no se puede tocar).
+                // Si se abrió una ventana encima, se apaga hasta que se cierre (no se puede tocar). Pero si lo que se
+                // busca está en esa ventana (se marcó el título "Código" de la tabla de atrás mientras se abría
+                // "Nuevo punto de venta"), se pasa a marcar el de la ventana.
                 const tapado = !alAlcance(el);
+                if (tapado) {
+                    const otro = typeof selector === "function" ? selector()
+                        : Array.from(document.querySelectorAll(selector)).find(e => visible(e) && alAlcance(e));
+                    if (otro && otro !== el && alAlcance(otro)) {
+                        const reloj = resaltado.reloj;
+                        quitarResaltado();
+                        iluminar(otro, texto, etiqueta, mio, selector);
+                        if (reloj) clearTimeout(reloj);
+                        return;
+                    }
+                }
                 globo.hidden = tapado;
                 el.classList.toggle("asis-resaltado", !tapado);
                 return;
@@ -293,6 +314,16 @@
         requestAnimationFrame(ubicar);
         setTimeout(ubicar, 400);
         return clase;
+    }
+
+    // Después de «Guardar»: si quedó una casilla en rojo o salió un aviso nuevo de error, no se guardó y la guía no
+    // sigue (2026-12-15: el alta de cliente terminaba en "¡Listo!" con "Revisá los datos del cliente" en pantalla).
+    const ERRORES = "[aria-invalid='true'], .has-error, .alfa-notification--warning, .alfa-notification--error, "
+        + ".alfa-feedback-panel--warning, .alfa-feedback-panel--error, .editor-msg--warning, .editor-msg--error, [role=alert]";
+    const CASILLA_EN_ROJO = "[aria-invalid='true'], .has-error";
+    let erroresAntes = [];
+    function errores() {
+        return Array.from(document.querySelectorAll(ERRORES)).filter(e => visible(e) && !e.closest(".asis, .asis-globo"));
     }
 
     window.asistenteBurbuja = {
@@ -321,9 +352,20 @@
         guardar(nombre, valor) { guardar(nombre, valor); },
         resaltar(selector, texto, corto) { return resaltar(selector, texto, null, !!corto); },
         resaltarElemento(icono, etiqueta, texto, corto) {
-            return resaltar(() => icono ? botonPorNombre(icono, etiqueta) : elementoPorNombre(etiqueta), texto, etiqueta, corto);
+            // Mientras la pantalla termina de dibujarse, sólo lo que se llama exactamente así: si no, «Cambiar» (el
+            // cliente de una cotización recién creada) encontraba antes «Cambiar tema», arriba.
+            const desde = Date.now();
+            return resaltar(() => {
+                const el = icono ? botonPorNombre(icono, etiqueta) : elementoPorNombre(etiqueta);
+                return el && Date.now() - desde < 1500 && !seLlamaAsi(el, etiqueta) ? null : el;
+            }, texto, etiqueta, corto);
         },
         quitarResaltado() { turno++; quitarResaltado(); },
+        anotarErrores() { erroresAntes = errores(); },
+        async noSeGuardo(ms) {
+            await new Promise(r => setTimeout(r, ms || 1800));
+            return errores().some(e => e.matches(CASILLA_EN_ROJO) || !erroresAntes.includes(e));
+        },
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },
         desconectar() { turno++; quitarResaltado(); estado = null; }
