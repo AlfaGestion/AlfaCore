@@ -380,6 +380,33 @@
     pointer-events: auto;
 }
 
+/* Fotos del visor: el zoom cambia el tamaño real del recuadro (--preview-frame-zoom) en vez de usar
+   transform: scale(), que estiraba la copia chica ya dibujada y dejaba la imagen borrosa. */
+.attachment-preview-media-frame {
+    width: calc(var(--preview-frame-width) * var(--preview-frame-zoom, 1));
+    height: calc(var(--preview-frame-height) * var(--preview-frame-zoom, 1));
+}
+
+.attachment-preview-media-frame img {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    transform: rotate(var(--preview-rotation, 0deg));
+    animation-name: attachment-preview-image-enter;
+    will-change: auto;
+}
+
+@keyframes attachment-preview-image-enter {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
 .attachment-preview-canvas.is-dragging img,
 .attachment-preview-canvas.is-dragging video {
     transition: none;

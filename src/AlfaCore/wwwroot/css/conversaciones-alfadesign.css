@@ -2985,6 +2985,11 @@ html body .attachment-preview-modal--viewer .attachment-preview-canvas {
 
 html body .attachment-preview-modal--viewer .attachment-preview-canvas img {
     max-height: calc(100vh - 160px) !important;
+}
+
+/* Dentro del recuadro manda su tamaño (con zoom): el tope de alto achicaba la foto al agrandarla. */
+html body .attachment-preview-modal--viewer .attachment-preview-media-frame img {
+    max-height: none !important;
     border-radius: 4px !important;
 }
 
