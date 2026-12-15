@@ -167,15 +167,11 @@ internal static class ProduccionVinculos
         => DemandaAsync(cn, ids, null, null, ct);
 
     /// <summary>
-    /// Lo que piden las notas de pedido pendientes de artículos con marca de producción; un combo se abre en sus
-    /// componentes. Por IDs, o por rango de fecha de entrega.
+    /// Lo que piden las notas de pedido pendientes de artículos con marca de producción; un pack (artículo con fórmula
+    /// y sin marca de producción) se abre en sus componentes. Por IDs, o por rango de fecha de entrega.
     /// </summary>
     private static async Task<List<PedidoDemanda>> DemandaAsync(SqlConnection cn, int[]? ids, DateTime? desde, DateTime? hasta, CancellationToken ct)
     {
-        var combos = ProduccionSectorCalculo.Parse(await cn.ExecuteScalarAsync<string>(new CommandDefinition("""
-            SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(nvarchar(max), ValorAux), N''), VALOR))) FROM dbo.TA_CONFIGURACION
-            WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
-            """, new { Clave = StockComprobanteReglas.ClaveCombosRubros.ToUpperInvariant() }, cancellationToken: ct)));
         var filas = await cn.QueryAsync<(int IdCpte, string IdComprobante, DateTime? Entrega, string Articulo, decimal Cantidad, int Estado)>(new CommandDefinition($"""
             WITH lin AS (
                 SELECT c.ID AS IdCpte, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante, c.FECHAENTREGA AS Entrega,
@@ -192,7 +188,7 @@ internal static class ProduccionVinculos
                 FROM lin l
                 JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = l.Origen
                 JOIN dbo.V_MA_INSUMOS ins ON LTRIM(RTRIM(ins.IdArticulo)) = l.Origen
-                WHERE LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @Combos
+                WHERE UPPER(LTRIM(RTRIM(ISNULL(a.PROCEDENCIA, '')))) <> 'PRODUCCION'
             )
             SELECT x.IdCpte, x.IdComprobante, x.Entrega, x.Articulo, CONVERT(decimal(18,4), SUM(x.Cantidad)),
                    CONVERT(int, ISNULL((SELECT TOP (1) e.Estado FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = x.IdCpte ORDER BY e.FechaHora DESC, e.IdEstado DESC), 0))
@@ -200,7 +196,7 @@ internal static class ProduccionVinculos
             JOIN dbo.V_MA_ARTICULOS p ON LTRIM(RTRIM(p.IDARTICULO)) = x.Articulo AND UPPER(LTRIM(RTRIM(ISNULL(p.PROCEDENCIA, '')))) = 'PRODUCCION'
             GROUP BY x.IdCpte, x.IdComprobante, x.Entrega, x.Articulo
             HAVING SUM(x.Cantidad) > 0;
-            """, new { Ids = ids, Desde = desde, Hasta = hasta, Combos = combos.Count == 0 ? ["\u0001"] : combos.ToArray() }, commandTimeout: 90, cancellationToken: ct));
+            """, new { Ids = ids, Desde = desde, Hasta = hasta }, commandTimeout: 90, cancellationToken: ct));
         return filas.Select(x => new PedidoDemanda(x.IdCpte, x.IdComprobante, x.Entrega, x.Articulo, x.Cantidad, x.Estado == (int)PedidoEstado.Listo)).ToList();
     }
 }

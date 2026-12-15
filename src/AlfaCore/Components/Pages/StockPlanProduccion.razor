@@ -60,7 +60,7 @@
                                     @foreach (var s in OpcionesSector(l)) { <option value="@s">@s</option> }
                                 </select>
                             </td>
-                            <td class="num">@Num(l.Pedidos)</td><td class="num">@Num(l.VentaEsperada)</td><td class="num">@Num(l.Minimo)</td>
+                            <td class="num">@Num(l.Pedidos)@if (l.ParaOtros > 0) { <small class="planprod-otros" title="Lo que llevan otras recetas que se van a producir (por ejemplo la prepizza de la pizza)">+ @Num(l.ParaOtros) para otras recetas</small> }</td><td class="num">@Num(l.VentaEsperada)</td><td class="num">@Num(l.Minimo)</td>
                             <td class="num @(l.StockNegativo ? "neg" : "")">@Num(l.Stock)</td><td class="num">@Num(l.OpPendientes)</td>
                             <td class="num">@Num(l.Necesidad)</td>
                             <td class="num"><input type="number" min="0" step="any" class="planprod-in" @bind="l.Tanda" @bind:after="() => Marcar(l)" /></td>

@@ -19,7 +19,10 @@ public sealed class ProduccionPlanLinea
     public string Sector { get; set; } = "";
     public string SectorPropio { get; set; } = "";
     public string SectorRubro { get; set; } = "";
+    /// <summary>Lo que piden las notas de pedido de este artículo, directo o dentro de un pack.</summary>
     public decimal Pedidos { get; set; }
+    /// <summary>Lo que necesitan otras recetas que se van a producir (la prepizza de la pizza).</summary>
+    public decimal ParaOtros { get; set; }
     public decimal VentaEsperada { get; set; }
     public decimal Minimo { get; set; }
     public decimal Stock { get; set; }

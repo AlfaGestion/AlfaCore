@@ -36,6 +36,86 @@ public static class ProduccionPlanCalculo
     public static decimal VentaEsperada(decimal unidadesMismoDia, int semanas)
         => semanas > 0 ? Math.Round(Math.Max(unidadesMismoDia, 0m) / semanas, 2) : 0m;
 
+    /// <summary>Tope de niveles al recorrer packs y fórmulas (los ciclos se cortan antes).</summary>
+    public const int MaxNivelesDemanda = 10;
+
+    /// <summary>
+    /// Demanda de cada artículo de producción, de arriba hacia abajo: lo que piden las notas de pedido (directo o dentro
+    /// de un pack) más lo que piden otras recetas que se van a producir (la prepizza que lleva la pizza). Pack = artículo
+    /// con fórmula y sin marca de producción: no se produce, solo reparte lo pedido entre sus componentes. En cada nivel
+    /// se descuentan stock y órdenes pendientes, así lo que se arrastra al nivel de abajo es lo que realmente se va a
+    /// fabricar. Completa <see cref="ProduccionPlanLinea.Pedidos"/>, <c>ParaOtros</c>, <c>Necesidad</c> y <c>AProducir</c>.
+    /// </summary>
+    /// <returns>Avisos para mostrar (unidades sin equivalencia).</returns>
+    public static List<string> ExplotarDemanda(
+        IReadOnlyList<ProduccionPlanLinea> lineas, IReadOnlyDictionary<string, decimal> pedidos,
+        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias)
+    {
+        var comparador = StringComparer.OrdinalIgnoreCase;
+        var avisos = new List<string>();
+        var deProduccion = lineas.GroupBy(x => x.Articulo, comparador).ToDictionary(g => g.Key, g => g.First(), comparador);
+        var formulas = renglones.Where(x => x.Cantidad != 0).ToLookup(x => x.Padre, comparador);
+
+        // Packs: artículos pedidos (o dentro de un pack) que tienen fórmula y no son de producción.
+        var packs = new HashSet<string>(comparador);
+        void Descubrir(string articulo, int nivel)
+        {
+            if (nivel > MaxNivelesDemanda || deProduccion.ContainsKey(articulo) || !formulas[articulo].Any() || !packs.Add(articulo)) return;
+            foreach (var r in formulas[articulo]) Descubrir(r.Insumo, nivel + 1);
+        }
+        foreach (var articulo in pedidos.Keys) Descubrir(articulo, 0);
+
+        // Un pack reparte entre sus componentes (producción u otros packs); una receta de producción, entre los
+        // artículos de producción que lleva. Los demás insumos los resuelve la lista de materias primas.
+        IEnumerable<FormulaRenglon> Hijos(string nodo) => formulas[nodo].Where(r =>
+            !comparador.Equals(r.Insumo, nodo) && (deProduccion.ContainsKey(r.Insumo) || (packs.Contains(nodo) && packs.Contains(r.Insumo))));
+
+        var orden = new List<string>();
+        var vistos = new HashSet<string>(comparador);
+        var camino = new HashSet<string>(comparador);
+        void Recorrer(string nodo)
+        {
+            if (!vistos.Add(nodo)) return;
+            camino.Add(nodo);
+            foreach (var r in Hijos(nodo)) if (!camino.Contains(r.Insumo)) Recorrer(r.Insumo);
+            camino.Remove(nodo);
+            orden.Add(nodo);
+        }
+        foreach (var nodo in packs.Concat(deProduccion.Keys).ToList()) Recorrer(nodo);
+        orden.Reverse();
+
+        decimal EnUnidadDelHijo(FormulaRenglon r, decimal cantidad)
+        {
+            if (!deProduccion.TryGetValue(r.Insumo, out var hijo)) return cantidad;
+            var c = Convertir(r.Insumo, cantidad, r.Unidad, hijo.Unidad, equivalencias);
+            if (c is not null) return c.Value;
+            var aviso = $"No hay equivalencia entre {r.Unidad} y {hijo.Unidad} de {hijo.Descripcion}: se tomó la cantidad de la fórmula tal cual.";
+            if (!avisos.Contains(aviso)) avisos.Add(aviso);
+            return cantidad;
+        }
+
+        var porPacks = new Dictionary<string, decimal>(comparador);
+        var porRecetas = new Dictionary<string, decimal>(comparador);
+        static void Sumar(Dictionary<string, decimal> d, string clave, decimal cantidad) => d[clave] = d.GetValueOrDefault(clave) + cantidad;
+
+        foreach (var nodo in orden)
+        {
+            if (!deProduccion.TryGetValue(nodo, out var linea))
+            {
+                var cantidad = pedidos.GetValueOrDefault(nodo) + porPacks.GetValueOrDefault(nodo);
+                if (cantidad > 0) foreach (var r in Hijos(nodo)) Sumar(porPacks, r.Insumo, EnUnidadDelHijo(r, cantidad * r.Cantidad));
+                continue;
+            }
+            linea.Pedidos = pedidos.GetValueOrDefault(nodo) + porPacks.GetValueOrDefault(nodo);
+            linea.ParaOtros = porRecetas.GetValueOrDefault(nodo);
+            linea.Necesidad = Necesidad(linea.Pedidos + linea.ParaOtros, linea.VentaEsperada, linea.Minimo, linea.Stock, linea.OpPendientes);
+            linea.AProducir = AProducir(linea.Necesidad, linea.Tanda);
+            if (linea.AProducir > 0)
+                foreach (var r in Hijos(nodo)) Sumar(porRecetas, r.Insumo, EnUnidadDelHijo(r, linea.AProducir * r.Cantidad));
+        }
+        return avisos;
+    }
+
     /// <summary>Convierte una cantidad entre las unidades de un artículo; null si no hay equivalencia.</summary>
     public static decimal? Convertir(string articulo, decimal cantidad, string desde, string hasta, IEnumerable<UnidadEquivalencia> equivalencias)
     {

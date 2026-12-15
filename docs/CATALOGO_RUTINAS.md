@@ -944,16 +944,16 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionPlanService.cs`
 - Propósito: calcula el plan y las materias primas; `GuardarArticulosAsync` (único que escribe) graba tanda y sector.
-- Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`, `COMBOS-RUBROS`).
-- Observaciones: update `2026-12-11-005`; los combos se abren un nivel.
+- Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`).
+- Observaciones: update `2026-12-11-005`; un pack (artículo con fórmula y sin marca de producción) se reconoce por su fórmula, no por el rubro.
 
 ### ProduccionPlanCalculo
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionPlanCalculo.cs`
-- Propósito: necesidad, redondeo a tanda, venta esperada, conversión de unidades (`Convertir`) y materias primas abriendo fórmulas de varios niveles (`AbrirFormulas`).
+- Propósito: necesidad, redondeo a tanda, venta esperada, conversión de unidades (`Convertir`) y materias primas abriendo fórmulas de varios niveles (`AbrirFormulas`). `ExplotarDemanda` baja la demanda de pack a receta y de receta a receta (pack → pizza → prepizza) descontando stock y OP en cada nivel.
 - Datos que usa: ninguno (sin acceso a datos).
-- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs`.
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs` y `ProduccionPackRecetasTests.cs`.
 
 ### StockOrdenesProduccion
 

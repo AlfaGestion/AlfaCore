@@ -49,10 +49,11 @@ Pantallas de referencia: artefacto "Producción: pedidos, planificación y órde
 
 ## 3. Cómo se calcula qué producir
 
-Por artículo y fecha de producción D (solo artículos con la marca de producción; los combos no se producen, se arman al vender):
+Por artículo y fecha de producción D (solo artículos con la marca de producción; los packs no se producen, se arman al vender):
 
 ```
 Necesidad = pedidos que entregan en D (y días siguientes elegidos)
+          + lo que piden otras recetas que se van a producir (la prepizza de la pizza)
           + venta esperada del mostrador
           + reposición hasta el stock mínimo
           − stock actual
@@ -60,7 +61,7 @@ Necesidad = pedidos que entregan en D (y días siguientes elegidos)
 A producir = max(0, Necesidad), redondeado hacia arriba a la tanda del artículo
 ```
 
-- **Pedidos:** líneas de NP no finalizadas ni anuladas con fecha de entrega. Un pedido de combo se abre en sus componentes (un nivel).
+- **Pedidos:** líneas de NP no finalizadas ni anuladas con fecha de entrega. Un pack (artículo con fórmula y sin marca de producción, sin depender del rubro) se abre en sus componentes y la demanda baja de arriba hacia abajo: pack → pizza → prepizza. En cada nivel se descuentan stock y OP, así que lo que baja al nivel siguiente es lo que realmente se va a fabricar (con su tanda). La nota de pedido del cliente no se toca. La línea de cada artículo, en su sector, trae todo lo que se necesita de él: pedidos directos, packs y otras recetas (columna Pedidos, con «+ N para otras recetas»). El filtro por sector se aplica al final.
 - **Venta esperada:** promedio del mismo día de la semana en las últimas N semanas (ventas directas + unidades dentro de combos, que ya calcula el informe de estadística). Configurable y desactivable.
 - **Reposición:** stock mínimo (`PuntoPedido`, el mismo campo que ya usa el legacy) y máximo (`PuntoMaximo`).
 - **Insumos:** cada OP abre la fórmula y calcula las materias primas. El plan suma todas las OP del día y las compara con el stock de materias primas para avisar qué falta comprar.

@@ -70,15 +70,11 @@ public sealed class ProduccionPlanService(
                 return plan;
             }
             foreach (var a in articulos) a.Sector = ProduccionSectorCalculo.Efectivo(a.SectorPropio, a.SectorRubro);
-            if (filtro.Sector.Trim().Length > 0)
-                articulos = articulos.Where(x => string.Equals(x.Sector, filtro.Sector.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            // El sector se filtra al final: la demanda baja de una receta a otra aunque estén en sectores distintos.
             var ids = articulos.Select(x => x.Articulo).ToArray();
-            if (ids.Length == 0) return plan;
 
-            var rubros = ParseLista(await ConfigAsync(cn, StockComprobanteReglas.ClaveCombosRubros, token));
             var pedidos = (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition($"""
-                WITH lin AS (
-                    SELECT LTRIM(RTRIM(i.IDARTICULO)) AS Origen, SUM(ISNULL(i.CANTIDAD, 0)) AS Cantidad
+                    SELECT LTRIM(RTRIM(i.IDARTICULO)) AS Articulo, SUM(ISNULL(i.CANTIDAD, 0)) AS Cantidad
                     FROM dbo.V_MV_CPTE c
                     JOIN dbo.V_MV_CPTEINSUMOS i ON LTRIM(RTRIM(i.TC)) = 'NP' AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE)) AND ISNULL(i.IDCOMPLEMENTO, 0) = 0
                     WHERE LTRIM(RTRIM(c.TC)) = 'NP' AND ISNULL(c.IDCOMPLEMENTO, 0) = 0 AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.BLOQUEADA, 0) = 0
@@ -88,17 +84,9 @@ public sealed class ProduccionPlanService(
                       AND NOT EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND e.Estado = 3
                                       AND e.IdEstado = (SELECT MAX(e2.IdEstado) FROM dbo.PROD_PEDIDO_ESTADO e2 WHERE e2.IdCpte = c.ID))
                       """ : "")}
-                    GROUP BY LTRIM(RTRIM(i.IDARTICULO))
-                )
-                SELECT Origen AS Articulo, Cantidad FROM lin WHERE Origen IN @Ids
-                UNION ALL
-                SELECT LTRIM(RTRIM(ins.IdArticuloInsumo)), lin.Cantidad * ISNULL(ins.Cantidad, 0)
-                FROM lin
-                JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = lin.Origen
-                JOIN dbo.V_MA_INSUMOS ins ON LTRIM(RTRIM(ins.IdArticulo)) = lin.Origen
-                WHERE LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @Rubros AND LTRIM(RTRIM(ins.IdArticuloInsumo)) IN @Ids;
-                """, new { Ids = ids, Rubros = rubros.Length == 0 ? new[] { "\u0001" } : rubros, Fecha = fecha, Anticipo = anticipo, Atrasados = atrasados }, commandTimeout: 90, cancellationToken: token)))
-                .GroupBy(x => x.Articulo).ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad));
+                    GROUP BY LTRIM(RTRIM(i.IDARTICULO));
+                """, new { Fecha = fecha, Anticipo = anticipo, Atrasados = atrasados }, commandTimeout: 90, cancellationToken: token)))
+                .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
 
             var venta = new Dictionary<string, decimal>();
             if (filtro.UsaVentaEsperada)
@@ -135,14 +123,26 @@ public sealed class ProduccionPlanService(
 
             foreach (var a in articulos)
             {
-                a.Pedidos = pedidos.GetValueOrDefault(a.Articulo);
                 a.VentaEsperada = venta.GetValueOrDefault(a.Articulo);
                 a.Stock = stock.GetValueOrDefault(a.Articulo);
                 a.OpPendientes = op.GetValueOrDefault(a.Articulo);
-                a.Necesidad = ProduccionPlanCalculo.Necesidad(a.Pedidos, a.VentaEsperada, a.Minimo, a.Stock, a.OpPendientes);
-                a.AProducir = ProduccionPlanCalculo.AProducir(a.Necesidad, a.Tanda);
             }
-            plan.Lineas = articulos.Where(x => x.Pedidos > 0 || x.VentaEsperada > 0 || x.Minimo > 0 || x.OpPendientes > 0)
+            // Packs (fórmula sin marca de producción) y recetas: la demanda baja de pack a receta y de receta a receta.
+            var formulas = await LeerFormulasAsync(cn, ids, token);
+            var pendientes = pedidos.Keys.Where(x => !ids.Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
+            var leidos = new HashSet<string>(ids.Concat(pendientes), StringComparer.OrdinalIgnoreCase);
+            for (var nivel = 0; pendientes.Length > 0 && nivel < ProduccionPlanCalculo.MaxNivelesDemanda; nivel++)
+            {
+                var filas = await LeerFormulasAsync(cn, pendientes, token);
+                formulas.AddRange(filas);
+                pendientes = filas.Select(x => x.Insumo).Where(leidos.Add).ToArray();
+            }
+            plan.Avisos.AddRange(ProduccionPlanCalculo.ExplotarDemanda(articulos, pedidos, formulas, await LeerEquivalenciasAsync(cn, ids, token)));
+
+            var sectorFiltro = filtro.Sector.Trim();
+            plan.Lineas = articulos
+                .Where(x => sectorFiltro.Length == 0 || string.Equals(x.Sector, sectorFiltro, StringComparison.OrdinalIgnoreCase))
+                .Where(x => x.Pedidos > 0 || x.ParaOtros > 0 || x.VentaEsperada > 0 || x.Minimo > 0 || x.OpPendientes > 0)
                 .OrderByDescending(x => x.AProducir).ThenBy(x => x.Descripcion).ToList();
             var negativos = plan.Lineas.Count(x => x.StockNegativo);
             if (negativos > 0)
@@ -168,12 +168,7 @@ public sealed class ProduccionPlanService(
         var pendientes = leidos.ToArray();
         for (var nivel = 0; pendientes.Length > 0 && nivel < MaxNiveles; nivel++)
         {
-            var filas = (await cn.QueryAsync<FormulaRenglon>(new CommandDefinition("""
-                SELECT LTRIM(RTRIM(IdArticulo)) AS Padre, LTRIM(RTRIM(IdArticuloInsumo)) AS Insumo,
-                       CONVERT(decimal(18,6), ISNULL(Cantidad, 0)) AS Cantidad, LTRIM(RTRIM(ISNULL(IdUnidadInsumo, ''))) AS Unidad
-                FROM dbo.V_MA_INSUMOS
-                WHERE LTRIM(RTRIM(IdArticulo)) IN @Ids AND ISNULL(Cantidad, 0) <> 0 AND LEFT(LTRIM(IdArticuloInsumo), 1) <> '*';
-                """, new { Ids = pendientes }, commandTimeout: 120, cancellationToken: ct))).AsList();
+            var filas = await LeerFormulasAsync(cn, pendientes, ct);
             renglones.AddRange(filas);
             pendientes = filas.Select(x => x.Insumo).Where(leidos.Add).ToArray();
         }
@@ -183,9 +178,7 @@ public sealed class ProduccionPlanService(
         var porPorcentaje = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT CASE WHEN COL_LENGTH(N'dbo.V_MA_ARTICULOS', N'InsumosPorPorcentaje') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) == 1;
         var datos = new Dictionary<string, InsumoDatos>(StringComparer.OrdinalIgnoreCase);
-        var equivalencias = new List<UnidadEquivalencia>();
-        var hayEquivalencias = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT CASE WHEN OBJECT_ID(N'dbo.S_TA_EQUIV') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) == 1;
+        var equivalencias = await LeerEquivalenciasAsync(cn, ids, ct);
         foreach (var lote in ids.Chunk(1000))
         {
             var articulos = await cn.QueryAsync<(string Articulo, string Descripcion, string Unidad, decimal Stock, int PorPorcentaje)>(new CommandDefinition($"""
@@ -197,14 +190,37 @@ public sealed class ProduccionPlanService(
                 WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Ids;
                 """, new { Ids = lote }, commandTimeout: 120, cancellationToken: ct));
             foreach (var a in articulos) datos[a.Articulo] = new InsumoDatos(a.Descripcion, a.Unidad, a.Stock, a.PorPorcentaje != 0);
-            if (hayEquivalencias)
-                equivalencias.AddRange(await cn.QueryAsync<UnidadEquivalencia>(new CommandDefinition("""
-                    SELECT LTRIM(RTRIM(IDARTICULO)) AS Articulo, LTRIM(RTRIM(IDUNIDAD)) AS Unidad,
-                           LTRIM(RTRIM(IDUNIDAD_EQUIV)) AS UnidadEquiv, CONVERT(decimal(18,6), COEFICIENTE) AS Coeficiente
-                    FROM dbo.S_TA_EQUIV WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids AND COEFICIENTE > 0;
-                    """, new { Ids = lote }, cancellationToken: ct)));
         }
         return ProduccionPlanCalculo.AbrirFormulas(cantidades, renglones, datos, equivalencias);
+    }
+
+    /// <summary>Renglones de fórmula de los artículos indicados (V_MA_INSUMOS), de a lotes para no pasar el tope de parámetros.</summary>
+    private static async Task<List<FormulaRenglon>> LeerFormulasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
+    {
+        var filas = new List<FormulaRenglon>();
+        foreach (var lote in ids.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(500))
+            filas.AddRange(await cn.QueryAsync<FormulaRenglon>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(IdArticulo)) AS Padre, LTRIM(RTRIM(IdArticuloInsumo)) AS Insumo,
+                       CONVERT(decimal(18,6), ISNULL(Cantidad, 0)) AS Cantidad, LTRIM(RTRIM(ISNULL(IdUnidadInsumo, ''))) AS Unidad
+                FROM dbo.V_MA_INSUMOS
+                WHERE LTRIM(RTRIM(IdArticulo)) IN @Ids AND ISNULL(Cantidad, 0) <> 0 AND LEFT(LTRIM(IdArticuloInsumo), 1) <> '*';
+                """, new { Ids = lote }, commandTimeout: 120, cancellationToken: ct)));
+        return filas;
+    }
+
+    /// <summary>Equivalencias de unidad (S_TA_EQUIV) de los artículos indicados; vacío si la base no tiene la tabla.</summary>
+    private static async Task<List<UnidadEquivalencia>> LeerEquivalenciasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
+    {
+        var filas = new List<UnidadEquivalencia>();
+        if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT CASE WHEN OBJECT_ID(N'dbo.S_TA_EQUIV') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) != 1) return filas;
+        foreach (var lote in ids.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(1000))
+            filas.AddRange(await cn.QueryAsync<UnidadEquivalencia>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(IDARTICULO)) AS Articulo, LTRIM(RTRIM(IDUNIDAD)) AS Unidad,
+                       LTRIM(RTRIM(IDUNIDAD_EQUIV)) AS UnidadEquiv, CONVERT(decimal(18,6), COEFICIENTE) AS Coeficiente
+                FROM dbo.S_TA_EQUIV WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids AND COEFICIENTE > 0;
+                """, new { Ids = lote }, cancellationToken: ct)));
+        return filas;
     }
 
     public Task<int> GuardarArticulosAsync(IReadOnlyList<ProduccionArticuloConfig> items, CancellationToken ct = default)
@@ -241,9 +257,6 @@ public sealed class ProduccionPlanService(
 
     private static int EntOrDefault(string valor, int porDefecto, int min, int max)
         => int.TryParse(valor.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= min && n <= max ? n : porDefecto;
-
-    private static string[] ParseLista(string valor)
-        => valor.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(x => x.Length > 0).Distinct().ToArray();
 
     private async Task<T> EjecutarAsync<T>(string accion, Func<SqlConnection, CancellationToken, Task<T>> operacion, CancellationToken ct)
     {

@@ -108,6 +108,28 @@ por 1,6 y sumalo.
 - [ ] Volver al plan y calcular: la columna **OP pendientes** muestra lo generado y A producir queda en **0**.
 - [ ] En Preparación de pedidos, A, B y C pasaron solos a **Planificado** y la tarjeta muestra el número de orden.
 
+## 2 bis. Packs y recetas dentro de recetas
+
+Prueba que un pack se desglosa en el plan sin tocar el pedido del cliente. Armá estos artículos de prueba (los tres
+con unidad «u» y tanda 0, y la receta del pack sin la marca de producción):
+
+| Artículo | Marca de producción | Fórmula |
+|---|---|---|
+| PACK CENA | **No** | 1 gaseosa (cualquier artículo comprado) · 1 PIZZA J Y Q |
+| PIZZA J Y Q | Sí | 1 PREPIZZA · 200 gr jamón |
+| PREPIZZA | Sí | 0,3 kg harina |
+
+Cargá una nota de pedido con **10 PACK CENA** (entrega en la fecha del plan) y, si querés el caso completo, dejá a
+PREPIZZA una venta esperada o un pedido suelto de 10.
+
+- [ ] En el plan aparece **PIZZA J Y Q con 10 en Pedidos** y **PREPIZZA con «+ 10 para otras recetas»**. El pack no tiene línea propia y la gaseosa no aparece.
+- [ ] PREPIZZA propone **10** (o **20** si además tenía 10 sueltos): lo suyo más lo que lleva la pizza.
+- [ ] La lista de materias primas pide harina para **toda** la prepizza a producir (3 kg con 10; 6 kg con 20) y jamón para 10 pizzas (2 kg).
+- [ ] Filtrando por el sector de la pizza, la prepizza deja de verse pero la pizza sigue proponiendo lo mismo; filtrando por el sector de la prepizza ve las 10 o 20.
+- [ ] Con stock de PREPIZZA (por ejemplo 4), la propuesta de PREPIZZA baja en 4.
+- [ ] La nota de pedido del cliente sigue con **1 renglón (PACK CENA)**: no se agregaron la pizza ni la prepizza.
+- [ ] No hace falta ninguna clave de configuración para que el pack se abra: se reconoce por tener fórmula y no tener la marca de producción.
+
 ## 3. Órdenes de producción
 
 **Stock → Órdenes de producción** (`/stock/ordenes-produccion`).

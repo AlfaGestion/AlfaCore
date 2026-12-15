@@ -107,8 +107,8 @@ public sealed class ProduccionSectorService(
     }
 
     /// <summary>
-    /// Sectores de cada artículo. Un combo (rubro en <c>COMBOS-RUBROS</c>) suma los de sus componentes, porque se
-    /// arma al vender y lo que se produce son ellos.
+    /// Sectores de cada artículo. Un pack (artículo con fórmula y sin marca de producción) suma los de sus
+    /// componentes, porque se arma al vender y lo que se produce son ellos.
     /// </summary>
     internal static async Task<Dictionary<string, List<string>>> PorArticuloAsync(SqlConnection cn, IReadOnlyCollection<string> articulos, CancellationToken ct)
     {
@@ -118,10 +118,6 @@ public sealed class ProduccionSectorService(
         var conRubro = await ExisteAsync(cn, null, "dbo.PROD_RUBRO_SECTOR", ct);
         if (!conArticulo && !conRubro) return resultado;
 
-        var combos = ProduccionSectorCalculo.Parse(await cn.ExecuteScalarAsync<string>(new CommandDefinition("""
-            SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(CONVERT(nvarchar(max), ValorAux), N''), VALOR))) FROM dbo.TA_CONFIGURACION
-            WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
-            """, new { Clave = StockComprobanteReglas.ClaveCombosRubros.ToUpperInvariant() }, cancellationToken: ct)));
         var filas = await cn.QueryAsync<(string Articulo, string Propio, string DelRubro)>(new CommandDefinition($"""
             WITH x AS (
                 SELECT LTRIM(RTRIM(a.IDARTICULO)) AS Origen, LTRIM(RTRIM(a.IDARTICULO)) AS Producido
@@ -129,7 +125,7 @@ public sealed class ProduccionSectorService(
                 UNION
                 SELECT LTRIM(RTRIM(a.IDARTICULO)), LTRIM(RTRIM(i.IdArticuloInsumo))
                 FROM dbo.V_MA_ARTICULOS a JOIN dbo.V_MA_INSUMOS i ON LTRIM(RTRIM(i.IdArticulo)) = LTRIM(RTRIM(a.IDARTICULO))
-                WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Ids AND LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) IN @Combos
+                WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Ids AND UPPER(LTRIM(RTRIM(ISNULL(a.PROCEDENCIA, '')))) <> 'PRODUCCION'
             )
             SELECT x.Origen,
                    {(conArticulo ? "LTRIM(RTRIM(ISNULL(p.Sector, N'')))" : "N''")},
@@ -138,7 +134,7 @@ public sealed class ProduccionSectorService(
             JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = x.Producido
             {(conArticulo ? "LEFT JOIN dbo.PROD_ARTICULO p ON LTRIM(RTRIM(p.Articulo)) = x.Producido" : "")}
             {(conRubro ? "LEFT JOIN dbo.PROD_RUBRO_SECTOR s ON LTRIM(RTRIM(s.Rubro)) = LTRIM(RTRIM(a.IDRUBRO))" : "")};
-            """, new { Ids = articulos, Combos = combos.Count == 0 ? ["\u0001"] : combos.ToArray() }, commandTimeout: 60, cancellationToken: ct));
+            """, new { Ids = articulos }, commandTimeout: 60, cancellationToken: ct));
 
         foreach (var g in filas.GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase))
             resultado[g.Key] = g.Select(x => ProduccionSectorCalculo.Efectivo(x.Propio, x.DelRubro)).Where(x => x.Length > 0)

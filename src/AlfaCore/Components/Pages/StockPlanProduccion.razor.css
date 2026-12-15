@@ -20,4 +20,5 @@
 .planprod-insumos h3 { font-size: 1rem; margin: .5rem 0; }
 .planprod-nota, .planprod-vacio { color: var(--alfa-text-secondary, #64748b); font-size: .8rem; }
 .planprod-n, .planprod-in, .planprod-sec, .planprod-sector, .planprod-filtros input[type=date] { background: var(--alfa-bg-input, #fff); color: var(--alfa-text-primary, #111827); border: 1px solid var(--alfa-border-default, #e2e8f0); border-radius: 6px; padding: .2rem .4rem; }
+.planprod-otros { display: block; color: var(--alfa-text-secondary, #9aa4b2); font-size: .72rem; white-space: nowrap; }
 .planprod-elabora { margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; font-size: .72rem; background: color-mix(in srgb, var(--alfa-accent, #1d4ed8) 22%, transparent); }
