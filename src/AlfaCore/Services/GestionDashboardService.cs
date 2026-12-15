@@ -217,8 +217,10 @@ public sealed partial class GestionDashboardService(
                     ISNULL(SUM(CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP', 'NCFP')
                         THEN COALESCE(l.IMPORTE_SINIVA, ISNULL(l.LIVA_ImpNetoGrav, 0) + ISNULL(l.LIVA_ImpNetoNGrav, 0) + ISNULL(l.LIVA_EXENTO, 0))
                         ELSE ISNULL(l.LIVA_ImpNetoGrav, 0) + ISNULL(l.LIVA_ImpNetoNGrav, 0) + ISNULL(l.LIVA_EXENTO, 0) END), 0) AS Neto,
-                    ISNULL(SUM(ISNULL(l.LIVA_ImpIVA, 0) + ISNULL(l.LIVA_ImpIVARec, 0) + ISNULL(l.LIVA_ImpIva2, 0)
-                        + ISNULL(l.LIVA_ImpIVA3, 0) + ISNULL(l.LIVA_ImpIVA4, 0)), 0) AS Iva
+                    ISNULL(SUM(CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP', 'NCFP') AND l.IMPORTE_SINIVA IS NOT NULL
+                        THEN ISNULL(l.IMPORTE, 0) - l.IMPORTE_SINIVA
+                        ELSE ISNULL(l.LIVA_ImpIVA, 0) + ISNULL(l.LIVA_ImpIVARec, 0) + ISNULL(l.LIVA_ImpIva2, 0)
+                        + ISNULL(l.LIVA_ImpIVA3, 0) + ISNULL(l.LIVA_ImpIVA4, 0) END), 0) AS Iva
                 FROM (SELECT * FROM dbo.Libro_VentasConFP WHERE @IncluirProforma = 1 OR UPPER(LTRIM(RTRIM(ISNULL(TC, '')))) NOT IN ('FP', 'NCFP', 'CBFP')) l
                 WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
                   AND (@FechaHastaExclusive IS NULL OR l.FECHA < @FechaHastaExclusive)

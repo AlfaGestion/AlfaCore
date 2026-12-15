@@ -16,6 +16,11 @@ public sealed partial class ReporteComercialService(ISessionService sessions, IA
     private static string DescMotivo(bool ventas) => ventas
         ? "ISNULL((SELECT TOP 1 m.Descripcion FROM dbo.V_TA_MotivoVta m WHERE LTRIM(RTRIM(m.IdMotivoVta))=LTRIM(RTRIM(l.IDMOTIVO))),'')"
         : "l.DESC_MOTIVO";
+    // Las proformas de venta no graban el IVA en LIVA_*: el IVA es importe con IVA menos importe sin IVA
+    // (mismo criterio en el Dashboard de Ventas). Sin esto el IVA de las FP/NCFP quedaba en 0.
+    private static string IvaProformaVentas(bool ventas) => ventas
+        ? "CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP','NCFP') AND l.IMPORTE_SINIVA IS NOT NULL THEN ISNULL(l.IMPORTE,0)-l.IMPORTE_SINIVA ELSE "
+        : "";
     private static string Terceros(bool ventas) => ventas ? "dbo.VT_CLIENTES" : "dbo.VT_PROVEEDORES";
     private const string Filtro = """
         WHERE (@FechaDesde IS NULL OR l.FECHA >= @FechaDesde)
@@ -31,7 +36,7 @@ public sealed partial class ReporteComercialService(ISessionService sessions, IA
                 CASE WHEN LTRIM(RTRIM(l.TC)) IN ('FP','NCFP','FPC','NCCP')
                     THEN COALESCE(l.IMPORTE_SINIVA,ISNULL(l.LIVA_ImpNetoGrav,0)+ISNULL(l.LIVA_ImpNetoNGrav,0)+ISNULL(l.LIVA_EXENTO,0))
                     ELSE ISNULL(l.LIVA_ImpNetoGrav,0)+ISNULL(l.LIVA_ImpNetoNGrav,0)+ISNULL(l.LIVA_EXENTO,0) END NetoSignado,
-                ISNULL(l.LIVA_ImpIVA,0)+ISNULL(l.LIVA_ImpIVARec,0)+ISNULL(l.LIVA_ImpIva2,0)+ISNULL(l.LIVA_ImpIVA3,0)+ISNULL(l.LIVA_ImpIVA4,0) IvaSignado
+                {IvaProformaVentas(ventas)}ISNULL(l.LIVA_ImpIVA,0)+ISNULL(l.LIVA_ImpIVARec,0)+ISNULL(l.LIVA_ImpIva2,0)+ISNULL(l.LIVA_ImpIVA3,0)+ISNULL(l.LIVA_ImpIVA4,0){(ventas ? " END" : "")} IvaSignado
             FROM {Fuente(ventas)} l
             {FiltroCarteraComercial(ventas,"l.CUENTA", "l.UNEGOCIO", requiereCliente:false)}
             {FiltroProformas(ventas,"l.TC")}
