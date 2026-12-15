@@ -121,9 +121,10 @@ Ajustes que salieron del repaso:
 Quedan para más adelante: factura electrónica real en la demo (certificado de homologación de ARCA, que se
 genera con clave fiscal) y los videos.
 
-**Demos propias por rubro (02/12/2026)**, armadas desde la pantalla como un usuario (artículos con imagen,
-colores de rubro, caja abierta; salón con mesas y carta QR en bar, restaurante y pizzería; clientes, ventas en
-proforma y deudas en distribuidoras; clientes, técnicos y tickets asignados en servicios):
+**Demos propias por rubro (actualizado 15/12/2026).** Las demos anteriores se armaron desde la pantalla como un usuario
+(artículos con imagen y colores por rubro; salón con mesas y carta QR en bar, restaurante y pizzería; clientes,
+ventas en proforma y deudas en distribuidoras; clientes, técnicos y tickets en servicios). BAZAR se agregó con
+un catálogo y stock de muestra propios:
 
 | Rubro | Clave | Base | Negocio |
 |---|---|---|---|
@@ -139,6 +140,7 @@ proforma y deudas en distribuidoras; clientes, técnicos y tickets asignados en 
 | Casas de electricidad | ELECT | #4298 `AW_DEMOELECT` | Electricidad Volta |
 | Pet shops | PETSH | #4303 `AW_DEMOPETSH` | Pet Shop Huellitas |
 | Dietéticas | DIETE | #4308 `AW_DEMODIETE` | Dietética Vida Natural (a granel por kilo) |
+| Bazares | BAZAR | #4322 `AW_DEMOBAZAR` | Bazar El Andén (27 artículos, 12 unidades iniciales por artículo, 4 rubros; estado inicial guardado) |
 | Mayoristas de alimentos | MAYOR | #4299 `AW_DEMOMAYOR` | Mayorista Central |
 | Distribuidoras de limpieza | LIMPI | #4301 `AW_DEMOLIMPI` | Distribuidora Brillo |
 | Corralones | CORRA | #4306 `AW_DEMOCORRA` | Corralón Los Pinos |

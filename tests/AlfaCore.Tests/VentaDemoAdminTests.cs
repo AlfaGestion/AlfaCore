@@ -19,6 +19,7 @@ public sealed class VentaDemoAdminTests
 
     [Theory]
     [InlineData("BARES", "DEMOBARES")]
+    [InlineData("BAZAR", "DEMOBAZAR")]
     [InlineData("COMERCIO", "DEMOCOMER")]
     [InlineData("DISTRIBUIDORAS", "DEMODISTR")]
     [InlineData("SERVICIOS", "DEMOSERVI")]
@@ -47,10 +48,13 @@ public sealed class VentaDemoAdminTests
     public void RubroConDemoPropia_ProbaPrimeroLaSuyaYDespuesLaDeLaFamilia()
     {
         Assert.Equal(["LIBRE", "COMERCIO"], VentaRubrosCatalogo.DemosParaRubro("librerias"));
+        Assert.Equal(["BAZAR", "COMERCIO"], VentaRubrosCatalogo.DemosParaRubro("bazares"));
         Assert.Equal(["COMERCIO"], VentaRubrosCatalogo.DemosParaRubro("almacenes"));
         Assert.Empty(VentaRubrosCatalogo.DemosParaRubro("no-existe"));
         Assert.Equal("COMERCIO", VentaRubrosCatalogo.BuscarFamilia("LIBRE")?.Clave);
         Assert.Equal("librerias", VentaRubrosCatalogo.BuscarDemo("LIBRE")?.SlugPrueba);
+        Assert.Equal("bazares", VentaRubrosCatalogo.BuscarDemo("BAZAR")?.SlugPrueba);
+        Assert.Equal("Bazar El Andén", VentaRubrosCatalogo.BuscarDemo("BAZAR")?.NegocioEjemplo);
         Assert.Equal("almacenes", VentaRubrosCatalogo.BuscarDemo("COMERCIO")?.SlugPrueba);
     }
 

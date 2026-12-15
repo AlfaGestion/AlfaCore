@@ -124,6 +124,7 @@ public static class VentaRubrosCatalogo
                 new("casas-de-electricidad", "Casas de electricidad", "ELECT", "Electricidad Volta"),
                 new("pet-shops", "Pet shops", "PETSH", "Pet Shop Huellitas"),
                 new("dieteticas", "Dietéticas", "DIETE", "Dietética Vida Natural"),
+                new("bazares", "Bazares", "BAZAR", "Bazar El Andén"),
             ],
         },
         new VentaFamilia
