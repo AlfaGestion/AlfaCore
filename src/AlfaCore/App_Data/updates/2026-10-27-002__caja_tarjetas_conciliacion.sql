@@ -28,14 +28,14 @@ BEGIN
  CREATE TABLE dbo.TJ_VinculoDetalle(VinculoId bigint NOT NULL REFERENCES dbo.TJ_Vinculo(Id),DetalleId bigint NOT NULL REFERENCES dbo.TJ_Detalle(Id),Activo bit NOT NULL,PRIMARY KEY(VinculoId,DetalleId));
 END;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.TJ_VinculoDetalle') AND name='UX_TJ_Detalle_Activo')
- CREATE UNIQUE INDEX UX_TJ_Detalle_Activo ON dbo.TJ_VinculoDetalle(DetalleId) WHERE Activo=1;
+ CREATE UNIQUE INDEX UX_TJ_Detalle_Activo ON dbo.TJ_VinculoDetalle(DetalleId) WHERE Activo=CONVERT(bit, 1);
 IF OBJECT_ID('dbo.TJ_VinculoAlfa','U') IS NULL
 BEGIN
  CREATE TABLE dbo.TJ_VinculoAlfa(VinculoId bigint NOT NULL REFERENCES dbo.TJ_Vinculo(Id),Cuenta nvarchar(15) NOT NULL,
  Clave varchar(200) NOT NULL,Huella char(64) NOT NULL,Importe decimal(19,2) NOT NULL,Activo bit NOT NULL,PRIMARY KEY(VinculoId,Clave));
 END;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.TJ_VinculoAlfa') AND name='UX_TJ_Alfa_Activo')
- CREATE UNIQUE INDEX UX_TJ_Alfa_Activo ON dbo.TJ_VinculoAlfa(Cuenta,Clave) WHERE Activo=1;
+ CREATE UNIQUE INDEX UX_TJ_Alfa_Activo ON dbo.TJ_VinculoAlfa(Cuenta,Clave) WHERE Activo=CONVERT(bit, 1);
 IF OBJECT_ID('dbo.TA_CONFIGURACION','U') IS NOT NULL
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM dbo.TA_CONFIGURACION WHERE CLAVE='TARJETAS-PYTHON')

@@ -21,9 +21,9 @@ IF COL_LENGTH('dbo.TJ_Detalle','ImportacionActiva') IS NULL
     EXEC(N'ALTER TABLE dbo.TJ_Detalle ADD ImportacionActiva bit NOT NULL CONSTRAINT DF_TJ_Detalle_ImportacionActiva DEFAULT(1) WITH VALUES');
 -- Crear primero los reemplazos; toda la sustitución es transaccional.
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.TJ_Importacion') AND name=N'UX_TJ_Importacion_Activa')
-    EXEC(N'CREATE UNIQUE INDEX UX_TJ_Importacion_Activa ON dbo.TJ_Importacion(Hash,Cuenta) WHERE Anulada=0');
+    EXEC(N'CREATE UNIQUE INDEX UX_TJ_Importacion_Activa ON dbo.TJ_Importacion(Hash,Cuenta) WHERE Anulada=CONVERT(bit, 0)');
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.TJ_Detalle') AND name=N'UX_TJ_Huella_ImportacionActiva')
-    EXEC(N'CREATE UNIQUE INDEX UX_TJ_Huella_ImportacionActiva ON dbo.TJ_Detalle(Huella) WHERE ImportacionActiva=1');
+    EXEC(N'CREATE UNIQUE INDEX UX_TJ_Huella_ImportacionActiva ON dbo.TJ_Detalle(Huella) WHERE ImportacionActiva=CONVERT(bit, 1)');
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.TJ_Importacion') AND name=N'UQ_TJ_Importacion')
     ALTER TABLE dbo.TJ_Importacion DROP CONSTRAINT UQ_TJ_Importacion;
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.TJ_Detalle') AND name=N'UQ_TJ_Detalle')
