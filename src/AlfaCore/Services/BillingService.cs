@@ -60,7 +60,13 @@ public sealed class BillingService(
 
         var importe = clienteModulo.PrecioContratado ?? plan.Precio;
         var moneda = string.IsNullOrWhiteSpace(clienteModulo.MonedaContratada) ? plan.Moneda : clienteModulo.MonedaContratada;
-        var concepto = $"{plan.Nombre} ({periodoDesdeDate:dd/MM/yyyy} a {periodoHastaDate:dd/MM/yyyy})";
+        // El concepto es lo que ve el cliente en el mail y en Mercado Pago: lleva el nombre del módulo.
+        var nombreModulo = await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT TOP (1) LTRIM(RTRIM(m.Nombre)) FROM dbo.ClienteModulos cm JOIN dbo.Modulos m ON m.Id = cm.IdModulo WHERE cm.Id = @idClienteModulo;",
+            new { idClienteModulo }, cancellationToken: ct)).ConfigureAwait(false);
+        var concepto = string.IsNullOrWhiteSpace(nombreModulo)
+            ? $"{plan.Nombre} ({periodoDesdeDate:dd/MM/yyyy} a {periodoHastaDate:dd/MM/yyyy})"
+            : $"{nombreModulo} - plan {plan.Nombre} ({periodoDesdeDate:dd/MM/yyyy} al {periodoHastaDate:dd/MM/yyyy})";
         var vencimiento = await CobroSuscripcionesReglas.EsAdelantadoAsync(cn, clienteModulo.IdPlan.Value, ct).ConfigureAwait(false)
             ? CobroSuscripcionesReglas.VencimientoAdelantado(periodoDesdeDate, DateTime.UtcNow)
             : periodoHastaDate;

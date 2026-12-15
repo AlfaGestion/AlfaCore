@@ -402,6 +402,10 @@ else
                 {
                     <a href="@($"/landing/{c.Slug}#preguntas")">Preguntas frecuentes</a>
                 }
+                @if (string.Equals(c.Slug, "conector-ia", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a href="/conector-ia/guia">Guía para conectarlo</a>
+                }
                 <a href="/modulos">Todos los módulos</a>
             </nav>
             <nav aria-label="Tu cuenta">

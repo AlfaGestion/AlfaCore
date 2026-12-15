@@ -3670,7 +3670,8 @@ public class Program
 
         // Cobro de suscripciones de ALFA NET (link del mail de aviso y confirmación de Mercado Pago).
         app.MapGet("/pagar/gracias", () => PaginaPago(
-            "Recibimos tu pago. Cuando Mercado Pago lo confirme, el servicio queda al día sin que tengas que hacer nada."));
+            "Recibimos tu pago. Cuando Mercado Pago lo confirme, el servicio queda al día sin que tengas que hacer nada.",
+            "/conector-ia/guia", "Si contrataste el Conector IA: guía para conectarlo a ChatGPT o Claude"));
         app.MapGet("/pagar/{token}", async (string token, CobroSuscripcionesService cobro, IAppEventService appEvents, CancellationToken ct) =>
         {
             try
@@ -4910,9 +4911,11 @@ public class Program
         response.Headers.Expires = "0";
     }
 
-    private static IResult PaginaPago(string mensaje)
+    private static IResult PaginaPago(string mensaje, string? enlace = null, string? textoEnlace = null)
         => Results.Content(
-            $"<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Alfa Net - Pagos</title></head><body style=\"font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 16px\"><h1>Alfa Net</h1><p>{System.Net.WebUtility.HtmlEncode(mensaje)}</p></body></html>",
+            $"<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Alfa Net - Pagos</title></head><body style=\"font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 16px\"><h1>Alfa Net</h1><p>{System.Net.WebUtility.HtmlEncode(mensaje)}</p>"
+            + (enlace is null ? string.Empty : $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(enlace)}\">{System.Net.WebUtility.HtmlEncode(textoEnlace ?? enlace)}</a></p>")
+            + "</body></html>",
             "text/html; charset=utf-8");
 
     /// <summary>
