@@ -24,6 +24,12 @@ Lista de comprobantes del período con el **Resumen por tipo de comprobante** (f
 
 Lo vendido agrupado por rubro, por familia o por artículo (**Artículos más vendidos**). Hacé clic en una fila para ver su evolución. [[bi:file-earmark-excel]] **Excel** descarga la tabla.
 
+## Rentabilidad, proveedores y marcas
+
+**Rentabilidad** muestra la venta neta sin IVA (la misma de Artículos), el **Costo**, la **Utilidad** y el **Margen** del período. Arriba de la tabla elegís cómo agrupar: artículo, rubro, familia, marca, proveedor del artículo, cliente o vendedor; y cómo ordenar: venta, utilidad, margen o cantidad. **Proveedores** y **Marcas** son la misma lectura agrupada por el proveedor y la marca de cada artículo.
+
+El costo es el que quedó guardado en cada renglón al vender. Si un renglón no lo tiene, se estima con el costo actual del artículo (solo si está en moneda local) y la fila lo indica como **costo estimado**. Lo vendido sin ningún costo figura como **sin costo** y no entra en la utilidad ni en el margen. **Margen** es utilidad sobre venta; **Recargo**, utilidad sobre costo.
+
 ## Comparativo de ventas y compras
 
 Compara **Ventas vs. Compras por mes**, con la **Evolución ventas**, la **Evolución compras** y el **Detalle mensual**.

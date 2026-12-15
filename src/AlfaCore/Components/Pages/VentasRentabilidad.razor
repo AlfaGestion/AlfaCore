@@ -1,0 +1,261 @@
+@page "/ventas/rentabilidad"
+@page "/{idweb}/{idbase:int}/ventas/rentabilidad"
+@page "/ventas/proveedores"
+@page "/{idweb}/{idbase:int}/ventas/proveedores"
+@page "/ventas/marcas"
+@page "/{idweb}/{idbase:int}/ventas/marcas"
+@inject AlfaCore.Services.IGestionDashboardService GestionSvc
+@inject AlfaCore.Services.GestionFilterStateService FilterState
+@inject AlfaCore.Services.IPageHeaderService PageHeader
+@inject AlfaCore.Services.IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>@TituloPagina | Ventas</PageTitle>
+
+<div class="gd-page gd">
+    <header class="gd-header">
+        <div>
+            <h2>@TituloPagina<AlfaInfoTip>Venta neta sin IVA (igual que la pantalla Artículos), costo de lo vendido, utilidad y margen. El costo es el guardado en cada renglón al vender; si falta se estima con el costo actual del artículo (en moneda local). Las ventas sin ningún costo no entran en la utilidad ni en el margen.</AlfaInfoTip></h2>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.Error" Title="No se pudieron cargar los datos" Message="@_error" />
+    }
+    else if (_data is null)
+    {
+        <AlfaEmptyState Loading="true" Title="Cargando rentabilidad" Message="Calculando ventas y costos del período." />
+    }
+    else
+    {
+        <div class="kpi-grid">
+            <KpiCard Titulo="Venta neta" Valor="@Moneda(_data.Venta)" Descripcion="Sin IVA, por renglón" Icono="$" />
+            <KpiCard Titulo="Costo" Valor="@Moneda(_data.Costo)" Descripcion="De las ventas con costo" Icono="C" />
+            <KpiCard Titulo="Utilidad" Valor="@Moneda(_data.Utilidad)" Descripcion="Venta con costo − costo" Icono="U" Destacado="true" />
+            <KpiCard Titulo="Margen s/ venta" Valor="@Porcentaje(_data.MargenVenta)" Descripcion="@($"Recargo s/ costo: {Porcentaje(_data.MarkupCosto)}")" Icono="%" />
+            @if (_data.VentaSinCosto != 0 || _data.VentaCostoEstimado != 0)
+            {
+                <KpiCard Titulo="Ventas sin costo guardado"
+                         Valor="@Porcentaje(_data.Venta == 0 ? null : (_data.VentaSinCosto + _data.VentaCostoEstimado) / _data.Venta)"
+                         Descripcion="@($"Estimado con costo actual: {Moneda(_data.VentaCostoEstimado)} · Sin costo: {Moneda(_data.VentaSinCosto)}")"
+                         Icono="!" />
+            }
+        </div>
+
+        <div class="two-grid">
+            <section class="panel-card">
+                <HorizontalBarChart Data="TopPor(f => f.Utilidad)" Titulo="@($"Mayor utilidad por {TituloAgrupacion.ToLowerInvariant()}")" Subtitulo="Utilidad en pesos del período" />
+            </section>
+            <section class="panel-card">
+                <HorizontalBarChart Data="TopMargen()" Titulo="Mejor margen sobre venta" Subtitulo="Solo filas con al menos 1% de la venta y costo cargado" Formato="porcentaje" />
+            </section>
+        </div>
+
+        <DataTable Titulo="@($"Rentabilidad por {TituloAgrupacion.ToLowerInvariant()}")" Subtitulo="@SubtituloTabla">
+            <Toolbar>
+                <div style="display:flex; gap:.5rem; flex-wrap:wrap; justify-content:flex-end;">
+                    @if (PermiteAgrupar)
+                    {
+                        <div class="chart-type-switch" title="Agrupar por">
+                            @foreach (var (clave, titulo) in VentasRentabilidadAgrupaciones.Todas)
+                            {
+                                <button class="chart-type-switch__btn @(_agrupacion == clave ? "chart-type-switch__btn--active" : "")"
+                                        @onclick="() => CambiarAgrupacionAsync(clave)">@titulo</button>
+                            }
+                        </div>
+                    }
+                    <div class="chart-type-switch" title="Ordenar por">
+                        @foreach (var (clave, titulo) in Ordenes)
+                        {
+                            <button class="chart-type-switch__btn @(_orden == clave ? "chart-type-switch__btn--active" : "")"
+                                    @onclick="() => _orden = clave">@titulo</button>
+                        }
+                    </div>
+                </div>
+            </Toolbar>
+            <Header>
+                <tr>
+                    <th>@TituloAgrupacion</th>
+                    <th style="text-align:right;">Cantidad</th>
+                    <th style="text-align:right;">Venta neta</th>
+                    <th style="text-align:right;">Costo</th>
+                    <th style="text-align:right;">Utilidad</th>
+                    <th style="text-align:right;" title="Utilidad / venta con costo">Margen</th>
+                    <th style="text-align:right;" title="Utilidad / costo">Recargo</th>
+                    <th style="text-align:right;">Particip.</th>
+                    <th style="text-align:right;">Cptes.</th>
+                </tr>
+            </Header>
+            <Rows>
+                @foreach (var f in FilasOrdenadas())
+                {
+                    <tr>
+                        <td>
+                            <strong>@f.Nombre</strong>
+                            <div class="text-muted">
+                                @(string.IsNullOrWhiteSpace(f.Codigo) ? "Sin código" : f.Codigo)
+                                @if (f.VentaSinCosto != 0)
+                                {
+                                    <span title="Parte de la venta sin costo: no entra en la utilidad"> · sin costo @Moneda(f.VentaSinCosto)</span>
+                                }
+                                @if (f.VentaCostoEstimado != 0)
+                                {
+                                    <span title="Costo estimado con el costo actual del artículo"> · costo estimado</span>
+                                }
+                            </div>
+                        </td>
+                        <td style="text-align:right;">@f.Cantidad.ToString("N2", Ar)</td>
+                        <td style="text-align:right;">@Moneda(f.Venta)</td>
+                        <td style="text-align:right;">@Moneda(f.Costo)</td>
+                        <td style="text-align:right;"><strong>@Moneda(f.Utilidad)</strong></td>
+                        <td style="text-align:right;">@Porcentaje(f.MargenVenta)</td>
+                        <td style="text-align:right;">@Porcentaje(f.MarkupCosto)</td>
+                        <td style="text-align:right;">@Porcentaje(f.Participacion)</td>
+                        <td style="text-align:right;">@f.Comprobantes.ToString("N0", Ar)</td>
+                    </tr>
+                }
+            </Rows>
+        </DataTable>
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private static readonly IReadOnlyList<(string Clave, string Titulo)> Ordenes =
+        [("venta", "Venta"), ("utilidad", "Utilidad"), ("margen", "Margen"), ("cantidad", "Cantidad")];
+
+    // Último encabezado publicado por esta página (ver VentasArticulos.razor).
+    private PageHeaderConfig? _pageHeaderPublicado;
+
+    private VentasDashboardFilters _filters = null!;
+    private VentasFilterOptionsDto _options = new();
+    private VentasRentabilidadDto? _data;
+    private string? _error;
+    private string _agrupacion = VentasRentabilidadAgrupaciones.Articulo;
+    private string _orden = "venta";
+    private string _tabActiva = "rentabilidad";
+
+    private bool PermiteAgrupar => _tabActiva == "rentabilidad";
+    private string TituloAgrupacion => VentasRentabilidadAgrupaciones.Titulo(_agrupacion);
+    private string TituloPagina => _tabActiva switch
+    {
+        "proveedores" => "Ventas por proveedor",
+        "marcas" => "Ventas por marca",
+        _ => "Rentabilidad"
+    };
+    private string SubtituloTabla => _data?.Recortado == true
+        ? "Se muestran las 1000 filas de mayor venta; los indicadores son del período completo"
+        : "Venta neta sin IVA, costo, utilidad y margen del período";
+
+    private bool _inicializado;
+
+    // Las tres rutas comparten este componente: al pasar de una pestaña a otra Blazor reutiliza la
+    // instancia (no vuelve a OnInitialized), así que el cambio de ruta recarga acá.
+    private bool AplicarRuta()
+    {
+        var ruta = Nav.ToBaseRelativePath(Nav.Uri).Split('?', 2)[0].TrimEnd('/');
+        var tab = ruta.EndsWith("ventas/proveedores", StringComparison.OrdinalIgnoreCase) ? "proveedores"
+            : ruta.EndsWith("ventas/marcas", StringComparison.OrdinalIgnoreCase) ? "marcas"
+            : "rentabilidad";
+        if (_inicializado && tab == _tabActiva) return false;
+        _tabActiva = tab;
+        _agrupacion = tab switch
+        {
+            "proveedores" => VentasRentabilidadAgrupaciones.Proveedor,
+            "marcas" => VentasRentabilidadAgrupaciones.Marca,
+            _ => VentasRentabilidadAgrupaciones.Articulo
+        };
+        return true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AplicarRuta() && _inicializado)
+        {
+            _data = null;
+            UpdatePageHeader();
+            await LoadAsync();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _filters = FilterState.Ventas;
+        AplicarRuta();
+        UpdatePageHeader();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            UpdatePageHeader();
+    }
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
+            PageHeader.Clear();
+    }
+
+    private RenderFragment RenderSmartSearch() => @<VentasSmartSearch Model="_filters" Options="_options" OnApply="LoadAsync" />;
+
+    private void UpdatePageHeader() => PageHeader.Set(_pageHeaderPublicado = new PageHeaderConfig
+    {
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+        ModuleKey = "ventas",
+        Search = new PageHeaderSearchConfig(),
+        SearchContent = RenderSmartSearch(),
+        TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildVentas(RouteContext, Nav, _tabActiva)
+    });
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filters = FilterState.Ventas;
+        _options = await GestionSvc.GetVentasFilterOptionsAsync();
+        UpdatePageHeader();
+        await LoadAsync();
+        _inicializado = true;
+    }
+
+    private async Task CambiarAgrupacionAsync(string clave)
+    {
+        if (_agrupacion == clave) return;
+        _agrupacion = clave;
+        _data = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try { _data = await GestionSvc.GetVentasRentabilidadAsync(_filters, _agrupacion); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private IEnumerable<VentasRentabilidadFilaDto> FilasOrdenadas()
+    {
+        var filas = _data?.Filas ?? [];
+        return _orden switch
+        {
+            "utilidad" => filas.OrderByDescending(f => f.Utilidad),
+            "margen" => filas.OrderByDescending(f => f.MargenVenta ?? decimal.MinValue).ThenByDescending(f => f.Venta),
+            "cantidad" => filas.OrderByDescending(f => f.Cantidad),
+            _ => filas.OrderByDescending(f => f.Venta)
+        };
+    }
+
+    private IReadOnlyList<CategoryTotalDto> TopPor(Func<VentasRentabilidadFilaDto, decimal> valor)
+        => (_data?.Filas ?? []).OrderByDescending(valor).Take(10)
+            .Select(f => new CategoryTotalDto { Categoria = f.Nombre, Codigo = f.Codigo, Total = valor(f) }).ToList();
+
+    // Margen: solo filas con peso (≥ 1% de la venta) y costo, para que un renglón chico no encabece el ranking.
+    private IReadOnlyList<CategoryTotalDto> TopMargen()
+        => (_data?.Filas ?? []).Where(f => f.MargenVenta.HasValue && f.Participacion >= 0.01m)
+            .OrderByDescending(f => f.MargenVenta).Take(10)
+            .Select(f => new CategoryTotalDto { Categoria = f.Nombre, Codigo = f.Codigo, Total = f.MargenVenta!.Value }).ToList();
+
+    private static string Moneda(decimal valor) => valor.ToString("$ #,##0.00", Ar);
+    private static string Porcentaje(decimal? valor) => valor.HasValue ? (valor.Value * 100m).ToString("#,##0.0", Ar) + "%" : "—";
+}

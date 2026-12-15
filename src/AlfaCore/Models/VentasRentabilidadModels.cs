@@ -1,0 +1,64 @@
+namespace AlfaCore.Models;
+
+/// <summary>Agrupaciones de la pantalla de rentabilidad de ventas (whitelist: cada clave tiene su SQL fijo).</summary>
+public static class VentasRentabilidadAgrupaciones
+{
+    public const string Articulo = "articulo";
+    public const string Rubro = "rubro";
+    public const string Familia = "familia";
+    public const string Marca = "marca";
+    public const string Proveedor = "proveedor";
+    public const string Cliente = "cliente";
+    public const string Vendedor = "vendedor";
+
+    public static readonly IReadOnlyList<(string Clave, string Titulo)> Todas =
+    [
+        (Articulo, "Artículo"), (Rubro, "Rubro"), (Familia, "Familia"), (Marca, "Marca"),
+        (Proveedor, "Proveedor"), (Cliente, "Cliente"), (Vendedor, "Vendedor")
+    ];
+
+    public static string Normalizar(string? clave)
+        => Todas.Any(x => string.Equals(x.Clave, clave, StringComparison.OrdinalIgnoreCase)) ? clave!.ToLowerInvariant() : Articulo;
+
+    public static string Titulo(string? clave)
+        => Todas.FirstOrDefault(x => x.Clave == Normalizar(clave)).Titulo;
+}
+
+public sealed class VentasRentabilidadFilaDto
+{
+    public string Codigo { get; init; } = "";
+    public string Nombre { get; init; } = "";
+    public decimal Cantidad { get; init; }
+    /// <summary>Venta neta sin IVA por renglón (misma base que la pantalla Artículos).</summary>
+    public decimal Venta { get; init; }
+    /// <summary>Venta de los renglones con costo (guardado o estimado): base de la utilidad y del margen.</summary>
+    public decimal VentaConCosto { get; init; }
+    public decimal Costo { get; init; }
+    public decimal VentaCostoEstimado { get; init; }
+    public decimal VentaSinCosto { get; init; }
+    public int Comprobantes { get; init; }
+
+    public decimal Utilidad => VentaConCosto - Costo;
+    /// <summary>Margen sobre la venta (utilidad / venta con costo).</summary>
+    public decimal? MargenVenta => VentaConCosto == 0 ? null : Utilidad / VentaConCosto;
+    /// <summary>Recargo sobre el costo (utilidad / costo).</summary>
+    public decimal? MarkupCosto => Costo == 0 ? null : Utilidad / Costo;
+    public decimal Participacion { get; set; }
+}
+
+public sealed class VentasRentabilidadDto
+{
+    public string Agrupacion { get; init; } = VentasRentabilidadAgrupaciones.Articulo;
+    public IReadOnlyList<VentasRentabilidadFilaDto> Filas { get; init; } = [];
+    /// <summary>true si había más filas que el máximo devuelto (los totales igual son del período completo).</summary>
+    public bool Recortado { get; init; }
+
+    public decimal Venta { get; init; }
+    public decimal VentaConCosto { get; init; }
+    public decimal Costo { get; init; }
+    public decimal VentaCostoEstimado { get; init; }
+    public decimal VentaSinCosto { get; init; }
+    public decimal Utilidad => VentaConCosto - Costo;
+    public decimal? MargenVenta => VentaConCosto == 0 ? null : Utilidad / VentaConCosto;
+    public decimal? MarkupCosto => Costo == 0 ? null : Utilidad / Costo;
+}
