@@ -6870,6 +6870,10 @@
         }
         if (item.FijadaPorUsuario)
             classes += " is-pinned";
+        // Sin leer: la fila se resalta y el resto queda más apagado, para ver de un vistazo quién escribió
+        // (pedido de ALFA NET, 2026-12-15: "entre tanto color cuesta ver quién escribió").
+        if (GetInboxDisplayNewCount(item) > 0)
+            classes += " is-unread";
         if (!string.IsNullOrWhiteSpace(item.IdTecnico))
             classes += " has-technician";
         // Avisos del sistema (Monitor de Clientes, backups) en la bandeja Todos: resaltados para que se vean.
