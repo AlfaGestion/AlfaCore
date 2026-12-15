@@ -15418,9 +15418,7 @@
         => GetProductImageUrl(article.IdArticulo);
 
     private string GetProductImageUrl(string idArticulo)
-        => TryGetBazarDemoImageUrl(idArticulo, out var bazarImage)
-            ? bazarImage
-            : AlfaCore.Services.ArticuloImagenUrlHelper.BuildPublicImageUrl(
+        => AlfaCore.Services.ArticuloImagenUrlHelper.BuildPublicImageUrl(
             _settings.FtpCodigoCta,
             idArticulo,
             SessionSvc.GetActiveSession()?.BaseId,
@@ -15430,9 +15428,7 @@
         => GetProductThumbUrl(article.IdArticulo);
 
     private string GetProductThumbUrl(string idArticulo)
-        => TryGetBazarDemoImageUrl(idArticulo, out var bazarImage)
-            ? bazarImage
-            : AlfaCore.Services.ArticuloImagenUrlHelper.BuildPublicImageUrl(
+        => AlfaCore.Services.ArticuloImagenUrlHelper.BuildPublicImageUrl(
             _settings.FtpCodigoCta,
             idArticulo,
             SessionSvc.GetActiveSession()?.BaseId,

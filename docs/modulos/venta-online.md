@@ -121,10 +121,12 @@ Ajustes que salieron del repaso:
 Quedan para más adelante: factura electrónica real en la demo (certificado de homologación de ARCA, que se
 genera con clave fiscal) y los videos.
 
-**Demos propias por rubro (actualizado 15/12/2026).** Las demos anteriores se armaron desde la pantalla como un usuario
+**Demos propias por rubro (actualizado 15/12/2026).** Se arman desde la pantalla como un usuario
 (artículos con imagen y colores por rubro; salón con mesas y carta QR en bar, restaurante y pizzería; clientes,
-ventas en proforma y deudas en distribuidoras; clientes, técnicos y tickets en servicios). BAZAR se agregó con
-un catálogo y stock de muestra propios:
+ventas en proforma y deudas en distribuidoras; clientes, técnicos y tickets en servicios). Ninguna demo lleva
+código propio: las imágenes se suben como las de cualquier cliente (ver "Imágenes de productos" más abajo),
+nunca en `wwwroot` ni con excepciones en el punto de venta. BAZAR (15/12) se emparejó con las demás: rubros y
+descripciones en mayúscula, color por rubro e imágenes del mismo estilo.
 
 | Rubro | Clave | Base | Negocio |
 |---|---|---|---|
@@ -140,7 +142,7 @@ un catálogo y stock de muestra propios:
 | Casas de electricidad | ELECT | #4298 `AW_DEMOELECT` | Electricidad Volta |
 | Pet shops | PETSH | #4303 `AW_DEMOPETSH` | Pet Shop Huellitas |
 | Dietéticas | DIETE | #4308 `AW_DEMODIETE` | Dietética Vida Natural (a granel por kilo) |
-| Bazares | BAZAR | #4322 `AW_DEMOBAZAR` | Bazar El Andén (27 artículos, 12 unidades iniciales por artículo, 4 rubros; estado inicial guardado) |
+| Bazares | BAZAR | #4322 `AW_DEMOBAZAR` | Bazar El Andén (27 artículos `BAZ…`, 12 unidades por artículo; rubros MATES Y TERMOS, COCINA, MESA Y VAJILLA, ORGANIZACION) |
 | Mayoristas de alimentos | MAYOR | #4299 `AW_DEMOMAYOR` | Mayorista Central |
 | Distribuidoras de limpieza | LIMPI | #4301 `AW_DEMOLIMPI` | Distribuidora Brillo |
 | Corralones | CORRA | #4306 `AW_DEMOCORRA` | Corralón Los Pinos |
