@@ -58,7 +58,11 @@ public sealed partial class ReporteComercialService(ISessionService sessions, IA
         : $"AND (@IncluirProforma=1 OR UPPER(LTRIM(RTRIM(ISNULL({tc},'')))) NOT IN ('FPC','NCCP','NCPC','FCCP','PGFP'))";
 
     // Se consulta nuevamente al generar/exportar: ocultar el checkbox no es una autorización.
-    private async Task<bool> PuedeIncluirProformaAsync(SqlConnection cn,CancellationToken ct)
+    private Task<bool> PuedeIncluirProformaAsync(SqlConnection cn,CancellationToken ct)
+        => PuedeIncluirProformaAsync(cn,users.GetCurrentUserName(),users.CurrentUser?.SystemCode,ct);
+
+    // Misma regla para el Reporte de Ventas y el Dashboard de Ventas: USAFACTURAPROFORMA=SI y TA_USUARIOS.VerProforma=1.
+    internal static async Task<bool> PuedeIncluirProformaAsync(SqlConnection cn,string? usuario,string? sistema,CancellationToken ct)
     {
         if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT CASE WHEN COL_LENGTH('dbo.TA_USUARIOS','VerProforma') IS NULL THEN 0 ELSE 1 END",cancellationToken:ct)) == 0)
@@ -73,7 +77,7 @@ public sealed partial class ReporteComercialService(ISessionService sessions, IA
                       AND (@Sistema='' OR UPPER(LTRIM(RTRIM(SISTEMA)))=UPPER(@Sistema))
                       AND VerProforma=1)
                 THEN 1 ELSE 0 END);
-            """,new { Usuario=users.GetCurrentUserName().Trim(),Sistema=users.CurrentUser?.SystemCode?.Trim()??"" },cancellationToken:ct));
+            """,new { Usuario=(usuario??"").Trim(),Sistema=sistema?.Trim()??"" },cancellationToken:ct));
     }
 
     public static void Validar(FiltrosReporteCompras f)

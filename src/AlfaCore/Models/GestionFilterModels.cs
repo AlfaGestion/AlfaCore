@@ -22,6 +22,12 @@ public sealed class VentasDashboardFilters : GestionDateFilterBase
     public string? TipoComprobante { get; set; }
     public bool ComparativoUnidadNegocio { get; set; }
 
+    /// <summary>
+    /// Informe del Punto de Venta: suma todas las proformas (las ventas de mostrador son FP) sin mirar
+    /// el permiso VerProforma. El Dashboard de Ventas lo deja en false y aplica la regla del Reporte de Ventas.
+    /// </summary>
+    public bool IncluirTodasLasProformas { get; set; }
+
     /// <summary>Agrupación para el tablero de ventas: "junto" (consolidado) o "separado" (una fila por unidad de negocio).</summary>
     public string Agrupacion { get; set; } = VentasAgrupacionKeys.Junto;
 }

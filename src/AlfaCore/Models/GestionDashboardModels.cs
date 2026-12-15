@@ -6,6 +6,11 @@ public sealed class VentasDashboardDto
     public decimal TicketPromedioMes { get; init; }
     public int ComprobantesMes { get; init; }
     public int ClientesActivos { get; init; }
+    /// <summary>Neto (gravado + no gravado + exento) e IVA del período, igual que el Reporte de Ventas.</summary>
+    public decimal TotalNeto { get; init; }
+    public decimal TotalIva { get; init; }
+    /// <summary>Total − Neto − IVA: percepciones, impuestos internos y otros conceptos del comprobante.</summary>
+    public decimal TotalOtros => TotalFacturadoMes - TotalNeto - TotalIva;
     public IReadOnlyList<MonthlyPointDto> EvolucionMensual { get; init; } = [];
     public IReadOnlyList<CategoryTotalDto> TopClientes { get; init; } = [];
     public IReadOnlyList<CategoryTotalDto> TopArticulos { get; init; } = [];
