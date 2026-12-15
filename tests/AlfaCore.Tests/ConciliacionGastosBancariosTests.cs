@@ -213,7 +213,7 @@ public sealed class ConciliacionGastosSqlTests
     public async Task GeneraElAsientoMensualConLibroDeIvaYConciliaTodosLosMovimientosConRollback()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Contains(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection).InitialCatalog,new[]{"ALFANET2007_PRUEBAS","ELBOLSON2011_PRUEBAS"});
+        Assert.Contains(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection).InitialCatalog,new[]{"ALFANET2007_PRUEBA","ELBOLSON2011_PRUEBAS"});
         using var runtime=new CargaComprobantesArcaRuntime();var service=ConciliacionAsientosTests.Service(connection,runtime);
         await using var cn=new Microsoft.Data.SqlClient.SqlConnection(connection);await cn.OpenAsync();
         using var tx=cn.BeginTransaction(System.Data.IsolationLevel.Serializable);

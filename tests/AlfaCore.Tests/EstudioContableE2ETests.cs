@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Punta a punta del acceso del estudio contra ALFA_CENTRAL y ALFANET2007_PRUEBAS (base 4283): invitar, crear la cuenta del
+/// Punta a punta del acceso del estudio contra ALFA_CENTRAL y ALFANET2007_PRUEBA (base 4283): invitar, crear la cuenta del
 /// estudio y aceptar, login central, ingreso automático a la base, portal y revocación. Borra todo lo que crea (la tabla
 /// ESTUDIO_ACCESOS queda). Requiere ALFACORE_TEST_SQL (PRUEBAS), ALFACORE_TEST_CENTRAL_SQL y ALFACORE_TEST_ESTUDIO_E2E=1.
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class EstudioContableE2ETests(ITestOutputHelper output)
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             { ["ConnectionStrings:AlfaCentral"] = central, ["ConnectionStrings:AlfaGestion"] = cs }).Build();
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         await using var cc = new SqlConnection(central); await cc.OpenAsync();
 
         var sesion = new SessionDto { BaseId = IdBasePruebas };

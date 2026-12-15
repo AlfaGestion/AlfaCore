@@ -34,7 +34,7 @@ public sealed class CargaComprobantesElectronicaTests
     { EsBasePrueba = false, EmisionRealAlfaCore = habilitada };
 
     [Theory]
-    [InlineData("ALFANET2007_PRUEBAS", true)]
+    [InlineData("ALFANET2007_PRUEBA", true)]
     [InlineData("ClienteDemo", true)]
     [InlineData("ALFA NET - PRUEBAS", true)]
     [InlineData("ALFANET2007", false)]

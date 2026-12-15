@@ -19,7 +19,7 @@ public sealed class ConciliacionDetalleVisualTests
     public async Task DetallePriorizaSaldoAlCorteConservaMonedasYSeparaFormulariosEnOtraSolapa()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection).InitialCatalog);
         T Proxy<T>(Func<MethodInfo,object?[]?,object?> handler) where T:class
         {
             var proxy=DispatchProxy.Create<T,CargaComprobantesUiTests.EventOnlyProxy>();
@@ -36,6 +36,8 @@ public sealed class ConciliacionDetalleVisualTests
         var services=new ServiceCollection();services.AddLogging();
         services.AddSingleton(service);services.AddSingleton(sessions);services.AddSingleton(users);services.AddSingleton(runtime.Events);
         services.AddSingleton(new CobranzasService(sessions,users,permissions,runtime.Events));
+        services.AddSingleton(new OrdenPagoService(sessions,users,permissions,runtime.Events));
+        services.AddSingleton(new AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos());
         services.AddSingleton<IPageHeaderService,PageHeaderService>();services.AddSingleton<IAppUiOperationService,AppUiOperationService>();
         services.AddSingleton<NavigationManager,CargaComprobantesUiTests.TestNavigation>();services.AddSingleton<IRouteContextService,RouteContextService>();
         services.AddSingleton(Proxy<IAppModeService>((m,_)=>m.Name=="get_IsSaaSMode" ? true : null));

@@ -8,9 +8,9 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Ensayo explícito contra ALFANET2007_PRUEBAS de las acciones por lote de facturación automática:
+/// Ensayo explícito contra ALFANET2007_PRUEBA de las acciones por lote de facturación automática:
 /// agrega un concepto de prueba (por porcentaje del abono), lo lista y lo quita. Deja la base como estaba.
-/// Requiere ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBAS y ALFACORE_FA_LOTE=cuenta[,cuenta].
+/// Requiere ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBA y ALFACORE_FA_LOTE=cuenta[,cuenta].
 /// </summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class CuentasFacturacionAutomaticaLotePruebasTests(ITestOutputHelper output)
@@ -20,7 +20,7 @@ public sealed class CuentasFacturacionAutomaticaLotePruebasTests(ITestOutputHelp
     {
         using var runtime = new CargaComprobantesArcaRuntime();
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
         var validator = (ICuentasComercialesValidator)Activator.CreateInstance(typeof(CuentasComercialesValidator),
             typeof(CuentasComercialesValidator).GetConstructors()[0].GetParameters().Select(_ => (object?)null).ToArray())!;
         var service = new CuentasComercialesService(runtime.Configuration, runtime.Sessions, runtime.Events, validator);
@@ -53,6 +53,6 @@ public sealed class FacturacionAutomaticaLoteFactAttribute : FactAttribute
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_FA_LOTE")) ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")))
-            Skip = "Ensayo explícito: requiere ALFACORE_FA_LOTE=cuenta[,cuenta] y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBAS.";
+            Skip = "Ensayo explícito: requiere ALFACORE_FA_LOTE=cuenta[,cuenta] y ALFACORE_TEST_SQL hacia ALFANET2007_PRUEBA.";
     }
 }

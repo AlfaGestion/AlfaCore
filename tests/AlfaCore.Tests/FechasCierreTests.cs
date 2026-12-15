@@ -24,7 +24,7 @@ public sealed class FechasCierreTests
     }
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS: grabar sin cambios no altera nada y retroceder un cierre pide confirmación
+/// <summary>Contra ALFANET2007_PRUEBA: grabar sin cambios no altera nada y retroceder un cierre pide confirmación
 /// sin grabar. Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class FechasCierrePruebasTests(ITestOutputHelper output)
@@ -35,7 +35,7 @@ public sealed class FechasCierrePruebasTests(ITestOutputHelper output)
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };

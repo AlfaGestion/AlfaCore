@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Solo lectura: modo de emisión de ALFANET2007_PRUEBAS (siempre homologación) y, si se pasa
+/// Solo lectura: modo de emisión de ALFANET2007_PRUEBA (siempre homologación) y, si se pasa
 /// ALFACORE_MODO_BASE_REAL (nombre de la base real del mismo servidor), el de esa base.
 /// Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.
 /// </summary>
@@ -22,7 +22,7 @@ public sealed class ArcaModoEmisionPruebasTests(ITestOutputHelper output)
         await using (var cn = new SqlConnection(cs))
         {
             await cn.OpenAsync();
-            Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+            Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
             var (modo, motivo) = await ArcaModoEmision.LeerAsync(cn, null, CancellationToken.None);
             output.WriteLine($"{cn.Database}: {modo} · {motivo}");
             Assert.Equal(ArcaModoEmision.Homologacion, modo);

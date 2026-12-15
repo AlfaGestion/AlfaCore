@@ -45,7 +45,7 @@ public sealed class FacturacionAutomaticaAumentoTests
     public void ImporteFijoReemplazaElValor() => Assert.Equal(150000m, Calc(99m, false, 150000, 0, true, 21));
 }
 
-/// <summary>Contra ALFANET2007_PRUEBAS: simula para todos y aplica a un cliente, después restaura sus importes.
+/// <summary>Contra ALFANET2007_PRUEBA: simula para todos y aplica a un cliente, después restaura sus importes.
 /// Requiere ALFACORE_TEST_SQL y ALFACORE_FA_PRUEBAS=1.</summary>
 [Collection("CargaComprobantes SQL")]
 public sealed class FacturacionAutomaticaAumentoPruebasTests(ITestOutputHelper output)
@@ -56,7 +56,7 @@ public sealed class FacturacionAutomaticaAumentoPruebasTests(ITestOutputHelper o
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", cn.Database);
+        Assert.Equal("ALFANET2007_PRUEBA", cn.Database);
         var sesion = new SessionDto();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)runtime.Sessions).Handler = (method, _) => method.Name switch
         { "GetActiveSession" => sesion, "GetConnectionString" => cs, _ => null };

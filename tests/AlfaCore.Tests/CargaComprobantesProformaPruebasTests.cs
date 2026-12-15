@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 namespace AlfaCore.Tests;
 
 /// <summary>
-/// Emisión real de una proforma de contingencia contra ALFANET2007_PRUEBAS: el cliente de
+/// Emisión real de una proforma de contingencia contra ALFANET2007_PRUEBA: el cliente de
 /// ALFACORE_FA_PROFORMA (o el primero en condiciones) se emite como FP aunque esté configurado con FC.
 /// Requiere ALFACORE_TEST_SQL, ALFACORE_FA_PRUEBAS=1 y ALFACORE_FA_PROFORMA (cuenta o "auto").
 /// </summary>
@@ -26,7 +26,7 @@ public sealed class CargaComprobantesProformaPruebasTests(ITestOutputHelper outp
         using var runtime = new CargaComprobantesArcaRuntime();
         var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_SQL")!;
         await using var cn = new SqlConnection(cs); await cn.OpenAsync();
-        Assert.Equal("ALFANET2007_PRUEBAS", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
+        Assert.Equal("ALFANET2007_PRUEBA", await cn.ExecuteScalarAsync<string>("SELECT DB_NAME()"));
 
         var repo = new CargaComprobantesRepository();
         var planner = new CargaComprobantesPlanificador(repo);

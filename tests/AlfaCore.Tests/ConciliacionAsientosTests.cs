@@ -149,7 +149,7 @@ public sealed class ConciliacionAsientosTests
     public async Task GeneraCcBalanceadoConCajaUsuarioConciliacionAtomicaYProteccionContraDuplicadosConRollback()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Contains(new SqlConnectionStringBuilder(connection).InitialCatalog,new[]{"ALFANET2007_PRUEBAS","ELBOLSON2011_PRUEBAS"});
+        Assert.Contains(new SqlConnectionStringBuilder(connection).InitialCatalog,new[]{"ALFANET2007_PRUEBA","ELBOLSON2011_PRUEBAS"});
         using var runtime=new CargaComprobantesArcaRuntime();var service=Service(connection,runtime);
         await using var cn=new SqlConnection(connection);await cn.OpenAsync();using var tx=cn.BeginTransaction(System.Data.IsolationLevel.Serializable);
         var tag="ENSAYO_ASIENTO_"+Guid.NewGuid().ToString("N");long import=0;
@@ -217,7 +217,7 @@ public sealed class ConciliacionAsientosTests
     public async Task DialogosMuestranCuentasVistaPreviaYReglasEnTresAnchosSinGrabar()
     {
         var connection=Environment.GetEnvironmentVariable("CONCILIACION_TEST_SQL")!;
-        Assert.Equal("ALFANET2007_PRUEBAS",new SqlConnectionStringBuilder(connection).InitialCatalog);
+        Assert.Equal("ALFANET2007_PRUEBA",new SqlConnectionStringBuilder(connection).InitialCatalog);
         using var runtime=new CargaComprobantesArcaRuntime();var service=Service(connection,runtime);
         var cat=await service.AsientoCatalogoAsync();var cuenta=cat.Cuentas.First();var banco=cat.Bancos.First().Codigo;
         var regla=new ConciliacionAsientoRegla{Nombre="Comisión de prueba",Categoria="Comision",Contrapartida=cuenta.Codigo,Detalle="Comisión del banco"};
