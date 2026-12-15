@@ -273,7 +273,7 @@
                     <form class="asis-entrada" @onsubmit="EnviarAsync" @onsubmit:preventDefault>
                         @if (_ia?.Permisos.HaceTareas == true)
                         {
-                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (por ejemplo, artículos o clientes para dar de alta)">
+                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (artículos, precios, clientes o proveedores)">
                                 <i class="bi bi-paperclip" aria-hidden="true"></i>
                                 <span class="visually-hidden">Adjuntar una planilla</span>
                                 <InputFile @key="_versionPlanilla" class="visually-hidden" accept="@AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Acepta" disabled="@_pensando" OnChange="AdjuntarPlanillaAsync" />
@@ -286,7 +286,7 @@
                     </form>
                     @if (_ia is null && _ofrecerModuloIa)
                     {
-                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos o clientes desde un Excel? Conocé el Asistente IA</button>
+                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos, precios, clientes o proveedores? Conocé el Asistente IA</button>
                     }
                     <button type="button" class="asis-soporte-link" @onclick="HablarConSoporteAsync">Prefiero hablar con una persona de soporte</button>
                 </footer>

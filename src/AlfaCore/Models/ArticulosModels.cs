@@ -287,6 +287,8 @@ public static class ArticuloLoteAcciones
     public const string Familia = "familia";
     public const string Utilidad = "utilidad";
     public const string DestinoPreparacion = "destino";
+    /// <summary>Costo y/o precio de venta puntual por artículo (ver ArticuloLoteRequest.Valores), p. ej. desde una planilla.</summary>
+    public const string Valores = "valores";
 }
 
 /// <summary>Sobre que se aplica el aumento por porcentaje.</summary>
@@ -311,6 +313,15 @@ public sealed class ArticuloLoteRequest
     public string Codigo { get; set; } = string.Empty;
     /// <summary>Utilidad % a asignar.</summary>
     public decimal Utilidad { get; set; }
+    /// <summary>Acción Valores: el costo y/o el precio de venta nuevo de cada artículo (null = no se toca).</summary>
+    public List<ArticuloLoteValor> Valores { get; set; } = [];
+}
+
+public sealed class ArticuloLoteValor
+{
+    public string Codigo { get; set; } = string.Empty;
+    public decimal? Costo { get; set; }
+    public decimal? Precio { get; set; }
 }
 
 public sealed class ArticuloLoteResultado

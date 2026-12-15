@@ -145,4 +145,103 @@ public sealed class AsistenteIaPlanillaIntegracionTests(ITestOutputHelper output
         foreach (var g in grabados) output.WriteLine($"Grabado: {g.Codigo} {g.Razon} {g.Doc} {g.Calle}");
         Assert.Equal(2, grabados.Count);
     }
+
+    [Fact]
+    public async Task PlanillaDePrecios_CambiaElPrecioYLoDejaComoEstaba()
+    {
+        var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_SQL");
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE") != "1" || string.IsNullOrWhiteSpace(cs)) return;
+        var sesiones = Proxy<ISessionService>((m, _) => m.Name == "GetConnectionString" ? cs : Vacio(m));
+        var articulos = new ArticulosService(new ConfigurationBuilder().Build(), sesiones, Proxy<IAppEventService>((m, _) => Vacio(m)),
+            Proxy<IArticuloImagenFtpService>((m, _) => Vacio(m)), Proxy<ICentralBasesService>((m, _) => Vacio(m)));
+        var menu = Proxy<IMenuService>((m, _) => m.Name == nameof(IMenuService.GetNodeByRouteAsync)
+            ? Task.FromResult<ShellMenuNodeDto?>(new ShellMenuNodeDto()) : Vacio(m));
+        var tareas = new ConsultasIaTareasService(menu, articulos, sesiones);
+
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync();
+        // Solo artículos de prueba del asistente (QAX*).
+        var clase = (await articulos.GetLookupDataAsync()).ClasePrecioVenta;
+        var art = await cn.QueryFirstOrDefaultAsync<(string Codigo, string Descripcion, decimal Precio)>(
+            $"SELECT TOP (1) LTRIM(RTRIM(IDARTICULO)), LTRIM(RTRIM(DESCRIPCION)), CONVERT(decimal(19,2), ISNULL(PRECIO{clase},0)) FROM dbo.V_MA_ARTICULOS WHERE IDARTICULO LIKE 'QAX%' AND ISNULL(PRECIO{clase},0) > 0 ORDER BY IDARTICULO");
+        if (art.Codigo is null) return;
+        var nuevo = art.Precio + 10;
+        var csv = $"Codigo;Producto;Precio\n{art.Codigo};{art.Descripcion};{nuevo.ToString(System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}\nNOEXISTE99;Algo nuevo;100\n";
+        var planilla = ConsultasIaPlanilla.Leer("precios.csv", System.Text.Encoding.UTF8.GetBytes(csv));
+        var (paraModelo, llamada) = await tareas.PrepararPreciosDesdePlanillaAsync(planilla,
+            """{"columna_codigo":"Codigo","columna_codigo_barra":"","columna_descripcion":"Producto","columna_precio":"Precio","columna_costo":""}""", veCostos: true);
+        output.WriteLine(paraModelo);
+        Assert.Null(llamada.Error);
+        var tarea = Assert.IsType<ConsultasIaTareaDto>(llamada.Tarea);
+        Assert.Equal(nuevo, Assert.Single(tarea.Precios!.Valores).Precio);
+        Assert.Contains(llamada.Advertencias, a => a.Contains("no se encontraron") && a.Contains("Algo nuevo"));
+
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_GRABAR") != "1") return;
+        var hayBorrador = await cn.ExecuteScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dbo.V_MA_PRECIOS_BORRADOR', N'U') IS NULL THEN 0 ELSE 1 END") == 1;
+        var ultimoBorrador = hayBorrador ? await cn.ExecuteScalarAsync<int>("SELECT ISNULL(MAX(ID), 0) FROM dbo.V_MA_PRECIOS_BORRADOR") : 0;
+        try
+        {
+            var resultado = await tareas.EjecutarAsync(tarea);
+            output.WriteLine(resultado);
+            var grabado = await cn.ExecuteScalarAsync<decimal>($"SELECT CONVERT(decimal(19,2), ISNULL(PRECIO{clase},0)) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) = @c", new { c = art.Codigo });
+            output.WriteLine($"{art.Codigo}: {art.Precio} -> {grabado}");
+            // Con el borrador de precios activo el precio real no cambia: queda pendiente en el borrador.
+            Assert.True(grabado == nuevo || resultado.Contains("Borrador de precios", StringComparison.Ordinal));
+        }
+        finally
+        {
+            // Lo deja como estaba, por el mismo camino.
+            await articulos.AplicarLoteAsync(new ArticuloLoteRequest
+            {
+                Accion = ArticuloLoteAcciones.Valores,
+                Valores = [new ArticuloLoteValor { Codigo = art.Codigo, Precio = art.Precio }]
+            });
+            // Con borrador: se descarta lo que agregó la prueba (como el botón Descartar, sin tocar las filas del maestro).
+            if (hayBorrador)
+                await cn.ExecuteAsync("DELETE FROM dbo.V_MA_PRECIOS_BORRADOR WHERE ID > @ultimo AND LTRIM(RTRIM(IdArticulo)) = @c AND UPPER(ISNULL(TipoLista, '')) <> 'M'",
+                    new { ultimo = ultimoBorrador, c = art.Codigo });
+        }
+    }
+
+    [Fact]
+    public async Task ProveedoresPorPlanillaYClientePorChat_SePreparanYGraban()
+    {
+        var cs = Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_SQL");
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE") != "1" || string.IsNullOrWhiteSpace(cs)) return;
+        var sesiones = Proxy<ISessionService>((m, _) => m.Name == "GetConnectionString" ? cs : Vacio(m));
+        var eventos = Proxy<IAppEventService>((m, _) => Vacio(m));
+        var cuentas = new CuentasComercialesService(new ConfigurationBuilder().Build(), sesiones, eventos,
+            new CuentasComercialesValidator(new ConfigurationBuilder().Build(), sesiones));
+        var menu = Proxy<IMenuService>((m, _) => m.Name == nameof(IMenuService.GetNodeByRouteAsync)
+            ? Task.FromResult<ShellMenuNodeDto?>(new ShellMenuNodeDto()) : Vacio(m));
+        var servicio = new ConsultasIaClientesTareas(menu, cuentas, sesiones);
+        var n = DateTime.Now.ToString("HHmmss");
+
+        var csv = $"Proveedor;CUIT;Domicilio;Localidad\nPrueba IA Prov {n};{AsistenteIaClientesPlanillaTests.Cuit("30" + n + "21")};Ruta 9 km 5;Funes\nPrueba IA Prov sin cuit {n};;Mitre 1;Rosario\n";
+        var planilla = ConsultasIaPlanilla.Leer("proveedores.csv", System.Text.Encoding.UTF8.GetBytes(csv));
+        var (_, prov) = await servicio.PrepararAsync(ConsultasIaClientesTareas.HerramientaProveedores, planilla,
+            """{"columna_razon_social":"Proveedor","columna_documento":"CUIT","columna_calle":"Domicilio","columna_numero":"","columna_localidad":"Localidad","columna_provincia":"","columna_codigo_postal":"","columna_condicion_iva":"","columna_telefono":"","columna_email":"","columna_contacto":"","localidad_para_todos":"","provincia_para_todos":""}""");
+        foreach (var a in prov.Advertencias) output.WriteLine("Aviso: " + a);
+        Assert.Null(prov.Error);
+        var tareaProv = Assert.IsType<ConsultasIaTareaDto>(prov.Tarea);
+        Assert.Equal(ConsultasIaTareaDto.TipoAltaProveedores, tareaProv.Tipo);
+        Assert.Single(tareaProv.Clientes!);
+        Assert.Contains(prov.Advertencias, a => a.Contains("no tiene CUIT ni DNI"));
+
+        var dni = "3" + n + "7";
+        var (_, cli) = await servicio.PrepararAsync(ConsultasIaClientesTareas.HerramientaChat, null,
+            "{\"tipo\":\"cliente\",\"cuentas\":[{\"razon_social\":\"Prueba IA Chat " + n + "\",\"documento\":\"" + dni + "\",\"calle\":\"Belgrano 50\",\"numero\":\"\",\"localidad\":\"Rosario\",\"provincia\":\"\",\"codigo_postal\":\"\",\"condicion_iva\":\"\",\"telefono\":\"\",\"email\":\"\",\"contacto\":\"\"}]}");
+        Assert.Null(cli.Error);
+        var tareaCli = Assert.IsType<ConsultasIaTareaDto>(cli.Tarea);
+        Assert.Equal(ConsultasIaTareaDto.TipoAltaClientes, tareaCli.Tipo);
+        Assert.Contains("CONSUMIDOR", Assert.Single(tareaCli.Clientes!).IvaDescripcion, StringComparison.OrdinalIgnoreCase);
+
+        if (Environment.GetEnvironmentVariable("ALFACORE_TEST_ASISTENTE_GRABAR") != "1") return;
+        var tareas = new ConsultasIaTareasService(menu, Proxy<IArticulosService>(), sesiones, servicio);
+        output.WriteLine(await tareas.EjecutarAsync(tareaProv));
+        output.WriteLine(await tareas.EjecutarAsync(tareaCli));
+        await using var cn = new SqlConnection(cs);
+        Assert.Equal(1, await cn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.VT_PROVEEDORES WHERE RAZON_SOCIAL = @r", new { r = $"Prueba IA Prov {n}" }));
+        Assert.Equal(1, await cn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.VT_CLIENTES WHERE RAZON_SOCIAL = @r", new { r = $"Prueba IA Chat {n}" }));
+    }
 }

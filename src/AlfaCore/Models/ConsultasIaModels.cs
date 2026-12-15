@@ -362,6 +362,8 @@ public sealed class ConsultasIaTareaDto
     public const string TipoPrecios = "PRECIOS";
     public const string TipoAltaArticulos = "ALTA_ARTICULOS";
     public const string TipoAltaClientes = "ALTA_CLIENTES";
+    /// <summary>Alta de proveedores: usa la misma lista <see cref="Clientes"/> (la ficha es la misma).</summary>
+    public const string TipoAltaProveedores = "ALTA_PROVEEDORES";
 
     public string Tipo { get; set; } = string.Empty;
     public string Estado { get; set; } = Pendiente;

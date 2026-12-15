@@ -143,9 +143,17 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaClientesTareas.cs`
-- Propósito: alta de clientes desde una planilla adjunta al Asistente IA o a la burbuja (`preparar_alta_clientes_planilla`): vista previa con todas las filas y grabado recién con «Confirmar».
-- Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes de la base (`VT_CLIENTES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
-- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes (lo vuelve a controlar al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
+- Propósito: alta de clientes y de proveedores desde una planilla adjunta al Asistente IA o a la burbuja (`preparar_alta_clientes_planilla`, `preparar_alta_proveedores_planilla`) o dictados por chat, de a pocos (`preparar_alta_cuentas`, hasta 20): vista previa y grabado recién con «Confirmar».
+- Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes o proveedores de la base (`VT_CLIENTES` / `VT_PROVEEDORES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
+- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes o de Proveedores, cada una por separado (`PermitidosAsync`; lo vuelve a controlar al preparar y al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests`, `AsistenteIaPreciosYCuentasTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
+
+### ConsultasIaTareasService (precios puntuales)
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaTareasService.Valores.cs`
+- Propósito: cambiar el precio de venta y/o el costo de artículos que ya existen con el valor nuevo de cada uno, por chat (`preparar_precios_articulos`, hasta 100) o con una lista de precios adjunta (`preparar_precios_planilla`). Vista previa con lo que cambia y grabado con «Confirmar».
+- Datos que usa: `V_MA_ARTICULOS` (código, código de barras, descripción, costo y el precio de la clase de venta, leídos una vez) y la búsqueda de Artículos para lo dicho con palabras. Graba con la acción por lote `ArticuloLoteAcciones.Valores` de `ArticulosService.AplicarLoteAsync` (borrador de precios, política de precios, cascada de fórmulas y auditoría como el resto del lote).
+- Observaciones: busca cada artículo por código, código de barras o descripción exacta; si la descripción la comparten varios no elige. Lo que no encuentra, lo repetido y lo que ya tiene ese valor se lista aparte. Avisa precios que se duplican o caen a la mitad (posible columna equivocada), bajas y precio menor que el costo. Sin permiso de costos solo cambia precios; en modo Retail solo el costo. Lógica sin base en `ArmarValores` (testeable).
 
 ### AyudaEntrevistas
 
@@ -160,7 +168,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
 - Propósito: configuración de la burbuja del Asistente Alfa y "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo).
-- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-14-001__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-15-041__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
 - Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto.
 
 ### AsistenteBurbuja

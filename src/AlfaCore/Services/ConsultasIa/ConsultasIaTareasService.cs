@@ -22,11 +22,14 @@ public interface IConsultasIaTareasService
     /// <summary>Alta de artículos con las filas de una planilla adjunta: la IA dice qué columna es cada dato y acá se usan todas las filas.</summary>
     Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAltaDesdePlanillaAsync(ConsultasIaPlanilla planilla, string argumentosJson, bool veCostos, CancellationToken ct = default)
         => throw new NotSupportedException();
+    /// <summary>Precios y costos de los artículos que ya existen, con las filas de una planilla adjunta.</summary>
+    Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararPreciosDesdePlanillaAsync(ConsultasIaPlanilla planilla, string argumentosJson, bool veCostos, CancellationToken ct = default)
+        => throw new NotSupportedException();
     /// <summary>Hace la tarea ya confirmada. Devuelve el resultado para el usuario.</summary>
     Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default);
 }
 
-public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null,
+public sealed partial class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null,
     ConsultasIaClientesTareas? clientes = null) : IConsultasIaTareasService
 {
     public const string ResumenArticulos = "resumen_articulos";
@@ -39,8 +42,10 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
     private const int PaginaBusqueda = 200;
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
 
-    public static bool EsHerramienta(string? nombre) => nombre is ResumenArticulos or CambioPrecios or AltaArticulos or AltaArticulosPlanilla;
-    public static bool EsTarea(string? nombre) => nombre is CambioPrecios or AltaArticulos or AltaArticulosPlanilla;
+    public static bool EsHerramienta(string? nombre) => nombre is ResumenArticulos || EsTarea(nombre);
+    public static bool EsTarea(string? nombre) => nombre is CambioPrecios or AltaArticulos or AltaArticulosPlanilla or PreciosArticulos or PreciosPlanilla;
+    /// <summary>Herramientas que trabajan sobre la planilla adjunta.</summary>
+    public static bool UsaPlanilla(string? nombre) => nombre is AltaArticulosPlanilla or PreciosPlanilla;
 
     public async Task<bool> DisponibleAsync(CancellationToken ct = default) => await menu.GetNodeByRouteAsync(RutaArticulos, ct) is not null;
 
@@ -52,8 +57,13 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         if (conTareas)
         {
             arr.Add(DefinicionPrecios());
+            arr.Add(DefinicionPreciosArticulos());
             arr.Add(DefinicionAlta());
-            if (conPlanilla) arr.Add(DefinicionAltaPlanilla());
+            if (conPlanilla)
+            {
+                arr.Add(DefinicionAltaPlanilla());
+                arr.Add(DefinicionPreciosPlanilla());
+            }
         }
         return arr;
     }
@@ -156,7 +166,8 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
         "Para dar de alta, si el usuario no dio rubro, unidad o precio, armá igual la propuesta con lo que tengas y avisale qué quedó sin completar. " +
         "Si el usuario adjuntó una planilla y pide cargar sus artículos, usá preparar_alta_articulos_planilla indicando qué columna es cada dato (no copies las filas a mano). " +
         "Si no queda claro qué columna es la descripción, preguntá. Los artículos que ya existen no se tocan: se listan aparte. " +
-        "Al terminar resumí qué va a pasar (cuántos artículos, de cuánto a cuánto), contale las advertencias (por ejemplo, si algún precio baja) y recordale que tiene que confirmar.";
+        "Al terminar resumí qué va a pasar (cuántos artículos, de cuánto a cuánto), contale las advertencias (por ejemplo, si algún precio baja) y recordale que tiene que confirmar.\n" +
+        ReglasPromptValores;
 
     internal const string ReglasPromptSinPermiso =
         "- Vos no podés cambiar precios ni dar de alta artículos para este usuario. Si lo pide, explicale que su usuario no tiene el permiso " +
@@ -176,6 +187,7 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
                 ResumenArticulos => await ResumenAsync(llamada, args, ct),
                 CambioPrecios => await PrepararPreciosAsync(llamada, args, veCostos, ct),
                 AltaArticulos => await PrepararAltaAsync(llamada, args, veCostos, ct),
+                PreciosArticulos => await PrepararPreciosArticulosAsync(llamada, args, veCostos, ct),
                 _ => throw new InvalidOperationException($"La herramienta '{herramienta}' no existe.")
             };
         }
@@ -642,9 +654,9 @@ public sealed class ConsultasIaTareasService(IMenuService menu, IArticulosServic
     public async Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default)
     {
         // Clientes: su propio permiso (la pantalla de Clientes), no el de Artículos.
-        if (tarea.Tipo == ConsultasIaTareaDto.TipoAltaClientes)
-            return await (clientes ?? throw new InvalidOperationException("El alta de clientes no está disponible."))
-                .EjecutarAsync(tarea.Clientes ?? [], ct);
+        if (tarea.Tipo is ConsultasIaTareaDto.TipoAltaClientes or ConsultasIaTareaDto.TipoAltaProveedores)
+            return await (clientes ?? throw new InvalidOperationException("El alta de clientes y proveedores no está disponible."))
+                .EjecutarAsync(tarea.Tipo == ConsultasIaTareaDto.TipoAltaProveedores ? CuentaComercialTipo.Proveedor : CuentaComercialTipo.Cliente, tarea.Clientes ?? [], ct);
         if (!await DisponibleAsync(ct))
             throw new InvalidOperationException("Tu usuario no tiene acceso a Artículos: no se puede hacer la tarea.");
         return tarea.Tipo switch

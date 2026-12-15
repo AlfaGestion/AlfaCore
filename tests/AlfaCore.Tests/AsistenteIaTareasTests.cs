@@ -148,10 +148,10 @@ public sealed class AsistenteIaTareasTests
         var sin = ConsultasIaTareasService.Definiciones(false);
         var con = ConsultasIaTareasService.Definiciones(true);
         Assert.Single(sin);
-        Assert.Equal(3, con.Count);
+        Assert.Equal(4, con.Count);
         var nombres = con.Select(d => d!["function"]!["name"]!.GetValue<string>()).ToList();
         Assert.All(nombres, n => Assert.True(ConsultasIaTareasService.EsHerramienta(n)));
-        Assert.Equal(2, nombres.Count(ConsultasIaTareasService.EsTarea));
+        Assert.Equal(3, nombres.Count(ConsultasIaTareasService.EsTarea));
         Assert.False(ConsultasIaTareasService.EsTarea(sin[0]!["function"]!["name"]!.GetValue<string>()));
     }
 

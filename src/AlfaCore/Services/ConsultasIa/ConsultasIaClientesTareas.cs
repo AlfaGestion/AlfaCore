@@ -15,6 +15,8 @@ namespace AlfaCore.Services.ConsultasIa;
 /// misma razón social) no se tocan. Si a un cliente con CUIT le falta la dirección, se completa con el padrón de ARCA, como
 /// el botón «Consultar ARCA» de la ficha (hasta <see cref="MaxConsultasArca"/> por planilla). Lo que no se puede grabar
 /// (sin CUIT/DNI, CUIT inválido, sin calle o localidad) se lista aparte: nunca se inventa un dato obligatorio.
+/// Lo mismo sirve para proveedores (la ficha es la misma, con su permiso: la pantalla de Proveedores) y para altas sueltas
+/// pedidas por chat, sin planilla ("dá de alta al cliente Juan Pérez, CUIT …").
 /// </summary>
 public sealed class ConsultasIaClientesTareas(
     IMenuService menu,
@@ -23,18 +25,119 @@ public sealed class ConsultasIaClientesTareas(
     IArcaPadronService? padron = null)
 {
     public const string Herramienta = "preparar_alta_clientes_planilla";
+    public const string HerramientaProveedores = "preparar_alta_proveedores_planilla";
+    public const string HerramientaChat = "preparar_alta_cuentas";
     public const string RutaClientes = "/clientes";
+    public const string RutaProveedores = "/proveedores";
+    internal const int MaxPorChat = 20;
     internal const int MaxConsultasArca = 50;
     private const int MaxListados = 8;
 
-    public async Task<bool> DisponibleAsync(CancellationToken ct = default) => await menu.GetNodeByRouteAsync(RutaClientes, ct) is not null;
+    public async Task<bool> DisponibleAsync(CancellationToken ct = default) => await DisponibleAsync(CuentaComercialTipo.Cliente, ct);
 
-    internal static JsonObject Definicion()
+    public async Task<bool> DisponibleAsync(CuentaComercialTipo tipo, CancellationToken ct = default) =>
+        await menu.GetNodeByRouteAsync(Ruta(tipo), ct) is not null;
+
+    /// <summary>Qué altas puede pedir este usuario (ve la pantalla de Clientes / de Proveedores).</summary>
+    public sealed record Permitidos(bool Clientes, bool Proveedores)
     {
+        public bool Alguno => Clientes || Proveedores;
+    }
+
+    public async Task<Permitidos> PermitidosAsync(CancellationToken ct = default) =>
+        new(await DisponibleAsync(CuentaComercialTipo.Cliente, ct), await DisponibleAsync(CuentaComercialTipo.Proveedor, ct));
+
+    public static string Ruta(CuentaComercialTipo tipo) => tipo == CuentaComercialTipo.Proveedor ? RutaProveedores : RutaClientes;
+    private static string Nombre(CuentaComercialTipo tipo) => tipo == CuentaComercialTipo.Proveedor ? "proveedor" : "cliente";
+    private static string Plural(CuentaComercialTipo tipo) => tipo == CuentaComercialTipo.Proveedor ? "proveedores" : "clientes";
+
+    public static bool EsHerramienta(string? nombre) => nombre is Herramienta or HerramientaProveedores or HerramientaChat;
+
+    /// <summary>Las herramientas de alta que corresponden: por planilla (si hay una adjunta) y por chat, solo de lo permitido.</summary>
+    internal static IEnumerable<JsonObject> Definiciones(Permitidos permitidos, bool conPlanilla)
+    {
+        if (conPlanilla && permitidos.Clientes) yield return Definicion(CuentaComercialTipo.Cliente);
+        if (conPlanilla && permitidos.Proveedores) yield return Definicion(CuentaComercialTipo.Proveedor);
+        if (permitidos.Alguno) yield return DefinicionChat(permitidos);
+    }
+
+    internal static string Reglas(Permitidos permitidos)
+    {
+        if (!permitidos.Alguno)
+            return "- Vos no podés dar de alta clientes ni proveedores para este usuario. Si lo pide, explicale que su usuario no tiene el permiso 'Hace tareas' del Asistente IA o no tiene acceso a Clientes / Proveedores.";
+        var que = permitidos.Clientes && permitidos.Proveedores ? "clientes y proveedores" : permitidos.Clientes ? "clientes" : "proveedores";
+        var no = permitidos.Clientes && permitidos.Proveedores ? "" : permitidos.Clientes
+            ? " No podés dar de alta proveedores: su usuario no tiene acceso a Proveedores."
+            : " No podés dar de alta clientes: su usuario no tiene acceso a Clientes.";
+        return $"- Podés dar de alta {que}. Si adjuntó una planilla, usá preparar_alta_clientes_planilla o preparar_alta_proveedores_planilla indicando qué columna es cada dato. " +
+               $"Si los dicta en el chat (uno o pocos), usá preparar_alta_cuentas. " +
+               "Hacen falta razón social, CUIT o DNI, calle y localidad: si a uno con CUIT le falta la dirección se completa con ARCA; " +
+               "los que no tengan los datos obligatorios no se cargan y se listan aparte (pedíselos al usuario). Los que ya existen no se tocan. " +
+               "No inventes datos: si el usuario no dio el CUIT o el DNI, preguntáselo." + no;
+    }
+
+    private static JsonObject DefinicionChat(Permitidos permitidos)
+    {
+        static JsonObject T(string d) => new() { ["type"] = "string", ["description"] = d };
+        var tipos = new JsonArray();
+        if (permitidos.Clientes) tipos.Add("cliente");
+        if (permitidos.Proveedores) tipos.Add("proveedor");
+        var item = new JsonObject
+        {
+            ["razon_social"] = T("Razón social o nombre y apellido."),
+            ["documento"] = T("CUIT, CUIL o DNI, como lo dio el usuario, o vacío."),
+            ["calle"] = T("Calle (y altura si la dio junta), o vacío."),
+            ["numero"] = T("Altura de la calle si la dio aparte, o vacío."),
+            ["localidad"] = T("Localidad o ciudad, o vacío."),
+            ["provincia"] = T("Provincia, o vacío."),
+            ["codigo_postal"] = T("Código postal, o vacío."),
+            ["condicion_iva"] = T("Condición de IVA (responsable inscripto, monotributo, consumidor final, exento), o vacío."),
+            ["telefono"] = T("Teléfono o celular, o vacío."),
+            ["email"] = T("Email, o vacío."),
+            ["contacto"] = T("Persona de contacto, o vacío.")
+        };
+        var props = new JsonObject
+        {
+            ["tipo"] = new JsonObject { ["type"] = "string", ["enum"] = tipos, ["description"] = "Si son clientes o proveedores." },
+            ["cuentas"] = new JsonObject
+            {
+                ["type"] = "array",
+                ["description"] = $"Los que pidió dar de alta (hasta {MaxPorChat}), con lo que dijo el usuario. No inventes datos.",
+                ["items"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = item,
+                    ["required"] = new JsonArray(item.Select(p => (JsonNode)p.Key).ToArray()),
+                    ["additionalProperties"] = false
+                }
+            }
+        };
+        return new JsonObject
+        {
+            ["type"] = "function",
+            ["function"] = new JsonObject
+            {
+                ["name"] = HerramientaChat,
+                ["description"] = "Prepara el alta de uno o pocos clientes o proveedores que el usuario dicta en el chat (sin planilla). NO graba: arma la vista previa y el usuario confirma. " +
+                                  "Si a uno con CUIT le falta la dirección, se completa con ARCA.",
+                ["parameters"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = props,
+                    ["required"] = new JsonArray("tipo", "cuentas"),
+                    ["additionalProperties"] = false
+                }
+            }
+        };
+    }
+
+    internal static JsonObject Definicion(CuentaComercialTipo tipo = CuentaComercialTipo.Cliente)
+    {
+        var nombre = Nombre(tipo);
         static JsonObject T(string d) => new() { ["type"] = "string", ["description"] = d };
         var props = new JsonObject
         {
-            ["columna_razon_social"] = T("Columna con la razón social o el nombre y apellido del cliente (obligatoria)."),
+            ["columna_razon_social"] = T($"Columna con la razón social o el nombre y apellido del {nombre} (obligatoria)."),
             ["columna_documento"] = T("Columna con el CUIT, CUIL o DNI, o vacío."),
             ["columna_calle"] = T("Columna con la calle o la dirección completa, o vacío."),
             ["columna_numero"] = T("Columna con la altura (número de la calle) si viene separada de la calle, o vacío."),
@@ -53,10 +156,10 @@ public sealed class ConsultasIaClientesTareas(
             ["type"] = "function",
             ["function"] = new JsonObject
             {
-                ["name"] = Herramienta,
-                ["description"] = "Prepara el alta de clientes con TODAS las filas de la planilla que adjuntó el usuario. NO graba: arma la vista previa y el usuario confirma. " +
+                ["name"] = tipo == CuentaComercialTipo.Proveedor ? HerramientaProveedores : Herramienta,
+                ["description"] = $"Prepara el alta de {Plural(tipo)} con TODAS las filas de la planilla que adjuntó el usuario. NO graba: arma la vista previa y el usuario confirma. " +
                                   "Indicá el título exacto de la columna que tiene cada dato (como aparece en 'Columnas'), o vacío si la planilla no lo trae. " +
-                                  "Usar cuando el usuario adjuntó una planilla y pide cargar, importar o dar de alta los clientes que tiene.",
+                                  $"Usar cuando el usuario adjuntó una planilla y pide cargar, importar o dar de alta los {Plural(tipo)} que tiene.",
                 ["parameters"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -82,7 +185,7 @@ public sealed class ConsultasIaClientesTareas(
         string A(string n) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()?.Trim() ?? "" : "";
         var razon = planilla.Indice(A("columna_razon_social"));
         if (razon < 0)
-            return ([], $"La planilla no tiene la columna '{A("columna_razon_social")}'. Las columnas son: {string.Join(", ", planilla.Columnas)}. Elegí la que tiene el nombre del cliente.");
+            return ([], $"La planilla no tiene la columna '{A("columna_razon_social")}'. Las columnas son: {string.Join(", ", planilla.Columnas)}. Elegí la que tiene el nombre o la razón social.");
         int doc = planilla.Indice(A("columna_documento")), calle = planilla.Indice(A("columna_calle")), numero = planilla.Indice(A("columna_numero")),
             loc = planilla.Indice(A("columna_localidad")), prov = planilla.Indice(A("columna_provincia")), cp = planilla.Indice(A("columna_codigo_postal")),
             iva = planilla.Indice(A("columna_condicion_iva")), tel = planilla.Indice(A("columna_telefono")), mail = planilla.Indice(A("columna_email")),
@@ -111,53 +214,114 @@ public sealed class ConsultasIaClientesTareas(
         }
     }
 
-    private async Task<Existentes> LeerExistentesAsync(CancellationToken ct)
+    private async Task<Existentes> LeerExistentesAsync(CuentaComercialTipo tipo, CancellationToken ct)
     {
         var e = new Existentes();
         if (sesion?.GetConnectionString() is not { Length: > 0 } cs) return e;
         await using var cn = new SqlConnection(cs);
         await cn.OpenAsync(ct);
-        var filas = await cn.QueryAsync<(string Codigo, string Razon, string Doc)>(new CommandDefinition("""
+        var tabla = tipo == CuentaComercialTipo.Proveedor ? "VT_PROVEEDORES" : "VT_CLIENTES";
+        var filas = await cn.QueryAsync<(string Codigo, string Razon, string Doc)>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(CODIGO)), ISNULL(LTRIM(RTRIM(RAZON_SOCIAL)), ''), ISNULL(LTRIM(RTRIM(NUMERO_DOCUMENTO)), '')
-            FROM dbo.VT_CLIENTES WHERE CODIGO IS NOT NULL;
+            FROM dbo.{tabla} WHERE CODIGO IS NOT NULL;
             """, cancellationToken: ct, commandTimeout: 60));
         foreach (var f in filas) e.Agregar(f.Codigo, f.Razon, f.Doc);
         return e;
     }
 
-    public async Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAsync(ConsultasIaPlanilla planilla, string argumentosJson, CancellationToken ct = default)
+    public Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAsync(ConsultasIaPlanilla planilla, string argumentosJson, CancellationToken ct = default)
+        => PrepararAsync(CuentaComercialTipo.Cliente, planilla, argumentosJson, ct);
+
+    /// <summary>Alta por planilla (clientes o proveedores según la herramienta) o por chat.</summary>
+    public Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAsync(string herramienta, ConsultasIaPlanilla? planilla, string argumentosJson, CancellationToken ct = default)
     {
-        var llamada = new ConsultasIaLlamadaDto { Herramienta = Herramienta, ArgumentosJson = argumentosJson, Titulo = $"Alta de clientes desde {planilla.Nombre}" };
+        if (herramienta == HerramientaChat) return PrepararChatAsync(argumentosJson, ct);
+        var tipo = herramienta == HerramientaProveedores ? CuentaComercialTipo.Proveedor : CuentaComercialTipo.Cliente;
+        return planilla is null
+            ? Task.FromResult((JsonSerializer.Serialize(new { resultado = "error", indicacion = "No hay ninguna planilla adjunta en este mensaje: pedile que la adjunte de nuevo." }),
+                new ConsultasIaLlamadaDto { Herramienta = herramienta, Error = "No hay planilla adjunta." }))
+            : PrepararAsync(tipo, planilla, argumentosJson, ct);
+    }
+
+    public Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararAsync(CuentaComercialTipo tipo, ConsultasIaPlanilla planilla, string argumentosJson, CancellationToken ct = default)
+        => PrepararCoreAsync(tipo, tipo == CuentaComercialTipo.Proveedor ? HerramientaProveedores : Herramienta, argumentosJson,
+            $"Alta de {Plural(tipo)} desde {planilla.Nombre}", args =>
+            {
+                var (items, error) = FilasDePlanilla(planilla, args);
+                if (error is not null) throw new InvalidOperationException(error);
+                return items;
+            }, planilla.Recortada ? $"La planilla tiene más de {ConsultasIaPlanilla.MaxFilas} filas: se tomaron las primeras {ConsultasIaPlanilla.MaxFilas}." : null, ct);
+
+    private Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararChatAsync(string argumentosJson, CancellationToken ct)
+    {
+        var tipo = LeerTipo(argumentosJson) == "proveedor" ? CuentaComercialTipo.Proveedor : CuentaComercialTipo.Cliente;
+        return PrepararCoreAsync(tipo, HerramientaChat, argumentosJson, $"Alta de {Plural(tipo)}", ItemsDelChat, null, ct);
+    }
+
+    private static string LeerTipo(string json)
+    {
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            return d.RootElement.TryGetProperty("tipo", out var t) && t.ValueKind == JsonValueKind.String ? (t.GetString() ?? "").Trim().ToLowerInvariant() : "";
+        }
+        catch (JsonException) { return ""; }
+    }
+
+    /// <summary>Lo que el usuario dictó en el chat, con la misma forma que una fila de planilla.</summary>
+    internal static List<ItemCliente> ItemsDelChat(JsonElement args)
+    {
+        if (!(args.ValueKind == JsonValueKind.Object && args.TryGetProperty("cuentas", out var arr) && arr.ValueKind == JsonValueKind.Array)) return [];
+        static string A(JsonElement o, string n) => o.TryGetProperty(n, out var v) && v.ValueKind != JsonValueKind.Null
+            ? (v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.ToString()).Trim() : "";
+        var items = arr.EnumerateArray().Where(o => o.ValueKind == JsonValueKind.Object).Take(MaxPorChat + 1)
+            .Select((o, i) => new ItemCliente(i + 1, A(o, "razon_social"), A(o, "documento"), A(o, "calle"), A(o, "numero"), A(o, "localidad"),
+                A(o, "provincia"), A(o, "codigo_postal"), A(o, "condicion_iva"), A(o, "telefono"), A(o, "email"), A(o, "contacto"))).ToList();
+        if (items.Count > MaxPorChat) throw new InvalidOperationException($"Por chat van hasta {MaxPorChat}: para más, que adjunte una planilla.");
+        return items;
+    }
+
+    private async Task<(string ParaModelo, ConsultasIaLlamadaDto Llamada)> PrepararCoreAsync(CuentaComercialTipo tipo, string herramienta, string argumentosJson,
+        string titulo, Func<JsonElement, List<ItemCliente>> leer, string? avisoInicial, CancellationToken ct)
+    {
+        var llamada = new ConsultasIaLlamadaDto { Herramienta = herramienta, ArgumentosJson = argumentosJson, Titulo = titulo };
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            if (!await DisponibleAsync(tipo, ct))
+                throw new InvalidOperationException($"Tu usuario no tiene acceso a {(tipo == CuentaComercialTipo.Proveedor ? "Proveedores" : "Clientes")}: no se pueden dar de alta {Plural(tipo)}.");
             JsonElement args;
             try { args = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentosJson) ? "{}" : argumentosJson).RootElement.Clone(); }
             catch (JsonException) { args = JsonDocument.Parse("{}").RootElement.Clone(); }
-            var (items, error) = FilasDePlanilla(planilla, args);
-            if (error is not null) throw new InvalidOperationException(error);
-            var lookups = await cuentas.GetLookupDataAsync(CuentaComercialTipo.Cliente, ct);
-            var existentes = await LeerExistentesAsync(ct);
-            var r = await ArmarAsync(items, lookups, existentes, ct);
-            if (planilla.Recortada) r.Avisos.Insert(0, $"La planilla tiene más de {ConsultasIaPlanilla.MaxFilas} filas: se tomaron las primeras {ConsultasIaPlanilla.MaxFilas}.");
+            var items = leer(args);
+            if (items.Count == 0) throw new InvalidOperationException($"Falta decir qué {Plural(tipo)} dar de alta.");
+            var lookups = await cuentas.GetLookupDataAsync(tipo, ct);
+            var existentes = await LeerExistentesAsync(tipo, ct);
+            var r = await ArmarAsync(items, lookups, existentes, ct, porChat: herramienta == HerramientaChat);
+            if (avisoInicial is not null) r.Avisos.Insert(0, avisoInicial);
             llamada.Advertencias.AddRange(r.Avisos);
             if (r.Clientes.Count == 0)
-                throw new InvalidOperationException("No queda ningún cliente para dar de alta. " + string.Join(" ", r.Avisos));
+                throw new InvalidOperationException($"No queda ningún {Nombre(tipo)} para dar de alta. " + string.Join(" ", r.Avisos));
 
             llamada.Columnas = ["Razón social", "CUIT / DNI", "Dirección", "Localidad", "Provincia", "Cond. IVA"];
             llamada.Filas = r.Clientes.Select(c => new List<object?>
             {
                 c.RazonSocial, c.NumeroDocumento, (c.Calle + " " + c.Numero).Trim() + (c.DesdeArca ? " (ARCA)" : ""), c.Localidad, c.ProvinciaDescripcion, c.IvaDescripcion
             }).ToList();
-            var resumen = $"Dar de alta {r.Clientes.Count} cliente(s) nuevo(s).";
-            llamada.Criterio = resumen + " El código se asigna al grabar, como en el alta de Clientes.";
-            llamada.Tarea = new ConsultasIaTareaDto { Tipo = ConsultasIaTareaDto.TipoAltaClientes, Resumen = resumen, Clientes = r.Clientes };
+            var resumen = $"Dar de alta {r.Clientes.Count} {(r.Clientes.Count == 1 ? Nombre(tipo) : Plural(tipo))} nuevo{(r.Clientes.Count == 1 ? "" : "s")}.";
+            llamada.Criterio = resumen + $" El código se asigna al grabar, como en el alta de {(tipo == CuentaComercialTipo.Proveedor ? "Proveedores" : "Clientes")}.";
+            llamada.Tarea = new ConsultasIaTareaDto
+            {
+                Tipo = tipo == CuentaComercialTipo.Proveedor ? ConsultasIaTareaDto.TipoAltaProveedores : ConsultasIaTareaDto.TipoAltaClientes,
+                Resumen = resumen,
+                Clientes = r.Clientes
+            };
             return (JsonSerializer.Serialize(new
             {
                 resultado = "preparado",
                 hecho = false,
                 resumen,
-                clientes = r.Clientes.Take(20).Select(c => new { razon_social = c.RazonSocial, documento = c.NumeroDocumento, c.Localidad, desde_arca = c.DesdeArca }),
+                cuentas = r.Clientes.Take(20).Select(c => new { razon_social = c.RazonSocial, documento = c.NumeroDocumento, c.Localidad, desde_arca = c.DesdeArca }),
                 total = r.Clientes.Count,
                 ya_existen = r.YaExisten,
                 no_se_cargan = r.Rechazados,
@@ -176,7 +340,8 @@ public sealed class ConsultasIaClientesTareas(
 
     internal sealed record Armado(List<ConsultasIaAltaClienteDto> Clientes, List<string> Avisos, int YaExisten, int Rechazados);
 
-    internal async Task<Armado> ArmarAsync(List<ItemCliente> items, CuentaComercialLookupDataDto lookups, Existentes existentes, CancellationToken ct)
+    internal async Task<Armado> ArmarAsync(List<ItemCliente> items, CuentaComercialLookupDataDto lookups, Existentes existentes, CancellationToken ct,
+        bool porChat = false)
     {
         var clientes = new List<ConsultasIaAltaClienteDto>();
         var yaExisten = new List<string>();
@@ -249,7 +414,7 @@ public sealed class ConsultasIaClientesTareas(
             if (motivo is null && c.RazonSocial.Length == 0) motivo = "no tiene razón social";
             if (motivo is null && (c.Calle.Length == 0 || c.Localidad.Length == 0))
                 motivo = c.Calle.Length == 0 && c.Localidad.Length == 0 ? "le falta la calle y la localidad" : c.Calle.Length == 0 ? "le falta la calle" : "le falta la localidad";
-            if (motivo is not null) { rechazos.Add($"fila {it.Fila} ({(razon.Length > 0 ? razon : it.Documento)}): {motivo}"); continue; }
+            if (motivo is not null) { rechazos.Add($"{(porChat ? "" : $"fila {it.Fila} ")}({(razon.Length > 0 ? razon : it.Documento)}): {motivo}".TrimStart()); continue; }
 
             if (c.ProvinciaCodigo.Length == 0)
             {
@@ -290,19 +455,22 @@ public sealed class ConsultasIaClientesTareas(
     }
 
     /// <summary>Graba los clientes confirmados con el alta de la ficha de Clientes (código siguiente, validaciones, auditoría).</summary>
-    public async Task<string> EjecutarAsync(List<ConsultasIaAltaClienteDto> clientes, CancellationToken ct = default)
+    public Task<string> EjecutarAsync(List<ConsultasIaAltaClienteDto> clientes, CancellationToken ct = default)
+        => EjecutarAsync(CuentaComercialTipo.Cliente, clientes, ct);
+
+    public async Task<string> EjecutarAsync(CuentaComercialTipo tipo, List<ConsultasIaAltaClienteDto> clientes, CancellationToken ct = default)
     {
-        if (!await DisponibleAsync(ct))
-            throw new InvalidOperationException("Tu usuario no tiene acceso a Clientes: no se puede hacer la tarea.");
-        if (clientes.Count == 0) throw new InvalidOperationException("La tarea no tiene clientes.");
+        if (!await DisponibleAsync(tipo, ct))
+            throw new InvalidOperationException($"Tu usuario no tiene acceso a {(tipo == CuentaComercialTipo.Proveedor ? "Proveedores" : "Clientes")}: no se puede hacer la tarea.");
+        if (clientes.Count == 0) throw new InvalidOperationException($"La tarea no tiene {Plural(tipo)}.");
         var creados = new List<string>();
         var fallidos = new List<string>();
         foreach (var c in clientes)
         {
             try
             {
-                var codigo = await cuentas.GetSuggestedCodigoAsync(CuentaComercialTipo.Cliente, ct);
-                await cuentas.SaveAsync(CuentaComercialTipo.Cliente, new CuentaComercialSaveRequest
+                var codigo = await cuentas.GetSuggestedCodigoAsync(tipo, ct);
+                await cuentas.SaveAsync(tipo, new CuentaComercialSaveRequest
                 {
                     Codigo = codigo,
                     RazonSocial = c.RazonSocial,
@@ -332,7 +500,7 @@ public sealed class ConsultasIaClientesTareas(
                 fallidos.Add($"{c.RazonSocial}: {(ex is AppUserFacingException u ? u.UserMessage : ex.Message)}");
             }
         }
-        var texto = creados.Count == 0 ? "No se pudo dar de alta ningún cliente." : $"Listo: se dieron de alta {creados.Count} cliente(s) ({Rango(creados)}).";
+        var texto = creados.Count == 0 ? $"No se pudo dar de alta ningún {Nombre(tipo)}." : $"Listo: se dieron de alta {creados.Count} {(creados.Count == 1 ? Nombre(tipo) : Plural(tipo))} ({Rango(creados)}).";
         if (fallidos.Count > 0) texto += " No se pudieron grabar: " + string.Join(" ", fallidos.Take(10)) + (fallidos.Count > 10 ? $" (y {fallidos.Count - 10} más)." : "");
         if (creados.Count == 0) throw new InvalidOperationException(texto);
         return texto;
