@@ -26,7 +26,7 @@ Lo vendido agrupado por rubro, por familia o por artículo (**Artículos más ve
 
 ## Rentabilidad, proveedores y marcas
 
-**Rentabilidad** muestra la venta neta sin IVA (la misma de Artículos), el **Costo**, la **Utilidad** y el **Margen** del período. Arriba de la tabla elegís cómo agrupar: artículo, rubro, familia, marca, proveedor del artículo, cliente o vendedor; y cómo ordenar: venta, utilidad, margen o cantidad. **Proveedores** y **Marcas** son la misma lectura agrupada por el proveedor y la marca de cada artículo.
+**Rentabilidad** muestra la venta neta sin IVA (la misma de Artículos), el **Costo**, la **Utilidad** y el **Margen** del período. Arriba de la tabla elegís cómo agrupar: artículo, rubro, familia, marca, proveedor del artículo, cliente, categoría de cliente, zona o vendedor; y cómo ordenar: venta, utilidad, margen o cantidad. Con **Familia** aparece el nivel: **Completa** (la familia de cada artículo) o **Nivel 1**, **Nivel 2**... para totalizar por las familias de arriba de la jerarquía. Categoría y zona son las de la ficha actual del cliente. **Proveedores** y **Marcas** son la misma lectura agrupada por el proveedor y la marca de cada artículo.
 
 El costo es el que quedó guardado en cada renglón al vender. Si un renglón no lo tiene, se estima con el costo actual del artículo (solo si está en moneda local) y la fila lo indica como **costo estimado**. Lo vendido sin ningún costo figura como **sin costo** y no entra en la utilidad ni en el margen. **Margen** es utilidad sobre venta; **Recargo**, utilidad sobre costo.
 

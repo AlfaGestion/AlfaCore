@@ -66,6 +66,19 @@
                             }
                         </div>
                     }
+                    @if (_agrupacion == VentasRentabilidadAgrupaciones.Familia && _data.NivelesFamilia > 1)
+                    {
+                        <div class="chart-type-switch" title="Nivel de familia">
+                            <button class="chart-type-switch__btn @(_nivelFamilia == 0 ? "chart-type-switch__btn--active" : "")"
+                                    @onclick="() => CambiarNivelFamiliaAsync(0)">Completa</button>
+                            @for (var n = 1; n <= _data.NivelesFamilia; n++)
+                            {
+                                var nivel = n;
+                                <button class="chart-type-switch__btn @(_nivelFamilia == nivel ? "chart-type-switch__btn--active" : "")"
+                                        @onclick="() => CambiarNivelFamiliaAsync(nivel)">Nivel @nivel</button>
+                            }
+                        </div>
+                    }
                     <div class="chart-type-switch" title="Ordenar por">
                         @foreach (var (clave, titulo) in Ordenes)
                         {
@@ -135,6 +148,7 @@
     private string? _error;
     private string _agrupacion = VentasRentabilidadAgrupaciones.Articulo;
     private string _orden = "venta";
+    private int _nivelFamilia;
     private string _tabActiva = "rentabilidad";
 
     private bool PermiteAgrupar => _tabActiva == "rentabilidad";
@@ -161,6 +175,7 @@
             : "rentabilidad";
         if (_inicializado && tab == _tabActiva) return false;
         _tabActiva = tab;
+        _nivelFamilia = 0;
         _agrupacion = tab switch
         {
             "proveedores" => VentasRentabilidadAgrupaciones.Proveedor,
@@ -223,6 +238,15 @@
     {
         if (_agrupacion == clave) return;
         _agrupacion = clave;
+        _nivelFamilia = 0;
+        _data = null;
+        await LoadAsync();
+    }
+
+    private async Task CambiarNivelFamiliaAsync(int nivel)
+    {
+        if (_nivelFamilia == nivel) return;
+        _nivelFamilia = nivel;
         _data = null;
         await LoadAsync();
     }
@@ -230,7 +254,7 @@
     private async Task LoadAsync()
     {
         _error = null;
-        try { _data = await GestionSvc.GetVentasRentabilidadAsync(_filters, _agrupacion); }
+        try { _data = await GestionSvc.GetVentasRentabilidadAsync(_filters, _agrupacion, _nivelFamilia); }
         catch (Exception ex) { _error = ex.Message; }
     }
 

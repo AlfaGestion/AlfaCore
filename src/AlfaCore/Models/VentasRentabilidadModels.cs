@@ -10,11 +10,13 @@ public static class VentasRentabilidadAgrupaciones
     public const string Proveedor = "proveedor";
     public const string Cliente = "cliente";
     public const string Vendedor = "vendedor";
+    public const string Categoria = "categoria";
+    public const string Zona = "zona";
 
     public static readonly IReadOnlyList<(string Clave, string Titulo)> Todas =
     [
         (Articulo, "Artículo"), (Rubro, "Rubro"), (Familia, "Familia"), (Marca, "Marca"),
-        (Proveedor, "Proveedor"), (Cliente, "Cliente"), (Vendedor, "Vendedor")
+        (Proveedor, "Proveedor"), (Cliente, "Cliente"), (Categoria, "Categoría de cliente"), (Zona, "Zona"), (Vendedor, "Vendedor")
     ];
 
     public static string Normalizar(string? clave)
@@ -49,6 +51,10 @@ public sealed class VentasRentabilidadFilaDto
 public sealed class VentasRentabilidadDto
 {
     public string Agrupacion { get; init; } = VentasRentabilidadAgrupaciones.Articulo;
+    /// <summary>Nivel de familia agrupado (0 = familia completa del artículo).</summary>
+    public int NivelFamilia { get; init; }
+    /// <summary>Cantidad de niveles de familia de la base (2 dígitos por nivel).</summary>
+    public int NivelesFamilia { get; init; }
     public IReadOnlyList<VentasRentabilidadFilaDto> Filas { get; init; } = [];
     /// <summary>true si había más filas que el máximo devuelto (los totales igual son del período completo).</summary>
     public bool Recortado { get; init; }

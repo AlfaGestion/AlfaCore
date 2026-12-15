@@ -17,7 +17,7 @@ public interface IGestionDashboardService
     Task<VentasComparativoPeriodoDto> GetVentasComparativoPeriodoAsync(VentasDashboardFilters filters, CancellationToken ct = default);
     Task<IReadOnlyList<VentasUnidadNegocioResumenDto>> GetVentasPorUnidadNegocioAsync(VentasDashboardFilters filters, CancellationToken ct = default);
     Task<IReadOnlyList<VentasUnidadNegocioResumenDto>> GetVentasDashboardPorUnidadNegocioAsync(VentasDashboardFilters filters, CancellationToken ct = default);
-    Task<VentasRentabilidadDto> GetVentasRentabilidadAsync(VentasDashboardFilters filters, string? agrupacion, CancellationToken ct = default);
+    Task<VentasRentabilidadDto> GetVentasRentabilidadAsync(VentasDashboardFilters filters, string? agrupacion, int nivelFamilia = 0, CancellationToken ct = default);
     Task<VentasAnalisisDto> GetVentasAnalisisAsync(VentasDashboardFilters filters, bool porVendedor, string? codigo = null, int pagina = 1, CancellationToken ct = default);
     Task<StockFilterOptionsDto> GetStockFilterOptionsAsync(CancellationToken ct = default);
     Task<StockDashboardDto> GetStockAsync(StockDashboardFilters filters, CancellationToken ct = default);
