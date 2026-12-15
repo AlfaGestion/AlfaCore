@@ -159,6 +159,33 @@ public static class AyudaGuias
             new("Tocá «Cerrar caja». Si está gris, la caja no está abierta: no hay nada que cerrar.",Icono:"lock",Etiqueta:"Cerrar caja"),
             new("Contá el efectivo y escribilo en Saldo final declarado. Abajo ves la diferencia contra lo que debería haber.",Etiqueta:"Saldo final declarado",Opcional:true),
             new("Revisá cuánto queda de fondo para mañana y tocá «Cerrar caja». Para volver a vender, abrí la caja de nuevo.")]),
+        // Lo que más preguntaba un cliente nuevo y el manual no tenía con ese nombre (2026-12-15).
+        new AyudaGuia("anular-venta","Anular una venta con nota de crédito","mostrador","anular-una-venta-o-hacer-una-devolucion","/ventas/punto-venta",[
+            new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
+            new("Tocá la tarjeta del punto de venta de mostrador.",Selector:"[data-ayuda='punto-venta-mostrador']",Opcional:true),
+            new("Abrí el menú ☰, arriba a la derecha.",Selector:"[data-ayuda='pos-menu']"),
+            new("Tocá «Nota de crédito (NC)». Si no aparece, tu usuario no tiene ese comprobante: pedíselo a quien administra el sistema.",Etiqueta:"Nota de crédito (NC)"),
+            new("Elegí la venta que querés anular: buscala por número o tildá «Buscar en todos los clientes», y tocá «Elegir»."),
+            new("Cargá los artículos que se devuelven (si anulás toda la venta, todos), tocá «Cobrar» y elegí cómo le devolvés la plata. Se autoriza en ARCA como una factura.")]),
+        new AyudaGuia("anular-factura","Anular una factura con nota de crédito","ventas","anular-una-factura-o-una-venta-hecha-mal","/ventas/carga-comprobantes",[
+            new("Entrá a Ventas → Carga de comprobantes.","/ventas/carga-comprobantes"),
+            new("Tocá «Nuevo comprobante directo», arriba.",Selector:"[data-ayuda='directa']"),
+            new("Elegí el cliente y, en Tipo de comprobante, «Nota de crédito electrónica».",Etiqueta:"Tipo de comprobante",Opcional:true),
+            new("Elegí la Factura asociada (la que querés anular) y cargá los artículos que se devuelven, o todos si anulás la factura entera."),
+            new("Tocá «Validar» y, si está todo bien, «Emitir». Si la factura salió con un dato mal, después hacé una nueva bien hecha.")],
+            TambienPara:["notas-de-credito-y-debito"]),
+        new AyudaGuia("factura-whatsapp","Mandar una factura por WhatsApp o mail","ventas","mandar-una-factura-por-whatsapp-o-por-mail","/ventas/carga-comprobantes/visor",[
+            new("Entrá a Ventas → Carga de comprobantes → Ver comprobantes.","/ventas/carga-comprobantes/visor"),
+            new("Buscá la factura: escribí arriba el cliente o el número."),
+            new("En la fila de la factura tocá «Compartir».",Icono:"share",Etiqueta:"Compartir"),
+            new("En Canal elegí WhatsApp o Email, revisá el celular o el mail y tocá «Enviar». Si dice que falta una plantilla, tocá «Crear plantilla para facturas» y esperá que Meta la apruebe.")]),
+        new AyudaGuia("cambiar-clave","Cambiar la contraseña de un usuario","seguridad","cambiar-la-contrasena-de-un-usuario","/usuarios",[
+            new("Entrá a Archivos → Seguridad → Usuarios.","/usuarios"),
+            new("Tocá el usuario al que le querés cambiar la contraseña (puede ser el tuyo)."),
+            new("Tocá la solapa «Acceso».",Etiqueta:"Acceso"),
+            new("Escribí la nueva contraseña (hasta 13 caracteres).",Etiqueta:"Contraseña",Opcional:true),
+            new("Escribila otra vez, igual.",Etiqueta:"Confirmación de contraseña",Opcional:true),
+            new("Tocá «Guardar», arriba. La próxima vez que entre, usa la nueva.",Selector:"[data-ayuda='guardar']")]),
         // Antes de guiar pregunta (AyudaEntrevistas "whatsapp"): todos llegan acá con WhatsApp Business ya en el celular.
         new AyudaGuia("whatsapp","Conectar WhatsApp","conversaciones","vincular-whatsapp-business-a-alfacore",
             "/conversaciones/configuracion?seccion=canales&subseccion=whatsapp-api",[
