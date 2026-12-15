@@ -170,6 +170,26 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void PresupuestoConElAsistenteIa_LaGuiaEntraAlAsistenteYNoASuConfiguracion()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/consultas-ia", ModuloNombre = "Asistente IA", Nombre = "Asistente IA" },
+            new ShellMenuSearchItemDto { RutaWeb = "/consultas-ia/configuracion", ModuloNombre = "Asistente IA", Nombre = "Configuración" } };
+        var guia = AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("consultas-ia", "preparar-un-presupuesto", "x", "")]), menu);
+        Assert.Equal("/consultas-ia", guia?.Ruta);
+    }
+
+    [Theory]
+    [InlineData("mostrador", "anular-una-venta-o-hacer-una-devolucion", "/ventas/punto-venta", "anular-venta")]
+    [InlineData("ventas", "anular-una-factura-o-una-venta-hecha-mal", "/ventas/carga-comprobantes", "anular-factura")]
+    [InlineData("ventas", "mandar-una-factura-por-whatsapp-o-por-mail", "/ventas/carga-comprobantes/visor", "factura-whatsapp")]
+    [InlineData("seguridad", "cambiar-la-contrasena-de-un-usuario", "/usuarios", "cambiar-clave")]
+    public void LosTemasNuevosDelManualTienenSuGuia(string tema, string articulo, string ruta, string clave)
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = ruta, ModuloNombre = "M", Nombre = "Pantalla" } };
+        Assert.Equal(clave, AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente(tema, articulo, "x", "")]), menu)?.Clave);
+    }
+
+    [Fact]
     public void GuiameSoloSiLaRespuestaCitaElArticuloYElUsuarioTieneLaPantalla()
     {
         var respuesta = new AyudaRespuesta("Entrá a Ventas…", [

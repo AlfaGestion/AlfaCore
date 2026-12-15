@@ -11,7 +11,8 @@ public sealed record AyudaFuente(string Tema,string Articulo,string Titulo,strin
     public string Id => Tema+"/"+Articulo;
 }
 public sealed record AyudaTurno(string Pregunta,string Respuesta);
-public sealed record AyudaRespuesta(string Texto,IReadOnlyList<AyudaFuente> Fuentes);
+/// <param name="PideSoporte">Pidió hablar con una persona: la burbuja ofrece el WhatsApp de soporte.</param>
+public sealed record AyudaRespuesta(string Texto,IReadOnlyList<AyudaFuente> Fuentes,bool PideSoporte=false);
 public interface IAyudaIaService
 {
     bool Disponible { get; }
@@ -166,9 +167,11 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
                 // Burbuja (2026-12-14): quien entra por primera vez no usa las palabras del manual ("producto",
                 // "presupuesto", "lo que me deben") y por palabras sueltas el artículo justo quedaba afuera de los 6.
                 // La IA elige primero en el índice de todos los manuales; lo que elige va antes que lo de las palabras.
-                var (ids,charla)=await ElegirArticulosAsync(pregunta,historial,clave,modelo,sesion.Value,usuario,ct);
+                var (ids,charla,persona)=await ElegirArticulosAsync(pregunta,historial,clave,modelo,sesion.Value,usuario,ct);
                 // Solo los ids (nunca la pregunta): para ver por qué una consulta terminó en "no encontré".
                 logger?.LogInformation("Ayuda: el buscador eligió [{Ids}] (charla: {Charla}).",string.Join(", ",ids),charla is not null);
+                // "Quiero hablar con alguien" (2026-12-15): preguntaba "¿con quién?" en vez de ofrecer soporte.
+                if(persona)return new(string.IsNullOrWhiteSpace(charla) ? "Te paso con una persona de soporte de ALFA NET." : Recortar(charla.Trim(),600),[],true);
                 if(ids.Count==0 && !string.IsNullOrWhiteSpace(charla))return new(Recortar(charla.Trim(),600),[]);
                 fuentes=ids.Select(Articulo).OfType<AyudaFuente>().Concat(fuentes).DistinctBy(f=>f.Id).Take(8).ToArray();
             }
@@ -251,7 +254,7 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
     /// <summary>La IA elige en el índice los artículos que explican lo que se pide (por el sentido, no por las
     /// palabras). Si el mensaje no pide ayuda con una tarea (un saludo, un gracias, "no sé por dónde empezar"),
     /// no elige ninguno y devuelve una respuesta de charla.</summary>
-    private async Task<(IReadOnlyList<string> Ids,string? Charla)> ElegirArticulosAsync(string pregunta,IReadOnlyList<AyudaTurno> historial,string clave,string modelo,
+    private async Task<(IReadOnlyList<string> Ids,string? Charla,bool Persona)> ElegirArticulosAsync(string pregunta,IReadOnlyList<AyudaTurno> historial,string clave,string modelo,
         Guid sesion,string? usuario,CancellationToken ct)
     {
         var instrucciones=$$"""
@@ -261,7 +264,8 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
             Elegí hasta 4 artículos del índice que expliquen cómo hacer eso, el más útil primero. Si es una repregunta, usá el historial para entenderla.
             Si el mensaje no pide ayuda con algo del sistema (un saludo, un agradecimiento, o no sabe qué preguntar), no elijas artículos y escribí en "charla" una respuesta breve y cálida, en español rioplatense (voseo), que lo invite a contar qué quiere hacer. En "charla" no expliques funciones ni pasos.
             Si pide algo del sistema que no está en el índice, no elijas artículos y dejá "charla" en null.
-            Devolvé SOLO JSON: {"ids":["id exacto del índice"],"charla":null}.
+            Si lo que quiere es hablar con una persona (soporte, alguien de ALFA NET, un humano), no elijas artículos, poné "persona": true y en "charla" una frase breve diciendo que abajo tiene el botón para escribirle a soporte por WhatsApp. Si no, "persona" va en false.
+            Devolvé SOLO JSON: {"ids":["id exacto del índice"],"charla":null,"persona":false}.
             Índice:
             {{Indice.Value}}
             """;
@@ -270,7 +274,8 @@ public sealed class AyudaIaService(IHttpClientFactory http,IIaUsoRecorder uso,IS
         var ids=json.RootElement.TryGetProperty("ids",out var lista) && lista.ValueKind==JsonValueKind.Array
             ? lista.EnumerateArray().Select(x=>x.GetString() ?? "").Where(x=>Articulo(x) is not null).Distinct().Take(4).ToArray() : [];
         var charla=json.RootElement.TryGetProperty("charla",out var c) && c.ValueKind==JsonValueKind.String ? c.GetString() : null;
-        return (ids,charla);
+        var persona=json.RootElement.TryGetProperty("persona",out var p) && p.ValueKind==JsonValueKind.True;
+        return (ids,charla,persona);
     }
 
     private const string FormatoCompleto="En \"respuesta\" podés usar Markdown simple: listas numeradas para los pasos y **negrita** para los nombres de menús y botones. Sin HTML, sin enlaces y sin títulos.";

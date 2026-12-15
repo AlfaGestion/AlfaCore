@@ -832,7 +832,11 @@
         {
             var historial = Historia();
             var respuesta = await Ia.PreguntarBreveAsync(pregunta, historial, _cts.Token, Nav.Uri);
-            if (respuesta.Fuentes.Count == 0 && respuesta.Texto != AyudaIaService.SinDocumentacion)
+            if (respuesta.PideSoporte)
+            {
+                _mensajes.Add(new Mensaje { Texto = respuesta.Texto, OfrecerSoporte = true });
+            }
+            else if (respuesta.Fuentes.Count == 0 && respuesta.Texto != AyudaIaService.SinDocumentacion)
             {
                 // Un saludo, un gracias o "no sé por dónde empezar": la IA contesta sin manual y no cuenta como fallo.
                 _mensajes.Add(new Mensaje { Texto = respuesta.Texto, OfrecerInicio = true });
