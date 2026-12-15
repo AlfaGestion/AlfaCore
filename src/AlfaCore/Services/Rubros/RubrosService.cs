@@ -25,6 +25,13 @@ public interface IRubrosService
     Task<IReadOnlyList<string>> GetSugerenciasAsync(int idBase, bool veCostos, int maximo = 4, CancellationToken ct = default);
     /// <summary>Texto para las instrucciones de la IA: qué negocio es y qué importa. Null si la base no tiene rubro.</summary>
     Task<string?> GetContextoIaAsync(int idBase, CancellationToken ct = default);
+    /// <summary>Familia del rubro principal de la base (BARES, COMERCIO, DISTRIBUIDORAS, SERVICIOS). Null si no tiene.</summary>
+    Task<string?> GetFamiliaDeBaseAsync(int idBase, CancellationToken ct = default);
+    /// <summary>
+    /// Familia que corresponde a la actividad principal en ARCA del CUIT, con la descripción de esa actividad. Solo lectura
+    /// (para la bienvenida del Asistente Alfa: "por tu actividad en ARCA parece Comercio"). Null si no se puede saber.
+    /// </summary>
+    Task<(string Familia, string Actividad)?> ProponerFamiliaAsync(string cuit, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -363,6 +370,53 @@ public sealed class RubrosService(
 
     public async Task<IReadOnlyList<RubroDto>> GetRubrosDeBaseAsync(int idBase, CancellationToken ct = default)
         => (await LeerParaBaseAsync(idBase, ct)).Asignados;
+
+    public async Task<string?> GetFamiliaDeBaseAsync(int idBase, CancellationToken ct = default)
+    {
+        var (asignados, catalogo) = await LeerParaBaseAsync(idBase, ct);
+        return catalogo is null || asignados.Count == 0 ? null : Familia(asignados[0], catalogo.Rubros);
+    }
+
+    public async Task<(string Familia, string Actividad)?> ProponerFamiliaAsync(string cuit, CancellationToken ct = default)
+    {
+        cuit = ArcaPadronSoap.SoloDigitos(cuit);
+        if (Central is null || padron is null || !padron.Disponible || cuit.Length != 11) return null;
+        try
+        {
+            // El padrón guarda lo consultado y controla el límite diario: no se le pregunta a ARCA en cada ingreso.
+            var persona = await padron.ConsultarCuitAsync(cuit, "AlfaCore/Ayuda/Bienvenida", Quien, ct, conActividades: true);
+            await using var cn = await AbrirAsync(ct);
+            var catalogo = await LeerCatalogoAsync(cn, soloActivos: true, ct);
+            var propuesta = Proponer(persona.Actividades, catalogo.Rubros);
+            if (propuesta.IdPrincipal is not int id || catalogo.Rubros.FirstOrDefault(r => r.IdRubro == id) is not { } rubro) return null;
+            if (Familia(rubro, catalogo.Rubros) is not { } familia) return null;
+            var actividad = persona.Actividades.OrderBy(a => a.Orden).FirstOrDefault(a => rubro.ActividadesArca.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(c => a.Codigo.StartsWith(c, StringComparison.Ordinal)))?.Descripcion ?? string.Empty;
+            return (familia, actividad.Trim());
+        }
+        catch (InvalidOperationException)
+        {
+            // El servidor no tiene certificado o configuración del padrón: la bienvenida pregunta el rubro, no es un error.
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Sin ARCA la bienvenida pregunta el rubro: no frena a nadie.
+            await events.LogErrorAsync(Modulo, "ProponerFamilia", ex, "No se pudo proponer el rubro desde ARCA.", ct: CancellationToken.None);
+            return null;
+        }
+    }
+
+    /// <summary>"grupo-comercio" (o un rubro de ese grupo) → "COMERCIO". Null si no es de una de las familias de la página de venta.</summary>
+    internal static string? Familia(RubroDto rubro, IEnumerable<RubroDto> rubros)
+    {
+        var grupo = rubro.IdPadre is int padre ? rubros.FirstOrDefault(r => r.IdRubro == padre) : rubro;
+        if (grupo is null) return null;
+        var clave = grupo.Clave.Trim();
+        if (clave.StartsWith("grupo-", StringComparison.OrdinalIgnoreCase)) clave = clave[6..];
+        clave = clave.ToUpperInvariant();
+        return VentaRubrosCatalogo.Familias.Any(f => f.Clave == clave) ? clave : null;
+    }
 
     public async Task<IReadOnlyList<string>> GetSugerenciasAsync(int idBase, bool veCostos, int maximo = 4, CancellationToken ct = default)
     {

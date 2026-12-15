@@ -19,6 +19,18 @@ public sealed record AsistenteConfig(bool Habilitada,IReadOnlyList<string> Rutas
 /// <summary>Una tarea de "Primeros pasos". <see cref="Guia"/> es la clave de <see cref="AyudaGuias"/>.</summary>
 public sealed record AsistentePrimerPaso(string Clave,string Titulo,string Detalle,bool Hecho,string Guia);
 
+/// <summary>De dónde sale el rubro de la bienvenida: así no se le pregunta al cliente lo que ya se sabe.</summary>
+public enum AsistenteOrigenRubro { Ninguno, Demo, Asignado, Arca }
+
+/// <summary>
+/// Lo que la burbuja necesita para la bienvenida: la familia del negocio (null si no se sabe), de dónde salió, un detalle
+/// para mostrar (la actividad de ARCA o el negocio de la demo) y qué tareas ya están hechas según los datos.
+/// </summary>
+public sealed record AsistenteRecorridoInfo(string? Familia,AsistenteOrigenRubro Origen,string Detalle,IReadOnlySet<string> HechasPorDatos)
+{
+    public static AsistenteRecorridoInfo Vacio { get; }=new(null,AsistenteOrigenRubro.Ninguno,"",new HashSet<string>());
+}
+
 /// <summary>
 /// Datos de la burbuja del Asistente Alfa (2026-12-11): su configuración y qué primeros pasos ya hizo la empresa
 /// (hay artículos, hay comprobantes de venta, hay logo). Solo lectura. Si algo falla, la burbuja sigue andando
@@ -28,10 +40,12 @@ public interface IAsistenteAyudaService
 {
     Task<AsistenteConfig> ConfigAsync(CancellationToken ct=default);
     Task<IReadOnlyList<AsistentePrimerPaso>> PrimerosPasosAsync(CancellationToken ct=default);
+    Task<AsistenteRecorridoInfo> RecorridoAsync(CancellationToken ct=default);
 }
 
 public sealed class AsistenteAyudaService(ISessionService sessionService,IConfiguration configuration,IAppModeService appMode,
-    IConfiguracionGeneralService configuracionGeneral,IAppEventService eventos) : IAsistenteAyudaService
+    IConfiguracionGeneralService configuracionGeneral,IAppEventService eventos,
+    AlfaCore.Services.Rubros.IRubrosService? rubros=null,IVentaDemoService? demos=null,IAppUserSessionService? usuarios=null) : IAsistenteAyudaService
 {
     internal const string ClaveHabilitada="AYUDA_BURBUJA_HABILITADA";
     internal const string ClaveRutasOcultas="AYUDA_BURBUJA_RUTAS_OCULTAS";
@@ -106,5 +120,45 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
             new("logo","Subí el logo de tu empresa","Así tus facturas salen con tu marca.",logo,"logo"),
             new("impresion","Elegí cómo se imprime la factura","Hoja A4 o ticketera: armá el diseño.",false,"impresion"),
             new("facturar","Hacé tu primera factura","Te acompaño paso a paso.",ventas,"facturar")];
+    }
+
+    public async Task<AsistenteRecorridoInfo> RecorridoAsync(CancellationToken ct=default)
+    {
+        var pasos=await PrimerosPasosAsync(ct);
+        var hechas=pasos.Where(p=>p.Hecho).Select(p=>p.Clave).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var idBase=sessionService.GetActiveSession()?.BaseId ?? 0;
+        try
+        {
+            // 1) Entró por una demo de la página de venta: ya eligió el rubro ahí.
+            if(demos is not null && usuarios?.CurrentUser?.CentralLogin is { Length: >0 } login
+                && await demos.GetDemoPorLoginAsync(login,ct) is { } demo && AyudaRecorridos.Obtener(demo.Familia) is not null)
+                // La demo ya trae datos de ejemplo: igual se muestran todas las tareas, para conocer el sistema.
+                return new(demo.Familia.ToUpperInvariant(),AsistenteOrigenRubro.Demo,demo.NegocioEjemplo,new HashSet<string>());
+            if(rubros is null || idBase<=0)return AsistenteRecorridoInfo.Vacio with { HechasPorDatos=hechas };
+            // 2) ALFA NET ya le cargó el rubro.
+            if(await rubros.GetFamiliaDeBaseAsync(idBase,ct) is { } familia)
+                return new(familia,AsistenteOrigenRubro.Asignado,"",hechas);
+            // 3) Se propone por la actividad del CUIT en ARCA (hay que confirmarlo con un toque).
+            if(await CuitAsync(ct) is { Length: 11 } cuit && await rubros.ProponerFamiliaAsync(cuit,ct) is { } propuesta)
+                return new(propuesta.Familia,AsistenteOrigenRubro.Arca,propuesta.Actividad,hechas);
+        }
+        catch(Exception ex) when(ex is not OperationCanceledException)
+        {
+            await eventos.LogErrorAsync("Ayuda","AsistenteRecorrido",ex,"No se pudo saber el rubro para la bienvenida del Asistente Alfa.");
+        }
+        return AsistenteRecorridoInfo.Vacio with { HechasPorDatos=hechas };
+    }
+
+    private async Task<string?> CuitAsync(CancellationToken ct)
+    {
+        const string sql="""
+            IF OBJECT_ID(N'dbo.TA_CONFIGURACION', N'U') IS NOT NULL
+                SELECT TOP 1 LTRIM(RTRIM(ISNULL(VALOR, ''))) FROM dbo.TA_CONFIGURACION
+                WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN (N'CUIT', N'WSFE_CUIT') AND LTRIM(RTRIM(ISNULL(VALOR, ''))) <> N''
+                ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(CLAVE))) = N'CUIT' THEN 0 ELSE 1 END;
+            """;
+        await using var cn=new SqlConnection(ConnectionString);
+        var valor=await cn.ExecuteScalarAsync<string?>(new CommandDefinition(sql,cancellationToken:ct));
+        return valor is null ? null : new string(valor.Where(char.IsDigit).ToArray());
     }
 }

@@ -68,7 +68,7 @@
                 {
                     var disponible = EstaDisponible(pv.Modo);
                     <article class="app-card @(disponible ? "app-card--button" : "app-card--disabled")"
-                              data-ayuda="@(disponible && pv.Modo != PuntoVentaModoKeys.Salon && pv.Modo != PuntoVentaModoKeys.Delivery ? "punto-venta-mostrador" : null)"
+                              data-ayuda="@(!disponible || pv.Modo == PuntoVentaModoKeys.Delivery ? null : pv.Modo == PuntoVentaModoKeys.Salon ? "punto-venta-salon" : "punto-venta-mostrador")"
                               role="button"
                               tabindex="0"
                               @onclick="() => AbrirAsync(pv)">

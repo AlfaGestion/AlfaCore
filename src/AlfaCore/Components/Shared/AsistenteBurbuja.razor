@@ -51,32 +51,108 @@
                     @TarjetaGuia
                     @if (!_enChat)
                     {
-                        <div class="asis-msg asis-msg--asistente">
-                            <p>¡Hola, @Nombre! Soy Alfa. Preguntame lo que necesites del sistema: busco en todos los manuales y, si querés, te llevo de la mano hasta el botón.</p>
-                        </div>
-                        @if (PasosPendientes.Count > 0)
+                        @if (_festejo is { } festejo)
                         {
-                            @* Solo lo que falta: lo hecho desaparece de la lista. *@
-                            <h3 class="asis-seccion-titulo">Primeros pasos
-                                @if (_pasos.Count > PasosPendientes.Count) { <small>· hiciste @(_pasos.Count - PasosPendientes.Count) de @_pasos.Count</small> }
-                            </h3>
-                            @foreach (var paso in PasosPendientes)
-                            {
-                                <div class="asis-paso">
-                                    <button type="button" class="asis-paso__abrir" @onclick="() => ElegirPrimerPasoAsync(paso)">
-                                        <span class="asis-paso__marca" aria-hidden="true"></span>
-                                        <span class="asis-paso__texto">
-                                            <strong>@paso.Titulo</strong>
-                                            <small>@paso.Detalle</small>
-                                        </span>
-                                        <span class="asis-paso__ir">Guiame</span>
+                            <div class="asis-festejo" role="status">
+                                <strong>¡Listo!</strong>
+                                <p>@festejo.Logro</p>
+                                @if (TareasPendientes.FirstOrDefault() is { } sigue)
+                                {
+                                    <div class="asis-festejo__sigue">
+                                        <small>Lo que sigue</small>
+                                        <span>@sigue.Tarea.Titulo</span>
+                                        <button type="button" class="asis-btn asis-btn--primario" @onclick="() => EmpezarTareaAsync(sigue)">Seguir</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p>¡Terminaste tu recorrido! Ahora preguntame lo que necesites.</p>
+                                }
+                                <button type="button" class="asis-btn" @onclick="() => _festejo = null">Ver mi recorrido</button>
+                            </div>
+                        }
+                        else if (Recorrido is null && _info is not null && !_eligiendo && !_sinRubro && _info.Origen != AsistenteOrigenRubro.Ninguno && AyudaRecorridos.Obtener(_info.Familia) is { } propuesto)
+                        {
+                            @* Bienvenida: lo que ya sabemos del cliente no se pregunta, solo se confirma con un toque. *@
+                            <div class="asis-bienvenida">
+                                @switch (_info.Origen)
+                                {
+                                    case AsistenteOrigenRubro.Demo:
+                                        <strong>¡Bienvenida a la demo de @propuesto.Nombre!</strong>
+                                        <p>En unos minutos te muestro lo más importante, con datos de ejemplo. Podés tocar todo: nada es real.</p>
+                                        break;
+                                    case AsistenteOrigenRubro.Arca:
+                                        <strong>¡Hola, @Nombre!</strong>
+                                        <p>Por tu actividad en ARCA@(_info.Detalle.Length > 0 ? $" ({Capitalizar(_info.Detalle)})" : ""), tu negocio parece de <b>@propuesto.Nombre</b>. ¿Es así?</p>
+                                        break;
+                                    default:
+                                        <strong>¡Hola, @Nombre!</strong>
+                                        <p>Armé tu recorrido para <b>@propuesto.Nombre</b>: unas pocas cosas cortas para arrancar a usar el sistema. Las hacemos juntos, paso a paso.</p>
+                                        break;
+                                }
+                                <div class="asis-msg__acciones">
+                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ElegirRubroAsync(propuesto.Familia)">
+                                        @(_info.Origen == AsistenteOrigenRubro.Arca ? "Sí, mostrame cómo empezar" : "Empezar")
                                     </button>
-                                    <button type="button" class="asis-paso__listo" @onclick="() => MarcarHechoAsync(paso)"
-                                            title="Ya lo hice: sacarlo de la lista" aria-label="Ya hice «@paso.Titulo»: sacarlo de la lista">
+                                    <button type="button" class="asis-btn" @onclick="() => _eligiendo = true">@(_info.Origen == AsistenteOrigenRubro.Demo ? "Ver otro rubro" : "No es mi rubro")</button>
+                                </div>
+                            </div>
+                        }
+                        else if (Recorrido is null && _info is not null && !_sinRubro)
+                        {
+                            <div class="asis-bienvenida">
+                                <strong>¡Hola, @Nombre! ¿Qué tipo de negocio tenés?</strong>
+                                <p>Así te muestro lo primero que conviene hacer.</p>
+                                <div class="asis-rubros">
+                                    @foreach (var r in AyudaRecorridos.Todos)
+                                    {
+                                        <button type="button" class="asis-rubro" @onclick="() => ElegirRubroAsync(r.Familia)"><strong>@r.Nombre</strong><small>@r.Ejemplo</small></button>
+                                    }
+                                </div>
+                                <button type="button" class="asis-link" @onclick="SinRubroAsync">Ahora no, prefiero preguntar</button>
+                            </div>
+                        }
+                        else if (Recorrido is { } recorrido)
+                        {
+                            var tareas = TareasDisponibles;
+                            var pendientes = TareasPendientes;
+                            var hechas = tareas.Count - pendientes.Count;
+                            <h3 class="asis-seccion-titulo">Tu recorrido · @recorrido.Nombre
+                                @if (hechas > 0) { <small>· hiciste @hechas de @tareas.Count</small> }
+                            </h3>
+                            @if (tareas.Count > 0)
+                            {
+                                <div class="asis-avance" aria-hidden="true"><span style="width:@(100 * hechas / tareas.Count)%"></span></div>
+                            }
+                            @if (pendientes.Count == 0 && tareas.Count > 0)
+                            {
+                                <div class="asis-msg asis-msg--asistente"><p>¡Terminaste tu recorrido, @Nombre! Ahora preguntame lo que necesites.</p></div>
+                            }
+                            @for (var i = 0; i < pendientes.Count; i++)
+                            {
+                                var t = pendientes[i];
+                                var primera = i == 0;
+                                <div class="asis-paso @(primera ? "asis-paso--sugerido" : null)">
+                                    <button type="button" class="asis-paso__abrir" @onclick="() => EmpezarTareaAsync(t)">
+                                        <span class="asis-paso__texto">
+                                            <strong>@t.Tarea.Titulo</strong>
+                                            <small>@(primera ? "Te sugiero empezar por acá" : DuracionDe(t.Guia))</small>
+                                        </span>
+                                        <span class="asis-paso__ir">Empezar</span>
+                                    </button>
+                                    <button type="button" class="asis-paso__listo" @onclick="() => MarcarHechoAsync(t.Tarea.Clave)"
+                                            title="Ya lo hice: sacarlo de la lista" aria-label="Ya hice «@t.Tarea.Titulo»: sacarlo de la lista">
                                         <i class="bi bi-check-lg" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             }
+                            <button type="button" class="asis-link" @onclick="CambiarRubroAsync">¿No es tu rubro? Cambialo</button>
+                        }
+                        else
+                        {
+                            <div class="asis-msg asis-msg--asistente">
+                                <p>¡Hola, @Nombre! Soy Alfa. Preguntame lo que necesites del sistema: busco en todos los manuales y, si querés, te llevo de la mano hasta el botón.</p>
+                            </div>
                         }
                         @if (Sugerencias.Count > 0)
                         {
@@ -227,7 +303,8 @@
         public AyudaFuente? Manual { get; init; }
         public AyudaGuia? GuiaDirecta { get; init; }
     }
-    private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos);
+    private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos, string? Rubro);
+    private sealed record TareaVisible(AyudaTarea Tarea, AyudaGuia Guia);
 
     private static readonly string[] SugerenciasBase =
     [
@@ -252,7 +329,10 @@
     private bool _jsListo;
     private bool _cargado;
     private AsistenteConfig _config = AsistenteConfig.PorDefecto;
-    private IReadOnlyList<AsistentePrimerPaso> _pasos = [];
+    private AsistenteRecorridoInfo? _info;
+    private string _rubroElegido = "";
+    private bool _eligiendo, _sinRubro;
+    private AyudaTarea? _tareaEnCurso, _festejo;
     private IReadOnlyList<ShellMenuSearchItemDto> _menu = [];
     private readonly HashSet<string> _hechosLocales = [];
     private readonly List<Mensaje> _mensajes = [];
@@ -275,8 +355,18 @@
         }
     }
     private string ClaveUsuario => $"{Sessions.GetActiveSession()?.BaseId}:{Users.CurrentUser?.UserName}";
-    private bool Hecho(AsistentePrimerPaso p) => p.Hecho || _hechosLocales.Contains(p.Clave);
-    private IReadOnlyList<AsistentePrimerPaso> PasosPendientes => _pasos.Where(p => !Hecho(p)).ToArray();
+    // Recorrido del rubro (2026-12-15): el que confirmó o eligió; mientras no confirme, la bienvenida.
+    private AyudaRecorrido? Recorrido => _eligiendo ? null : AyudaRecorridos.Obtener(_rubroElegido);
+    private IReadOnlyList<TareaVisible> TareasDisponibles => Recorrido is { } r
+        ? r.Tareas.Select(t => t.GuiaPara(_menu) is { } g ? new TareaVisible(t, g) : null).OfType<TareaVisible>().ToArray() : [];
+    private bool Hecha(AyudaTarea t) => _hechosLocales.Contains(t.Clave) || (_info?.HechasPorDatos.Contains(t.Clave) ?? false);
+    private IReadOnlyList<TareaVisible> TareasPendientes => TareasDisponibles.Where(t => !Hecha(t.Tarea)).ToArray();
+    private static string DuracionDe(AyudaGuia g)
+    {
+        var pasos = g.Pasos.Count(p => p.Ruta is null);
+        return pasos <= 1 ? "1 paso" : $"{pasos} pasos";
+    }
+    private static string Capitalizar(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..].ToLowerInvariant();
     private IReadOnlyList<string> Sugerencias => SugerenciasBase
         .Where(s => AyudaGuias.Obtener(GuiaDeSugerencia[s]) is { } g && AyudaGuias.Disponible(g, _menu)).ToArray();
 
@@ -375,10 +465,12 @@
                 var local = await JS.InvokeAsync<EstadoLocal>("asistenteBurbuja.iniciar", _ref, _raiz, ClaveUsuario);
                 _oculta = local.Oculta;
                 foreach (var h in local.Hechos) _hechosLocales.Add(h);
+                _rubroElegido = local.Rubro ?? "";
+                _sinRubro = _rubroElegido == "-";
                 if (!local.Vista && !_abierto)
                 {
                     _mostrarAviso = true;
-                    _pasos = await Asistente.PrimerosPasosAsync();
+                    _info ??= await Asistente.RecorridoAsync();
                 }
                 StateHasChanged();
             }
@@ -413,7 +505,7 @@
     {
         _abierto = true;
         if (_mostrarAviso) await DescartarAvisoAsync();
-        if (_pasos.Count == 0) _pasos = await Asistente.PrimerosPasosAsync();
+        _info ??= await Asistente.RecorridoAsync();
     }
 
     private void Cerrar() => _abierto = false;
@@ -583,21 +675,43 @@
     }
 
     // ---- Primeros pasos y guías ----
-    private async Task MarcarHechoAsync(AsistentePrimerPaso paso)
+    private async Task MarcarHechoAsync(string clave)
     {
-        if (_hechosLocales.Add(paso.Clave))
+        if (_hechosLocales.Add(clave))
             await GuardarAsync("hechos", string.Join(",", _hechosLocales));
     }
 
-    private async Task ElegirPrimerPasoAsync(AsistentePrimerPaso paso)
+    private async Task ElegirRubroAsync(string familia)
     {
-        if (AyudaGuias.Obtener(paso.Guia) is not { } guia) return;
-        if (AyudaGuias.Disponible(guia, _menu)) await IniciarGuiaAsync(guia);
-        else await VerManual(guia.Tema, guia.Articulo);
+        _rubroElegido = familia;
+        _eligiendo = false;
+        await GuardarAsync("rubro", familia);
+    }
+
+    private async Task CambiarRubroAsync()
+    {
+        _eligiendo = true;
+        _rubroElegido = "";
+        _info = (_info ?? AsistenteRecorridoInfo.Vacio) with { Origen = AsistenteOrigenRubro.Ninguno };
+        await GuardarAsync("rubro", null);
+    }
+
+    private async Task SinRubroAsync()
+    {
+        _sinRubro = true;
+        await GuardarAsync("rubro", "-");
+    }
+
+    private async Task EmpezarTareaAsync(TareaVisible t)
+    {
+        _festejo = null;
+        await IniciarGuiaAsync(t.Guia);
+        _tareaEnCurso = t.Tarea;
     }
 
     private async Task IniciarGuiaAsync(AyudaGuia guia)
     {
+        _tareaEnCurso = null;
         _guia = guia;
         _abierto = false;
         _pasoGuia = 0;
@@ -707,14 +821,21 @@
 
     private async Task TerminarGuiaAsync()
     {
-        if (_guia is { } guia && _pasos.FirstOrDefault(p => p.Guia == guia.Clave) is { } paso && _hechosLocales.Add(paso.Clave))
-            await GuardarAsync("hechos", string.Join(",", _hechosLocales));
+        // Terminó una tarea del recorrido: se tacha y se festeja con lo que sigue.
+        if (_tareaEnCurso is { } tarea)
+        {
+            await MarcarHechoAsync(tarea.Clave);
+            _festejo = tarea;
+            _enChat = false;
+            _abierto = true;
+        }
         await CancelarGuiaAsync();
     }
 
     private async Task CancelarGuiaAsync()
     {
         _guia = null;
+        _tareaEnCurso = null;
         _pasoNoEncontrado = false;
         await QuitarResaltadoAsync();
     }

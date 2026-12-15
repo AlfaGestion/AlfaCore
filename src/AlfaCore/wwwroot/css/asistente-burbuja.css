@@ -208,3 +208,32 @@
 .asis-opciones { margin-top: 8px; }
 .asis-opciones .asis-chip:disabled { opacity: .55; cursor: default; }
 .asis-opciones .asis-chip.is-elegida { opacity: 1; background: var(--asis-azul, #2f6fed); color: #fff; border-color: transparent; }
+
+/* Bienvenida y recorrido por rubro (2026-12-15). */
+.asis-bienvenida, .asis-festejo {
+    display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px;
+    background: var(--alfa-surface-2, rgba(15, 23, 42, .04)); border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-bienvenida strong, .asis-festejo > strong { font-size: 15px; }
+.asis-bienvenida p, .asis-festejo p { margin: 0; font-size: 14px; line-height: 1.45; }
+.asis-rubros { display: grid; gap: 8px; }
+.asis-rubro {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 8px 12px; text-align: left;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer;
+}
+.asis-rubro:hover, .asis-rubro:focus-visible { border-color: var(--asis-azul); }
+.asis-rubro small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-link {
+    align-self: flex-start; padding: 6px 0; border: 0; background: transparent; cursor: pointer;
+    color: var(--alfa-text-secondary, #6b7280); font-size: 12px; text-decoration: underline;
+}
+.asis-avance { flex: none; height: 6px; border-radius: 3px; background: var(--alfa-border-subtle, rgba(15, 23, 42, .12)); overflow: hidden; }
+.asis-avance span { display: block; height: 100%; background: var(--alfa-success, #15803d); border-radius: 3px; }
+.asis-paso--sugerido { border-color: var(--asis-azul); }
+.asis-festejo { border-color: color-mix(in srgb, var(--alfa-success, #15803d) 45%, transparent); }
+.asis-festejo__sigue {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--asis-azul);
+}
+.asis-festejo__sigue small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-festejo__sigue span { font-weight: 600; }

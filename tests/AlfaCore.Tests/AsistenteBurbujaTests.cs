@@ -97,6 +97,52 @@ public sealed class AsistenteBurbujaTests
     }
 
     [Fact]
+    public void CadaRubroDeLaPaginaDeVentaTieneSuRecorridoYCadaTareaSuGuia()
+    {
+        Assert.All(VentaRubrosCatalogo.Familias, f => Assert.NotNull(AyudaRecorridos.Obtener(f.Clave)));
+        Assert.All(AyudaRecorridos.Todos, r =>
+        {
+            Assert.InRange(r.Tareas.Count, 3, 5);
+            Assert.Equal(r.Tareas.Count, r.Tareas.Select(t => t.Clave).Distinct().Count());
+            Assert.All(r.Tareas, t =>
+            {
+                if (t.Guia is { } clave)
+                {
+                    var guia = AyudaGuias.Obtener(clave);
+                    Assert.True(guia is not null, $"{r.Familia}/{t.Clave}: no existe la guía {clave}");
+                    // Recorridos cortos: los de más de 5 pasos casi nadie los termina.
+                    Assert.True(guia!.Pasos.Count(p => p.Ruta is null) <= 6, $"{clave} tiene demasiados pasos");
+                }
+                else
+                {
+                    Assert.True(AyudaManuales.Obtener(t.Tema!).Articulos.Any(a => a.Id == t.Articulo), $"{r.Familia}/{t.Clave}: no existe {t.Tema}/{t.Articulo}");
+                }
+            });
+        });
+    }
+
+    [Fact]
+    public void LasTareasDelSalonEntranPorLaTarjetaDelSalonYNoPorLosQr()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/ventas/punto-venta", ModuloNombre = "Ventas", Nombre = "Punto de venta" } };
+        var guia = AyudaGuias.Automatica(new AyudaFuente("salon", "abrir-una-mesa", "", ""), menu);
+        Assert.Equal("/ventas/punto-venta", guia?.Ruta);
+        Assert.Equal("[data-ayuda='punto-venta-salon']", guia!.Pasos[1].Selector);
+    }
+
+    [Fact]
+    public void ElRubroDeLaBaseSeTraduceASuFamilia()
+    {
+        var grupo = new RubroDto { IdRubro = 1, Clave = "grupo-comercio" };
+        var hijo = new RubroDto { IdRubro = 2, Clave = "ferreterias", IdPadre = 1 };
+        var otro = new RubroDto { IdRubro = 3, Clave = "grupo-industria" };
+        var todos = new[] { grupo, hijo, otro };
+        Assert.Equal("COMERCIO", AlfaCore.Services.Rubros.RubrosService.Familia(grupo, todos));
+        Assert.Equal("COMERCIO", AlfaCore.Services.Rubros.RubrosService.Familia(hijo, todos));
+        Assert.Null(AlfaCore.Services.Rubros.RubrosService.Familia(otro, todos));
+    }
+
+    [Fact]
     public void ConVariosArticulosDelMismoManualGanaLaGuiaEscritaAMano()
     {
         var respuesta = new AyudaRespuesta("Para vender…", [

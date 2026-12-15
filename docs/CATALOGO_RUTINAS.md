@@ -123,6 +123,14 @@ Criterio aplicado:
 - Datos que usa: catálogo estático; cada guía cita un artículo de `AyudaManuales` y usa el menú del usuario (`AyudaIaService.CaminoMenu`) para ofrecerse sólo si tiene la pantalla.
 - Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono; cada cosa en negrita de la primera oración de un paso numerado (casilla, solapa, sección) es un paso propio; lo que sigue es aclaración. Los artículos del mostrador entran por la tarjeta del selector de punto de venta. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
 
+### AyudaRecorridos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaRecorridos.cs`
+- Propósito: bienvenida del Asistente Alfa por rubro: para cada familia de la página de venta (comercio, gastronomía, distribuidora, servicios) hasta 5 tareas cortas en orden, cada una con su guía (escrita a mano en `AyudaGuias` o armada con un artículo del manual).
+- Datos que usa: catálogo estático; el rubro lo resuelve `AsistenteAyudaService.RecorridoAsync` sin preguntarle al cliente lo que ya se sabe: primero la demo de la página de venta (`IVentaDemoService.GetDemoPorLoginAsync`), después el rubro asignado por ALFA NET (`IRubrosService.GetFamiliaDeBaseAsync`) y, si no hay, la actividad del CUIT en ARCA (`IRubrosService.ProponerFamiliaAsync`, solo lectura, con la caché y el límite del padrón central), que se confirma con un toque. Lo elegido y lo hecho se guardan en el navegador del usuario (no en la base).
+- Observaciones: las tareas sin pantalla en el menú del usuario no se muestran; las que ya están hechas según los datos (hay artículos, hay facturas) tampoco. Al terminar una guía del recorrido la burbuja festeja y ofrece la siguiente. `AsistenteBurbujaTests` falla si una familia no tiene recorrido, si una tarea apunta a una guía o artículo que no existe o si una guía escrita a mano tiene más de 6 pasos.
+
 ### AyudaEntrevistas
 
 - Tipo: Service

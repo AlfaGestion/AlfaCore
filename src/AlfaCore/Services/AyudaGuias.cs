@@ -65,6 +65,37 @@ public static class AyudaGuias
             new("Tocá «Cobrar». Si está gris, primero abrí la caja: menú ☰ → «Abrir caja».",Selector:"[data-ayuda='pos-cobrar']"),
             new("Elegí cómo te pagan (efectivo, tarjeta…), revisá el importe y tocá «ACEPTAR» o «ACEPTAR E IMPRIMIR». ¡Venta hecha!")],
             TambienPara:["buscar-y-cargar-articulos","modificar-el-carrito","elegir-el-cliente","tipo-de-comprobante","cobrar"]),
+        // Recorridos por rubro (AyudaRecorridos, 2026-12-15): guías de pocos pasos, solo lo justo para la primera vez.
+        new AyudaGuia("cliente-nuevo","Cargar un cliente","archivos","dar-de-alta-un-cliente","/clientes",[
+            new("Entrá a Archivos → Clientes.","/clientes"),
+            new("Tocá «Nuevo cliente», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo cliente"),
+            new("Escribí el nombre del cliente o de su empresa.",Etiqueta:"Razón social"),
+            new("Si lo tenés, escribí su teléfono. Si no, salteá este paso.",Etiqueta:"Teléfono",Opcional:true),
+            new("Tocá «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
+            new("¡Listo! El resto (domicilio, CUIT, condiciones) lo podés completar cuando quieras.")]),
+        new AyudaGuia("ticket-nuevo","Crear un ticket","tickets","crear-un-ticket","/tickets",[
+            new("Entrá a Tickets.","/tickets"),
+            new("Tocá «Nuevo», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo"),
+            new("Contá en pocas palabras qué hay que hacer.",Etiqueta:"Nombre del ticket"),
+            new("Buscá y elegí el cliente.",Etiqueta:"Cliente / empresa"),
+            new("Tocá «Guardar», arriba a la izquierda.",Etiqueta:"Guardar"),
+            new("¡Listo! El ticket queda en la mesa de ayuda para quien lo tenga asignado.")]),
+        new AyudaGuia("parte-nuevo","Cargar un parte de horas","tickets","cargar-un-parte","/partes-de-horas",[
+            new("Entrá a Partes de horas.","/partes-de-horas"),
+            new("Tocá «Nuevo parte», el botón azul de arriba a la izquierda.",Icono:"plus-circle",Etiqueta:"Nuevo parte"),
+            new("Elegí la fecha y el cliente. En «Trabajo realizado» cargá qué hiciste y cuántos minutos te llevó."),
+            new("Tocá «Guardar».",Icono:"floppy",Etiqueta:"Guardar"),
+            new("¡Listo! Las horas quedan cargadas en el ticket y en el informe para el cliente.")]),
+        new AyudaGuia("cotizacion-nueva","Hacer un presupuesto","crm","armar-una-cotizacion","/cotizaciones",[
+            new("Entrá a CRM → Cotizaciones.","/cotizaciones"),
+            new("Tocá «Nueva cotización», arriba.",Selector:"[data-ayuda='nueva']"),
+            new("Elegí el cliente: buscalo por nombre o CUIT."),
+            new("Tocá «Agregar» y cargá lo que cotizás, con la cantidad y el precio.",Etiqueta:"Agregar"),
+            new("Tocá «Guardar borrador».",Selector:"[data-ayuda='guardar']"),
+            new("¡Listo! Desde la cotización lo podés mandar por mail o imprimir.")]),
+        new AyudaGuia("ver-ventas","Ver cuánto vendiste","ventas-modulo","inicio-de-ventas-tablero","/ventas-dashboard",[
+            new("Entrá a Tableros → Ventas.","/ventas-dashboard"),
+            new("Acá ves el total vendido y cómo vas mes a mes. Para elegir otro período, tocá el embudo del buscador de arriba.")]),
         // Abrir y cerrar la caja (demos, 2026-12-14): la guía automática no llegaba, sus pantallas cuelgan del selector.
         new AyudaGuia("abrir-caja","Abrir la caja","mostrador","abrir-la-caja","/ventas/punto-venta",[
             new("Entrá a Ventas → Punto de venta.","/ventas/punto-venta"),
@@ -119,6 +150,14 @@ public static class AyudaGuias
         // Sin pasos ni botones en el artículo, igual lo lleva a la pantalla.
         var pasos=PasosDelManual(articulo.Contenido);
         // Mostrador (2026-12-14): sus pantallas cuelgan del selector de punto de venta; se entra por la tarjeta.
+        // Salón (2026-12-15): igual que el mostrador, se entra por la tarjeta del punto de venta de salón.
+        // Un artículo sin pantalla propia (abrir una mesa, cobrar) caía en otra del mismo manual, como la de imprimir los QR.
+        if(fuente.Tema=="salon" && destino.StartsWith("/ventas/punto-venta",StringComparison.OrdinalIgnoreCase)
+            && !AyudaManuales.Pantallas.Any(p=>p.Tema=="salon" && p.Articulo==articulo.Titulo))
+        {
+            destino="/ventas/punto-venta";
+            pasos=[new("Tocá la tarjeta del punto de venta de salón.",Selector:"[data-ayuda='punto-venta-salon']",Opcional:true),..pasos];
+        }
         // Solo el selector y el mostrador: el informe (/ventas/punto-venta/informe) tiene pantalla propia.
         if(fuente.Tema=="mostrador" && (destino.Equals("/ventas/punto-venta",StringComparison.OrdinalIgnoreCase)
             || destino.StartsWith("/ventas/punto-venta/mostrador",StringComparison.OrdinalIgnoreCase)))

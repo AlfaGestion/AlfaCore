@@ -313,7 +313,9 @@
             return {
                 oculta: leer("oculta") === "1",
                 vista: leer("vista") === "1",
-                hechos: (leer("hechos") || "").split(",").filter(x => x)
+                hechos: (leer("hechos") || "").split(",").filter(x => x),
+                // Rubro que confirmó o eligió en la bienvenida (vacío: todavía no).
+                rubro: leer("rubro") || ""
             };
         },
         guardar(nombre, valor) { guardar(nombre, valor); },
