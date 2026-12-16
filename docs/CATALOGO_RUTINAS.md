@@ -1586,6 +1586,14 @@ Criterio aplicado:
 - Datos que usa: `MA_CUENTAS`, `TA_CONFIGURACION` y tablas `BK_` de conciliación.
 - Observaciones: la usan `ConciliacionBancariaService.ImportarAsync` y `src/AlfaCore.ImportadorExtractos`. No confirma la transacción ni genera cobranzas o asientos.
 
+### CobranzasPagosTools
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore.Dir/Tools/CobranzasPagosTools.cs`
+- Propósito: herramientas `cobranzas` y `pagos` de las consultas con IA (MCP y AlfaCore), por período, medio y contraparte.
+- Datos que usa: `dir.vw_CobranzasPagos` (update 2026-12-16-040) y `dir.vw_ExtractoBancario`.
+- Observaciones: solo lectura. Los movimientos del banco sin registrar se informan aparte y no se suman.
+
 ### ConciliacionTarjetasService
 
 - Tipo: Service
