@@ -380,9 +380,9 @@
                     <form class="asis-entrada" @onsubmit="EnviarAsync" @onsubmit:preventDefault>
                         @if (_ia?.Permisos.HaceTareas == true)
                         {
-                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar una planilla de Excel (artículos, precios, clientes o proveedores)">
+                            <label class="asis-icono-btn asis-adjuntar" title="Adjuntar un Excel, PDF, foto o texto para cargar artículos, precios, clientes, proveedores u oportunidades">
                                 <i class="bi bi-paperclip" aria-hidden="true"></i>
-                                <span class="visually-hidden">Adjuntar una planilla</span>
+                                <span class="visually-hidden">Adjuntar un archivo</span>
                                 <InputFile @key="_versionPlanilla" class="visually-hidden" accept="@AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Acepta" disabled="@_pensando" OnChange="AdjuntarPlanillaAsync" />
                             </label>
                         }
@@ -702,7 +702,7 @@
         try
         {
             var f = e.File;
-            if (f.Size > AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("La planilla es muy grande (máximo 10 MB).");
+            if (f.Size > AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("El archivo es muy grande (máximo 10 MB).");
             await using var s = f.OpenReadStream(AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.MaxBytes);
             using var ms = new MemoryStream();
             await s.CopyToAsync(ms);
@@ -710,7 +710,7 @@
             _enChat = true;
         }
         catch (InvalidOperationException ex) { _errorPlanilla = ex.Message; }
-        catch (IOException) { _errorPlanilla = "No pude leer la planilla. Probá adjuntarla de nuevo."; }
+        catch (IOException) { _errorPlanilla = "No pude leer el archivo. Probá adjuntarlo de nuevo."; }
         finally { _versionPlanilla++; }
     }
 

@@ -439,7 +439,7 @@
                                                     {
                                                         <label class="cia-adjuntar__opcion" role="menuitem">
                                                             <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
-                                                            <span><strong>Planilla para cargar datos</strong><small>Un Excel con artículos, precios, clientes o proveedores: el asistente prepara la carga y vos la confirmás</small></span>
+                                                            <span><strong>Archivo para cargar datos</strong><small>Un Excel, un PDF, una foto o un texto con artículos, precios, clientes, proveedores u oportunidades: el asistente prepara la carga y vos la confirmás</small></span>
                                                             <InputFile @key="@($"planilla-{_versionAdjunto}")" class="visually-hidden" accept="@ConsultasIaPlanilla.Acepta"
                                                                        disabled="@(BloqueaAdjuntar)" OnChange="AdjuntarPlanillaAsync" />
                                                         </label>
@@ -629,14 +629,14 @@
         try
         {
             var f = e.File;
-            if (f.Size > ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("La planilla es muy grande (máximo 10 MB).");
+            if (f.Size > ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("El archivo es muy grande (máximo 10 MB).");
             await using var s = f.OpenReadStream(ConsultasIaPlanilla.MaxBytes);
             using var ms = new MemoryStream();
             await s.CopyToAsync(ms);
             _planilla = ConsultasIaPlanilla.Leer(f.Name, ms.ToArray());
         }
-        catch (InvalidOperationException ex) { _feedback = AppUiMessage.Warning("No se pudo leer la planilla", ex.Message); }
-        catch (IOException) { _feedback = AppUiMessage.Warning("No se pudo leer la planilla", "Probá adjuntarla de nuevo."); }
+        catch (InvalidOperationException ex) { _feedback = AppUiMessage.Warning("No se pudo leer el archivo", ex.Message); }
+        catch (IOException) { _feedback = AppUiMessage.Warning("No se pudo leer el archivo", "Probá adjuntarlo de nuevo."); }
         finally { _versionAdjunto++; }
     }
 
@@ -1097,6 +1097,10 @@
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAClientes">Ver clientes</AlfaButton>
                     }
+                    else if (t.Tipo == ConsultasIaTareaDto.TipoAltaOportunidades)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrACrm">Ver oportunidades</AlfaButton>
+                    }
                     else if (t.Tipo == ConsultasIaTareaDto.TipoAltaProveedores)
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAProveedores">Ver proveedores</AlfaButton>
@@ -1147,6 +1151,7 @@
     private void IrAArticulos() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaArticulos));
     private void IrAClientes() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaClientes));
     private void IrAProveedores() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaProveedores));
+    private void IrACrm() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaCrmTareas.Ruta));
 
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch
