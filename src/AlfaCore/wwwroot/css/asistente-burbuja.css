@@ -49,7 +49,7 @@
 /* Escondida (2026-12-16): el robot queda asomado en el borde, a la misma altura; un toque lo trae de vuelta.
    El color va acá porque la pestaña está fuera de .asis (antes quedaba transparente y no se veía). */
 .asis-pestana {
-    position: fixed; right: 0; bottom: 24px;
+    position: fixed; right: 0; bottom: var(--asis-bottom, 24px);
     display: inline-flex; align-items: center; justify-content: flex-start; gap: 2px;
     height: 44px; padding: 0 8px 0 10px; border: 0; border-radius: 22px 0 0 22px; cursor: pointer;
     background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-accent, #2f6fed); opacity: .95;
@@ -59,6 +59,16 @@
 }
 .asis-pestana:hover, .asis-pestana:focus-visible { opacity: 1; padding-right: 14px; }
 .asis-pestana i { font-size: 12px; }
+/* Si la burbuja estaba a la izquierda, la pestaña asoma por la izquierda, mirando hacia adentro. */
+.asis--izq .asis-pestana {
+    right: auto; left: 0; flex-direction: row-reverse; padding: 0 10px 0 8px;
+    border-radius: 0 22px 22px 0; border-right: 2px solid var(--alfa-accent, #2f6fed); border-left: 0;
+}
+.asis--izq .asis-pestana:hover, .asis--izq .asis-pestana:focus-visible { padding-right: 10px; padding-left: 14px; }
+.asis--izq .asis-pestana__flecha { transform: rotate(180deg); }
+.asis[data-oculta] > :not(.asis-pestana) { display: none !important; }
+.asis-recorrido__fin { position: relative; padding-right: 28px; }
+.asis-recorrido__cerrar { position: absolute; top: -4px; right: -6px; }
 
 .asis-aviso {
     position: relative; display: flex; align-items: flex-start; gap: 12px;
@@ -101,7 +111,7 @@
 
 .asis-panel {
     display: flex; flex-direction: column;
-    width: min(380px, calc(100vw - 32px)); height: min(580px, calc(100vh - 120px));
+    width: min(380px, calc(100vw - 32px)); height: max(300px, min(580px, calc(100vh - var(--asis-bottom, 24px) - 130px)));
     border-radius: 16px; overflow: hidden;
     background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-text-primary, #111827);
     border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));

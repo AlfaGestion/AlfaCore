@@ -18,17 +18,19 @@
    "Guiame" lleva a la pantalla e ilumina el botón, y si no alcanza deriva a soporte de ALFA NET. *@
 @if (Visible)
 {
-    @if (_oculta)
-    {
-        <button type="button" class="asis-pestana no-print" @onclick="Mostrar" title="Mostrar el Asistente Alfa" aria-label="Mostrar el Asistente Alfa">
-            <i class="bi bi-chevron-left" aria-hidden="true"></i>
-            <AlfiMascota Tam="28" />
-        </button>
-    }
-    <div class="asis no-print" @ref="_raiz" hidden="@_oculta">
+    @* Escondida (2026-12-16): la pestaña va dentro de .asis, así queda del mismo lado y a la misma altura
+       donde estaba la burbuja; un toque la trae y la abre. *@
+    <div class="asis no-print" data-oculta="@(_oculta ? "1" : null)" @ref="_raiz">
+        @if (_oculta)
+        {
+            <button type="button" class="asis-pestana" @onclick="MostrarAsync" title="Mostrar a @AlfiMascota.Nombre" aria-label="Mostrar a @AlfiMascota.Nombre">
+                <i class="bi bi-chevron-left asis-pestana__flecha" aria-hidden="true"></i>
+                <AlfiMascota Tam="28" />
+            </button>
+        }
         @if (_abierto)
         {
-            <section class="asis-panel" role="dialog" aria-label="Asistente Alfa">
+            <section class="asis-panel" role="dialog" aria-label="@AlfiMascota.Nombre, tu asistente">
                 <header class="asis-panel__cabecera">
                     @if (_enChat)
                     {
@@ -47,7 +49,7 @@
                             <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
                         </button>
                     }
-                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Llevar al costado (tocá a Alfa en el borde para traerlo)">
+                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Llevar al costado (tocá a @AlfiMascota.Nombre en el borde para traerlo)">
                         <i class="bi bi-eye-slash" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="asis-icono-btn" @onclick="Cerrar" aria-label="Minimizar el asistente" title="Minimizar">
@@ -172,7 +174,7 @@
                                 }
                                 @if (pendientes.Count == 0 && tareas.Count > 0)
                                 {
-                                    <div class="asis-recorrido__fin"><AlfiMascota Tam="32" Estado="festejo" /><p>¡Terminaste tu recorrido, @Nombre! Ahora preguntame lo que necesites.</p></div>
+                                    <div class="asis-recorrido__fin"><AlfiMascota Tam="32" Estado="festejo" /><p>¡Terminaste tu recorrido, @Nombre! Ahora preguntame lo que necesites.</p><button type="button" class="asis-icono-btn asis-recorrido__cerrar" @onclick="CerrarRecorridoAsync" aria-label="Cerrar el recorrido" title="Cerrar el recorrido (lo volvés a ver desde «Ver el recorrido de inicio»)"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
                                 }
                                 else if (pendientes.Count > 0)
                                 {
@@ -242,7 +244,7 @@
                         else
                         {
                             <div class="asis-msg asis-msg--asistente">
-                                <p>¡Hola, @Nombre! Soy Alfa. Preguntame lo que necesites del sistema: busco en todos los manuales y, si querés, te llevo de la mano hasta el botón.</p>
+                                <p>¡Hola, @Nombre! Soy @AlfiMascota.Nombre. Preguntame lo que necesites del sistema: busco en todos los manuales y, si querés, te llevo de la mano hasta el botón.</p>
                             </div>
                         }
                         @if (Sugerencias.Count > 0)
@@ -441,8 +443,8 @@
             </div>
         }
         <button type="button" class="asis-burbuja" @onclick="AlternarAsync"
-                aria-label="@(_abierto ? "Minimizar el Asistente Alfa" : "Abrir el Asistente Alfa")"
-                title="Asistente Alfa · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
+                aria-label="@(_abierto ? "Minimizar a " + AlfiMascota.Nombre : "Abrir a " + AlfiMascota.Nombre)"
+                title="@AlfiMascota.Nombre · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
             <AlfiMascota Tam="36" />
             @if (!_abierto && (_mostrarAviso || _tip is not null)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
@@ -538,7 +540,8 @@
     // Primeros pasos: en una demo, o si la persona dijo que es su primera vez; si ya lo usa, sólo si los pide.
     private bool EsDemo => _usuarioInfo?.EsDemo == true;
     private bool PreguntarExperiencia => !EsDemo && _experiencia.Length == 0 && !_verRecorrido;
-    private bool MostrarRecorrido => _verRecorrido || EsDemo || _experiencia == ExperienciaNuevo;
+    private bool _recorridoCerrado;
+    private bool MostrarRecorrido => !_recorridoCerrado && (_verRecorrido || EsDemo || _experiencia == ExperienciaNuevo);
     private IReadOnlyList<AyudaTip> TipsDePantalla
         => AyudaTips.DePantalla(Nav.Uri, _ia is not null, _ia?.Permisos.HaceTareas == true).Take(3).ToArray();
     private string ClaveUsuario => $"{Sessions.GetActiveSession()?.BaseId}:{Users.CurrentUser?.UserName}";
@@ -918,6 +921,7 @@
     private async Task VerRecorridoAsync()
     {
         _verRecorrido = true;
+        if (_recorridoCerrado) { _recorridoCerrado = false; await GuardarAsync("recorrido-cerrado", null); }
         _info ??= await Asistente.RecorridoAsync();
     }
 
@@ -926,6 +930,7 @@
     {
         string V(string k) => valores.TryGetValue(k, out var v) ? v : "";
         _oculta = V("oculta") == "1";
+        _recorridoCerrado = V("recorrido-cerrado") == "1";
         foreach (var h in V("hechos").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) _hechosLocales.Add(h);
         _rubroElegido = V("rubro");
         _sinRubro = _rubroElegido == "-";
@@ -1020,10 +1025,19 @@
         await InvokeAsync(async () => { await Ocultar(); StateHasChanged(); });
     }
 
-    private async Task Mostrar()
+    private async Task MostrarAsync()
     {
         _oculta = false;
         await GuardarAsync("oculta", null);
+        await AbrirAsync();
+    }
+
+    // Recorrido terminado (2026-12-16): la X lo saca del inicio; «Ver el recorrido de inicio» lo vuelve a mostrar.
+    private async Task CerrarRecorridoAsync()
+    {
+        _recorridoCerrado = true;
+        _verRecorrido = false;
+        await GuardarAsync("recorrido-cerrado", "1");
     }
 
     private void VolverAlInicio() => _enChat = false;
@@ -1396,7 +1410,7 @@
         var preguntas = _mensajes.Where(m => m.DelUsuario).TakeLast(3).Select(m => "- " + m.Texto).ToArray();
         var empresa = Users.CurrentUser?.RazonSocial is { Length: > 0 } rs ? rs : Sessions.GetActiveSession()?.Nombre ?? "";
         var texto = $"Hola, soy {Users.CurrentUser?.UserName}{(empresa.Length > 0 ? " de " + empresa : "")}. Necesito ayuda con AlfaCore. Estaba en la pantalla {AyudaIaService.RutaRelativa(Nav.Uri)}.";
-        if (preguntas.Length > 0) texto += "\nLe pregunté al Asistente Alfa:\n" + string.Join("\n", preguntas);
+        if (preguntas.Length > 0) texto += "\nLe pregunté a " + AlfiMascota.Nombre + ":\n" + string.Join("\n", preguntas);
         return texto;
     }
 
