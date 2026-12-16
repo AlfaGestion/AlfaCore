@@ -26,7 +26,7 @@ public sealed class ControlArcaImportacionTests(ITestOutputHelper output)
     {
         var a = new ArcaMisComprobante
         {
-            Clase = "FC", Letra = "A", CodigoTipo = 1, Total = 354624.62m, NetoGravado = 308369.23m, Iva = 32378.77m, OtrosTributos = 13876.62m,
+            Clase = "FC", Letra = "A", CodigoTipo = 1, Total = 354624.62m, NetoGravado = 308369.23m, Iva = 32378.77m, OtrosTributos = 13876.62m, PercepcionIva = 13876.62m,
             Alicuotas = [new ArcaAlicuota(10.5m, 308369.23m, 32378.77m)]
         };
         var r = ControlArcaImportacionService.Armar(a, "P", "C", "I", "O");
@@ -45,7 +45,7 @@ public sealed class ControlArcaImportacionTests(ITestOutputHelper output)
         Assert.Equal(99775m, b.NoGravado);
         Assert.Empty(b.Alicuotas);
 
-        var c = ControlArcaImportacionService.Armar(new ArcaMisComprobante { Clase = "FC", Letra = "C", Total = 1000m, OtrosTributos = 30m }, "P", "C", "I", "O");
+        var c = ControlArcaImportacionService.Armar(new ArcaMisComprobante { Clase = "FC", Letra = "C", Total = 1000m, OtrosTributos = 30m, PercepcionIva = 30m }, "P", "C", "I", "O");
         Assert.Equal([new("P", "H", 1000m), new("C", "D", 970m), new("O", "D", 30m)], c.Lineas);
 
         var nc = ControlArcaImportacionService.Armar(new ArcaMisComprobante
@@ -55,6 +55,24 @@ public sealed class ControlArcaImportacionTests(ITestOutputHelper output)
         Assert.Equal([new("P", "D", 121m), new("C", "H", 100m), new("I", "H", 21m)], nc.Lineas);
 
         Assert.NotNull(ControlArcaImportacionService.Armar(new ArcaMisComprobante { Clase = "FC", Letra = "A", Total = 10m, Iva = 21m }, "P", "C", "I", "O").Error);
+    }
+
+    /// <summary>Sancor 0052-01144560 (Oliva): 14.355,44 de otros tributos son 7.060,04 de IVA, 2.353,35 de IIBB y 4.942,05 que no son percepción.</summary>
+    [Fact]
+    public void LosOtrosTributosSeRepartenEntrePercepcionesYCosto()
+    {
+        var a = new ArcaMisComprobante
+        {
+            Clase = "FC", Letra = "A", Total = 135355.44m, NetoGravado = 100000m, Iva = 21000m, Alicuotas = [new(21m, 100000m, 21000m)], OtrosTributos = 14355.44m
+        };
+        Assert.True(a.FaltaRepartirTributos);
+        a.PercepcionIva = 7060.04m; a.PercepcionIibb = 2353.35m;
+        var r = ControlArcaImportacionService.Armar(a, "P", "C", "I", "PIVA", percIibb: "PIIBB");
+        Assert.Null(r.Error);
+        Assert.Equal([new("P", "H", 135355.44m), new("C", "D", 104942.05m), new("I", "D", 21000m), new("PIVA", "D", 7060.04m), new("PIIBB", "D", 2353.35m)], r.Lineas);
+        Assert.Equal((7060.04m, 2353.35m, 4942.05m), (r.PercepcionIva, r.PercepcionIibb, r.NoGravado));
+        a.PercepcionIibb = 20000m;
+        Assert.NotNull(ControlArcaImportacionService.Armar(a, "P", "C", "I", "PIVA").Error);
     }
 
     [Fact]
@@ -305,17 +323,25 @@ public sealed class ControlArcaImportacionPruebasTests(ITestOutputHelper output)
         output.WriteLine($"Cuentas: compras {ctx.CuentaCompras} · IVA {ctx.CuentaIva} · otros {ctx.CuentaOtrosTributos} · unidad {ctx.Unidad} · proveedor {ctx.Filas[0].Proveedor} «{ctx.Filas[0].Bloqueo}»");
         Assert.Equal(prov.Codigo, ctx.Filas[0].Proveedor);
         Assert.Equal("", ctx.Filas[0].Bloqueo);
+        var cuenta = ctx.Filas[0].Cuenta!;
+        var esperada = cuenta.Cuenta.Length > 0 ? cuenta.Cuenta : ctx.CuentaCompras;
+        output.WriteLine($"Cuenta de compras: {esperada} · {cuenta.Origen}");
 
+        // Los 3,00 de otros tributos del archivo: 2 son percepción de IVA y 1 de Ingresos Brutos.
+        falta.Arca.PercepcionIva = 2m; falta.Arca.PercepcionIibb = 1m;
         int? asiento = null;
         try
         {
             var res = await svc.ImportarAsync(new ControlArcaImportacionSolicitud
             {
                 Comprobantes = [falta.Arca], CuentaCompras = ctx.CuentaCompras, CuentaIva = ctx.CuentaIva, CuentaOtrosTributos = ctx.CuentaOtrosTributos,
-                Unidad = ctx.Unidad, ProveedoresNuevos = ControlArcaProveedorModo.Omitir
+                CuentaPercepcionIibb = ctx.CuentaPercepcionIibb, Unidad = ctx.Unidad, ProveedoresNuevos = ControlArcaProveedorModo.Omitir
             });
             output.WriteLine(res[0].Resultado);
             Assert.True(res[0].Importado, res[0].Resultado);
+            Assert.Equal((2m, 1m), await cn.QuerySingleAsync<(decimal, decimal)>(
+                "SELECT LIVA_Ret_Perc, LIVA_Ret_IBtos FROM dbo.MV_ASIENTOS WHERE TC='FCC' AND SUCURSAL=@s AND NUMERO=@n AND LETRA='A' AND ISNULL(LIVA_TOTAL,0)<>0;",
+                new { s = pv.ToString("0000"), n = numero.ToString("00000000") }));
             var lineas = (await cn.QueryAsync<(int Sec, string Cuenta, string Dh, decimal Importe, string? Liva, decimal LivaTotal, decimal Iva1, decimal Al1, decimal Iva2, decimal Al2, decimal Perc, decimal NoGrav, int Asiento)>("""
                 SELECT SECUENCIA, LTRIM(RTRIM(CUENTA)), [DEBE-HABER], IMPORTE, LIVA_TIPO, ISNULL(LIVA_TOTAL,0), ISNULL(LIVA_ImpIVA,0), ISNULL(LIVA_AlicIVA,0),
                        ISNULL(LIVA_ImpIVA2,0), ISNULL(LIVA_AlicIVA2,0), ISNULL(LIVA_Ret_Perc,0), ISNULL(LIVA_ImpNetoNGrav,0), [NUMERO ASIENTO]
@@ -323,11 +349,13 @@ public sealed class ControlArcaImportacionPruebasTests(ITestOutputHelper output)
                 """, new { s = pv.ToString("0000"), n = numero.ToString("00000000") })).ToList();
             asiento = lineas[0].Asiento;
             foreach (var l in lineas) output.WriteLine($"  {l.Sec} {l.Cuenta} {l.Dh} {l.Importe:N2} {l.Liva} {l.LivaTotal:N2} iva {l.Al1}%={l.Iva1:N2} {l.Al2}%={l.Iva2:N2} perc {l.Perc:N2} ng {l.NoGrav:N2}");
-            Assert.Equal(4, lineas.Count);
+            Assert.Equal(5, lineas.Count);
             Assert.Equal(0, lineas.Sum(l => l.Dh == "D" ? l.Importe : -l.Importe));
             Assert.Equal((prov.Codigo, "H", 239.50m), (lineas[0].Cuenta, lineas[0].Dh, lineas[0].Importe));
-            Assert.Equal(("Compras", 239.50m, 21m, 21m, 10.5m, 10.5m, 3m, 5m), (lineas[0].Liva, lineas[0].LivaTotal, lineas[0].Iva1, lineas[0].Al1, lineas[0].Iva2, lineas[0].Al2, lineas[0].Perc, lineas[0].NoGrav));
-            Assert.Equal(205m, lineas.Single(l => l.Cuenta == ctx.CuentaCompras).Importe);
+            Assert.Equal(("Compras", 239.50m, 21m, 21m, 10.5m, 10.5m, 2m, 5m), (lineas[0].Liva, lineas[0].LivaTotal, lineas[0].Iva1, lineas[0].Al1, lineas[0].Iva2, lineas[0].Al2, lineas[0].Perc, lineas[0].NoGrav));
+            Assert.Equal(205m, lineas.Single(l => l.Cuenta == esperada).Importe);
+            Assert.Contains($"cuenta de compras {esperada}", res[0].Resultado);
+            await AssertDatosDeLaFicha(cn, "C_MV_CPTE", "VT_PROVEEDORES", "FCC", pv.ToString("0000") + numero.ToString("00000000") + "A", prov.Codigo);
 
             // Volver a comparar: ahora coincide. Volver a importar: ya está cargado.
             var r2 = await control.ControlarAsync(bytes, "recibidos.csv");
@@ -335,7 +363,7 @@ public sealed class ControlArcaImportacionPruebasTests(ITestOutputHelper output)
             var otra = await svc.ImportarAsync(new ControlArcaImportacionSolicitud
             {
                 Comprobantes = [falta.Arca], CuentaCompras = ctx.CuentaCompras, CuentaIva = ctx.CuentaIva, CuentaOtrosTributos = ctx.CuentaOtrosTributos,
-                Unidad = ctx.Unidad, ProveedoresNuevos = ControlArcaProveedorModo.Omitir
+                CuentaPercepcionIibb = ctx.CuentaPercepcionIibb, Unidad = ctx.Unidad, ProveedoresNuevos = ControlArcaProveedorModo.Omitir
             });
             Assert.False(otra[0].Importado);
             Assert.Contains("Ya está cargado", otra[0].Resultado);
@@ -350,5 +378,59 @@ public sealed class ControlArcaImportacionPruebasTests(ITestOutputHelper output)
                 """, new { s = pv.ToString("0000"), n = numero.ToString("00000000"), id });
             output.WriteLine($"Borrado el asiento {asiento} de prueba.");
         }
+
+        // Emitido: el cliente por CUIT, con sus datos de ficha y la cuenta de ventas según la regla.
+        var cli = await cn.QuerySingleAsync<(string Codigo, string Cuit, string Nombre)>("""
+            SELECT TOP (1) LTRIM(RTRIM(CODIGO)), NUMERO_DOCUMENTO, LTRIM(RTRIM(RAZON_SOCIAL)) FROM dbo.VT_CLIENTES c
+            WHERE ISNULL(Dada_De_Baja,0)=0 AND LEN(NUMERO_DOCUMENTO)=11 AND NUMERO_DOCUMENTO NOT LIKE '%[^0-9]%' AND ISNULL(LOCALIDAD,'')<>''
+              AND (SELECT COUNT(*) FROM dbo.VT_CLIENTES x WHERE x.NUMERO_DOCUMENTO=c.NUMERO_DOCUMENTO)=1 ORDER BY CODIGO;
+            """);
+        var venta = new ArcaMisComprobante
+        {
+            Clase = "FC", Letra = "A", CodigoTipo = 1, Fecha = new DateTime(2026, 10, 20), PuntoVenta = pv, NumeroDesde = numero, NumeroHasta = numero,
+            DocContraparte = cli.Cuit, NombreContraparte = cli.Nombre, Total = 121m, NetoGravado = 100m, Iva = 21m, Alicuotas = [new(21m, 100m, 21m)]
+        };
+        var ctxVentas = await svc.ContextoAsync([venta], cuitPropio!, ventas: true);
+        Assert.Equal("", ctxVentas.Filas[0].Bloqueo);
+        var cuentaVentas = ctxVentas.Filas[0].Cuenta!;
+        var esperadaVentas = cuentaVentas.Cuenta.Length > 0 ? cuentaVentas.Cuenta : ctxVentas.CuentaCompras;
+        output.WriteLine($"Cuenta de ventas: {esperadaVentas} · {cuentaVentas.Origen}");
+        var idVenta = pv.ToString("0000") + numero.ToString("00000000") + "A";
+        try
+        {
+            var res = await svc.ImportarAsync(new ControlArcaImportacionSolicitud
+            {
+                Comprobantes = [venta], Ventas = true, CuentaCompras = ctxVentas.CuentaCompras, CuentaIva = ctxVentas.CuentaIva,
+                CuentaOtrosTributos = ctxVentas.CuentaOtrosTributos, Unidad = ctxVentas.Unidad, ProveedoresNuevos = ControlArcaProveedorModo.Omitir
+            });
+            output.WriteLine(res[0].Resultado);
+            Assert.True(res[0].Importado, res[0].Resultado);
+            Assert.Equal(100m, await cn.ExecuteScalarAsync<decimal>(
+                "SELECT IMPORTE FROM dbo.MV_ASIENTOS WHERE TC='FC' AND SUCURSAL=@s AND NUMERO=@n AND LETRA='A' AND LTRIM(RTRIM(CUENTA))=@c;",
+                new { s = pv.ToString("0000"), n = numero.ToString("00000000"), c = esperadaVentas }));
+            await AssertDatosDeLaFicha(cn, "V_MV_CPTE", "VT_CLIENTES", "FC", idVenta, cli.Codigo);
+        }
+        finally
+        {
+            await cn.ExecuteAsync("""
+                DELETE FROM dbo.MV_ASIENTOS WHERE TC='FC' AND SUCURSAL=@s AND NUMERO=@n AND LETRA='A' AND USUARIO_LOGEADO='IMPORTACION';
+                DELETE FROM dbo.V_MV_CPTE WHERE TC='FC' AND IDCOMPROBANTE=@id AND USUARIO='IMPORTACION';
+                DELETE FROM dbo.V_MV_CPTEACCIONES WHERE TC='FC' AND IDCOMPROBANTE=@id AND Proceso=N'AlfaCore: importación desde ARCA';
+                """, new { s = pv.ToString("0000"), n = numero.ToString("00000000"), id = idVenta });
+        }
+    }
+
+    private static async Task AssertDatosDeLaFicha(SqlConnection cn, string comprobantes, string maestro, string tc, string id, string cuenta)
+    {
+        var distintos = await cn.ExecuteScalarAsync<int>($"""
+            SELECT COUNT(*) FROM dbo.{comprobantes} c JOIN dbo.{maestro} m ON LTRIM(RTRIM(m.CODIGO))=@cuenta
+            WHERE c.TC=@tc AND c.IDCOMPROBANTE=@id
+              AND LTRIM(RTRIM(ISNULL(c.LOCALIDAD,'')))=COALESCE(NULLIF(LTRIM(RTRIM(m.LOCALIDAD)),''),'.')
+              AND LTRIM(RTRIM(ISNULL(c.CODIGOPOSTAL,'')))=LTRIM(RTRIM(ISNULL(m.CPOSTAL,'')))
+              AND LTRIM(RTRIM(ISNULL(c.TELEFONO,'')))=LTRIM(RTRIM(LEFT(ISNULL(m.TELEFONO,''),50)))
+              AND LTRIM(RTRIM(ISNULL(c.IDCOND_CPRA_VTA,'')))=LTRIM(RTRIM(ISNULL(m.idCond_Cpra_Vta,'')))
+              AND LTRIM(RTRIM(ISNULL(c.IDPROVINCIA,'')))=LTRIM(RTRIM(ISNULL(m.PROVINCIA,'')));
+            """, new { tc, id, cuenta });
+        Assert.Equal(1, distintos);
     }
 }

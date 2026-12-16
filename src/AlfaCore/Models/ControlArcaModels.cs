@@ -21,6 +21,12 @@ public sealed class ArcaMisComprobante
     public decimal NoGravado { get; set; }
     public decimal Exento { get; set; }
     public decimal OtrosTributos { get; set; }
+    /// <summary>ARCA informa un solo importe de otros tributos: cuánto es percepción lo indica quien importa (null = sin indicar).</summary>
+    public decimal? PercepcionIva { get; set; }
+    public decimal? PercepcionIibb { get; set; }
+    public bool FaltaRepartirTributos => OtrosTributos != 0 && PercepcionIva is null && PercepcionIibb is null;
+    /// <summary>Lo que no es percepción: va al costo (compras o ventas), como no gravado.</summary>
+    public decimal TributosSinPercepcion => OtrosTributos - (PercepcionIva ?? 0) - (PercepcionIibb ?? 0);
     public decimal Iva { get; set; }
     public decimal Total { get; set; }
     /// <summary>Neto e IVA por alícuota (columnas «Neto Grav. IVA x%» / «IVA x%»); vacío en el formato anterior.</summary>
@@ -89,7 +95,9 @@ public sealed class ControlArcaImportacionContexto
 {
     public string CuentaCompras { get; set; } = string.Empty;
     public string CuentaIva { get; set; } = string.Empty;
+    /// <summary>Cuenta de percepciones de IVA.</summary>
     public string CuentaOtrosTributos { get; set; } = string.Empty;
+    public string CuentaPercepcionIibb { get; set; } = string.Empty;
     /// <summary>true = importa emitidos a ventas (clientes); false = recibidos a compras (proveedores).</summary>
     public bool Ventas { get; set; }
     /// <summary>Cuenta para los que no existen: proveedores varios, o en ventas la de consumidor final.</summary>
@@ -104,6 +112,9 @@ public sealed class ControlArcaImportacionContexto
     public IReadOnlyList<ControlArcaImportacionFila> Filas { get; set; } = [];
 }
 
+/// <summary>Cuenta de compras o ventas de un comprobante y de dónde sale. <c>Cuenta</c> vacía = la elegida en la importación.</summary>
+public sealed record ControlArcaCuenta(string Cuenta, string Origen);
+
 public enum ControlArcaProveedorModo { Alta, Varios, Omitir }
 
 public sealed class ControlArcaImportacionFila
@@ -117,10 +128,12 @@ public sealed class ControlArcaImportacionFila
     /// <summary>Proveedor encontrado por CUIT (vacío = no existe).</summary>
     public string Proveedor { get; set; } = string.Empty;
     public string ProveedorNombre { get; set; } = string.Empty;
-    /// <summary>Compras: cuenta del proveedor (imputación o la de su motivo de compra). Vacío = la «Cuenta de compras» elegida en la importación.</summary>
-    public string CuentaCompras { get; set; } = string.Empty;
-    /// <summary>De dónde sale <see cref="CuentaCompras"/> (imputación del proveedor o motivo de compra).</summary>
-    public string CuentaComprasOrigen { get; set; } = string.Empty;
+    /// <summary>Cuenta de compras o ventas si el proveedor/cliente existe.</summary>
+    public ControlArcaCuenta? Cuenta { get; set; }
+    /// <summary>Si no existe y se da de alta: la que va a tener con el alta.</summary>
+    public ControlArcaCuenta? CuentaAlta { get; set; }
+    /// <summary>Si no existe y va a proveedores varios o consumidor final.</summary>
+    public ControlArcaCuenta? CuentaVarios { get; set; }
     /// <summary>Motivo por el que no se puede importar (vacío = se puede).</summary>
     public string Bloqueo { get; set; } = string.Empty;
     /// <summary>Resultado después de importar.</summary>
@@ -133,7 +146,9 @@ public sealed class ControlArcaImportacionSolicitud
     public List<ArcaMisComprobante> Comprobantes { get; set; } = [];
     public string CuentaCompras { get; set; } = string.Empty;
     public string CuentaIva { get; set; } = string.Empty;
+    /// <summary>Cuenta de percepciones de IVA.</summary>
     public string CuentaOtrosTributos { get; set; } = string.Empty;
+    public string CuentaPercepcionIibb { get; set; } = string.Empty;
     public string Unidad { get; set; } = string.Empty;
     public bool Ventas { get; set; }
     public ControlArcaProveedorModo ProveedoresNuevos { get; set; } = ControlArcaProveedorModo.Alta;

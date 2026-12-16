@@ -188,7 +188,11 @@ En **Gestión contable → Control ARCA** se controla lo cargado en el sistema c
 1. Elegí si controlás ventas (emitidos) o compras (recibidos), el mes y la **Unidad de negocio**.
 2. Subí el Excel o CSV descargado de ARCA, o usá la descarga automática si está configurada ([[bi:gear]] **Configurar descarga**: CUIT de ingreso, clave fiscal y CUIT representado; la clave queda guardada protegida).
 3. El sistema marca qué comprobantes coinciden, cuáles faltan en el sistema y cuáles tienen diferencias. Si todo coincide, lo informa.
-4. En compras, los comprobantes que faltan se pueden importar; para proveedores nuevos se usa la **Condición de compra** elegida.
+4. Los comprobantes que faltan se pueden importar, tanto compras como ventas; para proveedores nuevos se usa la **Condición de compra** elegida. Domicilio, localidad, provincia, código postal, teléfono, tipo de documento, condición de compra o venta y vendedor (en ventas) se toman de la ficha del proveedor o cliente, porque ARCA no los informa.
+5. La cuenta de compras o ventas del asiento sale, en este orden: la **cuenta de la ficha** del proveedor o cliente; si no tiene, la de su **motivo de compra o venta**; y si tampoco, la **elegida en la importación**. Antes de importar, cada comprobante muestra la cuenta y de dónde sale, y el resultado lo repite.
+6. ARCA informa un solo importe de **Otros tributos**. Para cada comprobante que lo tenga, indicá mirando la factura cuánto es **percepción de IVA** y cuánto **de Ingresos Brutos** (o usá **Todo IVA**, **Todo IIBB** o **No es percepción**). El resto va al costo como no gravado. Los que queden sin indicar no se importan.
+
+Sobre el resultado podés **buscar** (nombre, CUIT, número, importe u observación), filtrar por tipo, letra, fechas y estado, y **ordenar** tocando el título de cada columna. [[bi:x-circle]] **Limpiar** quita la búsqueda y los filtros.
 
 [[bi:clock-history]] **Historial** muestra los controles anteriores. [[bi:file-earmark-excel]] **Excel** descarga el resultado. [[bi:arrow-left]] **Volver al paquete** regresa al Paquete para el estudio si llegaste desde ahí.
 
