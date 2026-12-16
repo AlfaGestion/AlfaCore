@@ -147,6 +147,14 @@ Criterio aplicado:
 - Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes o proveedores de la base (`VT_CLIENTES` / `VT_PROVEEDORES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
 - Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes o de Proveedores, cada una por separado (`PermitidosAsync`; lo vuelve a controlar al preparar y al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests`, `AsistenteIaPreciosYCuentasTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
 
+### ConsultasIaCrmTareas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaCrmTareas.cs`
+- Propósito: cargar oportunidades del CRM desde el Asistente IA o la burbuja: escritas en el chat o leídas de un PDF, una foto o un texto adjunto (`preparar_alta_oportunidades`, hasta 50) o desde una planilla (`preparar_alta_oportunidades_planilla`, todas las filas). Vista previa y grabado recién con «Confirmar».
+- Datos que usa: `ICrmService` (etapas con `GetLookupsAsync`, grabado con `SaveOpportunityAsync`, el mismo de la pantalla del CRM), los clientes de la base (`VT_CLIENTES`) y los nombres de las oportunidades ya cargadas (`CRM_OPORTUNIDADES`, sin las dadas de baja).
+- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla del CRM (lo vuelve a controlar al preparar y al grabar). Solo el nombre es obligatorio (si falta, usa el cliente). Si el cliente ya está cargado (mismo nombre, sin tildes ni mayúsculas) queda asociado; si no, su nombre, el contacto, el email y el teléfono van a la descripción. Sin etapa o con una que no existe queda en la primera etapa abierta; nunca en una "perdida". Las que tienen el mismo nombre que una existente o repetidas no se cargan. Los PDF y las fotos los lee la IA (`ConsultasIaPlanilla` con `Archivo`, `ConsultasIaService.ContenidoUsuario`). Pruebas: `AsistenteIaCrmTests`.
+
 ### ConsultasIaTareasService (precios puntuales)
 
 - Tipo: Service

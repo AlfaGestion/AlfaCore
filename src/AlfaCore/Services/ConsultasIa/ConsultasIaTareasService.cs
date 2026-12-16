@@ -30,7 +30,7 @@ public interface IConsultasIaTareasService
 }
 
 public sealed partial class ConsultasIaTareasService(IMenuService menu, IArticulosService articulos, ISessionService? sesion = null,
-    ConsultasIaClientesTareas? clientes = null) : IConsultasIaTareasService
+    ConsultasIaClientesTareas? clientes = null, ConsultasIaCrmTareas? crm = null) : IConsultasIaTareasService
 {
     public const string ResumenArticulos = "resumen_articulos";
     public const string CambioPrecios = "preparar_cambio_precios";
@@ -654,6 +654,9 @@ public sealed partial class ConsultasIaTareasService(IMenuService menu, IArticul
     public async Task<string> EjecutarAsync(ConsultasIaTareaDto tarea, CancellationToken ct = default)
     {
         // Clientes: su propio permiso (la pantalla de Clientes), no el de Artículos.
+        // Oportunidades: su propio permiso (el CRM).
+        if (tarea.Tipo == ConsultasIaTareaDto.TipoAltaOportunidades)
+            return await (crm ?? throw new InvalidOperationException("La carga de oportunidades no está disponible.")).EjecutarAsync(tarea.Oportunidades ?? [], ct);
         if (tarea.Tipo is ConsultasIaTareaDto.TipoAltaClientes or ConsultasIaTareaDto.TipoAltaProveedores)
             return await (clientes ?? throw new InvalidOperationException("El alta de clientes y proveedores no está disponible."))
                 .EjecutarAsync(tarea.Tipo == ConsultasIaTareaDto.TipoAltaProveedores ? CuentaComercialTipo.Proveedor : CuentaComercialTipo.Cliente, tarea.Clientes ?? [], ct);

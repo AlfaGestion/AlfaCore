@@ -366,6 +366,8 @@ public sealed class ConsultasIaTareaDto
     public const string TipoAltaClientes = "ALTA_CLIENTES";
     /// <summary>Alta de proveedores: usa la misma lista <see cref="Clientes"/> (la ficha es la misma).</summary>
     public const string TipoAltaProveedores = "ALTA_PROVEEDORES";
+    /// <summary>Alta de oportunidades en el CRM (2026-12-16).</summary>
+    public const string TipoAltaOportunidades = "ALTA_OPORTUNIDADES";
 
     public string Tipo { get; set; } = string.Empty;
     public string Estado { get; set; } = Pendiente;
@@ -377,12 +379,28 @@ public sealed class ConsultasIaTareaDto
     public List<ConsultasIaAltaArticuloDto>? Altas { get; set; }
     /// <summary>Alta de clientes (planilla): lo que se va a crear, tal como se mostró. El código se asigna al grabar.</summary>
     public List<ConsultasIaAltaClienteDto>? Clientes { get; set; }
+    /// <summary>Alta de oportunidades del CRM: lo que se va a crear, tal como se mostró.</summary>
+    public List<ConsultasIaAltaOportunidadDto>? Oportunidades { get; set; }
     /// <summary>Qué pasó al confirmar (o por qué falló).</summary>
     public string? Resultado { get; set; }
     public DateTime? FechaHecha { get; set; }
     public string? HechaPor { get; set; }
 
     public bool EstaPendiente => Estado == Pendiente;
+}
+
+/// <summary>Una oportunidad del CRM propuesta por el Asistente IA (2026-12-16).</summary>
+public sealed class ConsultasIaAltaOportunidadDto
+{
+    public string Titulo { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    /// <summary>Código del cliente si ya está cargado; vacío si no (su nombre queda en la descripción).</summary>
+    public string ClienteCodigo { get; set; } = string.Empty;
+    public string ClienteNombre { get; set; } = string.Empty;
+    public decimal Importe { get; set; }
+    public DateTime? FechaCierre { get; set; }
+    public int? IdEtapa { get; set; }
+    public string EtapaNombre { get; set; } = string.Empty;
 }
 
 /// <summary>Un artículo nuevo propuesto por el Asistente IA.</summary>

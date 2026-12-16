@@ -633,6 +633,7 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaPresupuestoService, AlfaCore.Services.ConsultasIa.ConsultasIaPresupuestoService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaTareasService, AlfaCore.Services.ConsultasIa.ConsultasIaTareasService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaClientesTareas>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCrmTareas>();
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();

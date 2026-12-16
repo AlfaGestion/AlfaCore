@@ -138,7 +138,7 @@
     padding: 24px;
 }
 
-.cia-bienvenida { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; margin: 48px auto 0; max-width: 560px; }
+.cia-bienvenida { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; margin: 40px auto 0; max-width: 740px; }
 .cia-bienvenida h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--alfa-text-primary); }
 .cia-bienvenida p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--alfa-text-secondary); }
 
@@ -163,16 +163,32 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--alfa-bg-surface-raised);
-    border: 1px solid var(--alfa-border-default);
-    color: var(--alfa-accent);
-    font-weight: 700;
-    font-size: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--alfa-accent) 20%, transparent);
 }
-.cia-avatar--grande { width: 44px; height: 44px; font-size: 22px; border-radius: 12px; }
+.cia-avatar--grande { width: 104px; height: 104px; margin-bottom: 6px; }
+.cia-bienvenida__hola { color: var(--alfa-accent); font-size: 13px; font-weight: 600; }
+.cia-ejemplos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; margin-top: 14px; text-align: left; }
+.cia-ejemplo {
+    all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; cursor: pointer;
+    border-radius: 12px; border: 1px solid var(--alfa-border-default); background: var(--alfa-bg-surface-raised);
+    font-size: 14px; line-height: 1.4; color: var(--alfa-text-primary);
+}
+.cia-ejemplo:hover { border-color: var(--alfa-accent); }
+.cia-ejemplo:focus-visible { outline: 2px solid var(--alfa-accent); outline-offset: 2px; }
+.cia-ejemplo[disabled] { opacity: .5; cursor: default; }
+.cia-ejemplo__icono {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px;
+    background: color-mix(in srgb, var(--alfa-accent) 18%, transparent); color: var(--alfa-accent);
+}
+.cia-archivos-franja {
+    display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 6px; padding: 10px 14px; border-radius: 10px; text-align: left;
+    background: color-mix(in srgb, #8B5CF6 22%, var(--alfa-bg-surface-raised)); font-size: 13px; color: var(--alfa-text-primary);
+}
+.cia-archivos-franja i { color: #8B5CF6; font-size: 16px; }
+@media (max-width: 720px) { .cia-ejemplos { grid-template-columns: 1fr; } }
 
 .cia-chip-consulta {
     align-self: flex-start;

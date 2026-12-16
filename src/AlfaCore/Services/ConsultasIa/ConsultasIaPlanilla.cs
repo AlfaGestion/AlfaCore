@@ -14,7 +14,9 @@ public sealed class ConsultasIaPlanilla
 {
     public const int MaxBytes = 10 * 1024 * 1024;
     public const int MaxFilas = 1000;
-    public const string Acepta = ".xlsx,.xls,.csv";
+    /// <summary>Planillas y, desde 2026-12-16, también PDF, fotos y texto: la IA los lee y pasa los datos por las herramientas del chat.</summary>
+    public const string Acepta = ".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt";
+    private const int MaxTexto = 20000;
     private const int FilasMuestra = 8;
     private const int MaxColumnas = 60;
 
@@ -24,6 +26,15 @@ public sealed class ConsultasIaPlanilla
     public IReadOnlyList<IReadOnlyList<string>> Filas { get; init; } = [];
     /// <summary>La planilla tenía más filas que <see cref="MaxFilas"/>: se toman las primeras.</summary>
     public bool Recortada { get; init; }
+    /// <summary>PDF o foto adjunta: va entera a la IA para que la lea (no es una planilla).</summary>
+    public byte[]? Archivo { get; init; }
+    public string? Mime { get; init; }
+    /// <summary>Archivo de texto adjunto.</summary>
+    public string? TextoLibre { get; init; }
+    /// <summary>Es una planilla con filas (no un documento para leer).</summary>
+    public bool EsTabla => Archivo is null && TextoLibre is null;
+    /// <summary>Para el historial: "120 filas", "PDF", "imagen" o "texto".</summary>
+    public string Descripcion => EsTabla ? $"{Filas.Count:N0} filas" : Mime == "application/pdf" ? "PDF" : Archivo is not null ? "imagen" : "texto";
 
     /// <summary>Lee la primera hoja con datos. La fila de títulos es la primera con dos o más celdas completas.</summary>
     public static ConsultasIaPlanilla Leer(string nombre, byte[] contenido)
@@ -31,8 +42,19 @@ public sealed class ConsultasIaPlanilla
         if (contenido.Length == 0) throw new InvalidOperationException("La planilla está vacía.");
         if (contenido.Length > MaxBytes) throw new InvalidOperationException("La planilla es muy grande (máximo 10 MB).");
         var ext = Path.GetExtension(nombre).ToLowerInvariant();
+        var mime = ext switch { ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => null };
+        if (mime is not null) return new ConsultasIaPlanilla { Nombre = Path.GetFileName(nombre), Archivo = contenido, Mime = mime };
+        if (ext == ".txt")
+        {
+            string texto;
+            try { texto = new UTF8Encoding(false, true).GetString(contenido); }
+            catch (DecoderFallbackException) { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); texto = Encoding.GetEncoding(1252).GetString(contenido); }
+            texto = texto.Trim();
+            if (texto.Length == 0) throw new InvalidOperationException("El archivo de texto está vacío.");
+            return new ConsultasIaPlanilla { Nombre = Path.GetFileName(nombre), TextoLibre = texto.Length > MaxTexto ? texto[..MaxTexto] : texto };
+        }
         if (ext is not (".xlsx" or ".xls" or ".csv"))
-            throw new InvalidOperationException("Adjuntá una planilla de Excel (.xlsx o .xls) o un archivo .csv.");
+            throw new InvalidOperationException("Adjuntá una planilla de Excel (.xlsx, .xls o .csv), un PDF, una foto o un archivo de texto.");
 
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var config = new ExcelReaderConfiguration { FallbackEncoding = Encoding.GetEncoding(1252), AutodetectSeparators = [';', ',', '\t', '|'] };
@@ -92,6 +114,15 @@ public sealed class ConsultasIaPlanilla
     public string ParaLaIa()
     {
         var sb = new StringBuilder();
+        if (!EsTabla)
+        {
+            sb.Append($"[El usuario adjuntó el archivo \"{Nombre}\" ({Descripcion}). ");
+            sb.Append(TextoLibre is not null ? "Su contenido está abajo. " : "Va adjunto: leelo. ");
+            sb.Append("No es una planilla: si pide cargar lo que tiene, usá las herramientas de alta por chat con los datos que leas, sin inventar nada. " +
+                      "Si algo no se lee bien, decilo.]");
+            if (TextoLibre is not null) sb.Append("\n\n").Append(TextoLibre);
+            return sb.ToString();
+        }
         sb.AppendLine($"[El usuario adjuntó la planilla \"{Nombre}\" ({Filas.Count} filas de datos{(Recortada ? $", se toman las primeras {MaxFilas}" : "")}).");
         sb.AppendLine("Columnas: " + string.Join(" | ", Columnas));
         sb.AppendLine("Primeras filas:");

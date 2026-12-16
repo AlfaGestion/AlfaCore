@@ -66,7 +66,8 @@ public sealed class AsistenteIaPlanillaTests
     [Fact]
     public void Leer_RechazaOtrosArchivosYPlanillasVacias()
     {
-        Assert.Throws<InvalidOperationException>(() => ConsultasIaPlanilla.Leer("foto.jpg", [1, 2, 3]));
+        // Desde 2026-12-16 las fotos, los PDF y los textos se aceptan (la IA los lee); otros formatos no.
+        Assert.Throws<InvalidOperationException>(() => ConsultasIaPlanilla.Leer("programa.exe", [1, 2, 3]));
         Assert.Throws<InvalidOperationException>(() => ConsultasIaPlanilla.Leer("vacia.csv", Encoding.UTF8.GetBytes("solo un titulo\n")));
     }
 

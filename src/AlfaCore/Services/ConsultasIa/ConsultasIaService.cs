@@ -380,15 +380,18 @@ public sealed partial class ConsultasIaService(
         // Altas de clientes / proveedores (planilla o chat): con "Hace tareas" y acceso a la pantalla de cada uno.
         var clientes = servicios.GetService<ConsultasIaClientesTareas>();
         var cuentas = clientes is not null && permisos.HaceTareas ? await clientes.PermitidosAsync(ct) : new ConsultasIaClientesTareas.Permitidos(false, false);
+        // Oportunidades del CRM (2026-12-16): con "Hace tareas" y acceso al CRM.
+        var crm = servicios.GetService<ConsultasIaCrmTareas>();
+        var conCrm = crm is not null && permisos.HaceTareas && await crm.DisponibleAsync(ct);
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
             conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas, planilla,
-            cuentas.Alguno ? clientes : null, cuentas);
+            cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null);
         sw.Stop();
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
 
         var mensaje = new ConsultasIaMensajeDto
         {
-            Pregunta = planilla is null ? texto : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre} ({planilla.Filas.Count:N0} filas)\n{texto}",
+            Pregunta = planilla is null ? texto : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre} ({planilla.Descripcion})\n{texto}",
             Respuesta = resultado.Respuesta,
             Herramientas = resultado.Llamadas,
             Creditos = creditos,
@@ -677,11 +680,11 @@ public sealed partial class ConsultasIaService(
     private async Task<ResultadoChat> ConversarAsync(string apiKey, string modelo, string pregunta, IReadOnlyList<(string Pregunta, string? Respuesta)> historial,
         bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
         IConsultasIaTareasService? tareas = null, bool conTareas = false, ConsultasIaPlanilla? planilla = null, ConsultasIaClientesTareas? clientes = null,
-        ConsultasIaClientesTareas.Permitidos? cuentas = null)
+        ConsultasIaClientesTareas.Permitidos? cuentas = null, ConsultasIaCrmTareas? crm = null)
     {
         cuentas = clientes is null ? new ConsultasIaClientesTareas.Permitidos(false, false) : cuentas ?? new ConsultasIaClientesTareas.Permitidos(true, false);
         var mensajes = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = PromptSistema(veCostos, DateTime.Today, usuario.CurrentUser?.RazonSocial, email, negocio,
-            presupuestos is not null, tareas is not null && conTareas, cuentas.Clientes, cuentas.Proveedores) } };
+            presupuestos is not null, tareas is not null && conTareas, cuentas.Clientes, cuentas.Proveedores, crm is not null) } };
         ConsultasIaEmailDto? preparado = null;
         ResultadoChat Fin(ResultadoChat r) { r.Email = preparado; return r; }
         foreach (var (p, r) in historial)
@@ -689,7 +692,7 @@ public sealed partial class ConsultasIaService(
             mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
             if (!string.IsNullOrWhiteSpace(r)) mensajes.Add(new JsonObject { ["role"] = "assistant", ["content"] = r });
         }
-        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = planilla is null ? pregunta : pregunta + "\n\n" + planilla.ParaLaIa() });
+        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = ContenidoUsuario(pregunta, planilla) });
 
         var llamadas = new List<ConsultasIaLlamadaDto>();
         int entrada = 0, cacheada = 0, salida = 0;
@@ -706,7 +709,7 @@ public sealed partial class ConsultasIaService(
                 {
                     ["model"] = modelo,
                     ["messages"] = mensajes.DeepClone(),
-                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null, HerramientasDeTareas(tareas, conTareas, planilla, cuentas)),
+                    ["tools"] = ConsultasIaHerramientas.ParaOpenAi(email == EmailEnPrompt.Ia, presupuestos is not null, HerramientasDeTareas(tareas, conTareas, planilla, cuentas, crm is not null)),
                     // En la última ronda tiene que contestar con lo que ya tiene.
                     ["tool_choice"] = ronda == MaxRondas ? "none" : "auto"
                 };
@@ -773,7 +776,7 @@ public sealed partial class ConsultasIaService(
                             continue;
                         }
                         var (paraModeloTarea, llamadaTarea) = ConsultasIaTareasService.UsaPlanilla(nombre)
-                            ? planilla is null
+                            ? planilla is not { EsTabla: true }
                                 ? (JsonSerializer.Serialize(new { resultado = "error", indicacion = "No hay ninguna planilla adjunta en este mensaje: pedile que la adjunte de nuevo." }),
                                    new ConsultasIaLlamadaDto { Herramienta = nombre, Error = "No hay planilla adjunta." })
                                 : nombre == ConsultasIaTareasService.PreciosPlanilla
@@ -784,10 +787,18 @@ public sealed partial class ConsultasIaService(
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloTarea });
                         continue;
                     }
+                    if (ConsultasIaCrmTareas.EsHerramienta(nombre) && crm is not null)
+                    {
+                        // Oportunidades del CRM: no se graba nada, queda la vista previa pendiente de que el usuario la confirme.
+                        var (paraModeloCrm, llamadaCrm) = await crm.PrepararAsync(nombre!, planilla, argsTexto, ct);
+                        llamadas.Add(llamadaCrm);
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloCrm });
+                        continue;
+                    }
                     if (ConsultasIaClientesTareas.EsHerramienta(nombre) && clientes is not null)
                     {
                         // Alta de clientes / proveedores: no se graba nada, queda la vista previa pendiente de que el usuario la confirme.
-                        var (paraModeloClientes, llamadaClientes) = await clientes.PrepararAsync(nombre!, planilla, argsTexto, ct);
+                        var (paraModeloClientes, llamadaClientes) = await clientes.PrepararAsync(nombre!, planilla is { EsTabla: true } ? planilla : null, argsTexto, ct);
                         llamadas.Add(llamadaClientes);
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloClientes });
                         continue;
@@ -870,15 +881,34 @@ public sealed partial class ConsultasIaService(
 
     /// <summary>Herramientas de tareas de esta pregunta: las de artículos (si entra a Artículos) y las altas de clientes / proveedores permitidas.</summary>
     internal static JsonArray? HerramientasDeTareas(IConsultasIaTareasService? tareas, bool conTareas, ConsultasIaPlanilla? planilla,
-        ConsultasIaClientesTareas.Permitidos? cuentas)
+        ConsultasIaClientesTareas.Permitidos? cuentas, bool crm = false)
     {
-        var arr = tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas, planilla is not null);
-        foreach (var d in ConsultasIaClientesTareas.Definiciones(cuentas ?? new(false, false), planilla is not null)) (arr ??= []).Add(d);
+        // Un PDF o una foto no son planilla: solo se ofrecen las herramientas por chat (la IA lee el archivo y pasa los datos).
+        var tabla = planilla is { EsTabla: true };
+        var arr = tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas, tabla);
+        foreach (var d in ConsultasIaClientesTareas.Definiciones(cuentas ?? new(false, false), tabla)) (arr ??= []).Add(d);
+        if (crm) foreach (var d in ConsultasIaCrmTareas.Definiciones(tabla)) (arr ??= []).Add(d);
         return arr;
     }
 
+    /// <summary>El mensaje del usuario para la IA: el texto, la planilla resumida, o el PDF / la foto adjuntos enteros para que los lea.</summary>
+    internal static JsonNode ContenidoUsuario(string pregunta, ConsultasIaPlanilla? planilla)
+    {
+        if (planilla is null) return JsonValue.Create(pregunta)!;
+        var texto = pregunta + "\n\n" + planilla.ParaLaIa();
+        if (planilla.Archivo is not { } bytes) return JsonValue.Create(texto)!;
+        var dataUri = $"data:{planilla.Mime};base64,{Convert.ToBase64String(bytes)}";
+        return new JsonArray
+        {
+            new JsonObject { ["type"] = "text", ["text"] = texto },
+            planilla.Mime == "application/pdf"
+                ? new JsonObject { ["type"] = "file", ["file"] = new JsonObject { ["filename"] = planilla.Nombre, ["file_data"] = dataUri } }
+                : new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = dataUri } }
+        };
+    }
+
     internal static string PromptSistema(bool veCostos, DateTime hoy, string? empresa, EmailEnPrompt email = EmailEnPrompt.NoHabilitado, string? negocio = null,
-        bool presupuesto = false, bool tareas = false, bool clientes = false, bool proveedores = false)
+        bool presupuesto = false, bool tareas = false, bool clientes = false, bool proveedores = false, bool crm = false)
     {
         var es = CultureInfo.GetCultureInfo("es-AR");
         var sb = new StringBuilder();
@@ -939,6 +969,11 @@ public sealed partial class ConsultasIaService(
             : "- Vos no podés armar presupuestos para este usuario. Si lo pide, decile que lo cargue en Ventas > Carga de comprobantes (o que le pida acceso a quien administra el sistema).");
         sb.AppendLine(tareas ? ConsultasIaTareasService.ReglasPrompt : ConsultasIaTareasService.ReglasPromptSinPermiso);
         sb.AppendLine(ConsultasIaClientesTareas.Reglas(new(clientes, proveedores)));
+        sb.AppendLine(ConsultasIaCrmTareas.Reglas(crm));
+        // 2026-12-16 (Evelyn): si piden algo que no está entre las tareas, que lo diga claro y diga dónde se hace.
+        sb.AppendLine("- Solo hacés las tareas que tenés como herramientas. Si te piden hacer o cargar algo que no podés (por ejemplo, facturar, cobrar, " +
+                      "anular o borrar), decilo claro al principio: \"Eso no lo puedo hacer yo\", y explicá dónde lo hace el usuario: buscalo con " +
+                      "buscar_ayuda_sistema y decí el camino del menú y los pasos. Nunca digas que lo hiciste ni lo simules.");
         sb.AppendLine("- Para contar artículos o ver cuántos hay por rubro, sin precio o sin costo, usá resumen_articulos (si está disponible).");
         return sb.ToString();
     }
