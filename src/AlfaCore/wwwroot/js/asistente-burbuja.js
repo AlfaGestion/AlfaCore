@@ -370,4 +370,21 @@
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },
         desconectar() { turno++; quitarResaltado(); estado = null; }
     };
+    // Entrada de texto (2026-12-16): Enter envía, Shift+Enter baja de renglón y el cuadro crece hasta 5 renglones.
+    function ajustarAlto(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+    document.addEventListener("keydown", e => {
+        const t = e.target;
+        if (!(t instanceof HTMLTextAreaElement) || !t.classList.contains("asis-entrada__texto")) return;
+        if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        if (t.value.trim().length > 0 && t.form) t.form.requestSubmit();
+    });
+    document.addEventListener("input", e => {
+        const t = e.target;
+        if (t instanceof HTMLTextAreaElement && t.classList.contains("asis-entrada__texto")) ajustarAlto(t);
+    });
+    document.addEventListener("submit", e => {
+        const t = e.target && e.target.querySelector && e.target.querySelector(".asis-entrada__texto");
+        if (t) setTimeout(() => { t.style.height = ""; }, 0);
+    }, true);
 })();

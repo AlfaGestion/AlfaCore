@@ -300,11 +300,14 @@
                                             {
                                                 <button type="button" class="asis-btn asis-btn--primario asis-btn--ancho" @onclick="() => GuiarAsync(g)"><i class="bi bi-stars" aria-hidden="true"></i> Llevame a la pantalla</button>
                                             }
-                                            @if (ContenidoArticulo(fuente) is not null)
-                                            {
-                                                <button type="button" class="asis-btn asis-btn--ancho" @onclick="() => m.PasosAbiertos = !m.PasosAbiertos">@(m.PasosAbiertos ? "Ocultar los pasos" : "Ver los pasos acá")</button>
-                                            }
-                                            <button type="button" class="asis-btn asis-btn--ancho" @onclick="() => VerManual(fuente.Tema, fuente.Articulo)">Ver el manual completo</button>
+                                            @* Menos molde (2026-12-16): lo secundario va como dos links chicos en una línea. *@
+                                            <div class="asis-msg__links">
+                                                @if (ContenidoArticulo(fuente) is not null)
+                                                {
+                                                    <button type="button" class="asis-link" @onclick="() => m.PasosAbiertos = !m.PasosAbiertos">@(m.PasosAbiertos ? "Ocultar los pasos" : "Ver los pasos")</button>
+                                                }
+                                                <button type="button" class="asis-link" @onclick="() => VerManual(fuente.Tema, fuente.Articulo)">Abrir el manual</button>
+                                            </div>
                                         </div>
                                         @if (m.PasosAbiertos && ContenidoArticulo(fuente) is { } contenido)
                                         {
@@ -383,7 +386,9 @@
                                 <InputFile @key="_versionPlanilla" class="visually-hidden" accept="@AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla.Acepta" disabled="@_pensando" OnChange="AdjuntarPlanillaAsync" />
                             </label>
                         }
-                        <input @bind="_pregunta" @bind:event="oninput" maxlength="500" placeholder="@(_ia is null ? "Escribí tu pregunta…" : "Preguntame o pedime algo…")" aria-label="Tu pregunta para el asistente" disabled="@_pensando" />
+                        @* Enter envía y Shift+Enter baja de renglón (2026-12-16): era un campo de una línea y Shift+Enter mandaba
+                           el mensaje cortado. El teclado lo maneja asistente-burbuja.js. *@
+                        <textarea class="asis-entrada__texto" rows="1" @bind="_pregunta" @bind:event="oninput" maxlength="1500" placeholder="@(_ia is null ? "Escribí tu pregunta…" : "Preguntame o pedime algo…")" aria-label="Tu pregunta para el asistente" disabled="@_pensando"></textarea>
                         <button type="submit" class="asis-btn asis-btn--primario" disabled="@(_pensando || (string.IsNullOrWhiteSpace(_pregunta) && _planilla is null))" aria-label="Enviar pregunta">
                             <i class="bi bi-send" aria-hidden="true"></i>
                         </button>
