@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AlfaCore.Tests;
 
-/// <summary>Asistente Alfa (2026-12-16): los "¿Sabías que…?", la empresa en uso y lo que se recuerda de cada usuario.</summary>
+/// <summary>Asistente Alfa (2026-12-16): los "¿Sabías que…?" y lo que se recuerda de cada usuario.</summary>
 public sealed class AsistenteTipsTests
 {
     private static readonly DateTime Hoy = new(2026, 12, 16);
@@ -60,14 +60,6 @@ public sealed class AsistenteTipsTests
         Assert.DoesNotContain(AyudaTips.DePantalla("/clientes", false, false), t => t.Clave == "inicio-buscador");
     }
 
-    [Theory]
-    [InlineData("2026-12-16", "2026-12-16", false)] // entró el día que llegó la burbuja: ya usaba el sistema
-    [InlineData("2026-12-18", "2026-12-16", false)]
-    [InlineData("2026-12-19", "2026-12-16", true)]  // empezó a entrar después: es nuevo
-    [InlineData("", "2026-12-16", false)]
-    public void UnUsuarioEsNuevoSiEmpezoAEntrarDespuesQueLosDemas(string usuario, string empresa, bool nuevo)
-        => Assert.Equal(nuevo, AsistenteAyudaService.EsUsuarioNuevo(usuario, empresa));
-
     [Fact]
     public void LaConfiguracionDeLosDatosSeLeeDeLaBase()
     {
@@ -88,7 +80,8 @@ public sealed class AsistenteTipsTests
     {
         var sql = File.ReadAllText(Path.Combine(RaizRepo(), "src", "AlfaCore", "App_Data", "updates", "2026-12-16-091__ayuda_asistente_usuario.sql"));
         Assert.Contains("CREATE TABLE dbo.ALFACORE_AYUDA_USUARIO", sql);
-        foreach (var clave in new[] { AsistenteAyudaService.ClaveEnUsoComprobantes, AsistenteAyudaService.ClaveTipsHabilitados, AsistenteAyudaService.ClaveTipsCadaDias })
+        Assert.DoesNotContain("AYUDA_EMPRESA_EN_USO", sql);
+        foreach (var clave in new[] { AsistenteAyudaService.ClaveTipsHabilitados, AsistenteAyudaService.ClaveTipsCadaDias })
             Assert.Contains($"N'{clave}'", sql);
         Assert.DoesNotMatch(@"(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(dbo\.)?TA_(MENU|TAREAS)\b", sql);
     }

@@ -36,12 +36,12 @@ public sealed record AsistenteRecorridoInfo(string? Familia,AsistenteOrigenRubro
 /// Lo que la burbuja sabe del usuario al entrar (2026-12-16). <see cref="Valores"/> es lo que recuerda de él
 /// (ALFACORE_AYUDA_USUARIO): "vista", "oculta", "rubro", "hechos", "tips", "tip-fecha"... <see cref="Registrado"/>: ya
 /// tenía datos guardados (si no, se suben los que quedaron en el navegador de la versión anterior).
-/// <see cref="EmpresaEnUso"/>: la empresa ya trabaja con el sistema (no se ofrecen primeros pasos ni se pregunta el rubro).
-/// <see cref="UsuarioNuevo"/>: el usuario empezó a entrar después que los demás (un empleado nuevo en una empresa en uso).
+/// Si es su primera vez en AlfaCore no se deduce: se le pregunta una vez y queda en "experiencia" ("nuevo" o "usa").
+/// <see cref="EsDemo"/>: entró por una demo de la página de venta (no se le pregunta: va el recorrido de la demo).
 /// </summary>
-public sealed record AsistenteUsuarioInfo(IReadOnlyDictionary<string,string> Valores,bool Registrado,bool EmpresaEnUso,bool EsDemo,bool UsuarioNuevo)
+public sealed record AsistenteUsuarioInfo(IReadOnlyDictionary<string,string> Valores,bool Registrado,bool EsDemo)
 {
-    public static AsistenteUsuarioInfo Vacio { get; }=new(new Dictionary<string,string>(),true,false,false,false);
+    public static AsistenteUsuarioInfo Vacio { get; }=new(new Dictionary<string,string>(),true,false);
     public string Valor(string clave)=>Valores.TryGetValue(clave,out var v) ? v : "";
 }
 
@@ -55,7 +55,7 @@ public interface IAsistenteAyudaService
     Task<AsistenteConfig> ConfigAsync(CancellationToken ct=default);
     Task<IReadOnlyList<AsistentePrimerPaso>> PrimerosPasosAsync(CancellationToken ct=default);
     Task<AsistenteRecorridoInfo> RecorridoAsync(CancellationToken ct=default);
-    /// <summary>Lo que se recuerda del usuario y cómo es la empresa; anota el día de hoy como día de uso.</summary>
+    /// <summary>Lo que se recuerda del usuario y si entró por una demo; anota el día de hoy como día de uso.</summary>
     Task<AsistenteUsuarioInfo> UsuarioAsync(CancellationToken ct=default);
     /// <summary>Guarda (o borra, con null) un dato del usuario. Si falla, queda registrado y la burbuja sigue.</summary>
     Task GuardarUsuarioAsync(string clave,string? valor,CancellationToken ct=default);
@@ -69,13 +69,10 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
     internal const string ClaveRutasOcultas="AYUDA_BURBUJA_RUTAS_OCULTAS";
     internal const string ClaveSoporteWhatsapp="AYUDA_SOPORTE_WHATSAPP";
     internal const string RutasOcultasPorDefecto="=/conversaciones";
-    internal const string ClaveEnUsoComprobantes="AYUDA_EMPRESA_EN_USO_COMPROBANTES";
     internal const string ClaveTipsHabilitados="AYUDA_TIPS_HABILITADOS";
     internal const string ClaveTipsCadaDias="AYUDA_TIPS_CADA_DIAS";
-    internal const int EnUsoComprobantesPorDefecto=30;
     internal const int TipsCadaDiasPorDefecto=2;
-    /// <summary>Un usuario que empezó a entrar estos días después del primero de la empresa es "nuevo".</summary>
-    internal const int DiasUsuarioNuevo=3;
+
 
     private string ConnectionString => TenantConnectionGuard.Resolve(sessionService,configuration,appMode,"Ayuda");
 
@@ -185,9 +182,8 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
             // 2) ALFA NET ya le cargó el rubro.
             if(await rubros.GetFamiliaDeBaseAsync(idBase,ct) is { } familia)
                 return new(familia,AsistenteOrigenRubro.Asignado,"",hechas);
-            // 3) Se propone por la actividad del CUIT en ARCA (hay que confirmarlo con un toque). Una empresa que ya usa
-            //    el sistema no necesita el recorrido: si lo pide, elige el rubro ella (no se deduce nada).
-            if(!await EmpresaEnUsoAsync(ct) && await CuitAsync(ct) is { Length: 11 } cuit && await rubros.ProponerFamiliaAsync(cuit,ct) is { } propuesta)
+            // 3) Se propone por la actividad del CUIT en ARCA (hay que confirmarlo con un toque).
+            if(await CuitAsync(ct) is { Length: 11 } cuit && await rubros.ProponerFamiliaAsync(cuit,ct) is { } propuesta)
                 return new(propuesta.Familia,AsistenteOrigenRubro.Arca,propuesta.Actividad,hechas);
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
@@ -203,7 +199,6 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
     internal const string ClaveUltimoDia="ultimo-dia";
     internal const string ClaveDias="dias";
     private static readonly HashSet<string> ClavesDeUso=new(StringComparer.OrdinalIgnoreCase){ClavePrimerDia,ClaveUltimoDia,ClaveDias};
-    private bool? _enUso;
 
     private string? UsuarioActual
     {
@@ -212,42 +207,6 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
             var u=(usuarios?.CurrentUser?.UserName ?? "").Trim().ToUpperInvariant();
             return u.Length==0 ? null : u.Length>50 ? u[..50] : u;
         }
-    }
-
-    /// <summary>
-    /// La empresa ya trabaja con el sistema: tiene al menos <see cref="ClaveEnUsoComprobantes"/> comprobantes de venta
-    /// y compra entre los dos. Se cuenta con TOP, sin recorrer la tabla entera. Si no se puede saber, se la trata como nueva.
-    /// </summary>
-    private async Task<bool> EmpresaEnUsoAsync(CancellationToken ct)
-    {
-        if(_enUso is { } ya)return ya;
-        try
-        {
-            await using var cn=new SqlConnection(ConnectionString);
-            var valor=await cn.ExecuteScalarAsync<string?>(new CommandDefinition("""
-                IF OBJECT_ID(N'dbo.TA_CONFIGURACION', N'U') IS NOT NULL
-                    SELECT TOP 1 LTRIM(RTRIM(ISNULL(VALOR, ''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;
-                """,new {Clave=ClaveEnUsoComprobantes},cancellationToken:ct));
-            var minimo=int.TryParse(valor,out var n) && n>0 ? Math.Min(n,100000) : EnUsoComprobantesPorDefecto;
-            // TOP con un número fijo (no variable): compatibility level 80.
-            var sql=$"""
-                DECLARE @Ventas int, @Compras int;
-                SET @Ventas = 0; SET @Compras = 0;
-                IF OBJECT_ID(N'dbo.V_MV_CPTE') IS NOT NULL
-                    SELECT @Ventas = COUNT(*) FROM (SELECT TOP {minimo} 1 AS X FROM dbo.V_MV_CPTE) v;
-                IF OBJECT_ID(N'dbo.C_MV_Cpte') IS NOT NULL
-                    SELECT @Compras = COUNT(*) FROM (SELECT TOP {minimo} 1 AS X FROM dbo.C_MV_Cpte) c;
-                SELECT @Ventas + @Compras;
-                """;
-            var total=await cn.ExecuteScalarAsync<int>(new CommandDefinition(sql,cancellationToken:ct));
-            _enUso=total>=minimo;
-        }
-        catch(Exception ex) when(ex is not OperationCanceledException)
-        {
-            await eventos.LogErrorAsync("Ayuda","AsistenteEmpresaEnUso",ex,"No se pudo saber si la empresa ya usa el sistema.");
-            _enUso=false;
-        }
-        return _enUso.Value;
     }
 
     private async Task<bool> EsDemoAsync(CancellationToken ct)
@@ -263,26 +222,24 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
 
     public async Task<AsistenteUsuarioInfo> UsuarioAsync(CancellationToken ct=default)
     {
-        var enUso=await EmpresaEnUsoAsync(ct);
         var demo=await EsDemoAsync(ct);
-        if(UsuarioActual is not { } usuario)return AsistenteUsuarioInfo.Vacio with { EmpresaEnUso=enUso,EsDemo=demo };
+        if(UsuarioActual is not { } usuario)return AsistenteUsuarioInfo.Vacio with { EsDemo=demo };
         try
         {
             await using var cn=new SqlConnection(ConnectionString);
             var hay=await cn.ExecuteScalarAsync<int>(new CommandDefinition(
                 $"SELECT CASE WHEN OBJECT_ID(N'dbo.{TablaUsuario}', N'U') IS NULL THEN 0 ELSE 1 END;",cancellationToken:ct));
             // Sin la tabla (la actualización todavía no corrió) la burbuja sigue como antes, sin recordar nada nuevo.
-            if(hay==0)return AsistenteUsuarioInfo.Vacio with { EmpresaEnUso=enUso,EsDemo=demo };
+            if(hay==0)return AsistenteUsuarioInfo.Vacio with { EsDemo=demo };
             var valores=(await cn.QueryAsync<(string Clave,string? Valor)>(new CommandDefinition(
                     $"SELECT LTRIM(RTRIM(Clave)), Valor FROM dbo.{TablaUsuario} WHERE Usuario = @Usuario;",new {Usuario=usuario},cancellationToken:ct)))
                 .GroupBy(f=>f.Clave,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Valor ?? "",StringComparer.OrdinalIgnoreCase);
             var registrado=valores.Keys.Any(k=>!ClavesDeUso.Contains(k));
 
-            // Días de uso: el primero y cuántos, para saber quién recién empieza.
+            // Días de uso: el primero y cuántos.
             var hoy=DateTime.Today.ToString("yyyy-MM-dd");
             if(!valores.TryGetValue(ClavePrimerDia,out var primero) || primero.Length==0)
             {
-                primero=hoy;
                 await GuardarAsync(cn,usuario,ClavePrimerDia,hoy,ct);
                 valores[ClavePrimerDia]=hoy;
             }
@@ -294,24 +251,14 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
                 valores[ClaveUltimoDia]=hoy;
                 valores[ClaveDias]=dias.ToString();
             }
-            var inicio=await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
-                $"SELECT MIN(Valor) FROM dbo.{TablaUsuario} WHERE Clave = @Clave;",new {Clave=ClavePrimerDia},cancellationToken:ct));
-            return new(valores,registrado,enUso,demo,EsUsuarioNuevo(primero,inicio));
+            return new(valores,registrado,demo);
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
             await eventos.LogErrorAsync("Ayuda","AsistenteUsuario",ex,"No se pudo leer lo que el Asistente Alfa recuerda del usuario.");
-            return AsistenteUsuarioInfo.Vacio with { EmpresaEnUso=enUso,EsDemo=demo };
+            return AsistenteUsuarioInfo.Vacio with { EsDemo=demo };
         }
     }
-
-    /// <summary>
-    /// Nuevo: empezó a entrar unos días después que el primer usuario de la empresa. Los que ya usaban el sistema
-    /// cuando llegó la burbuja aparecen todos el primer día, así que no cuentan como nuevos.
-    /// </summary>
-    internal static bool EsUsuarioNuevo(string? primerDiaUsuario,string? primerDiaEmpresa)
-        => DateTime.TryParse(primerDiaUsuario,out var usuario) && DateTime.TryParse(primerDiaEmpresa,out var empresa)
-           && usuario>=empresa.AddDays(DiasUsuarioNuevo);
 
     public async Task GuardarUsuarioAsync(string clave,string? valor,CancellationToken ct=default)
     {
