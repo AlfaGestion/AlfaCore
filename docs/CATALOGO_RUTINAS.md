@@ -1578,6 +1578,14 @@ Criterio aplicado:
 
 ## Stored Procedures usados
 
+### ConciliacionExtractoImportacion
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConciliacionExtractoImportacion.cs`
+- Propósito: guarda un extracto ya leído, omite duplicados, clasifica y propone coincidencias, sin depender de la sesión web.
+- Datos que usa: `MA_CUENTAS`, `TA_CONFIGURACION` y tablas `BK_` de conciliación.
+- Observaciones: la usan `ConciliacionBancariaService.ImportarAsync` y `src/AlfaCore.ImportadorExtractos`. No confirma la transacción ni genera cobranzas o asientos.
+
 ### ConciliacionTarjetasService
 
 - Tipo: Service

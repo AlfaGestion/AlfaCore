@@ -1,0 +1,12 @@
+{
+  "servidor": "SERVIDOR_SQL",
+  "base": "BASE_DE_DATOS",
+  "usuarioSql": "USUARIO_SQL",
+  "usuarioAlfa": "usuario del sistema que queda registrado en la importación",
+  "diasHaciaAtras": 3,
+  "fuentes": [
+    { "banco": "Santander", "carpeta": "C:\\Extractos\\Santander", "cuenta": "CODIGO_DE_CUENTA" },
+    { "banco": "Provincia", "carpeta": "C:\\Extractos\\Provincia", "cuenta": "CODIGO_DE_CUENTA" },
+    { "banco": "MercadoPago", "carpeta": "C:\\Extractos\\MercadoPago", "cuenta": "CODIGO_DE_CUENTA" }
+  ]
+}

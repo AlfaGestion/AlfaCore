@@ -538,3 +538,16 @@ Con la propuesta sin errores, el panel pide unidad, talonario y detalle y genera
 - La propuesta se recalcula en el servidor al generar; cada día es una transacción propia (si uno falla se informa dónde se detuvo y los anteriores quedan firmes). Idempotente: un día de un extracto se liquida una sola vez (`BK_AsientoLiquidacion`, índice único por importación y fecha; cada crédito pertenece a un solo asiento).
 - Script `2026-11-18-072`. El IVA de la comisión va a IVA crédito fiscal y se registra en el Libro de IVA Compras.
 - Pendiente: probar en navegador con la base de pruebas y verificar en el Libro de IVA Compras y en el TXT de ARCA el registro de la comisión.
+
+## Importador automático de extractos
+
+`src/AlfaCore.ImportadorExtractos` es un programa de consola para Windows que importa sin abrir la web. Usa la misma lectura, control de duplicados, clasificación y propuestas que la pantalla. No genera cobranzas ni asientos.
+
+- Publicar: `dotnet publish src/AlfaCore.ImportadorExtractos -c Release -o <carpeta>`.
+- Configurar: copiar `importador.ejemplo.json` como `importador.json` (servidor, base, usuarios, carpetas y cuenta de cada banco).
+- Clave SQL: `--guardar-clave` la lee de la entrada estándar y la guarda cifrada (DPAPI) para el usuario de Windows que ejecuta la tarea.
+- `--simular` recorre todo y deshace al final. Sin argumentos, importa.
+- Toma los archivos `.xlsx`, `.xls` y `.csv` modificados en los últimos `diasHaciaAtras` días.
+- Registro en `importador.log`. Código de salida: 0 sin problemas; 1 si un archivo falló o una fuente no tiene archivos recientes; 2 si no pudo arrancar.
+- Se ejecuta con el permiso del login SQL: no valida el permiso de menú del usuario, que solo queda registrado como autor.
+- Si cambia la lectura o la importación, hay que volver a publicarlo.
