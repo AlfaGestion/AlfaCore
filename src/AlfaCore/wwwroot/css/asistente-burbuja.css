@@ -376,3 +376,11 @@ button.asis-ia-tarjeta:hover { background: color-mix(in srgb, var(--asis-violeta
 .alfi--pensando .alfi__chispa { animation: alfi-chispa 1s ease-in-out infinite; }
 @keyframes alfi-chispa { 0%, 100% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(.7) rotate(20deg); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .alfi--pensando .alfi__chispa { animation: none; } }
+
+/* Inicio más liviano (2026-12-16): preguntas frecuentes chicas y tarjeta de tareas compacta. */
+.asis-chips--chicos .asis-chip { padding: 4px 10px; font-size: 12px; }
+.asis-ia-tarjeta { padding: 8px 12px; gap: 10px; }
+.asis-ia-tarjeta strong { font-size: 13px; }
+.asis-ia-tarjeta small { font-size: 12px; }
+.asis-hola h2 { font-size: 17px; }
+.asis-tip-item { padding: 8px 10px; font-size: 13px; }

@@ -98,12 +98,12 @@
                             @* Ya usa el sistema (2026-12-16): sin primeros pasos ni rubro; lo útil de esta pantalla. *@
                             <div class="asis-hola">
                                 <h2>¡Hola, @Nombre! ¿En qué te ayudo hoy?</h2>
-                                <p>Preguntame lo que necesites del sistema@(_ia is not null ? " o pedime una tarea" : ""): busco en los manuales y, si querés, te llevo hasta el botón.</p>
+                                <p>@(_ia is not null ? "Preguntame o pedime algo." : "Preguntame lo que necesites.")</p>
                             </div>
                             @if (TipsDePantalla.Count > 0)
                             {
                                 <h3 class="asis-seccion-titulo">En esta pantalla</h3>
-                                @foreach (var t in TipsDePantalla)
+                                @foreach (var t in TipsDePantalla.Take(1))
                                 {
                                     <button type="button" class="asis-tip-item" @onclick="() => ContarTipAsync(t)">
                                         <i class="bi bi-lightbulb" aria-hidden="true"></i>
@@ -250,7 +250,7 @@
                         @if (Sugerencias.Count > 0)
                         {
                             <h3 class="asis-seccion-titulo">Preguntas frecuentes</h3>
-                            <div class="asis-chips">
+                            <div class="asis-chips asis-chips--chicos">
                                 @foreach (var s in Sugerencias)
                                 {
                                     <button type="button" class="asis-chip" @onclick="() => PreguntarAsync(s)">@s</button>
@@ -260,16 +260,16 @@
                         @if (_ia is null && _ofrecerModuloIa)
                         {
                             <button type="button" class="asis-ia-tarjeta" @onclick="IrAlModuloIa">
-                                <AlfiMascota Tam="34" />
-                                <span><strong>@AlfiMascota.Nombre IA hace tareas por vos</strong><small>Cargo artículos, precios, clientes o proveedores. Vos solo revisás.</small></span>
+                                <AlfiMascota Tam="26" />
+                                <span><strong>@AlfiMascota.Nombre IA hace tareas por vos</strong><small>Cargo datos por vos; vos solo revisás.</small></span>
                                 <i class="bi bi-chevron-right" aria-hidden="true"></i>
                             </button>
                         }
                         else if (_ia?.Permisos.HaceTareas == true)
                         {
                             <div class="asis-ia-tarjeta asis-ia-tarjeta--info">
-                                <AlfiMascota Tam="34" />
-                                <span><strong>Pedime una tarea</strong><small>Adjuntá un Excel con el clip y cargo artículos, precios, clientes o proveedores. Vos solo revisás.</small></span>
+                                <AlfiMascota Tam="26" />
+                                <span><strong>Pedime una tarea</strong><small>Con el clip 📎 adjuntá un Excel, PDF o foto y lo cargo.</small></span>
                             </div>
                         }
                         @if (!MostrarRecorrido && !PreguntarExperiencia)
@@ -566,8 +566,9 @@
         return pasos <= 1 ? "1 paso" : $"{pasos} pasos";
     }
     private static string Capitalizar(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..].ToLowerInvariant();
+    // Menos texto en el inicio (2026-12-16, Evelyn): tres preguntas frecuentes como mucho.
     private IReadOnlyList<string> Sugerencias => SugerenciasBase
-        .Where(s => AyudaGuias.Obtener(GuiaDeSugerencia[s]) is { } g && AyudaGuias.Disponible(g, _menu)).ToArray();
+        .Where(s => AyudaGuias.Obtener(GuiaDeSugerencia[s]) is { } g && AyudaGuias.Disponible(g, _menu)).Take(3).ToArray();
 
     private RenderFragment TarjetaGuia => __builder =>
     {
