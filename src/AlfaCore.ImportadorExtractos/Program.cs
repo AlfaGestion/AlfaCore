@@ -117,6 +117,35 @@ try
         }
     }
 
+    // Recibos: solo coincidencias sin dudas. En simulación se muestran aunque estén desactivados.
+    if (config.ConfirmarSeguras || simular)
+    {
+        Anotar($"--- Cobranzas seguras{(simular && !config.ConfirmarSeguras ? " (desactivadas en la configuración)" : "")} ---");
+        var candidatos = await CobranzasService.CandidatosAutomaticosAsync(cn, simulacion,
+            DateTime.Today.AddDays(-Math.Max(0, config.DiasCobranzas)));
+        if (candidatos.Count == 0) Anotar("No hay ingresos pendientes con coincidencia exacta.");
+        foreach (var id in candidatos)
+        {
+            var tx = simulacion ?? (SqlTransaction)await cn.BeginTransactionAsync(IsolationLevel.Serializable);
+            try
+            {
+                if (simular) tx.Save("cobranza");
+                var c = await CobranzasService.CobrarSiEsSeguraAsync(cn, tx, id, config.UsuarioAlfa);
+                if (!simular) await tx.CommitAsync();
+                Anotar(c.Recibo is null
+                    ? $"Queda para revisar · cliente {c.Cliente} · {c.Importe:N2}: {c.Motivo}."
+                    : $"{(simular ? "Se cobraría" : $"Recibo CB {c.Recibo.Comprobante}")} · {c.Cliente} · {c.Importe:N2} · cancela {c.Factura}");
+            }
+            catch (Exception ex)
+            {
+                if (simular) tx.Rollback("cobranza");
+                errores++;
+                Anotar($"Movimiento {id}: no se pudo cobrar. {ex.Message}");
+            }
+            finally { if (!simular) await tx.DisposeAsync(); }
+        }
+    }
+
     if (simulacion is not null) await simulacion.RollbackAsync();
     Anotar(errores == 0 ? "Terminado sin errores." : $"Terminado con {errores} problema(s).");
     return errores == 0 ? 0 : 1;
@@ -127,5 +156,6 @@ catch (Exception ex)
     return 2;
 }
 
-internal sealed record Configuracion(string Servidor, string Base, string UsuarioSql, string UsuarioAlfa, int DiasHaciaAtras, List<Fuente> Fuentes);
+internal sealed record Configuracion(string Servidor, string Base, string UsuarioSql, string UsuarioAlfa, int DiasHaciaAtras, List<Fuente> Fuentes,
+    bool ConfirmarSeguras = false, int DiasCobranzas = 7);
 internal sealed record Fuente(string Banco, string Carpeta, string Cuenta);
