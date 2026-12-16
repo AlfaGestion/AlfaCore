@@ -33,6 +33,15 @@ public sealed record VentaRubro(string Slug, string Nombre, string Demo = "", st
 {
     /// <summary>Pantalla en la que abre la demo de este rubro. Null = la de la familia; vacía = menú principal.</summary>
     public string? RutaInicial { get; init; }
+
+    /// <summary>Claves de menú que la demo deja en favoritos, en orden. Vacío = no toca los favoritos.</summary>
+    public IReadOnlyList<string> Favoritos { get; init; } = [];
+
+    /// <summary>
+    /// Patrones LIKE de tablas cuyas fechas se corren al restaurar la demo, además de los de siempre, para que
+    /// las ventas y movimientos sembrados lleguen hasta el día de hoy.
+    /// </summary>
+    public IReadOnlyList<string> TablasCorrerFechas { get; init; } = [];
 }
 
 /// <summary>
@@ -43,6 +52,8 @@ public sealed record VentaDemoDefinicion(string Clave, string Titulo, VentaFamil
 {
     public string? RutaPropia { get; init; }
     public string RutaInicial => RutaPropia ?? Familia.RutaInicial;
+    public IReadOnlyList<string> Favoritos { get; init; } = [];
+    public IReadOnlyList<string> TablasCorrerFechas { get; init; } = [];
 }
 
 /// <summary>Estado de una familia en Administrar → Demos (exista o no su demo).</summary>
@@ -132,7 +143,14 @@ public static class VentaRubrosCatalogo
                 new("casas-de-electricidad", "Casas de electricidad", "ELECT", "Electricidad Volta"),
                 new("pet-shops", "Pet shops", "PETSH", "Pet Shop Huellitas"),
                 new("dieteticas", "Dietéticas", "DIETE", "Dietética Vida Natural"),
-                new("bazares", "Bazares", "BAZAR", "Bazar El Andén") { RutaInicial = "" },
+                new("bazares", "Bazares", "BAZAR", "Bazar El Andén")
+                {
+                    RutaInicial = "",
+                    // Punto de venta, Cierre de caja, Cobranzas, Artículos y Carga de compras.
+                    Favoritos = ["D6054", "D75-CIERRE", "D6003", "D010115", "D50-CARGA-COMPRAS-WEB"],
+                    TablasCorrerFechas = ["C[_]MV[_]CPTE%", "V[_]MV[_]CPTE%", "V[_]MV[_]STOCK", "MV[_]ASIENTOS",
+                        "MV[_]APLICACION", "POS[_]TURNO%", "ALFACORE[_]%[_]OPERACION"]
+                },
             ],
         },
         new VentaFamilia
@@ -191,7 +209,12 @@ public static class VentaRubrosCatalogo
             f.Titulo + " — " + string.Join(", ", f.Rubros.Where(r => r.Demo.Length == 0).Select(r => r.Nombre)),
             f, f.NegocioEjemplo, f.Rubros.FirstOrDefault(r => r.Demo.Length == 0)?.Slug ?? f.Clave.ToLowerInvariant()))
         .Concat(Familias.SelectMany(f => f.Rubros.Where(r => r.Demo.Length > 0)
-            .Select(r => new VentaDemoDefinicion(r.Demo, r.Nombre, f, r.NegocioEjemplo, r.Slug) { RutaPropia = r.RutaInicial })))
+            .Select(r => new VentaDemoDefinicion(r.Demo, r.Nombre, f, r.NegocioEjemplo, r.Slug)
+            {
+                RutaPropia = r.RutaInicial,
+                Favoritos = r.Favoritos,
+                TablasCorrerFechas = r.TablasCorrerFechas
+            })))
         .ToList();
 
     /// <summary>Demo por su clave de dbo.VentaDemos.Familia. Null si no existe.</summary>

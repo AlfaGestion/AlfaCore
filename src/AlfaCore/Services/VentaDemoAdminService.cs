@@ -141,9 +141,7 @@ public sealed partial class VentaDemoAdminService(
             await FijarTopeIaAsync(idCliente, ct);
             await AplicarActualizacionesAsync(baseDemo, usuario, ct);
             await PrepararBaseDemoAsync(baseDemo, login, negocio, ct);
-            // La demo que abre en el menú principal deja el punto de venta a mano en favoritos.
-            if (fam.RutaInicial.Length == 0 && fam.Familia.Modulos.Contains("POS - PUNTO DE VENTA"))
-                await AgregarFavoritoAsync(baseDemo, login, "D6054", ct);
+            await FijarFavoritosAsync(baseDemo, login, fam.Favoritos, ct);
 
             await central.ExecuteAsync(new CommandDefinition("""
                 IF EXISTS (SELECT 1 FROM dbo.VentaDemos WHERE Familia = @Familia)
@@ -201,7 +199,7 @@ public sealed partial class VentaDemoAdminService(
         if (string.IsNullOrWhiteSpace(demo.BackupDorado))
             throw new AppUserFacingException("Esta demo todavía no tiene un estado guardado. Usá \"Guardar estado actual\" primero.", string.Empty);
 
-        await RestaurarBaseAsync(demo, ct);
+        await RestaurarBaseAsync(demo, fam, ct);
         await central.ExecuteAsync(new CommandDefinition(
             "UPDATE dbo.VentaDemos SET UltimoResetUtc = GETUTCDATE() WHERE Familia = @Familia;", new { Familia = fam.Clave }, cancellationToken: ct));
         await appEvents.LogAuditAsync(ModuleName, "DemoRestaurar", "ALFA_CENTRAL.VentaDemos", fam.Clave,
@@ -242,7 +240,7 @@ public sealed partial class VentaDemoAdminService(
             try
             {
                 var demo = await CargarDemoConBaseAsync(central, familia, ct);
-                await RestaurarBaseAsync(demo, ct);
+                await RestaurarBaseAsync(demo, BuscarDemo(familia), ct);
                 restauradas.Add(familia);
                 await appEvents.LogAuditAsync(ModuleName, "DemoRestaurar", "ALFA_CENTRAL.VentaDemos", familia,
                     "Demo restaurada por el proceso nocturno.", null, ct);
@@ -407,16 +405,37 @@ public sealed partial class VentaDemoAdminService(
         await GuardarConfigAsync(cn, "NOMBRE", negocio, ct);
     }
 
-    private static async Task AgregarFavoritoAsync(FilaBase b, string login, string clave, CancellationToken ct)
+    /// <summary>
+    /// Deja esos favoritos, en ese orden, al usuario de la demo y a los administradores de la base. Se llama al
+    /// crear la demo y después de cada restauración, así no depende de cuándo se guardó el estado.
+    /// </summary>
+    private static async Task FijarFavoritosAsync(FilaBase b, string login, IReadOnlyList<string> claves, CancellationToken ct)
     {
+        if (claves.Count == 0)
+            return;
+
         await using var cn = new SqlConnection(ConexionBase(b));
         await cn.OpenAsync(ct);
-        await cn.ExecuteAsync(new CommandDefinition("""
-            IF OBJECT_ID(N'dbo.ALFACORE_FAVORITOS', N'U') IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM dbo.ALFACORE_FAVORITOS
-                               WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Login) AND Sistema = @Sistema AND Clave = @Clave)
-                INSERT INTO dbo.ALFACORE_FAVORITOS (Usuario, Sistema, Clave, Orden) VALUES (@Login, @Sistema, @Clave, 1);
-            """, new { Login = login, Sistema = SistemaLegacy, Clave = clave }, cancellationToken: ct));
+        if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT CASE WHEN OBJECT_ID(N'dbo.ALFACORE_FAVORITOS', N'U') IS NULL THEN 0 ELSE 1 END;", cancellationToken: ct)) == 0)
+            return;
+
+        var usuarios = (await cn.QueryAsync<string>(new CommandDefinition("""
+            SELECT DISTINCT LTRIM(RTRIM(NOMBRE)) FROM dbo.TA_USUARIOS
+            WHERE UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+              AND (UPPER(LTRIM(RTRIM(NOMBRE))) = UPPER(@Login) OR ISNULL(Administrador, 0) = 1);
+            """, new { Login = login, Sistema = SistemaLegacy }, cancellationToken: ct))).ToList();
+
+        foreach (var usuario in usuarios)
+        {
+            await cn.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM dbo.ALFACORE_FAVORITOS WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Usuario) AND Sistema = @Sistema;",
+                new { Usuario = usuario, Sistema = SistemaLegacy }, cancellationToken: ct));
+            for (var orden = 0; orden < claves.Count; orden++)
+                await cn.ExecuteAsync(new CommandDefinition(
+                    "INSERT INTO dbo.ALFACORE_FAVORITOS (Usuario, Sistema, Clave, Orden) VALUES (@Usuario, @Sistema, @Clave, @Orden);",
+                    new { Usuario = usuario, Sistema = SistemaLegacy, Clave = claves[orden], Orden = orden + 1 }, cancellationToken: ct));
+        }
     }
 
     private static async Task GuardarConfigAsync(SqlConnection cn, string clave, string valor, CancellationToken ct)
@@ -427,7 +446,7 @@ public sealed partial class VentaDemoAdminService(
                 INSERT INTO dbo.TA_CONFIGURACION (CLAVE, VALOR, GRUPO) VALUES (@Clave, @Valor, N'SISTEMA');
             """, new { Clave = clave, Valor = valor }, cancellationToken: ct));
 
-    private async Task RestaurarBaseAsync(FilaDemoBase demo, CancellationToken ct)
+    private async Task RestaurarBaseAsync(FilaDemoBase demo, VentaDemoDefinicion definicion, CancellationToken ct)
     {
         var db = NombreSeguro(demo.DbName);
         await using var master = new SqlConnection(MasterDe(demo.DbServer));
@@ -439,16 +458,17 @@ public sealed partial class VentaDemoAdminService(
             """, new { Archivo = demo.BackupDorado }, commandTimeout: 900, cancellationToken: ct));
 
         // El estado guardado puede ser de antes de la última actualización de AlfaCore.
-        await AplicarActualizacionesAsync(new FilaBase
+        var baseDemo = new FilaBase
         {
             IdBase = demo.IdBase,
             DbServer = demo.DbServer,
             DbName = demo.DbName,
             DbUser = demo.DbUser,
             DbPassword = demo.DbPassword
-        }, "vuelta-a-cero", ct);
-
-        await CorrerFechasAsync(demo, ct);
+        };
+        await AplicarActualizacionesAsync(baseDemo, "vuelta-a-cero", ct);
+        await FijarFavoritosAsync(baseDemo, LoginDe(definicion.Clave), definicion.Favoritos, ct);
+        await CorrerFechasAsync(demo, definicion, ct);
     }
 
     /// <summary>
@@ -456,7 +476,7 @@ public sealed partial class VentaDemoAdminService(
     /// pasaron desde que se guardó el estado. Sin esto, en servicio técnico los tickets se ven cada día más
     /// vencidos y las horas cargadas quedan en semanas viejas.
     /// </summary>
-    private async Task CorrerFechasAsync(FilaDemoBase demo, CancellationToken ct)
+    private async Task CorrerFechasAsync(FilaDemoBase demo, VentaDemoDefinicion definicion, CancellationToken ct)
     {
         var dias = DiasACorrer(demo.BackupDoradoUtc, DateTime.UtcNow);
         if (dias <= 0)
@@ -465,6 +485,7 @@ public sealed partial class VentaDemoAdminService(
         var patrones = configuration.GetSection("VentaDemo:CorrerFechasTablas").Get<string[]>() is { Length: > 0 } conf
             ? conf
             : CorrerFechasPorDefecto;
+        patrones = patrones.Concat(definicion.TablasCorrerFechas).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         await using var cn = new SqlConnection(ConexionBase(new FilaBase
         {
             IdBase = demo.IdBase,
