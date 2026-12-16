@@ -11,6 +11,10 @@ namespace AlfaCore.Services;
 public interface IControlArcaService
 {
     Task<ControlArcaResultado> ControlarAsync(byte[] archivo, string nombreArchivo, CancellationToken ct = default);
+    /// <summary>Percepciones guardadas del CUIT para los meses de esas fechas.</summary>
+    Task<(IReadOnlyList<ArcaPercepcionInformada> Iva, IReadOnlyList<ArcaPercepcionInformada> Iibb)> PercepcionesGuardadasAsync(string cuit, IReadOnlyList<DateTime> fechas, CancellationToken ct = default);
+    Task GuardarPercepcionesAsync(string cuit, ArcaPercepcionesArchivo archivo, CancellationToken ct = default);
+    Task QuitarPercepcionesAsync(string cuit, IReadOnlyList<DateTime> fechas, CancellationToken ct = default);
     Task<ContabilidadArchivo> ExportarAsync(ControlArcaResultado resultado, CancellationToken ct = default);
     /// <summary>Últimas importaciones y controles de ARCA (MV_Transmisiones, las mismas tablas del legacy).</summary>
     Task<IReadOnlyList<ControlArcaTransmision>> HistorialAsync(CancellationToken ct = default);
@@ -290,6 +294,29 @@ public sealed class ControlArcaService(ISessionService sessions, IAppUserSession
                 new { arca.Cuit, Coinciden = resultado.Cantidad(ControlArcaEstado.Coincide), Faltan = resultado.Cantidad(ControlArcaEstado.FaltaEnSistema) }, CancellationToken.None);
             return resultado;
         }, ct);
+
+    public Task<(IReadOnlyList<ArcaPercepcionInformada> Iva, IReadOnlyList<ArcaPercepcionInformada> Iibb)> PercepcionesGuardadasAsync(string cuit, IReadOnlyList<DateTime> fechas, CancellationToken ct = default)
+        => EjecutarAsync("PercepcionesGuardadas", _ => ControlArcaPercepciones.CargarAsync(CarpetaArca(), Digitos(cuit), fechas, ct), ct);
+
+    public Task GuardarPercepcionesAsync(string cuit, ArcaPercepcionesArchivo archivo, CancellationToken ct = default)
+        => EjecutarAsync("GuardarPercepciones", async _ =>
+        {
+            await ControlArcaPercepciones.GuardarAsync(CarpetaArca(), Digitos(cuit), archivo, ct);
+            await events.LogAuditAsync("ControlArca", "GuardarPercepciones", "PERCEPCIONES", Digitos(cuit),
+                $"Guardó {archivo.Percepciones.Count} percepciones de {(archivo.Iibb ? "Ingresos Brutos (ARBA)" : "IVA (Mis Retenciones)")}.", null, CancellationToken.None);
+            return true;
+        }, ct);
+
+    public Task QuitarPercepcionesAsync(string cuit, IReadOnlyList<DateTime> fechas, CancellationToken ct = default)
+        => EjecutarAsync("QuitarPercepciones", async _ =>
+        {
+            ControlArcaPercepciones.Quitar(CarpetaArca(), Digitos(cuit), fechas);
+            await events.LogAuditAsync("ControlArca", "QuitarPercepciones", "PERCEPCIONES", Digitos(cuit), "Borró las percepciones guardadas.", null, CancellationToken.None);
+            return true;
+        }, ct);
+
+    private string CarpetaArca() => arcaServidor?.Estado(sessions.GetActiveSession()?.BaseId ?? 0).Carpeta
+        ?? throw new ReglaException("Este servidor no tiene carpeta para guardar los archivos de ARCA.");
 
     internal static async Task ConservarArchivoAsync(string carpeta, ArcaMisComprobantesArchivo arca, DateTime mes, string extension, byte[] contenido, CancellationToken ct)
     {

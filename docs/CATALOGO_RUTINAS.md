@@ -1649,5 +1649,5 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ControlArcaPercepciones.cs`
 - Propósito: lee los archivos de Mis Retenciones (IVA) y percepciones de ARBA (IIBB) y reparte los Otros tributos de cada comprobante de Mis Comprobantes.
-- Datos que usa: solo los archivos subidos; no consulta ni graba la base.
+- Datos que usa: los archivos subidos, guardados por CUIT y mes en la carpeta ARCA de la base; no consulta ni graba la base.
 - Observaciones: `Cruzar` completa solo cuando lo informado cierra con el total; cada agente rellena distinto punto de venta y número, se reconocen con cualquier relleno de ceros.

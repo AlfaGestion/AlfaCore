@@ -99,4 +99,32 @@ public sealed class ControlArcaPercepcionesTests
         Assert.True(r.Completo);
         Assert.Equal(150m, r.Iva + r.Iibb);
     }
+
+    [Fact]
+    public async Task Guarda_por_cuit_y_mes_sin_repetir_lo_ya_guardado()
+    {
+        var carpeta = Path.Combine(Path.GetTempPath(), "perc-" + Guid.NewGuid().ToString("N"));
+        const string cuit = "30716741377";
+        try
+        {
+            var octubre = Perc(10m, fecha: new(2026, 10, 30));
+            var noviembre = Perc(20m);
+            var bajada = new ArcaPercepcionesArchivo(false, "", [octubre, noviembre, noviembre]);
+            await ControlArcaPercepciones.GuardarAsync(carpeta, cuit, bajada);
+            await ControlArcaPercepciones.GuardarAsync(carpeta, cuit, bajada);
+            // Una bajada posterior solo con un día de octubre no pisa lo anterior.
+            await ControlArcaPercepciones.GuardarAsync(carpeta, cuit, new(false, "", [Perc(5m, fecha: new(2026, 10, 1))]));
+
+            var (iva, iibb) = await ControlArcaPercepciones.CargarAsync(carpeta, cuit, [new(2026, 11, 6)]);
+            Assert.Equal(55m, iva.Sum(p => p.Importe));
+            Assert.Equal(4, iva.Count);
+            Assert.Empty(iibb);
+            Assert.True(File.Exists(Path.Combine(carpeta, $"PERC_IVA_{cuit}_202610.json")));
+            Assert.Empty((await ControlArcaPercepciones.CargarAsync(carpeta, "27228073259", [new(2026, 11, 6)])).Iva);
+
+            ControlArcaPercepciones.Quitar(carpeta, cuit, [new(2026, 11, 6)]);
+            Assert.Empty((await ControlArcaPercepciones.CargarAsync(carpeta, cuit, [new(2026, 11, 6)])).Iva);
+        }
+        finally { if (Directory.Exists(carpeta)) Directory.Delete(carpeta, true); }
+    }
 }

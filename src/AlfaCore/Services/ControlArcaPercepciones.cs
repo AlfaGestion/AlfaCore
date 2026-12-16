@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using AlfaCore.Models;
 using ClosedXML.Excel;
 
@@ -112,6 +113,75 @@ public static class ControlArcaPercepciones
         // Diferencias de centavos: el reparto nunca puede superar los otros tributos.
         if (total > otros) { if (enIva >= enIibb) enIva -= total - otros; else enIibb -= total - otros; }
         return new(enIva, enIibb, true, "Completado con lo informado.");
+    }
+
+    // ── Guardado por CUIT y mes ─────────────────────────────────────────────────────────────────
+
+    private static readonly SemaphoreSlim Escritura = new(1, 1);
+
+    /// <summary>Junta lo de varias bajadas sin repetir: cada percepción queda las veces que más aparece en una misma fuente.</summary>
+    public static List<ArcaPercepcionInformada> Unir(params IReadOnlyList<ArcaPercepcionInformada>[] fuentes)
+        => fuentes.SelectMany(f => f.GroupBy(p => p).Select(g => (Percepcion: g.Key, Veces: g.Count())))
+            .GroupBy(x => x.Percepcion).SelectMany(g => Enumerable.Repeat(g.Key, g.Max(x => x.Veces))).ToList();
+
+    private static string Ruta(string carpeta, string cuit, bool iibb, DateTime mes)
+        => LibroIvaArcaValidator.CuitValido(cuit) && cuit.All(char.IsAsciiDigit)
+            ? Path.Combine(carpeta, $"PERC_{(iibb ? "IIBB" : "IVA")}_{cuit}_{mes.ToString("yyyyMM", CultureInfo.InvariantCulture)}.json")
+            : throw new InvalidOperationException("El CUIT no es válido para guardar percepciones.");
+
+    private static DateTime Mes(DateTime fecha) => new(fecha.Year, fecha.Month, 1);
+
+    /// <summary>Meses de los comprobantes y sus vecinos: la percepción puede estar fechada unos días antes o después.</summary>
+    private static IEnumerable<DateTime> Meses(IEnumerable<DateTime> fechas)
+        => fechas.Select(Mes).SelectMany(m => new[] { m.AddMonths(-1), m, m.AddMonths(1) }).Distinct();
+
+    private static async Task<List<ArcaPercepcionInformada>> LeerGuardadoAsync(string ruta, CancellationToken ct)
+        => File.Exists(ruta) ? JsonSerializer.Deserialize<List<ArcaPercepcionInformada>>(await File.ReadAllTextAsync(ruta, ct)) ?? [] : [];
+
+    /// <summary>Guarda cada percepción en el archivo de su mes, sumándola a lo que ya había de ese CUIT.</summary>
+    public static async Task GuardarAsync(string carpeta, string cuit, ArcaPercepcionesArchivo archivo, CancellationToken ct = default)
+    {
+        var fechadas = archivo.Percepciones.Where(p => p.Fecha is not null).ToList();
+        if (fechadas.Count == 0) return;
+        // Las que no traen fecha van al mes principal del archivo.
+        var principal = fechadas.GroupBy(p => Mes(p.Fecha!.Value)).OrderByDescending(g => g.Count()).First().Key;
+        await Escritura.WaitAsync(ct);
+        try
+        {
+            Directory.CreateDirectory(carpeta);
+            foreach (var mes in archivo.Percepciones.GroupBy(p => p.Fecha is { } f ? Mes(f) : principal))
+            {
+                var ruta = Ruta(carpeta, cuit, archivo.Iibb, mes.Key);
+                var temporal = ruta + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    await File.WriteAllTextAsync(temporal, JsonSerializer.Serialize(Unir(await LeerGuardadoAsync(ruta, ct), mes.ToList())), ct);
+                    File.Move(temporal, ruta, true);
+                }
+                finally { if (File.Exists(temporal)) File.Delete(temporal); }
+            }
+        }
+        finally { Escritura.Release(); }
+    }
+
+    public static async Task<(IReadOnlyList<ArcaPercepcionInformada> Iva, IReadOnlyList<ArcaPercepcionInformada> Iibb)> CargarAsync(
+        string carpeta, string cuit, IEnumerable<DateTime> fechas, CancellationToken ct = default)
+    {
+        List<ArcaPercepcionInformada> iva = [], iibb = [];
+        foreach (var mes in Meses(fechas))
+        {
+            iva.AddRange(await LeerGuardadoAsync(Ruta(carpeta, cuit, false, mes), ct));
+            iibb.AddRange(await LeerGuardadoAsync(Ruta(carpeta, cuit, true, mes), ct));
+        }
+        return (iva, iibb);
+    }
+
+    /// <summary>Borra lo guardado de ese CUIT en los mismos meses que se cargan (por si se subió el archivo de otro).</summary>
+    public static void Quitar(string carpeta, string cuit, IEnumerable<DateTime> fechas)
+    {
+        foreach (var mes in Meses(fechas))
+            foreach (var iibb in new[] { false, true })
+                if (File.Exists(Ruta(carpeta, cuit, iibb, mes))) File.Delete(Ruta(carpeta, cuit, iibb, mes));
     }
 
     private static string N(decimal v) => v.ToString("N2", Argentina);

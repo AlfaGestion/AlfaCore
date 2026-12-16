@@ -254,6 +254,7 @@
                         @if (_percIva is not null || _percIibb is not null)
                         {
                             <span>@ResumenPercepciones()</span>
+                            <button type="button" class="ca-link" disabled="@(_impHecho || _impBusy)" title="Borra lo guardado de este CUIT para estos meses y los vecinos" @onclick="OlvidarPercepcionesAsync">Olvidar lo guardado</button>
                         }
                     </div>
                 }
@@ -715,12 +716,43 @@
                 var leido = ControlArcaPercepciones.Leer(new ConciliacionArchivo(archivo.Name, ms.ToArray()));
                 if (leido.Cuit.Length > 0 && leido.Cuit != new string(_solicitud.CuitArchivo.Where(char.IsAsciiDigit).ToArray()))
                     throw new InvalidOperationException($"«{archivo.Name}» es del CUIT {leido.Cuit} y estás importando el {_solicitud.CuitArchivo}.");
-                // Cada archivo nuevo reemplaza al anterior de su mismo origen.
-                if (leido.Iibb) _percIibb = leido.Percepciones; else _percIva = leido.Percepciones;
+                if (leido.Iibb) _percIibb = ControlArcaPercepciones.Unir(_percIibb ?? [], leido.Percepciones);
+                else _percIva = ControlArcaPercepciones.Unir(_percIva ?? [], leido.Percepciones);
+                try { await Service.GuardarPercepcionesAsync(_solicitud.CuitArchivo, leido); }
+                catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = $"Se usa ahora, pero no quedó guardado. {ex.Message}"; }
             }
         }
         catch (Exception ex) { _percError = ex is InvalidOperationException ? ex.Message : "No se pudo leer el archivo."; }
         finally { AplicarPercepciones(); _impBusy = false; if (!_disposed) StateHasChanged(); }
+    }
+
+    private List<DateTime> FechasConTributos() => ConTributos.Values.Select(c => c.Fecha).ToList();
+
+    private async Task CargarPercepcionesGuardadasAsync()
+    {
+        if (_solicitud.Ventas || ConTributos.Count == 0 || _solicitud.CuitArchivo.Length == 0) return;
+        try
+        {
+            var (iva, iibb) = await Service.PercepcionesGuardadasAsync(_solicitud.CuitArchivo, FechasConTributos());
+            if (iva.Count > 0) _percIva = iva;
+            if (iibb.Count > 0) _percIibb = iibb;
+            AplicarPercepciones();
+        }
+        catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = ex.Message; }
+    }
+
+    private async Task OlvidarPercepcionesAsync()
+    {
+        if (_impBusy || _impHecho) return;
+        _impBusy = true; _percError = null;
+        try
+        {
+            await Service.QuitarPercepcionesAsync(_solicitud.CuitArchivo, FechasConTributos());
+            foreach (var (clave, c) in ConTributos) if (_percAuto.Remove(clave)) c.PercepcionIva = c.PercepcionIibb = null;
+            _percIva = _percIibb = null; _percCruces.Clear();
+        }
+        catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = ex.Message; }
+        finally { _impBusy = false; }
     }
 
     /// <summary>Completa solo lo que cierra exacto y no pisa lo que se cargó a mano.</summary>
@@ -803,6 +835,7 @@
             };
             _impHecho = false; _impError = null; _imp = ctx;
             _percIva = _percIibb = null; _percError = null; _percCruces.Clear(); _percAuto.Clear();
+            await CargarPercepcionesGuardadasAsync();
         }
         finally { _busy = false; if (!_disposed) { UpdateHeader(); StateHasChanged(); } }
     }
