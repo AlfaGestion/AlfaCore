@@ -39,6 +39,12 @@ public sealed class PublicVerificationResult
     public string DatabaseName { get; init; } = string.Empty;
     /// <summary>Nombre del módulo activado automáticamente por venir de una landing (null si no aplica o si la activación falló) — Verify.razor usa esto para saltear el selector manual.</summary>
     public string? ModuloPreactivado { get; init; }
+    /// <summary>Nombre del plan con el que quedó activado <see cref="ModuloPreactivado"/> (null si el módulo no tiene planes).</summary>
+    public string? PlanPreactivado { get; init; }
+    /// <summary>Slug del módulo que eligió en la landing, se haya activado solo o no — Verify.razor lo muestra arriba como "Tu elección".</summary>
+    public string? ModuloLandingSlug { get; init; }
+    /// <summary>Códigos de módulos que la cuenta ya tiene en prueba, activos o pedidos — Verify.razor no los vuelve a ofrecer.</summary>
+    public IReadOnlyList<string> CodigosModulosYaTomados { get; init; } = [];
 }
 
 public sealed class PublicTrialResult

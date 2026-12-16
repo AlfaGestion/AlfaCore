@@ -198,9 +198,9 @@ public sealed class CentralRegistrationService(
                     // El primer hit (bot) ya activó el módulo de la landing si correspondía —
                     // se reintenta acá (es idempotente, ver ActivarConEstadoAsync) solo para poder
                     // devolver el nombre y que Verify.razor salte el selector también en esta visita.
-                    string? moduloPreactivadoConfirmado = null;
+                    ActivacionLanding? activacionConfirmada = null;
                     if (!string.IsNullOrWhiteSpace(yaConfirmado.ModuloSlugLanding))
-                        moduloPreactivadoConfirmado = await TryActivarModuloDeLandingAsync(yaConfirmado.IdCliente, yaConfirmado.ModuloSlugLanding, idPlan, ct);
+                        activacionConfirmada = await TryActivarModuloDeLandingAsync(yaConfirmado.IdCliente, yaConfirmado.ModuloSlugLanding, idPlan, ct);
 
                     return new PublicVerificationResult
                     {
@@ -208,7 +208,10 @@ public sealed class CentralRegistrationService(
                         AccountVerified = true,
                         ProvisioningCompleted = true,
                         Message = "La cuenta ya había sido confirmada y la base ya está preparada.",
-                        ModuloPreactivado = moduloPreactivadoConfirmado
+                        ModuloPreactivado = activacionConfirmada?.Modulo,
+                        PlanPreactivado = activacionConfirmada?.Plan,
+                        ModuloLandingSlug = yaConfirmado.ModuloSlugLanding,
+                        CodigosModulosYaTomados = await GetCodigosModulosYaTomadosAsync(yaConfirmado.IdCliente, ct)
                     };
                 }
 
@@ -269,9 +272,9 @@ public sealed class CentralRegistrationService(
                 await DeletePendingAsync(central, pending.VerifiedCode, ct);
             }
 
-            string? moduloPreactivado = null;
+            ActivacionLanding? activacion = null;
             if (provisioning.Success && !string.IsNullOrWhiteSpace(pending.ModuloSlug))
-                moduloPreactivado = await TryActivarModuloDeLandingAsync(idCliente, pending.ModuloSlug, idPlan, ct);
+                activacion = await TryActivarModuloDeLandingAsync(idCliente, pending.ModuloSlug, idPlan, ct);
 
             return new PublicVerificationResult
             {
@@ -282,7 +285,10 @@ public sealed class CentralRegistrationService(
                     ? "La cuenta fue confirmada y la base quedó preparada correctamente."
                     : provisioning.Message,
                 DatabaseName = provisioning.DatabaseName,
-                ModuloPreactivado = moduloPreactivado
+                ModuloPreactivado = activacion?.Modulo,
+                PlanPreactivado = activacion?.Plan,
+                ModuloLandingSlug = pending.ModuloSlug,
+                CodigosModulosYaTomados = provisioning.Success ? await GetCodigosModulosYaTomadosAsync(idCliente, ct) : []
             };
         }
         catch (InvalidOperationException ex)
@@ -951,7 +957,31 @@ public sealed class CentralRegistrationService(
     /// la cuenta ya quedó creada igual; devuelve null y Verify.razor cae al selector manual como
     /// si no hubiera venido de una landing.
     /// </summary>
-    private async Task<string?> TryActivarModuloDeLandingAsync(string idCliente, string moduloSlug, int? idPlan, CancellationToken ct)
+    private static bool EstaEnPruebaOActivo(string? estado)
+        => string.Equals(estado, ClienteModuloEstados.Prueba, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(estado, ClienteModuloEstados.Activo, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Módulos que la cuenta ya tiene en prueba, activos o pedidos. Si falla, lista vacía (no es fatal).</summary>
+    private async Task<IReadOnlyList<string>> GetCodigosModulosYaTomadosAsync(string idCliente, CancellationToken ct)
+    {
+        try
+        {
+            return (await centralAdminService.GetClienteModulosAsync(idCliente, ct))
+                .Where(cm => EstaEnPruebaOActivo(cm.Estado)
+                             || string.Equals(cm.Estado, ClienteModuloEstados.Solicitado, StringComparison.OrdinalIgnoreCase))
+                .Select(cm => cm.Codigo)
+                .ToArray();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Módulo de la landing que quedó activado solo, y con qué plan (null si no tiene planes).</summary>
+    private sealed record ActivacionLanding(string Modulo, string? Plan);
+
+    private async Task<ActivacionLanding?> TryActivarModuloDeLandingAsync(string idCliente, string moduloSlug, int? idPlan, CancellationToken ct)
     {
         try
         {
@@ -963,6 +993,13 @@ public sealed class CentralRegistrationService(
             var modulo = modulos.FirstOrDefault(m => string.Equals(m.Codigo, contenido.Codigo, StringComparison.OrdinalIgnoreCase) && m.Activo);
             if (modulo is null)
                 return null;
+
+            // Si ya lo tiene en prueba o activo (por ejemplo, lo confirmó en Verify.razor y después
+            // volvió a abrir el link), no se hace nada: se informa como activado, con su plan.
+            var yaTomado = (await centralAdminService.GetClienteModulosAsync(idCliente, ct))
+                .FirstOrDefault(cm => cm.IdModulo == modulo.Id && EstaEnPruebaOActivo(cm.Estado));
+            if (yaTomado is not null)
+                return new ActivacionLanding(contenido.Nombre, yaTomado.PlanNombre);
 
             var planes = await planesService.GetByModuloAsync(modulo.Id, ct);
             var planesVisibles = planes.Where(p => p.Activo && p.VisibleCatalogo).ToArray();
@@ -976,7 +1013,7 @@ public sealed class CentralRegistrationService(
                     IdsModulos = [modulo.Id]
                 }, ct);
 
-                return contenido.Nombre;
+                return new ActivacionLanding(contenido.Nombre, null);
             }
 
             // Plan elegido en el botón de la landing (viene en el link del email). Solo si es un
@@ -990,7 +1027,7 @@ public sealed class CentralRegistrationService(
 
                 // Si ya la usó es porque la primera visita al link (a veces un filtro de correo que lo
                 // pre-visita) ya contrató este plan: no se repite y se informa igual.
-                return contenido.Nombre;
+                return new ActivacionLanding(contenido.Nombre, planElegido.Nombre);
             }
 
             var planesConPrueba = planesVisibles.Where(p => p.DiasPrueba > 0).ToArray();
@@ -1000,7 +1037,7 @@ public sealed class CentralRegistrationService(
                 if (!yaUsoPrueba)
                 {
                     await centralAdminService.ContratarPlanAsync(idCliente, planesConPrueba[0].Id, "auto-registro-landing", ct);
-                    return contenido.Nombre;
+                    return new ActivacionLanding(contenido.Nombre, planesConPrueba[0].Nombre);
                 }
             }
 
