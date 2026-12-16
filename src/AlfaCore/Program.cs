@@ -466,6 +466,7 @@ public class Program
         builder.Services.AddScoped<IVb6BridgeService, Vb6BridgeService>();
         builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
         builder.Services.AddScoped<IGestionDashboardService, GestionDashboardService>();
+        builder.Services.AddScoped<IResumenDiaService, ResumenDiaService>();
         builder.Services.AddScoped<IPuntoVentaService, PuntoVentaService>();
         builder.Services.AddScoped<ConciliacionExtractoLector>();
         builder.Services.AddScoped<ConciliacionBancariaService>();

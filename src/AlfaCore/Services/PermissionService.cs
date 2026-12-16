@@ -153,12 +153,37 @@ public sealed class PermissionService(
               SELECT @r;
               """;
 
-        return await cn.ExecuteScalarAsync<bool>(new CommandDefinition(sql, new
+        var args = new
         {
             Usuario = usuario.Trim().ToUpperInvariant(),
             Sistema = sistema.Trim().ToUpperInvariant(),
-            Clave = accion.Clave.ToUpperInvariant()
-        }, tx, commandTimeout: 5, cancellationToken: ct));
+            Clave = accion.Clave.ToUpperInvariant(),
+            Denegado = accion.Clave.ToUpperInvariant() + PermisosWebCatalogo.SufijoDenegado
+        };
+        if (await cn.ExecuteScalarAsync<bool>(new CommandDefinition(sql, args, tx, commandTimeout: 5, cancellationToken: ct)))
+            return true;
+
+        if (!accion.PorDefectoAdministrador)
+            return false;
+
+        // Por defecto para administradores de la base, salvo que se les haya destildado. SQL dinámico porque
+        // una base sin la columna Administrador no compilaría la consulta.
+        return await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            DECLARE @r bit = 0;
+            IF COL_LENGTH(N'dbo.TA_USUARIOS', N'Administrador') IS NOT NULL
+                EXEC sys.sp_executesql N'
+                    IF EXISTS (SELECT 1 FROM dbo.TA_USUARIOS
+                               WHERE UPPER(LTRIM(RTRIM(NOMBRE))) = @Usuario AND UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+                                 AND ISNULL(Administrador, 0) = 1)
+                        SET @r = 1;',
+                    N'@Usuario nvarchar(50), @Sistema nvarchar(50), @r bit OUTPUT', @Usuario, @Sistema, @r OUTPUT;
+            IF @r = 1 AND OBJECT_ID(N'dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS', N'U') IS NOT NULL
+                IF EXISTS (SELECT 1 FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
+                           WHERE UPPER(LTRIM(RTRIM(Usuario))) = @Usuario AND UPPER(LTRIM(RTRIM(Sistema))) = @Sistema
+                             AND UPPER(LTRIM(RTRIM(Clave))) = @Denegado)
+                    SET @r = 0;
+            SELECT @r;
+            """, args, tx, commandTimeout: 5, cancellationToken: ct));
     }
 
     private static async Task<bool> TableExistsAsync(SqlConnection cn, string tableName, CancellationToken ct)
