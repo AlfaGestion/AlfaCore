@@ -488,6 +488,7 @@ public class Program
         builder.Services.AddScoped<IAyudaIaService, AyudaIaService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IAyudaSistemaService, AlfaCore.Services.ConsultasIa.AyudaSistemaService>();
         builder.Services.AddScoped<IAyudaHistorialService, AyudaHistorialService>();
+        builder.Services.AddScoped<IAsistenteAyudaService, AsistenteAyudaService>();
         builder.Services.AddScoped<CobranzasService>();
         builder.Services.AddScoped<IPuntoVentaAnticiposService, PuntoVentaAnticiposService>();
         builder.Services.AddScoped<INotaPedidoCierreService, NotaPedidoCierreService>();
@@ -631,6 +632,7 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaDocumentosService, AlfaCore.Services.ConsultasIa.ConsultasIaDocumentosService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaPresupuestoService, AlfaCore.Services.ConsultasIa.ConsultasIaPresupuestoService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaTareasService, AlfaCore.Services.ConsultasIa.ConsultasIaTareasService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaClientesTareas>();
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();

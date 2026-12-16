@@ -107,7 +107,7 @@ En **Comprobante:**, arriba, elegís qué vas a emitir. Arranca con el comproban
 - **FP · Factura proforma** y **NCFP · Nota de crédito proforma:** solo aparecen si la empresa usa proforma y tu usuario tiene permiso.
 - **RM · Remito interno** y **NP · Nota de pedido:** el botón pasa a decir **Generar**. Quedan pendientes de facturar: no piden medio de pago ni generan cobranza ni asiento.
 
-Para una nota de crédito cargá los artículos que se devuelven y cobrá como siempre. No hace falta indicar la factura original.
+Una nota de crédito siempre corrige una venta anterior: al elegirla, el sistema te pide cuál (ver *Anular una venta o hacer una devolución*).
 
 ## Gestionar encargos y notas de pedido
 
@@ -180,6 +180,19 @@ Arriba aparece un aviso verde con el comprobante y el total, y se abre el **Reci
 - [[bi:arrow-right-circle]] **Nuevo comprobante** deja todo listo para la venta siguiente.
 
 Si el navegador muestra el cuadro de impresión cada vez, se puede configurar el equipo para que imprima directo (Chrome en modo *kiosk printing*); consultá con soporte.
+
+## Anular una venta o hacer una devolución
+
+Una venta con factura electrónica no se borra: ARCA no lo permite. Se deja sin efecto con una **nota de crédito**, por el total o solo por lo que se devuelve.
+
+1. Abrí el menú ☰, arriba a la derecha, y tocá **Nota de crédito (NC)** (o **Ctrl+N**). Si la venta era una proforma, elegí **Nota de crédito proforma (NCFP)**. Si la empresa configuró una clave para notas de crédito, te la pide.
+2. Se abre **Comprobante origen** con las últimas ventas del cliente elegido. Buscá la venta por número o tildá **Buscar en todos los clientes**, y tocá **Elegir**. Arriba queda a la vista: *NC · origen: …*.
+3. Cargá los artículos que se devuelven, con su cantidad. Si se anula toda la venta, cargá todo lo que tenía.
+4. Tocá **Cobrar**, elegí cómo le devolvés la plata (efectivo, transferencia…) y aceptá. La nota de crédito se autoriza en ARCA como una factura.
+
+Después la pantalla vuelve sola al comprobante habitual para la venta siguiente.
+
+Si la venta quedó con *CAE pendiente*, no hagas una nota de crédito: tocá **Reintentar CAE** (ver *Después de la venta*). Si no tenés **Nota de crédito** en el menú, tu usuario no tiene ese comprobante habilitado: pedíselo a quien administra el sistema.
 
 ## Reimprimir comprobantes
 

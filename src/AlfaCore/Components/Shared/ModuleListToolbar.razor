@@ -38,6 +38,7 @@
                         <button type="button"
                                 class="@GetActionClass(action)"
                                 title="@GetActionTitle(action)"
+                                data-ayuda="@(string.IsNullOrWhiteSpace(action.Key) ? null : action.Key)"
                                 disabled="@(action.Disabled || action.Busy)"
                                 @onclick="() => RunActionAsync(action)">
                             @if (!string.IsNullOrWhiteSpace(action.Icon))

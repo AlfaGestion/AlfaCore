@@ -292,7 +292,7 @@ else
                                     Message="Conectá WhatsApp para empezar." />
                     @if (EmbeddedSignupCta.ShowPrimaryAction)
                     {
-                        <AlfaButton Variant="AlfaButtonVariant.Primary"
+                        <AlfaButton data-ayuda="conectar-whatsapp" Variant="AlfaButtonVariant.Primary"
                                     Size="AlfaSize.Sm"
                                     Icon="bi bi-whatsapp"
                                     Loading="@EmbeddedSignupPrimaryCtaLoading"
@@ -306,7 +306,7 @@ else
                 }
                 else if (EmbeddedSignupCta.ShowPrimaryAction)
                 {
-                    <AlfaButton Variant="AlfaButtonVariant.Secondary"
+                    <AlfaButton data-ayuda="conectar-whatsapp" Variant="AlfaButtonVariant.Secondary"
                                 Size="AlfaSize.Sm"
                                 Icon="bi bi-plus-circle"
                                 Disabled="@_embeddedSignupBusy"
@@ -544,7 +544,7 @@ else
                     </div>
                     <div class="wa-business-inline-actions">
                         <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-arrow-clockwise" Loading="@_embeddedSignupBusy" OnClick="RecoverEmbeddedWhatsAppAsync">Recuperar WhatsApp</AlfaButton>
-                        <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-plus-circle" Disabled="@_embeddedSignupBusy" OnClick="@(() => OpenWhatsAppOnboardingModeDialog())">Conectar otro WhatsApp</AlfaButton>
+                        <AlfaButton data-ayuda="conectar-whatsapp" Variant="AlfaButtonVariant.Secondary" Icon="bi bi-plus-circle" Disabled="@_embeddedSignupBusy" OnClick="@(() => OpenWhatsAppOnboardingModeDialog())">Conectar otro WhatsApp</AlfaButton>
                     </div>
                 }
                 else if (ShowEmbeddedSignupSection)
@@ -555,7 +555,7 @@ else
                     @if (EmbeddedSignupCta.ShowPrimaryAction)
                     {
                         <div class="wa-business-inline-actions">
-                            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-whatsapp" Loading="@EmbeddedSignupPrimaryCtaLoading" Disabled="@_embeddedSignupBusy" OnClick="@(() => OpenWhatsAppOnboardingModeDialog(EmbeddedSignupBusyOrigin.PrimaryCta))">@EmbeddedSignupCta.PrimaryActionLabel</AlfaButton>
+                            <AlfaButton data-ayuda="conectar-whatsapp" Variant="AlfaButtonVariant.Primary" Icon="bi bi-whatsapp" Loading="@EmbeddedSignupPrimaryCtaLoading" Disabled="@_embeddedSignupBusy" OnClick="@(() => OpenWhatsAppOnboardingModeDialog(EmbeddedSignupBusyOrigin.PrimaryCta))">@EmbeddedSignupCta.PrimaryActionLabel</AlfaButton>
                         </div>
                     }
                 }

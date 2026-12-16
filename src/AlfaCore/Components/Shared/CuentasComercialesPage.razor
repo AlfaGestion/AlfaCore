@@ -794,14 +794,14 @@ else
                             <section class="clientes-edit-section">
                                 <h3>Domicilio</h3>
                                 <div class="clientes-edit-grid">
-                                    <AlfaInput Label="Calle" MaxLength="50" Value="@_form.Calle" ValueChanged="@(v => _form.Calle = v ?? string.Empty)" ErrorText="@ClienteFieldError("calle")" Disabled="@_saving" />
+                                    <AlfaInput Label="Calle" Required MaxLength="50" Value="@_form.Calle" ValueChanged="@(v => _form.Calle = v ?? string.Empty)" ErrorText="@ClienteFieldError("calle")" Disabled="@_saving" />
                                     <div class="clientes-edit-inline">
                                         <AlfaInput Label="Altura" MaxLength="6" Value="@_form.Numero" ValueChanged="@(v => _form.Numero = v ?? string.Empty)" ErrorText="@ClienteFieldError("numero")" Disabled="@_saving" />
                                         <AlfaInput Label="Piso" MaxLength="2" Value="@_form.Piso" ValueChanged="@(v => _form.Piso = v ?? string.Empty)" ErrorText="@ClienteFieldError("piso")" Disabled="@_saving" />
                                         <AlfaInput Label="Depto." MaxLength="2" Value="@_form.Departamento" ValueChanged="@(v => _form.Departamento = v ?? string.Empty)" ErrorText="@ClienteFieldError("departamento")" Disabled="@_saving" />
                                     </div>
                                     <AlfaInput Label="Código postal" MaxLength="10" Value="@_form.CodigoPostal" ValueChanged="@(v => _form.CodigoPostal = v ?? string.Empty)" ErrorText="@ClienteFieldError("codigo-postal")" Disabled="@_saving" />
-                                    <AlfaInput Label="Localidad" MaxLength="50" Value="@_form.Localidad" ValueChanged="@(v => _form.Localidad = v ?? string.Empty)" ErrorText="@ClienteFieldError("localidad")" Disabled="@_saving" />
+                                    <AlfaInput Label="Localidad" Required MaxLength="50" Value="@_form.Localidad" ValueChanged="@(v => _form.Localidad = v ?? string.Empty)" ErrorText="@ClienteFieldError("localidad")" Disabled="@_saving" />
                                     <AlfaSelect Label="Provincia" Placeholder="Seleccionar..." Options="@ToClienteOptions(_lookups.Provincias)" Value="@_form.ProvinciaCodigo" ValueChanged="@(v => _form.ProvinciaCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("provincia")" Disabled="@_saving" />
                                     <AlfaSelect Label="País" Placeholder="Seleccionar..." Options="@ToClienteOptions(_lookups.Paises)" Value="@_form.PaisCodigo" ValueChanged="@(v => _form.PaisCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("pais")" Disabled="@_saving" />
                                 </div>
@@ -822,7 +822,7 @@ else
                                 <div class="clientes-edit-grid">
                                     <AlfaSelect Label="Tipo documento" Placeholder="Seleccionar..." Options="@ToClienteOptions(_lookups.TiposDocumento)" Value="@_form.DocumentoTipoCodigo" ValueChanged="@(v => _form.DocumentoTipoCodigo = v ?? string.Empty)" ErrorText="@ClienteFieldError("tipo-documento")" Disabled="@_saving" />
                                     <div class="clientes-edit-cuit">
-                                        <div class="clientes-grow"><AlfaInput Label="CUIT / Nro. documento" MaxLength="13" Value="@_form.NumeroDocumento" ValueChanged="@(v => _form.NumeroDocumento = v ?? string.Empty)" HelpText="@_arcaConsultaMensaje" ErrorText="@ClienteFieldError("numero-documento")" Disabled="@_saving" /></div>
+                                        <div class="clientes-grow"><AlfaInput Label="CUIT / Nro. documento" Required MaxLength="13" Value="@_form.NumeroDocumento" ValueChanged="@(v => _form.NumeroDocumento = v ?? string.Empty)" HelpText="@_arcaConsultaMensaje" ErrorText="@ClienteFieldError("numero-documento")" Disabled="@_saving" /></div>
                                         @if (Tipo == CuentaComercialTipo.Cliente)
                                         {
                                         <AlfaButton Variant="AlfaButtonVariant.Secondary"

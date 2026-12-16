@@ -407,6 +407,11 @@ public sealed class ActualizacionesService(
     {
         // Colisiones de versiones publicadas en paralelo: se conservan aliases y SQL idéntico.
         // 2026-12-02: el 001 lo usó también soporte_partes_horas_origen; los del POS pasaron a 091/092 sin haberse aplicado en ninguna base.
+        // 2026-12-14: el 2026-12-11-003 de la burbuja de ayuda chocaba con stock_reposicion_config; nunca salió de la rama de prueba.
+        // 2026-12-15: la rama principal usó 040 y 041 en paralelo; la burbuja pasa a 090 (tampoco se aplicó en ninguna base real).
+        ["2026-12-11-003__ayuda_asistente_burbuja_config.sql"] = "2026-12-15-090__ayuda_asistente_burbuja_config.sql",
+        ["2026-12-14-001__ayuda_asistente_burbuja_config.sql"] = "2026-12-15-090__ayuda_asistente_burbuja_config.sql",
+        ["2026-12-15-041__ayuda_asistente_burbuja_config.sql"] = "2026-12-15-090__ayuda_asistente_burbuja_config.sql",
         ["2026-12-02-001__ventas_pos_claves_autorizacion.sql"] = "2026-12-02-091__ventas_pos_claves_autorizacion.sql",
         ["2026-12-02-002__ventas_pos_comprobantes_nota_credito_tareas.sql"] = "2026-12-02-092__ventas_pos_comprobantes_nota_credito_tareas.sql",
         ["2026-11-03-010__compras_recepcion_registrada.sql"] = "2026-11-03-019__compras_recepcion_registrada.sql",

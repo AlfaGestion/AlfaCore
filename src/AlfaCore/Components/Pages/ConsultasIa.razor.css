@@ -144,6 +144,7 @@
 
 .cia-mensaje { display: flex; flex-direction: column; gap: 14px; }
 .cia-pregunta {
+    white-space: pre-line;
     align-self: flex-end;
     max-width: 75%;
     padding: 10px 14px;
@@ -310,6 +311,9 @@
 .cia-caja__label { font-size: 12px; color: var(--alfa-text-secondary); }
 .cia-caja__ayuda { font-size: 11px; color: var(--alfa-text-secondary); }
 .cia-caja__ayuda--grabando { color: var(--alfa-danger); }
+.cia-caja__planilla { display: inline-flex; align-items: center; gap: 6px; color: var(--alfa-text-primary); font-size: 12px; }
+.cia-caja__quitar { border: 0; background: transparent; color: var(--alfa-text-secondary); cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.cia-caja__quitar:hover { background: var(--alfa-state-hover); color: var(--alfa-text-primary); }
 .cia-caja__acciones { display: flex; align-items: center; gap: 8px; }
 .cia-mic {
     display: inline-flex;

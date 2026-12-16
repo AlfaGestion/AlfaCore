@@ -363,6 +363,9 @@ public sealed class ConsultasIaTareaDto
 
     public const string TipoPrecios = "PRECIOS";
     public const string TipoAltaArticulos = "ALTA_ARTICULOS";
+    public const string TipoAltaClientes = "ALTA_CLIENTES";
+    /// <summary>Alta de proveedores: usa la misma lista <see cref="Clientes"/> (la ficha es la misma).</summary>
+    public const string TipoAltaProveedores = "ALTA_PROVEEDORES";
 
     public string Tipo { get; set; } = string.Empty;
     public string Estado { get; set; } = Pendiente;
@@ -372,6 +375,8 @@ public sealed class ConsultasIaTareaDto
     public ArticuloLoteRequest? Precios { get; set; }
     /// <summary>Alta de artículos: lo que se va a crear, tal como se mostró.</summary>
     public List<ConsultasIaAltaArticuloDto>? Altas { get; set; }
+    /// <summary>Alta de clientes (planilla): lo que se va a crear, tal como se mostró. El código se asigna al grabar.</summary>
+    public List<ConsultasIaAltaClienteDto>? Clientes { get; set; }
     /// <summary>Qué pasó al confirmar (o por qué falló).</summary>
     public string? Resultado { get; set; }
     public DateTime? FechaHecha { get; set; }
@@ -397,4 +402,25 @@ public sealed class ConsultasIaAltaArticuloDto
     /// <summary>Rubro o unidad que no existen y se crean al grabar (se avisa en la vista previa).</summary>
     public bool RubroNuevo { get; set; }
     public bool UnidadNueva { get; set; }
+}
+
+/// <summary>Un cliente nuevo propuesto por el Asistente IA desde una planilla (2026-12-15). Ya validado con las reglas de la ficha.</summary>
+public sealed class ConsultasIaAltaClienteDto
+{
+    public string RazonSocial { get; set; } = string.Empty;
+    public string DocumentoTipoCodigo { get; set; } = string.Empty;
+    public string NumeroDocumento { get; set; } = string.Empty;
+    public string Calle { get; set; } = string.Empty;
+    public string Numero { get; set; } = string.Empty;
+    public string Localidad { get; set; } = string.Empty;
+    public string CodigoPostal { get; set; } = string.Empty;
+    public string ProvinciaCodigo { get; set; } = string.Empty;
+    public string ProvinciaDescripcion { get; set; } = string.Empty;
+    public string IvaCodigo { get; set; } = string.Empty;
+    public string IvaDescripcion { get; set; } = string.Empty;
+    public string Telefono { get; set; } = string.Empty;
+    public string Mail { get; set; } = string.Empty;
+    public string Contacto { get; set; } = string.Empty;
+    /// <summary>La dirección o la condición de IVA se completaron con el padrón de ARCA.</summary>
+    public bool DesdeArca { get; set; }
 }

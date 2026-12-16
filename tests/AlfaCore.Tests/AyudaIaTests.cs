@@ -90,6 +90,28 @@ public sealed class AyudaIaTests
     }
 
     [Fact]
+    public async Task EnLaBurbujaUnSaludoSeContestaSinManualYSinBuscarRespuesta()
+    {
+        var h=new Handler();h.Primeras.Enqueue("""{"ids":[],"charla":"¡Hola! Contame qué querés hacer."}""");var f=new Fixture(h);
+        var respuesta=await f.Service.PreguntarConClaveAsync("hola","cobranzas",[],"clave","modelo",default,breve:true);
+        Assert.Empty(respuesta.Fuentes);Assert.Equal("¡Hola! Contame qué querés hacer.",respuesta.Texto);
+        Assert.Equal(1,h.Llamadas);Assert.Equal(1,f.Consumos);
+    }
+
+    [Fact]
+    public async Task EnLaBurbujaElArticuloQueEligeLaIaVaPrimeroAunqueNoCompartaPalabras()
+    {
+        var tema=AyudaManuales.Temas[^1];var articulo=AyudaManuales.Obtener(tema.Clave).Articulos[0];
+        var id=tema.Clave+"/"+articulo.Id;
+        var h=new Handler();h.Primeras.Enqueue(JsonSerializer.Serialize(new {ids=new[]{id,"no/existe"},charla=(string?)null}));var f=new Fixture(h);
+        var respuesta=await f.Service.PreguntarConClaveAsync("zzzzsincoincidencias","cobranzas",[],"clave","modelo",default,breve:true);
+        Assert.Equal(id,Assert.Single(respuesta.Fuentes).Id);
+        Assert.Equal(2,h.Llamadas);Assert.Equal(2,f.Consumos);
+        // El buscador recibe el índice de todos los manuales.
+        Assert.Contains(id,h.Pedidos[0]);
+    }
+
+    [Fact]
     public async Task SinDocumentacionNoLlamaAlProveedorYSinLoginNoPermiteConsulta()
     {
         var h=new Handler();var f=new Fixture(h);
@@ -145,11 +167,16 @@ public sealed class AyudaIaTests
     private sealed class Handler:HttpMessageHandler
     {
         public string? Payload;public int Llamadas;public HttpStatusCode Estado=HttpStatusCode.OK;public Action? AntesDeResponder;
-        public bool EsperarCancelacion;public TaskCompletionSource Iniciada=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool EsperarCancelacion;public Queue<string> Primeras=new();public List<string> Pedidos=[];public TaskCompletionSource Iniciada=new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             Llamadas++;Payload=await request.Content!.ReadAsStringAsync(ct);Iniciada.TrySetResult();
             if(EsperarCancelacion)await Task.Delay(Timeout.Infinite,ct);
+            Pedidos.Add(Payload);
+            // Respuestas fijas para las primeras llamadas (el buscador de la burbuja); después, la respuesta de ayuda.
+            if(Primeras.Count>0)
+                return new(Estado){Content=new StringContent(JsonSerializer.Serialize(new {model="modelo-ensayo",usage=new{prompt_tokens=50,completion_tokens=20},
+                    choices=new[]{new {finish_reason="stop",message=new {content=Primeras.Dequeue()}}}}),Encoding.UTF8,"application/json")};
             using var payload=JsonDocument.Parse(Payload);
             using var datos=JsonDocument.Parse(payload.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
             var id=datos.RootElement.GetProperty("documentos")[0].GetProperty("id").GetString();

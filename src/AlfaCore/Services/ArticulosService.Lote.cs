@@ -39,6 +39,20 @@ public sealed partial class ArticulosService
         => ExecuteLoggedAsync("AplicarLote", async token =>
         {
             ArgumentNullException.ThrowIfNull(request);
+            var accionPedida = (request.Accion ?? string.Empty).Trim().ToLowerInvariant();
+            var valores = new Dictionary<string, ArticuloLoteValor>(StringComparer.OrdinalIgnoreCase);
+            if (accionPedida == ArticuloLoteAcciones.Valores)
+            {
+                foreach (var v in request.Valores ?? [])
+                {
+                    var c = (v.Codigo ?? string.Empty).Trim();
+                    if (c.Length == 0 || (v.Costo is null && v.Precio is null)) continue;
+                    if (v.Costo < 0 || v.Precio < 0)
+                        throw new InvalidOperationException($"{c}: el costo y el precio no pueden ser negativos.");
+                    valores[c] = v;
+                }
+                request.Codigos = valores.Keys.ToList();
+            }
             var codigos = request.Codigos
                 .Select(c => (c ?? string.Empty).Trim())
                 .Where(c => c.Length > 0)
@@ -70,6 +84,10 @@ public sealed partial class ArticulosService
                         throw new InvalidOperationException("El porcentaje tiene que estar entre -99,99 y 1000.");
                     if (request.AplicarA is not (ArticuloLoteAumentoDestino.CostoYPrecios or ArticuloLoteAumentoDestino.Precios or ArticuloLoteAumentoDestino.Costo))
                         throw new InvalidOperationException("Elegi si el aumento va al costo, a los precios o a ambos.");
+                    break;
+                case ArticuloLoteAcciones.Valores:
+                    if (retail && valores.Values.Any(v => v.Precio is not null))
+                        throw new InvalidOperationException("En modo Retail los precios de venta salen de las listas de precios: desde Artículos solo se puede cambiar el costo. Usa Listas de precios.");
                     break;
                 case ArticuloLoteAcciones.Utilidad:
                     if (request.Utilidad < 0 || request.Utilidad > 10000)
@@ -151,6 +169,25 @@ public sealed partial class ArticulosService
                             }, tx, cancellationToken: token));
                             break;
                         }
+                        case ArticuloLoteAcciones.Valores:
+                        {
+                            var v = valores[codigo];
+                            var tocaCosto = v.Costo is not null && Math.Round(v.Costo.Value, 4) != Math.Round(art.Costo, 4);
+                            await cn.ExecuteAsync(new CommandDefinition($"""
+                                UPDATE dbo.V_MA_ARTICULOS
+                                SET COSTO = @Costo, PRECIO{claseVenta} = @Precio,
+                                    FhUltimoCosto = CASE WHEN @TocaCosto = 1 THEN GETDATE() ELSE FhUltimoCosto END,
+                                    DesdeTrigger = 0
+                                WHERE IDARTICULO = @IdArticulo;
+                                """, new
+                            {
+                                art.IdArticulo,
+                                TocaCosto = tocaCosto,
+                                Costo = v.Costo is { } costo ? Math.Round(costo, 4, MidpointRounding.AwayFromZero) : art.Costo,
+                                Precio = v.Precio is { } precio ? Math.Round(precio, 2, MidpointRounding.AwayFromZero) : art.PrecioClase(claseVenta)
+                            }, tx, cancellationToken: token));
+                            break;
+                        }
                         case ArticuloLoteAcciones.Utilidad:
                         {
                             if (art.Costo <= 0)
@@ -192,13 +229,13 @@ public sealed partial class ArticulosService
                             break;
                     }
                     resultado.Actualizados++;
-                    if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad)
+                    if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores)
                         cambiaronValor.Add(codigo);
                 }
             }
 
             // Aumento y utilidad cambian precios: con PreciosArticulosPorBorrador=SI van al borrador (el costo sí se graba).
-            if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad)
+            if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores)
             {
                 var retenido = await RetenerPreciosArticulosAsync(cn, tx, codigos, UsuarioQueGraba(), ProcesarAsync, token);
                 resultado.PreciosAlBorrador = retenido.AlBorrador;
@@ -249,6 +286,11 @@ public sealed partial class ArticulosService
         public decimal P8 { get; set; }
         public decimal TasaIva { get; set; }
         public bool Exento { get; set; }
+
+        public decimal PrecioClase(int clase) => clase switch
+        {
+            2 => P2, 3 => P3, 4 => P4, 5 => P5, 6 => P6, 7 => P7, 8 => P8, _ => P1
+        };
     }
 }
 

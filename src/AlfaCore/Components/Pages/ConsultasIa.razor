@@ -278,7 +278,7 @@
                                         }
                                         else
                                         {
-                                            <div class="cia-texto">@Markdown(m.Respuesta)</div>
+                                            <div class="cia-texto">@Markdown(ConsultasIaFuenteAyuda.SinMarca(m.Respuesta))</div>
                                             @foreach (var l in TablasDe(m))
                                             {
                                                 @Tabla(l)
@@ -410,12 +410,19 @@
                                 {
                                     <span class="cia-caja__ayuda" role="status">Pasando el audio a texto… después revisalo y tocá Enviar</span>
                                 }
+                                else if (_planilla is { } adjunta)
+                                {
+                                    <span class="cia-caja__ayuda cia-caja__planilla" role="status">
+                                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @adjunta.Nombre (@adjunta.Filas.Count.ToString("N0") filas) · decile qué hacer, por ejemplo «dame de alta estos clientes»
+                                        <button type="button" class="cia-caja__quitar" aria-label="Quitar la planilla" @onclick="() => _planilla = null"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                                    </span>
+                                }
                                 else
                                 {
                                     <span class="cia-caja__ayuda">Solo datos de esta base · importes netos de IVA · Ctrl+Enter para enviar · o tocá el micrófono y preguntá hablando</span>
                                 }
                                 <div class="cia-caja__acciones">
-                                    @if (_accionesDoc.Count > 0)
+                                    @if (_accionesDoc.Count > 0 || PuedePlanilla)
                                     {
                                         <div class="cia-adjuntar">
                                             <button type="button" class="cia-mic" disabled="@(BloqueaAdjuntar)" title="Adjuntar un archivo (comprobante, extracto, liquidación)"
@@ -426,6 +433,15 @@
                                             @if (_mostrarAdjuntar)
                                             {
                                                 <div class="cia-adjuntar__menu" role="menu" aria-label="Qué hacer con el archivo">
+                                                    @if (PuedePlanilla)
+                                                    {
+                                                        <label class="cia-adjuntar__opcion" role="menuitem">
+                                                            <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
+                                                            <span><strong>Planilla para cargar datos</strong><small>Un Excel con artículos, precios, clientes o proveedores: el asistente prepara la carga y vos la confirmás</small></span>
+                                                            <InputFile @key="@($"planilla-{_versionAdjunto}")" class="visually-hidden" accept="@ConsultasIaPlanilla.Acepta"
+                                                                       disabled="@(BloqueaAdjuntar)" OnChange="AdjuntarPlanillaAsync" />
+                                                        </label>
+                                                    }
                                                     @foreach (var a in _accionesDoc)
                                                     {
                                                         <label class="cia-adjuntar__opcion" role="menuitem">
@@ -457,7 +473,7 @@
                                             <span>Detener</span>
                                         }
                                     </button>
-                                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-arrow-right" Loading="@_ocupado" Disabled="@(string.IsNullOrWhiteSpace(_pregunta) || _grabando || _transcribiendo)" OnClick="_ => PreguntarAsync(null)">Enviar</AlfaButton>
+                                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-arrow-right" Loading="@_ocupado" Disabled="@((string.IsNullOrWhiteSpace(_pregunta) && _planilla is null) || _grabando || _transcribiendo)" OnClick="_ => PreguntarAsync(null)">Enviar</AlfaButton>
                                 </div>
                             </div>
                         </div>
@@ -562,6 +578,9 @@
         ? ["Ventas de este mes por vendedor", "¿Qué artículo me dejó más ganancia este mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"]
         : ["Ventas de este mes por vendedor", "¿Cuáles son los 10 artículos más vendidos del mes?", "¿A qué proveedores les debo?", "¿Qué clientes tienen deuda vencida a más de 90 días?"];
 
+    /// <summary>Conversación a abrir al entrar (la burbuja "Abrir en pantalla completa" sigue la misma charla).</summary>
+    [SupplyParameterFromQuery(Name = "conversacion")] public int? ConversacionInicial { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         UpdateHeader();
@@ -573,6 +592,8 @@
             await RecargarListasAsync();
             var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Asistente IA");
             if (acciones.Success) _accionesDoc = acciones.Value!.ToList();
+            if (ConversacionInicial is int inicial && _conversaciones.FirstOrDefault(c => c.IdConversacion == inicial) is { } conv)
+                await AbrirAsync(conv);
         }
         UpdateHeader();
     }
@@ -587,6 +608,27 @@
     private string _progresoDoc = string.Empty;
     private int _versionAdjunto;
     private bool BloqueaAdjuntar => _ocupado || _grabando || _transcribiendo || _procesandoDoc is not null;
+
+    // Planilla (2026-12-15): se lee acá y viaja con la próxima pregunta; la IA dice qué columna es cada dato.
+    private ConsultasIaPlanilla? _planilla;
+    private bool PuedePlanilla => _ctx?.Permisos.HaceTareas == true;
+
+    private async Task AdjuntarPlanillaAsync(InputFileChangeEventArgs e)
+    {
+        _mostrarAdjuntar = false; _feedback = null;
+        try
+        {
+            var f = e.File;
+            if (f.Size > ConsultasIaPlanilla.MaxBytes) throw new InvalidOperationException("La planilla es muy grande (máximo 10 MB).");
+            await using var s = f.OpenReadStream(ConsultasIaPlanilla.MaxBytes);
+            using var ms = new MemoryStream();
+            await s.CopyToAsync(ms);
+            _planilla = ConsultasIaPlanilla.Leer(f.Name, ms.ToArray());
+        }
+        catch (InvalidOperationException ex) { _feedback = AppUiMessage.Warning("No se pudo leer la planilla", ex.Message); }
+        catch (IOException) { _feedback = AppUiMessage.Warning("No se pudo leer la planilla", "Probá adjuntarla de nuevo."); }
+        finally { _versionAdjunto++; }
+    }
 
     private async Task AdjuntarAsync(ConsultasIaAccionDocumentoDto accion, InputFileChangeEventArgs e)
     {
@@ -739,14 +781,16 @@
     private async Task PreguntarAsync(string? sugerencia)
     {
         var texto = (sugerencia ?? _pregunta).Trim();
-        if (texto.Length == 0 || _ocupado || _grabando || _transcribiendo) return;
-        _ocupado = true; _pendiente = texto; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
+        var planilla = sugerencia is null ? _planilla : null;
+        if ((texto.Length == 0 && planilla is null) || _ocupado || _grabando || _transcribiendo) return;
+        _ocupado = true; _pendiente = planilla is null ? texto : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre}\n{texto}"; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
         StateHasChanged();
         try
         {
             int? proyecto = int.TryParse(_proyectoNueva, out var p) ? p : null;
-            var r = await UiOps.RunAsync(() => Service.PreguntarAsync(_actual?.IdConversacion, _actual is null ? proyecto : null, texto), "No se pudo hacer la consulta");
+            var r = await UiOps.RunAsync(() => Service.PreguntarAsync(_actual?.IdConversacion, _actual is null ? proyecto : null, texto, planilla), "No se pudo hacer la consulta");
             if (!r.Success) { _feedback = r.Feedback; _pregunta = texto; return; }
+            if (planilla is not null) _planilla = null;
             var res = r.Value!;
             _mensajes.Add(res.Mensaje);
             _conversaciones = (await Service.GetConversacionesAsync(_buscar)).ToList();
@@ -869,7 +913,7 @@
 
     private async Task CopiarAsync(ConsultasIaMensajeDto m)
     {
-        var sb = new System.Text.StringBuilder(m.Respuesta ?? string.Empty);
+        var sb = new System.Text.StringBuilder(ConsultasIaFuenteAyuda.SinMarca(m.Respuesta));
         foreach (var l in TablasDe(m))
         {
             sb.AppendLine().AppendLine().AppendLine(string.Join('\t', l.Columnas.Select(Etiqueta)));
@@ -1039,6 +1083,14 @@
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrABorradorPrecios">Ir al borrador de precios</AlfaButton>
                     }
+                    else if (t.Tipo == ConsultasIaTareaDto.TipoAltaClientes)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAClientes">Ver clientes</AlfaButton>
+                    }
+                    else if (t.Tipo == ConsultasIaTareaDto.TipoAltaProveedores)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAProveedores">Ver proveedores</AlfaButton>
+                    }
                     else
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAArticulos">Ver artículos</AlfaButton>
@@ -1083,6 +1135,8 @@
 
     private void IrABorradorPrecios() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaBorradorPrecios));
     private void IrAArticulos() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaTareasService.RutaArticulos));
+    private void IrAClientes() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaClientes));
+    private void IrAProveedores() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaProveedores));
 
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch

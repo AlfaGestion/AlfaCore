@@ -163,7 +163,7 @@
                     <h1>@(string.IsNullOrWhiteSpace(_detail.EmpresaProspecto) ? "Sin cliente asignado" : _detail.EmpresaProspecto)</h1>
                     @if (_detail.EsBorrador)
                     {
-                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => AbrirClienteDialogAsync()">Cambiar</AlfaButton>
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="_ => AbrirClienteDialogAsync()" data-ayuda="cotiz-cliente">Cambiar</AlfaButton>
                     }
                 </div>
 
@@ -456,7 +456,7 @@
                         @if (SinSeccion().Count == 0 && _detail.Secciones.Count == 0)
                         {
                             <AlfaEmptyState Title="Todavía no agregaste productos o servicios"
-                                            Message="Usá &quot;Agregar&quot; para sumar artículos, servicios o una línea libre."
+                                            Message="Usá «Agregar» para sumar artículos, servicios o una línea libre."
                                             ActionLabel="@(_detail.EsBorrador ? "Agregar" : null)" ActionIcon="bi bi-plus-lg"
                                             OnAction="_ => _showAddPanel = true" />
                         }

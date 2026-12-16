@@ -136,6 +136,8 @@ public static class AyudaManuales
         ("/articulos/etiquetas","archivos","Imprimir etiquetas de artículos y góndolas"),
         ("/articulos/configuracion","archivos","Configuración de artículos"),
         ("/articulos","archivos","Dar de alta un artículo"),
+        // Sólo para el camino y la guía de este artículo: la ayuda de la pantalla abre el de arriba.
+        ("/articulos","archivos","Cambiar el precio de un artículo"),
         ("/clientes","archivos","Dar de alta un cliente"),
         ("/proveedores","archivos","Dar de alta un proveedor"),
         ("/tecnicos","archivos","Dar de alta un técnico"),
@@ -198,7 +200,9 @@ public static class AyudaManuales
     internal static readonly IReadOnlyDictionary<string,string> PantallaPrincipal=new Dictionary<string,string>{
         ["tickets"]="/tickets",["crm"]="/crm",["conversaciones"]="/conversaciones",["compras"]="/compras",
         ["contabilidad"]="/contabilidad",["logistica"]="/carga-viajes",["calendario"]="/calendario",["informes"]="/informes",
-        ["caja"]="/caja-bancos",["ventas-modulo"]="/ventas-dashboard",["stock"]="/stock",["catalogos"]="/catalogo"};
+        ["caja"]="/caja-bancos",["ventas-modulo"]="/ventas-dashboard",["stock"]="/stock",["catalogos"]="/catalogo",
+        // "¿Cómo hago un presupuesto?" (2026-12-15): con el artículo del Asistente IA la guía entraba a su Configuración.
+        ["consultas-ia"]="/consultas-ia"};
     public static string TemaParaRuta(string ruta)=>Ubicar(ruta).Tema;
     /// <summary>Id del artículo de la pantalla (para abrir la ayuda directo ahí), o null.</summary>
     public static string? SeccionParaRuta(string ruta)=>Ubicar(ruta).Articulo is { } titulo ? IdArticulo(titulo) : null;

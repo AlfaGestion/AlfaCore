@@ -964,7 +964,12 @@ else
 
 @if (AppUserSession.IsAuthenticated && !_isInitializing)
 {
-    <AyudaContextualDialog Open="_ayudaGlobalAbierta" Tema="@AlfaCore.Services.AyudaManuales.TemaParaRuta(Nav.Uri)" SeccionInicial="@AlfaCore.Services.AyudaManuales.SeccionParaRuta(Nav.Uri)" OnClose="()=>_ayudaGlobalAbierta=false" @key="(SessionSvc.GetActiveSession()?.Id, AppUserSession.CurrentUser?.UserName)" />
+    <AyudaContextualDialog Open="_ayudaGlobalAbierta" Tema="@(_ayudaTemaElegido ?? AlfaCore.Services.AyudaManuales.TemaParaRuta(Nav.Uri))" SeccionInicial="@(_ayudaTemaElegido is null ? AlfaCore.Services.AyudaManuales.SeccionParaRuta(Nav.Uri) : _ayudaSeccionElegida)" OnClose="CerrarAyudaGlobal" @key="(SessionSvc.GetActiveSession()?.Id, AppUserSession.CurrentUser?.UserName)" />
+    @if (!IsDirectMode && !AppUserSession.RequiresInternalLogin)
+    {
+        @* Clave distinta de la del diálogo de ayuda (hermanos con la misma @key cortan el circuito). *@
+        <AsistenteBurbuja OnVerManual="AbrirAyudaEnArticulo" @key='("asistente", SessionSvc.GetActiveSession()?.Id, AppUserSession.CurrentUser?.UserName)' />
+    }
     <ComprobanteVerHost />
 }
 
@@ -1855,7 +1860,15 @@ else
     };
 
     private bool _ayudaGlobalAbierta;
-    private void AbrirAyudaGlobal() => _ayudaGlobalAbierta=true;
+    private void AbrirAyudaGlobal() { _ayudaTemaElegido=null;_ayudaSeccionElegida=null;_ayudaGlobalAbierta=true; }
+    // Asistente Alfa: "Ver en el manual" abre la ayuda en el artículo que respaldó la respuesta.
+    private string? _ayudaTemaElegido;
+    private string? _ayudaSeccionElegida;
+    private void AbrirAyudaEnArticulo(AlfaCore.Services.AyudaFuente fuente)
+    {
+        _ayudaTemaElegido=fuente.Tema;_ayudaSeccionElegida=fuente.Articulo;_ayudaGlobalAbierta=true;
+    }
+    private void CerrarAyudaGlobal() { _ayudaGlobalAbierta=false;_ayudaTemaElegido=null;_ayudaSeccionElegida=null; }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {

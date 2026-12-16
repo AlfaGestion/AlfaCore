@@ -7096,7 +7096,7 @@
                 </div>
             </div>
 
-            <div class="pos-topbar__document" aria-label="Comprobante a utilizar">
+            <div class="pos-topbar__document" aria-label="Comprobante a utilizar" data-ayuda="pos-comprobante">
                 <span class="pos-topbar__document-label">Comprobante:</span>
                 <div class="pos-topbar__quick-documents">
                     @foreach (var acceso in ComprobantesRapidosDisponibles())
@@ -7148,7 +7148,7 @@
 
             <div class="pos-topbar__actions">
                 <div class="pos-topbar__menu">
-                    <button type="button" class="pos-topbar__ghost" @onclick="TogglePosMenu" aria-label="Abrir menú del punto de venta" title="Menú POS">
+                    <button type="button" class="pos-topbar__ghost" @onclick="TogglePosMenu" data-ayuda="pos-menu" aria-label="Abrir menú del punto de venta" title="Menú POS">
                         <i class="bi bi-list"></i>
                     </button>
 
@@ -7291,7 +7291,7 @@
             <section class="pos-loading" style="padding-top:0.75rem;">
                 <div class="pos-charge-modal__feedback">
                     <span>No hay un turno abierto para la caja @_idCajaActual de este punto de venta. Abrí la caja para poder cobrar.</span>
-                    <button type="button" class="btn btn--primary btn--sm" @onclick="AbrirModalApertura">Abrir caja</button>
+                    <button type="button" class="btn btn--primary btn--sm" @onclick="AbrirModalApertura" data-ayuda="pos-abrir-caja">Abrir caja</button>
                 </div>
             </section>
         }
@@ -7564,7 +7564,7 @@
                     </div>
 
                     <div class="pos-sidebar__client">
-                            <button type="button" class="pos-sidebar__client-btn" @onclick="() => _showClienteModal = true" title="Consultar cliente">
+                            <button type="button" class="pos-sidebar__client-btn" data-ayuda="pos-cliente" @onclick="() => _showClienteModal = true" title="Consultar cliente">
                             <i class="bi bi-person-circle"></i>
                             @if (!string.IsNullOrEmpty(_cuentaClienteNombre))
                             {
@@ -7588,14 +7588,14 @@
                     <div class="pos-sidebar__footer">
                         @if (_pedidoContexto is not null && !EsCierrePedido)
                         {
-                            <button type="button" class="pos-charge" @onclick="GuardarPedidoDesdeCarritoAsync" disabled="@(!_cartItems.Any())">
+                            <button type="button" class="pos-charge" data-ayuda="pos-comanda" @onclick="GuardarPedidoDesdeCarritoAsync" disabled="@(!_cartItems.Any())">
                                 <i class="bi @(EsPedidoSalon ? "bi-send" : "bi-journal-check") pos-charge__icon"></i>
                                 <span class="pos-charge__label">@(EsPedidoSalon ? "Enviar comanda" : "Guardar pedido")</span>
                             </button>
                         }
                         else
                         {
-                            <button type="button" class="pos-charge" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
+                            <button type="button" class="pos-charge" data-ayuda="pos-cobrar" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
                                 <i class="bi @(EsRemitoONotaPedido ? "bi-file-earmark-text" : "bi-cash-stack") pos-charge__icon"></i>
                                 <span class="pos-charge__label">@(EsRemitoONotaPedido ? "Generar" : "Cobrar")</span>
                             </button>
@@ -7792,7 +7792,7 @@
                     }
                     else
                     {
-                        <section class="pos-grid @(_vista.ColumnasArticulos > 0 ? "pos-grid--fija" : null)" style="@(_vista.ColumnasArticulos > 0 ? $"--pos-col-articulos: {_vista.ColumnasArticulos};" : null)" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
+                        <section data-ayuda="pos-catalogo" class="pos-grid @(_vista.ColumnasArticulos > 0 ? "pos-grid--fija" : null)" style="@(_vista.ColumnasArticulos > 0 ? $"--pos-col-articulos: {_vista.ColumnasArticulos};" : null)" @ref="_catalogGridRef" @onscroll="OnCatalogScrolledAsync">
                         @foreach (var celda in CeldasArticulos())
                         {
                             var posicion = celda.Posicion;
