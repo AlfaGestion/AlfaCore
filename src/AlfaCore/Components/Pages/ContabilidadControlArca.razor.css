@@ -77,3 +77,5 @@
 .ca-trib .ca-input { width: 130px; height: 28px; text-align: right; }
 .ca-trib__atajos { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .ca-trib__atajos button { padding: 2px 8px; font-size: 11px; border-radius: 999px; border: 1px solid var(--alfa-border-default); background: transparent; color: var(--alfa-text-primary); cursor: pointer; }
+.ca-perc { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--alfa-text-secondary); }
+.ca-perc label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }

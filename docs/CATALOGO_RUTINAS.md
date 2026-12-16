@@ -1643,3 +1643,11 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: genera el cierre de caja completo en Excel y lo adjunta a envíos de email.
 - Datos que usa: `ICierreCajaService`, `IConfiguracionGeneralService`, `IAppEventService`, ClosedXML.
 - Observaciones: conserva filtros y totales sin paginación; WhatsApp reutiliza `IConversacionesService.UploadAttachmentAsync` desde la pantalla.
+
+### ControlArcaPercepciones
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ControlArcaPercepciones.cs`
+- Propósito: lee los archivos de Mis Retenciones (IVA) y percepciones de ARBA (IIBB) y reparte los Otros tributos de cada comprobante de Mis Comprobantes.
+- Datos que usa: solo los archivos subidos; no consulta ni graba la base.
+- Observaciones: `Cruzar` completa solo cuando lo informado cierra con el total; cada agente rellena distinto punto de venta y número, se reconocen con cualquier relleno de ceros.

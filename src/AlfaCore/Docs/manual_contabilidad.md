@@ -192,6 +192,12 @@ En **Gestión contable → Control ARCA** se controla lo cargado en el sistema c
 5. La cuenta de compras o ventas del asiento sale, en este orden: la **cuenta de la ficha** del proveedor o cliente; si no tiene, la de su **motivo de compra o venta**; y si tampoco, la **elegida en la importación**. Antes de importar, cada comprobante muestra la cuenta y de dónde sale, y el resultado lo repite.
 6. ARCA informa un solo importe de **Otros tributos**. Para cada comprobante que lo tenga, indicá mirando la factura cuánto es **percepción de IVA** y cuánto **de Ingresos Brutos** (o usá **Todo IVA**, **Todo IIBB** o **No es percepción**). El resto va al costo como no gravado. Los que queden sin indicar no se importan.
 
+   Para no hacerlo a mano, en ese mismo cuadro podés subir los archivos de percepciones (uno o varios, Excel o CSV):
+   - **Mis Retenciones** (ARCA, impuestos 216 y 767, percepciones): trae las percepciones de **IVA**.
+   - **Percepciones de ARBA** del mismo CUIT: trae las de **Ingresos Brutos** de provincia de Buenos Aires.
+
+   Se completan solos los comprobantes en los que lo informado coincide con los Otros tributos. Si es menos, se muestra cuánto falta y podés **usar lo informado (el resto al costo)**; si es más, se avisa y no se completa nada. Lo que escribiste a mano no se pisa. Las percepciones de otras provincias no están en el archivo de ARBA: revisá la factura y cargalas antes de mandar el resto al costo.
+
 Sobre el resultado podés **buscar** (nombre, CUIT, número, importe u observación), filtrar por tipo, letra, fechas y estado, y **ordenar** tocando el título de cada columna. [[bi:x-circle]] **Limpiar** quita la búsqueda y los filtros.
 
 [[bi:clock-history]] **Historial** muestra los controles anteriores. [[bi:file-earmark-excel]] **Excel** descarga el resultado. [[bi:arrow-left]] **Volver al paquete** regresa al Paquete para el estudio si llegaste desde ahí.
