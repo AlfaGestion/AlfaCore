@@ -22,7 +22,7 @@
     {
         <button type="button" class="asis-pestana no-print" @onclick="Mostrar" title="Mostrar el Asistente Alfa" aria-label="Mostrar el Asistente Alfa">
             <i class="bi bi-chevron-left" aria-hidden="true"></i>
-            @Icono(24)
+            <AlfiMascota Tam="28" />
         </button>
     }
     <div class="asis no-print" @ref="_raiz" hidden="@_oculta">
@@ -36,10 +36,10 @@
                             <i class="bi bi-chevron-left" aria-hidden="true"></i>
                         </button>
                     }
-                    <span class="asis-panel__avatar" aria-hidden="true">@Icono(20)</span>
+                    <span class="asis-panel__avatar" aria-hidden="true"><AlfiMascota Tam="28" Estado="@(_pensando ? "pensando" : "")" /></span>
                     <span class="asis-panel__titulo">
-                        <strong>Asistente Alfa</strong>
-                        <small>@(_ia is null ? "Te ayudo con los manuales de AlfaCore" : "Te ayudo a usar el sistema y hago tareas por vos")</small>
+                        <strong>@AlfiMascota.Nombre</strong>
+                        <small><span class="asis-en-linea" aria-hidden="true"></span>Tu asistente de AlfaCore</small>
                     </span>
                     @if (_ia is not null)
                     {
@@ -47,7 +47,7 @@
                             <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
                         </button>
                     }
-                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Llevar al costado (tocá el robot del borde para traerlo)">
+                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Llevar al costado (tocá a Alfa en el borde para traerlo)">
                         <i class="bi bi-eye-slash" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="asis-icono-btn" @onclick="Cerrar" aria-label="Minimizar el asistente" title="Minimizar">
@@ -94,8 +94,9 @@
                         else if (!MostrarRecorrido)
                         {
                             @* Ya usa el sistema (2026-12-16): sin primeros pasos ni rubro; lo útil de esta pantalla. *@
-                            <div class="asis-msg asis-msg--asistente">
-                                <p>¡Hola, @Nombre! ¿En qué te ayudo? Preguntame lo que necesites del sistema@(_ia is not null ? " o pedime una tarea" : ""): busco en los manuales y, si querés, te llevo de la mano hasta el botón.</p>
+                            <div class="asis-hola">
+                                <h2>¡Hola, @Nombre! ¿En qué te ayudo hoy?</h2>
+                                <p>Preguntame lo que necesites del sistema@(_ia is not null ? " o pedime una tarea" : ""): busco en los manuales y, si querés, te llevo hasta el botón.</p>
                             </div>
                             @if (TipsDePantalla.Count > 0)
                             {
@@ -152,39 +153,86 @@
                         }
                         else if (Recorrido is { } recorrido)
                         {
+                            @* Recorrido (2026-12-16, diseño de Alfi): un solo "próximo paso" destacado; lo demás, a un toque. *@
                             var tareas = TareasDisponibles;
                             var pendientes = TareasPendientes;
                             var hechas = tareas.Count - pendientes.Count;
-                            <h3 class="asis-seccion-titulo">Tu recorrido · @recorrido.Nombre
-                                @if (hechas > 0) { <small>· hiciste @hechas de @tareas.Count</small> }
-                            </h3>
-                            @if (tareas.Count > 0)
-                            {
-                                <div class="asis-avance" aria-hidden="true"><span style="width:@(100 * hechas / tareas.Count)%"></span></div>
-                            }
-                            @if (pendientes.Count == 0 && tareas.Count > 0)
-                            {
-                                <div class="asis-msg asis-msg--asistente"><p>¡Terminaste tu recorrido, @Nombre! Ahora preguntame lo que necesites.</p></div>
-                            }
-                            @for (var i = 0; i < pendientes.Count; i++)
-                            {
-                                var t = pendientes[i];
-                                var primera = i == 0;
-                                var antes = Previa(t.Tarea);
-                                <div class="asis-paso @(primera ? "asis-paso--sugerido" : null) @(antes is null ? null : "asis-paso--espera")">
-                                    <button type="button" class="asis-paso__abrir" disabled="@(antes is not null)" @onclick="() => EmpezarTareaAsync(t)">
-                                        <span class="asis-paso__texto">
-                                            <strong>@t.Tarea.Titulo</strong>
-                                            <small>@(antes is not null ? $"Primero: «{antes.Titulo}»" : primera ? "Te sugiero empezar por acá" : DuracionDe(t.Guia))</small>
-                                        </span>
-                                        <span class="asis-paso__ir">Empezar</span>
-                                    </button>
-                                    <button type="button" class="asis-paso__listo" @onclick="() => MarcarHechoAsync(t.Tarea.Clave)"
-                                            title="Ya lo hice: sacarlo de la lista" aria-label="Ya hice «@t.Tarea.Titulo»: sacarlo de la lista">
-                                        <i class="bi bi-check-lg" aria-hidden="true"></i>
-                                    </button>
+                            <div class="asis-hola">
+                                <h2>¡Hola, @Nombre! ¿En qué te ayudo hoy?</h2>
+                                <p>Te acompaño mientras aprendés a usar AlfaCore.</p>
+                            </div>
+                            <section class="asis-recorrido" aria-label="Tu recorrido">
+                                <div class="asis-recorrido__cab">
+                                    <span>Tu recorrido · @recorrido.Nombre</span>
+                                    @if (tareas.Count > 0) { <strong>@hechas de @tareas.Count</strong> }
                                 </div>
-                            }
+                                @if (tareas.Count > 0)
+                                {
+                                    <div class="asis-avance" aria-hidden="true"><span style="width:@(100 * hechas / tareas.Count)%"></span></div>
+                                }
+                                @if (pendientes.Count == 0 && tareas.Count > 0)
+                                {
+                                    <div class="asis-recorrido__fin"><AlfiMascota Tam="32" Estado="festejo" /><p>¡Terminaste tu recorrido, @Nombre! Ahora preguntame lo que necesites.</p></div>
+                                }
+                                else if (pendientes.Count > 0)
+                                {
+                                    var t = pendientes[0];
+                                    var antes = Previa(t.Tarea);
+                                    var numero = tareas.ToList().IndexOf(t) + 1;
+                                    <div class="asis-proximo @(antes is null ? null : "asis-proximo--espera")">
+                                        <span class="asis-proximo__num" aria-hidden="true">@numero</span>
+                                        <span class="asis-proximo__texto">
+                                            <strong>@t.Tarea.Titulo</strong>
+                                            <small>@(antes is not null ? $"Primero: «{antes.Titulo}»" : $"Próximo paso · {DuracionDe(t.Guia)}")</small>
+                                        </span>
+                                        <button type="button" class="asis-btn asis-btn--primario" disabled="@(antes is not null)" @onclick="() => EmpezarTareaAsync(t)">Empezar</button>
+                                    </div>
+                                    <div class="asis-recorrido__links">
+                                        <button type="button" class="asis-link" @onclick="() => MarcarHechoAsync(t.Tarea.Clave)" aria-label="Ya hice «@t.Tarea.Titulo»: pasar al siguiente">Ya lo hice</button>
+                                        @if (pendientes.Count > 1)
+                                        {
+                                            <button type="button" class="asis-link" aria-expanded="@(_verSiguientes ? "true" : "false")" @onclick="() => _verSiguientes = !_verSiguientes">
+                                                @(_verSiguientes ? "Ocultar lo que sigue" : $"Ver lo que sigue ({pendientes.Count - 1})")
+                                            </button>
+                                        }
+                                    </div>
+                                    @if (_verSiguientes)
+                                    {
+                                        @foreach (var otra in pendientes.Skip(1))
+                                        {
+                                            var previa = Previa(otra.Tarea);
+                                            <div class="asis-paso @(previa is null ? null : "asis-paso--espera")">
+                                                <button type="button" class="asis-paso__abrir" disabled="@(previa is not null)" @onclick="() => EmpezarTareaAsync(otra)">
+                                                    <span class="asis-paso__texto">
+                                                        <strong>@otra.Tarea.Titulo</strong>
+                                                        <small>@(previa is not null ? $"Primero: «{previa.Titulo}»" : DuracionDe(otra.Guia))</small>
+                                                    </span>
+                                                    <span class="asis-paso__ir">Empezar</span>
+                                                </button>
+                                                <button type="button" class="asis-paso__listo" @onclick="() => MarcarHechoAsync(otra.Tarea.Clave)"
+                                                        title="Ya lo hice: sacarlo de la lista" aria-label="Ya hice «@otra.Tarea.Titulo»: sacarlo de la lista">
+                                                    <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                                </button>
+                                            </div>
+                                        }
+                                    }
+                                }
+                                @if (hechas > 0)
+                                {
+                                    <button type="button" class="asis-recorrido__hechos" aria-expanded="@(_verHechos ? "true" : "false")" @onclick="() => _verHechos = !_verHechos">
+                                        <i class="bi bi-check-lg" aria-hidden="true"></i> @(_verHechos ? "Ocultar lo que ya hiciste" : hechas == 1 ? "Ver el paso que ya hiciste" : $"Ver los {hechas} pasos que ya hiciste")
+                                    </button>
+                                    @if (_verHechos)
+                                    {
+                                        <ul class="asis-recorrido__lista">
+                                            @foreach (var h in tareas.Where(x => Hecha(x.Tarea)))
+                                            {
+                                                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i> @h.Tarea.Titulo</li>
+                                            }
+                                        </ul>
+                                    }
+                                }
+                            </section>
                             <button type="button" class="asis-link" @onclick="CambiarRubroAsync">¿No es tu rubro? Cambialo</button>
                         }
                         else if (_info is null && !_sinRubro)
@@ -205,6 +253,21 @@
                                 {
                                     <button type="button" class="asis-chip" @onclick="() => PreguntarAsync(s)">@s</button>
                                 }
+                            </div>
+                        }
+                        @if (_ia is null && _ofrecerModuloIa)
+                        {
+                            <button type="button" class="asis-ia-tarjeta" @onclick="IrAlModuloIa">
+                                <AlfiMascota Tam="34" />
+                                <span><strong>@AlfiMascota.Nombre IA hace tareas por vos</strong><small>Cargo artículos, precios, clientes o proveedores. Vos solo revisás.</small></span>
+                                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                            </button>
+                        }
+                        else if (_ia?.Permisos.HaceTareas == true)
+                        {
+                            <div class="asis-ia-tarjeta asis-ia-tarjeta--info">
+                                <AlfiMascota Tam="34" />
+                                <span><strong>Pedime una tarea</strong><small>Adjuntá un Excel con el clip y cargo artículos, precios, clientes o proveedores. Vos solo revisás.</small></span>
                             </div>
                         }
                         @if (!MostrarRecorrido && !PreguntarExperiencia)
@@ -230,16 +293,16 @@
                                     }
                                     @if (m.Fuente is { } fuente)
                                     {
-                                        <div class="asis-msg__acciones">
+                                        <div class="asis-msg__acciones asis-msg__acciones--columna">
                                             @if (m.Guia is { } g)
                                             {
-                                                <button type="button" class="asis-btn asis-btn--primario" @onclick="() => GuiarAsync(g)"><i class="bi bi-hand-index" aria-hidden="true"></i> Guiame</button>
+                                                <button type="button" class="asis-btn asis-btn--primario asis-btn--ancho" @onclick="() => GuiarAsync(g)"><i class="bi bi-stars" aria-hidden="true"></i> Llevame a la pantalla</button>
                                             }
                                             @if (ContenidoArticulo(fuente) is not null)
                                             {
-                                                <button type="button" class="asis-btn" @onclick="() => m.PasosAbiertos = !m.PasosAbiertos">@(m.PasosAbiertos ? "Ocultar los pasos" : "Ver los pasos")</button>
+                                                <button type="button" class="asis-btn asis-btn--ancho" @onclick="() => m.PasosAbiertos = !m.PasosAbiertos">@(m.PasosAbiertos ? "Ocultar los pasos" : "Ver los pasos acá")</button>
                                             }
-                                            <button type="button" class="asis-btn" @onclick="() => VerManual(fuente.Tema, fuente.Articulo)">Ver en el manual</button>
+                                            <button type="button" class="asis-btn asis-btn--ancho" @onclick="() => VerManual(fuente.Tema, fuente.Articulo)">Ver el manual completo</button>
                                         </div>
                                         @if (m.PasosAbiertos && ContenidoArticulo(fuente) is { } contenido)
                                         {
@@ -248,8 +311,8 @@
                                         @if (m.Sirvio is null)
                                         {
                                             <div class="asis-sirvio">¿Te sirvió?
-                                                <button type="button" @onclick="() => m.Sirvio = true">Sí</button>
-                                                <button type="button" @onclick="() => NoSirvio(m)">No</button>
+                                                <button type="button" @onclick="() => m.Sirvio = true" aria-label="Sí, me sirvió" title="Sí"><i class="bi bi-hand-thumbs-up" aria-hidden="true"></i></button>
+                                                <button type="button" @onclick="() => NoSirvio(m)" aria-label="No me sirvió" title="No"><i class="bi bi-hand-thumbs-down" aria-hidden="true"></i></button>
                                             </div>
                                         }
                                     }
@@ -323,10 +386,6 @@
                             <i class="bi bi-send" aria-hidden="true"></i>
                         </button>
                     </form>
-                    @if (_ia is null && _ofrecerModuloIa)
-                    {
-                        <button type="button" class="asis-soporte-link" @onclick="IrAlModuloIa">¿Querés que haga tareas por vos, como cargar artículos, precios, clientes o proveedores? Conocé el Asistente IA</button>
-                    }
                     <button type="button" class="asis-soporte-link" @onclick="HablarConSoporteAsync">Prefiero hablar con una persona de soporte</button>
                 </footer>
             </section>
@@ -338,42 +397,53 @@
         }
         else if (_mostrarAviso && PreguntarExperiencia)
         {
-            <div class="asis-aviso asis-aviso--tip" role="status">
-                <button type="button" class="asis-aviso__cerrar" @onclick="DescartarAvisoAsync" aria-label="Cerrar" title="Ahora no"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                <strong>¡Hola, @Nombre!</strong> Soy Alfa, tu asistente. ¿Es tu primera vez en AlfaCore?
-                <div class="asis-msg__acciones">
-                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ResponderExperienciaAsync(true)">Sí, es mi primera vez</button>
-                    <button type="button" class="asis-btn" @onclick="() => ResponderExperienciaAsync(false)">No, ya lo uso</button>
+            @* Avisos (2026-12-16, diseño de Alfi): habla en primera persona y trae una acción concreta. *@
+            <div class="asis-aviso" role="status">
+                <span class="asis-aviso__avatar" aria-hidden="true"><AlfiMascota Tam="28" /></span>
+                <div class="asis-aviso__cuerpo">
+                    <strong class="asis-aviso__titulo">¡Hola, @Nombre! Soy @AlfiMascota.Nombre</strong>
+                    <p>¿Es tu primera vez en AlfaCore?</p>
+                    <div class="asis-msg__acciones">
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ResponderExperienciaAsync(true)">Sí, es mi primera vez</button>
+                        <button type="button" class="asis-btn" @onclick="() => ResponderExperienciaAsync(false)">No, ya lo uso</button>
+                    </div>
                 </div>
+                <button type="button" class="asis-aviso__cerrar" @onclick="DescartarAvisoAsync" aria-label="Cerrar" title="Ahora no"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
             </div>
         }
         else if (_mostrarAviso)
         {
             <div class="asis-aviso" role="status">
-                <strong>¡Hola, @Nombre!</strong> Soy Alfa, tu asistente. Si es tu primera vez, te muestro cómo empezar.
-                <div class="asis-msg__acciones">
-                    <button type="button" class="asis-btn asis-btn--primario" @onclick="AbrirAsync">Empezar</button>
-                    <button type="button" class="asis-btn" @onclick="DescartarAvisoAsync">Ahora no</button>
+                <span class="asis-aviso__avatar" aria-hidden="true"><AlfiMascota Tam="28" /></span>
+                <div class="asis-aviso__cuerpo">
+                    <strong class="asis-aviso__titulo">¡Hola, @Nombre! Soy @AlfiMascota.Nombre</strong>
+                    <p>Si es tu primera vez, te muestro cómo empezar.</p>
+                    <div class="asis-msg__acciones">
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="AbrirAsync">Empezar</button>
+                        <button type="button" class="asis-btn" @onclick="DescartarAvisoAsync">Ahora no</button>
+                    </div>
                 </div>
             </div>
         }
         else if (_tip is { } tip)
         {
             @* "¿Sabías que…?" (2026-12-16): una notificación chica; si abre el chat, se cierra. *@
-            <div class="asis-aviso asis-aviso--tip" role="status">
-                <button type="button" class="asis-aviso__cerrar" @onclick="DescartarTip" aria-label="Cerrar" title="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                <span class="asis-aviso__marca"><i class="bi bi-lightbulb" aria-hidden="true"></i> Un dato</span>
-                <p>@tip.Texto</p>
-                <div class="asis-msg__acciones">
-                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ContarTipAsync(tip)">Contame más</button>
-                    <button type="button" class="asis-btn" @onclick="DescartarTip">No, gracias</button>
+            <div class="asis-aviso" role="status">
+                <span class="asis-aviso__avatar" aria-hidden="true"><AlfiMascota Tam="28" /></span>
+                <div class="asis-aviso__cuerpo">
+                    <strong class="asis-aviso__titulo">¡Hola! Soy @AlfiMascota.Nombre</strong>
+                    <p>@tip.Texto</p>
+                    <div class="asis-msg__acciones">
+                        <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ContarTipAsync(tip)">Mostrame</button>
+                        <button type="button" class="asis-btn" @onclick="DescartarTip">Ahora no</button>
+                    </div>
                 </div>
             </div>
         }
         <button type="button" class="asis-burbuja" @onclick="AlternarAsync"
                 aria-label="@(_abierto ? "Minimizar el Asistente Alfa" : "Abrir el Asistente Alfa")"
                 title="Asistente Alfa · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
-            @Icono(28)
+            <AlfiMascota Tam="36" />
             @if (!_abierto && (_mostrarAviso || _tip is not null)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
         <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
@@ -451,6 +521,7 @@
     private readonly HashSet<string> _tipsVistos = [];
     private string _tipFecha = "";
     private bool _verRecorrido;
+    private bool _verSiguientes, _verHechos;
     private string _experiencia = "";
     private const string ExperienciaNuevo = "nuevo", ExperienciaUsa = "usa";
 
@@ -755,18 +826,6 @@
         }
     };
 
-    // Un robotito sonriente: el asistente (2026-12-14, reemplaza al globito de chat).
-    private static RenderFragment Icono(int tam) => __builder =>
-    {
-        <svg width="@tam" height="@tam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2.5v2.5"></path>
-            <circle cx="12" cy="2.2" r="1.2" fill="currentColor" stroke="none"></circle>
-            <rect x="3.5" y="5.5" width="17" height="14" rx="6"></rect>
-            <circle cx="9" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
-            <circle cx="15" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
-            <path d="M9.5 15.6c1.5 1 3.5 1 5 0"></path>
-        </svg>
-    };
 
     protected override async Task OnInitializedAsync()
     {

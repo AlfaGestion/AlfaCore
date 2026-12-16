@@ -1,6 +1,8 @@
 /* Asistente Alfa: burbuja de ayuda flotante (2026-12-11). Colores del tema AlfaDesign (claro y oscuro). */
 .asis {
     --asis-azul: var(--alfa-accent, #2f6fed);
+    /* Alfi (2026-12-16): la chispa violeta de la mascota, también para "Alfa IA". */
+    --asis-violeta: #8B5CF6;
     --asis-bottom: 24px;
     position: fixed;
     right: 24px;
@@ -21,8 +23,8 @@
 
 .asis-burbuja {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 58px; height: 58px; border: 0; border-radius: 50%;
-    background: var(--asis-azul); color: var(--alfa-on-accent, #fff);
+    width: 60px; height: 60px; border: 2px solid var(--asis-azul); border-radius: 50%;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--asis-azul);
     box-shadow: 0 8px 24px rgba(15, 23, 42, .28);
     position: relative; cursor: grab; touch-action: none; user-select: none;
     transition: transform .15s ease, box-shadow .15s ease;
@@ -50,7 +52,8 @@
     position: fixed; right: 0; bottom: 24px;
     display: inline-flex; align-items: center; justify-content: flex-start; gap: 2px;
     height: 44px; padding: 0 8px 0 10px; border: 0; border-radius: 22px 0 0 22px; cursor: pointer;
-    background: var(--alfa-accent, #2f6fed); color: var(--alfa-on-accent, #fff); opacity: .9;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-accent, #2f6fed); opacity: .95;
+    border: 2px solid var(--alfa-accent, #2f6fed); border-right: 0;
     box-shadow: 0 6px 18px rgba(15, 23, 42, .3); z-index: 30100;
     transition: padding .15s ease, opacity .15s ease;
 }
@@ -58,12 +61,21 @@
 .asis-pestana i { font-size: 12px; }
 
 .asis-aviso {
-    max-width: 280px; padding: 12px 14px; border-radius: 14px;
+    position: relative; display: flex; align-items: flex-start; gap: 12px;
+    max-width: 340px; padding: 14px 16px; border-radius: 16px;
     background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-text-primary, #111827);
     border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
     box-shadow: 0 10px 28px rgba(15, 23, 42, .18); font-size: 14px; line-height: 1.4;
 }
 .asis-aviso button { margin-top: 8px; }
+.asis-aviso__avatar {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--asis-azul) 20%, transparent);
+}
+.asis-aviso__cuerpo { flex: 1; min-width: 0; padding-right: 10px; }
+.asis-aviso__titulo { display: block; color: var(--asis-azul); font-size: 14px; font-weight: 600; }
+.asis-aviso__cuerpo p { margin: 3px 0 0; font-size: 15px; line-height: 1.4; }
+.asis-aviso--guia { display: block; }
 
 /* "¿Sabías que…?" (2026-12-16): notificación chica con un dato de la pantalla. */
 .asis-aviso--tip { position: relative; padding-right: 34px; }
@@ -101,8 +113,9 @@
 }
 .asis-panel__avatar {
     flex: none; display: inline-flex; align-items: center; justify-content: center;
-    width: 36px; height: 36px; border-radius: 50%; background: var(--asis-azul); color: var(--alfa-on-accent, #fff);
+    width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--asis-azul) 20%, transparent);
 }
+.asis-en-linea { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--alfa-success, #22c55e); vertical-align: 1px; }
 .asis-panel__titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .asis-panel__titulo strong { font-size: 15px; }
 .asis-panel__titulo small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
@@ -153,8 +166,18 @@
 .asis-msg p:last-child, .asis-msg ol:last-child, .asis-msg ul:last-child { margin-bottom: 0; }
 .asis-msg ol, .asis-msg ul { padding-left: 20px; margin: 4px 0 6px; }
 .asis-msg--usuario { align-self: flex-end; background: var(--asis-azul); color: var(--alfa-on-accent, #fff); border-bottom-right-radius: 4px; }
-.asis-msg--asistente { align-self: flex-start; background: var(--alfa-bg-row-alt, rgba(15, 23, 42, .05)); border-bottom-left-radius: 4px; }
+.asis-msg--asistente {
+    align-self: flex-start; position: relative; margin-left: 36px; max-width: calc(100% - 36px);
+    background: var(--alfa-bg-row-alt, rgba(15, 23, 42, .05)); border-top-left-radius: 4px;
+}
+/* Alfi al costado de cada respuesta (el mismo dibujo que AlfiMascota.razor). */
+.asis-msg--asistente::before {
+    content: ""; position: absolute; left: -36px; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    background: color-mix(in srgb, var(--asis-azul) 20%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M30 21 Q29.5 12.5 37 11' fill='none' stroke='%234C9EF8' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M42 2 Q43.3 7.7 49 9 Q43.3 10.3 42 16 Q40.7 10.3 35 9 Q40.7 7.7 42 2 Z' fill='%238B5CF6'/%3E%3Cpath d='M32 19 C47 19 57 31 58 45 C59 55 50 59 32 59 C14 59 5 55 6 45 C7 31 17 19 32 19 Z' fill='%234C9EF8'/%3E%3Cellipse cx='25' cy='39' rx='3.6' ry='5.4' fill='%230D1117'/%3E%3Cellipse cx='39' cy='39' rx='3.6' ry='5.4' fill='%230D1117'/%3E%3Cellipse cx='18.5' cy='48' rx='4.6' ry='2.7' fill='%23A6CEFF' opacity='.75'/%3E%3Cellipse cx='45.5' cy='48' rx='4.6' ry='2.7' fill='%23A6CEFF' opacity='.75'/%3E%3C/svg%3E") center / 20px no-repeat;
+}
 .asis-msg__acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.asis-msg__acciones--columna { flex-direction: column; margin-top: 10px; }
+.asis-btn--ancho { width: 100%; justify-content: center; padding: 9px 12px; }
 .asis-btn {
     display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
     font-size: 13px; font-weight: 600; border: 1px solid var(--alfa-border-default, rgba(15, 23, 42, .2));
@@ -166,7 +189,8 @@
 .asis-pasos-manual { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--alfa-border-default, rgba(15, 23, 42, .2)); font-size: 13px; }
 .asis-pasos-manual h2, .asis-pasos-manual h3 { font-size: 14px; margin: 6px 0; }
 .asis-sirvio { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--alfa-text-secondary, #6b7280); }
-.asis-sirvio button { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--alfa-border-default, rgba(15, 23, 42, .2)); background: transparent; color: inherit; font-size: 12px; }
+.asis-sirvio button { padding: 2px 6px; border-radius: 8px; border: 0; background: transparent; color: inherit; font-size: 15px; cursor: pointer; }
+.asis-sirvio button:hover { color: var(--asis-azul); background: color-mix(in srgb, var(--asis-azul) 12%, transparent); }
 .asis-pensando { align-self: flex-start; display: inline-flex; gap: 4px; padding: 12px 14px; }
 .asis-pensando span { width: 7px; height: 7px; border-radius: 50%; background: var(--alfa-text-secondary, #6b7280); animation: asis-puntos 1.2s infinite ease-in-out; }
 .asis-pensando span:nth-child(2) { animation-delay: .15s; }
@@ -288,3 +312,54 @@
 .asis-adjunto--error { background: transparent; color: var(--alfa-danger, #cf222e); }
 .asis-adjuntar { cursor: pointer; flex: none; }
 .asis-msg--usuario { white-space: pre-line; }
+
+/* ---- Diseño de Alfi (2026-12-16): inicio de la burbuja ---- */
+.asis-hola h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }
+.asis-hola p { margin: 4px 0 0; font-size: 14px; color: var(--alfa-text-secondary, #6b7280); }
+.asis-recorrido {
+    display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px;
+    background: var(--alfa-bg-row-alt, rgba(15, 23, 42, .05));
+}
+.asis-recorrido__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--alfa-text-secondary, #6b7280); }
+.asis-recorrido__cab strong { color: var(--alfa-success, #15803d); text-transform: none; letter-spacing: 0; font-size: 13px; }
+.asis-proximo {
+    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px;
+    border: 1.5px solid var(--asis-azul); background: color-mix(in srgb, var(--asis-azul) 14%, transparent);
+}
+.asis-proximo--espera { opacity: .75; }
+.asis-proximo__num {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--asis-azul); color: var(--alfa-on-accent, #fff); font-size: 14px; font-weight: 700;
+}
+.asis-proximo__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.asis-proximo__texto strong { font-size: 16px; font-weight: 600; }
+.asis-proximo__texto small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-proximo .asis-btn { flex: none; padding: 9px 14px; }
+.asis-recorrido__links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.asis-recorrido__hechos {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent;
+    font-size: 13px; color: var(--alfa-text-secondary, #6b7280); cursor: pointer;
+}
+.asis-recorrido__hechos i { color: var(--alfa-success, #15803d); font-size: 16px; }
+.asis-recorrido__hechos:hover { color: var(--alfa-text-primary, #111827); }
+.asis-recorrido__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.asis-recorrido__lista i { color: var(--alfa-success, #15803d); margin-right: 6px; }
+.asis-recorrido__fin { display: flex; align-items: center; gap: 10px; }
+.asis-recorrido__fin p { margin: 0; font-size: 14px; }
+.asis-ia-tarjeta {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 14px;
+    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: color-mix(in srgb, var(--asis-violeta) 22%, var(--alfa-bg-surface-raised, #fff));
+}
+.asis-ia-tarjeta--info { cursor: default; }
+.asis-ia-tarjeta > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.asis-ia-tarjeta strong { color: var(--asis-violeta); font-size: 14px; }
+.asis-ia-tarjeta small { font-size: 13px; line-height: 1.35; }
+.asis-ia-tarjeta > i { color: var(--asis-violeta); }
+button.asis-ia-tarjeta:hover { background: color-mix(in srgb, var(--asis-violeta) 30%, var(--alfa-bg-surface-raised, #fff)); }
+
+/* Alfi pensando: la chispa titila. */
+.alfi__chispa { transform-box: fill-box; transform-origin: center; }
+.alfi--pensando .alfi__chispa { animation: alfi-chispa 1s ease-in-out infinite; }
+@keyframes alfi-chispa { 0%, 100% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(.7) rotate(20deg); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .alfi--pensando .alfi__chispa { animation: none; } }

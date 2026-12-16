@@ -251,13 +251,24 @@
                     <div class="cia-hilo" aria-live="polite">
                         @if (_actual is null && _mensajes.Count == 0 && _pendiente is null && _documentos.Count == 0 && _procesandoDoc is null)
                         {
+                            @* Bienvenida con Alfi (2026-12-16): las preguntas de ejemplo como tarjetas y los archivos en una franja. *@
                             <div class="cia-bienvenida">
-                                <span class="cia-avatar cia-avatar--grande" aria-hidden="true">α</span>
+                                <span class="cia-avatar cia-avatar--grande" aria-hidden="true"><AlfiMascota Tam="64" /></span>
+                                <span class="cia-bienvenida__hola">¡Hola@(NombreUsuario.Length > 0 ? ", " + NombreUsuario : "")! Soy @AlfiMascota.Nombre.</span>
                                 <h1>¿Qué querés saber de tu negocio?</h1>
-                                <p>Preguntá por ventas, compras, stock, clientes, proveedores o deudas de esta base. Las respuestas salen de tus datos, con importes netos de IVA.</p>
+                                <p>Preguntame por ventas, compras, stock, clientes, proveedores o deudas. Respondo con tus datos, con importes netos de IVA.</p>
+                                <div class="cia-ejemplos">
+                                    @foreach (var s in Sugerencias)
+                                    {
+                                        <button type="button" class="cia-ejemplo" disabled="@_ocupado" @onclick="() => PreguntarAsync(s)">
+                                            <span class="cia-ejemplo__icono" aria-hidden="true"><i class="bi bi-chat-square-text"></i></span>
+                                            <span>@s</span>
+                                        </button>
+                                    }
+                                </div>
                                 @if (_accionesDoc.Count > 0)
                                 {
-                                    <p>También podés adjuntar un archivo con el <i class="bi bi-paperclip" aria-label="clip"></i> (una factura de compra, un extracto, una liquidación de tarjeta) y la IA lo lee y te lo deja listo para revisar.</p>
+                                    <div class="cia-archivos-franja"><i class="bi bi-paperclip" aria-hidden="true"></i><span>También leo archivos: adjuntá una factura de compra, un extracto o una liquidación de tarjeta y te la dejo lista para revisar.</span></div>
                                 }
                             </div>
                         }
@@ -266,7 +277,7 @@
                             <article class="cia-mensaje">
                                 <div class="cia-pregunta">@m.Pregunta</div>
                                 <div class="cia-respuesta">
-                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" /></span>
                                     <div class="cia-respuesta__cuerpo">
                                         @if (m.Herramientas.Count > 0)
                                         {
@@ -324,7 +335,7 @@
                             <article class="cia-mensaje">
                                 <div class="cia-pregunta">@_pendiente</div>
                                 <div class="cia-respuesta">
-                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" Estado="pensando" /></span>
                                     <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Consultando tus datos…</span></div>
                                 </div>
                             </article>
@@ -334,7 +345,7 @@
                             <article class="cia-mensaje">
                                 <div class="cia-pregunta"><i class="bi bi-paperclip" aria-hidden="true"></i> @d.Archivos</div>
                                 <div class="cia-respuesta">
-                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" /></span>
                                     <div class="cia-respuesta__cuerpo">
                                         @if (!d.Leido)
                                         {
@@ -368,7 +379,7 @@
                             <article class="cia-mensaje">
                                 <div class="cia-pregunta"><i class="bi bi-paperclip" aria-hidden="true"></i> @_procesandoDoc</div>
                                 <div class="cia-respuesta">
-                                    <span class="cia-avatar" aria-hidden="true">α</span>
+                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" Estado="pensando" /></span>
                                     <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> @(_progresoDoc.Length > 0 ? _progresoDoc : "Leyendo el archivo…")</span></div>
                                 </div>
                             </article>
@@ -376,15 +387,6 @@
                     </div>
 
                     <div class="cia-composer">
-                        @if (_actual is null && _mensajes.Count == 0)
-                        {
-                            <div class="cia-sugerencias">
-                                @foreach (var s in Sugerencias)
-                                {
-                                    <button type="button" class="cia-sugerencia" disabled="@_ocupado" @onclick="() => PreguntarAsync(s)">@s</button>
-                                }
-                            </div>
-                        }
                         <div class="cia-caja">
                             <label for="cia-pregunta" class="visually-hidden">Escribí tu consulta</label>
                             <textarea id="cia-pregunta" rows="2" maxlength="2000" disabled="@(_ocupado || _transcribiendo)"
@@ -572,6 +574,14 @@
 
     private IEnumerable<ConsultasIaConversacionDto> Visibles => _conversaciones.Where(c => _filtroProyecto is null || c.IdProyecto == _filtroProyecto);
     private string MesActual => DateTime.Today.ToString("MMMM", Ar);
+    private string NombreUsuario
+    {
+        get
+        {
+            var n = (Usuarios.CurrentUser?.UserName ?? "").Trim().Split(' ', '.', '@')[0];
+            return n.Length == 0 ? "" : char.ToUpperInvariant(n[0]) + n[1..].ToLowerInvariant();
+        }
+    }
 
     private IEnumerable<string> Sugerencias => _ctx?.Sugerencias is { Count: > 0 } propias ? propias
         : _ctx?.Permisos.VeCostos == true
