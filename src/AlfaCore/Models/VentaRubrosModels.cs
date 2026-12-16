@@ -37,6 +37,9 @@ public sealed record VentaRubro(string Slug, string Nombre, string Demo = "", st
     /// <summary>Claves de menú que la demo deja en favoritos, en orden. Vacío = no toca los favoritos.</summary>
     public IReadOnlyList<string> Favoritos { get; init; } = [];
 
+    /// <summary>Claves de menú que los administradores de la demo tienen que ver además de las que ya tengan.</summary>
+    public IReadOnlyList<string> PermisosAdministradores { get; init; } = [];
+
     /// <summary>
     /// Patrones LIKE de tablas cuyas fechas se corren al restaurar la demo, además de los de siempre, para que
     /// las ventas y movimientos sembrados lleguen hasta el día de hoy.
@@ -53,6 +56,7 @@ public sealed record VentaDemoDefinicion(string Clave, string Titulo, VentaFamil
     public string? RutaPropia { get; init; }
     public string RutaInicial => RutaPropia ?? Familia.RutaInicial;
     public IReadOnlyList<string> Favoritos { get; init; } = [];
+    public IReadOnlyList<string> PermisosAdministradores { get; init; } = [];
     public IReadOnlyList<string> TablasCorrerFechas { get; init; } = [];
 }
 
@@ -148,6 +152,9 @@ public static class VentaRubrosCatalogo
                     RutaInicial = "",
                     // Punto de venta, Cierre de caja, Cobranzas, Artículos y Carga de compras.
                     Favoritos = ["D6054", "D75-CIERRE", "D6003", "D010115", "D50-CARGA-COMPRAS-WEB"],
+                    // Pagos, precios, reclamo de saldos y notas de crédito: la plantilla no se las da al Administrador.
+                    PermisosAdministradores = ["D509012", "D50-OPG-VER-WEB", "D0105", "D010504", "D010508", "D6008",
+                        "D6054-COMPROBANTE-NC", "D6054-COMPROBANTE-NCFP"],
                     TablasCorrerFechas = ["C[_]MV[_]CPTE%", "V[_]MV[_]CPTE%", "V[_]MV[_]STOCK", "MV[_]ASIENTOS",
                         "MV[_]APLICACION", "POS[_]TURNO%", "ALFACORE[_]%[_]OPERACION"]
                 },
@@ -213,6 +220,7 @@ public static class VentaRubrosCatalogo
             {
                 RutaPropia = r.RutaInicial,
                 Favoritos = r.Favoritos,
+                PermisosAdministradores = r.PermisosAdministradores,
                 TablasCorrerFechas = r.TablasCorrerFechas
             })))
         .ToList();

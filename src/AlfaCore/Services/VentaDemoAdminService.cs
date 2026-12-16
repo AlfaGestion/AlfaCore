@@ -141,6 +141,7 @@ public sealed partial class VentaDemoAdminService(
             await FijarTopeIaAsync(idCliente, ct);
             await AplicarActualizacionesAsync(baseDemo, usuario, ct);
             await PrepararBaseDemoAsync(baseDemo, login, negocio, ct);
+            await DarPermisosAdministradoresAsync(baseDemo, fam.PermisosAdministradores, ct);
             await FijarFavoritosAsync(baseDemo, login, fam.Favoritos, ct);
 
             await central.ExecuteAsync(new CommandDefinition("""
@@ -406,6 +407,31 @@ public sealed partial class VentaDemoAdminService(
     }
 
     /// <summary>
+    /// Suma esas opciones a los administradores de la base demo. Solo a los que ya tienen permisos cargados:
+    /// cargarle el primero a quien no tiene ninguno lo dejaría viendo únicamente eso.
+    /// </summary>
+    private static async Task DarPermisosAdministradoresAsync(FilaBase b, IReadOnlyList<string> claves, CancellationToken ct)
+    {
+        if (claves.Count == 0)
+            return;
+
+        await using var cn = new SqlConnection(ConexionBase(b));
+        await cn.OpenAsync(ct);
+        foreach (var clave in claves)
+            await cn.ExecuteAsync(new CommandDefinition("""
+                IF OBJECT_ID(N'dbo.ALFACORE_TAREAS_WEB', N'U') IS NOT NULL
+                    INSERT INTO dbo.ALFACORE_TAREAS_WEB (Usuario, Sistema, Clave, FechaHoraGrabacion, UsuarioGrabacion)
+                    SELECT DISTINCT LTRIM(RTRIM(u.NOMBRE)), @Sistema, @Clave, GETDATE(), N'DEMO'
+                    FROM dbo.TA_USUARIOS u
+                    WHERE UPPER(LTRIM(RTRIM(u.SISTEMA))) = @Sistema AND ISNULL(u.Administrador, 0) = 1
+                      AND EXISTS (SELECT 1 FROM dbo.ALFACORE_TAREAS_WEB t
+                                  WHERE UPPER(LTRIM(RTRIM(t.Usuario))) = UPPER(LTRIM(RTRIM(u.NOMBRE))) AND t.Sistema = @Sistema)
+                      AND NOT EXISTS (SELECT 1 FROM dbo.ALFACORE_TAREAS_WEB t
+                                      WHERE UPPER(LTRIM(RTRIM(t.Usuario))) = UPPER(LTRIM(RTRIM(u.NOMBRE))) AND t.Sistema = @Sistema AND t.Clave = @Clave);
+                """, new { Sistema = SistemaLegacy, Clave = clave }, cancellationToken: ct));
+    }
+
+    /// <summary>
     /// Deja esos favoritos, en ese orden, al usuario de la demo y a los administradores de la base. Se llama al
     /// crear la demo y después de cada restauración, así no depende de cuándo se guardó el estado.
     /// </summary>
@@ -467,6 +493,7 @@ public sealed partial class VentaDemoAdminService(
             DbPassword = demo.DbPassword
         };
         await AplicarActualizacionesAsync(baseDemo, "vuelta-a-cero", ct);
+        await DarPermisosAdministradoresAsync(baseDemo, definicion.PermisosAdministradores, ct);
         await FijarFavoritosAsync(baseDemo, LoginDe(definicion.Clave), definicion.Favoritos, ct);
         await CorrerFechasAsync(demo, definicion, ct);
     }
