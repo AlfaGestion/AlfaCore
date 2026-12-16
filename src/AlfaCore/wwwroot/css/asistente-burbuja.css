@@ -44,14 +44,18 @@
 .asis-zona-ocultar.is-visible { display: inline-flex; }
 .asis-zona-ocultar.is-encima { background: var(--alfa-danger, #d93636); }
 
+/* Escondida (2026-12-16): el robot queda asomado en el borde, a la misma altura; un toque lo trae de vuelta.
+   El color va acá porque la pestaña está fuera de .asis (antes quedaba transparente y no se veía). */
 .asis-pestana {
-    position: fixed; right: 0; top: 55%;
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 26px; height: 52px; border: 0; border-radius: 10px 0 0 10px;
-    background: var(--asis-azul); color: var(--alfa-on-accent, #fff); opacity: .75;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, .25); z-index: 2400;
+    position: fixed; right: 0; bottom: 24px;
+    display: inline-flex; align-items: center; justify-content: flex-start; gap: 2px;
+    height: 44px; padding: 0 8px 0 10px; border: 0; border-radius: 22px 0 0 22px; cursor: pointer;
+    background: var(--alfa-accent, #2f6fed); color: var(--alfa-on-accent, #fff); opacity: .9;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .3); z-index: 30100;
+    transition: padding .15s ease, opacity .15s ease;
 }
-.asis-pestana:hover { opacity: 1; width: 32px; }
+.asis-pestana:hover, .asis-pestana:focus-visible { opacity: 1; padding-right: 14px; }
+.asis-pestana i { font-size: 12px; }
 
 .asis-aviso {
     max-width: 280px; padding: 12px 14px; border-radius: 14px;
@@ -60,6 +64,28 @@
     box-shadow: 0 10px 28px rgba(15, 23, 42, .18); font-size: 14px; line-height: 1.4;
 }
 .asis-aviso button { margin-top: 8px; }
+
+/* "¿Sabías que…?" (2026-12-16): notificación chica con un dato de la pantalla. */
+.asis-aviso--tip { position: relative; padding-right: 34px; }
+.asis-aviso--tip p { margin: 4px 0 0; }
+.asis-aviso__marca {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    color: var(--asis-azul); text-transform: uppercase; letter-spacing: .03em;
+}
+.asis-aviso .asis-aviso__cerrar {
+    position: absolute; top: 6px; right: 6px; margin: 0; width: 26px; height: 26px; border: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer;
+    background: transparent; color: var(--alfa-text-secondary, #6b7280);
+}
+.asis-aviso .asis-aviso__cerrar:hover { background: var(--alfa-bg-hover, rgba(15, 23, 42, .06)); }
+.asis-tip-item {
+    display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 0 0 8px; padding: 10px 12px;
+    border-radius: 12px; text-align: left; cursor: pointer; font: inherit; font-size: 14px; line-height: 1.35;
+    background: var(--alfa-bg-surface, transparent); color: inherit;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-tip-item i { color: var(--asis-azul); margin-top: 2px; }
+.asis-tip-item:hover { border-color: var(--asis-azul); }
 
 .asis-panel {
     display: flex; flex-direction: column;

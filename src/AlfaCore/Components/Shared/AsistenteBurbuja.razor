@@ -22,6 +22,7 @@
     {
         <button type="button" class="asis-pestana no-print" @onclick="Mostrar" title="Mostrar el Asistente Alfa" aria-label="Mostrar el Asistente Alfa">
             <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            @Icono(24)
         </button>
     }
     <div class="asis no-print" @ref="_raiz" hidden="@_oculta">
@@ -46,7 +47,7 @@
                             <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
                         </button>
                     }
-                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Esconder la burbuja">
+                    <button type="button" class="asis-icono-btn" @onclick="Ocultar" aria-label="Esconder la burbuja" title="Llevar al costado (tocá el robot del borde para traerlo)">
                         <i class="bi bi-eye-slash" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="asis-icono-btn" @onclick="Cerrar" aria-label="Minimizar el asistente" title="Minimizar">
@@ -77,6 +78,36 @@
                                 }
                                 <button type="button" class="asis-btn" @onclick="() => _festejo = null">Ver mi recorrido</button>
                             </div>
+                        }
+                        else if (PreguntarExperiencia)
+                        {
+                            @* Si es su primera vez no se deduce (2026-12-16): se le pregunta una sola vez a cada persona. *@
+                            <div class="asis-bienvenida">
+                                <strong>¡Hola, @Nombre! ¿Es tu primera vez en AlfaCore?</strong>
+                                <p>Así sé si te muestro los primeros pasos o voy directo a lo que necesites.</p>
+                                <div class="asis-msg__acciones">
+                                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ResponderExperienciaAsync(true)">Sí, es mi primera vez</button>
+                                    <button type="button" class="asis-btn" @onclick="() => ResponderExperienciaAsync(false)">No, ya lo uso</button>
+                                </div>
+                            </div>
+                        }
+                        else if (!MostrarRecorrido)
+                        {
+                            @* Ya usa el sistema (2026-12-16): sin primeros pasos ni rubro; lo útil de esta pantalla. *@
+                            <div class="asis-msg asis-msg--asistente">
+                                <p>¡Hola, @Nombre! ¿En qué te ayudo? Preguntame lo que necesites del sistema@(_ia is not null ? " o pedime una tarea" : ""): busco en los manuales y, si querés, te llevo de la mano hasta el botón.</p>
+                            </div>
+                            @if (TipsDePantalla.Count > 0)
+                            {
+                                <h3 class="asis-seccion-titulo">En esta pantalla</h3>
+                                @foreach (var t in TipsDePantalla)
+                                {
+                                    <button type="button" class="asis-tip-item" @onclick="() => ContarTipAsync(t)">
+                                        <i class="bi bi-lightbulb" aria-hidden="true"></i>
+                                        <span>@t.Texto</span>
+                                    </button>
+                                }
+                            }
                         }
                         else if (Recorrido is null && _info is not null && !_eligiendo && !_sinRubro && _info.Origen != AsistenteOrigenRubro.Ninguno && AyudaRecorridos.Obtener(_info.Familia) is { } propuesto)
                         {
@@ -156,6 +187,10 @@
                             }
                             <button type="button" class="asis-link" @onclick="CambiarRubroAsync">¿No es tu rubro? Cambialo</button>
                         }
+                        else if (_info is null && !_sinRubro)
+                        {
+                            <div class="asis-msg asis-msg--asistente asis-pensando" role="status" aria-label="Preparando tu recorrido"><span></span><span></span><span></span></div>
+                        }
                         else
                         {
                             <div class="asis-msg asis-msg--asistente">
@@ -171,6 +206,10 @@
                                     <button type="button" class="asis-chip" @onclick="() => PreguntarAsync(s)">@s</button>
                                 }
                             </div>
+                        }
+                        @if (!MostrarRecorrido && !PreguntarExperiencia)
+                        {
+                            <button type="button" class="asis-link" @onclick="VerRecorridoAsync">Ver el recorrido de inicio</button>
                         }
                     }
                     else
@@ -238,7 +277,7 @@
                                     @if (m.OfrecerInicio)
                                     {
                                         <div class="asis-msg__acciones">
-                                            <button type="button" class="asis-btn" @onclick="VolverAlInicio"><i class="bi bi-list-check" aria-hidden="true"></i> Ver primeros pasos</button>
+                                            <button type="button" class="asis-btn" @onclick="VolverAlInicio"><i class="bi bi-list-check" aria-hidden="true"></i> @(MostrarRecorrido ? "Ver primeros pasos" : "Ver qué puedo hacer")</button>
                                         </div>
                                     }
                                     @if (m.OfrecerSoporte)
@@ -297,6 +336,17 @@
             @* Durante la guía el panel se achica a esta tarjeta, para no tapar la pantalla en la que se trabaja. *@
             <div class="asis-aviso asis-aviso--guia">@TarjetaGuia</div>
         }
+        else if (_mostrarAviso && PreguntarExperiencia)
+        {
+            <div class="asis-aviso asis-aviso--tip" role="status">
+                <button type="button" class="asis-aviso__cerrar" @onclick="DescartarAvisoAsync" aria-label="Cerrar" title="Ahora no"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                <strong>¡Hola, @Nombre!</strong> Soy Alfa, tu asistente. ¿Es tu primera vez en AlfaCore?
+                <div class="asis-msg__acciones">
+                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ResponderExperienciaAsync(true)">Sí, es mi primera vez</button>
+                    <button type="button" class="asis-btn" @onclick="() => ResponderExperienciaAsync(false)">No, ya lo uso</button>
+                </div>
+            </div>
+        }
         else if (_mostrarAviso)
         {
             <div class="asis-aviso" role="status">
@@ -307,11 +357,24 @@
                 </div>
             </div>
         }
+        else if (_tip is { } tip)
+        {
+            @* "¿Sabías que…?" (2026-12-16): una notificación chica; si abre el chat, se cierra. *@
+            <div class="asis-aviso asis-aviso--tip" role="status">
+                <button type="button" class="asis-aviso__cerrar" @onclick="DescartarTip" aria-label="Cerrar" title="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                <span class="asis-aviso__marca"><i class="bi bi-lightbulb" aria-hidden="true"></i> Un dato</span>
+                <p>@tip.Texto</p>
+                <div class="asis-msg__acciones">
+                    <button type="button" class="asis-btn asis-btn--primario" @onclick="() => ContarTipAsync(tip)">Contame más</button>
+                    <button type="button" class="asis-btn" @onclick="DescartarTip">No, gracias</button>
+                </div>
+            </div>
+        }
         <button type="button" class="asis-burbuja" @onclick="AlternarAsync"
                 aria-label="@(_abierto ? "Minimizar el Asistente Alfa" : "Abrir el Asistente Alfa")"
                 title="Asistente Alfa · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
             @Icono(28)
-            @if (!_abierto && _mostrarAviso) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
+            @if (!_abierto && (_mostrarAviso || _tip is not null)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
         <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
     </div>
@@ -382,6 +445,14 @@
     private AyudaGuia? _guia;
     private int _pasoGuia;
     private bool _haciaAtras;
+    // Lo que se recuerda del usuario (en la base, 2026-12-16) y el "¿Sabías que…?" que se está mostrando.
+    private AsistenteUsuarioInfo? _usuarioInfo;
+    private AyudaTip? _tip;
+    private readonly HashSet<string> _tipsVistos = [];
+    private string _tipFecha = "";
+    private bool _verRecorrido;
+    private string _experiencia = "";
+    private const string ExperienciaNuevo = "nuevo", ExperienciaUsa = "usa";
 
     private bool Visible => _cargado && _config.Habilitada && !_config.OcultaEn(Nav.Uri);
     private string Nombre
@@ -392,6 +463,13 @@
             return n.Length == 0 ? "¿qué tal?" : char.ToUpperInvariant(n[0]) + n[1..].ToLowerInvariant();
         }
     }
+    // Primeros pasos y recorrido: empresa nueva o demo. Una empresa en uso los ve sólo si los pide.
+    // Primeros pasos: en una demo, o si la persona dijo que es su primera vez; si ya lo usa, sólo si los pide.
+    private bool EsDemo => _usuarioInfo?.EsDemo == true;
+    private bool PreguntarExperiencia => !EsDemo && _experiencia.Length == 0 && !_verRecorrido;
+    private bool MostrarRecorrido => _verRecorrido || EsDemo || _experiencia == ExperienciaNuevo;
+    private IReadOnlyList<AyudaTip> TipsDePantalla
+        => AyudaTips.DePantalla(Nav.Uri, _ia is not null, _ia?.Permisos.HaceTareas == true).Take(3).ToArray();
     private string ClaveUsuario => $"{Sessions.GetActiveSession()?.BaseId}:{Users.CurrentUser?.UserName}";
     // Recorrido del rubro (2026-12-15): el que confirmó o eligió; mientras no confirme, la bienvenida.
     private AyudaRecorrido? Recorrido => _eligiendo ? null : AyudaRecorridos.Obtener(_rubroElegido);
@@ -700,6 +778,8 @@
             {
                 _menu = await Menu.GetSearchItemsAsync();
                 await CargarAsistenteIaAsync();
+                _usuarioInfo = await Asistente.UsuarioAsync();
+                AplicarRecordado(_usuarioInfo.Valores);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -724,15 +804,15 @@
             try
             {
                 var local = await JS.InvokeAsync<EstadoLocal>("asistenteBurbuja.iniciar", _ref, _raiz, ClaveUsuario);
-                _oculta = local.Oculta;
-                foreach (var h in local.Hechos) _hechosLocales.Add(h);
-                _rubroElegido = local.Rubro ?? "";
-                _sinRubro = _rubroElegido == "-";
-                if (!local.Vista && !_abierto)
+                await TraerDelNavegadorAsync(local);
+                if (_usuarioInfo?.Valor("vista") != "1" && !_abierto && (EsDemo || PreguntarExperiencia))
                 {
+                    // El aviso sale ya; el rubro (demo, ARCA…) puede tardar y se busca después.
                     _mostrarAviso = true;
-                    _info ??= await Asistente.RecorridoAsync();
+                    StateHasChanged();
+                    if (MostrarRecorrido) _info ??= await Asistente.RecorridoAsync();
                 }
+                else await ElegirTipAsync(conPausa: false);
                 StateHasChanged();
             }
             catch (JSDisconnectedException) { }
@@ -753,7 +833,13 @@
     {
         // Si la nueva pantalla no lleva burbuja, al volver se inicia de nuevo en el navegador.
         if (!Visible) _jsListo = false;
-        _ = InvokeAsync(StateHasChanged);
+        // El dato era de la pantalla anterior; en la nueva puede tocar otro (si pasaron los días de espera).
+        _tip = null;
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (Visible && _jsListo) await ElegirTipAsync(conPausa: true);
+        });
     }
 
     private async Task AlternarAsync()
@@ -765,8 +851,91 @@
     private async Task AbrirAsync()
     {
         _abierto = true;
+        _tip = null;
         if (_mostrarAviso) await DescartarAvisoAsync();
+        if (MostrarRecorrido) _info ??= await Asistente.RecorridoAsync();
+    }
+
+    private async Task VerRecorridoAsync()
+    {
+        _verRecorrido = true;
         _info ??= await Asistente.RecorridoAsync();
+    }
+
+    // ---- Lo que se recuerda del usuario y los "¿Sabías que…?" (2026-12-16) ----
+    private void AplicarRecordado(IReadOnlyDictionary<string, string> valores)
+    {
+        string V(string k) => valores.TryGetValue(k, out var v) ? v : "";
+        _oculta = V("oculta") == "1";
+        foreach (var h in V("hechos").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) _hechosLocales.Add(h);
+        _rubroElegido = V("rubro");
+        _sinRubro = _rubroElegido == "-";
+        foreach (var t in V("tips").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) _tipsVistos.Add(t);
+        _tipFecha = V("tip-fecha");
+        _experiencia = V("experiencia");
+        // Quien ya había elegido rubro con la versión anterior estaba haciendo el recorrido: no se le pregunta.
+        if (_experiencia.Length == 0 && _rubroElegido.Length > 0 && !_sinRubro) _experiencia = ExperienciaNuevo;
+    }
+
+    private async Task ResponderExperienciaAsync(bool primeraVez)
+    {
+        _experiencia = primeraVez ? ExperienciaNuevo : ExperienciaUsa;
+        // Primero se muestra el panel; el rubro (demo, ARCA…) puede tardar unos segundos.
+        if (primeraVez) { _abierto = true; _enChat = false; }
+        _mostrarAviso = false;
+        StateHasChanged();
+        await GuardarAsync("experiencia", _experiencia);
+        await GuardarAsync("vista", "1");
+        if (primeraVez)
+        {
+            _info ??= await Asistente.RecorridoAsync();
+            StateHasChanged();
+        }
+    }
+
+    // La versión anterior lo guardaba en el navegador: la primera vez se sube a la base, así no vuelve a preguntar.
+    private async Task TraerDelNavegadorAsync(EstadoLocal local)
+    {
+        if (_usuarioInfo is null || _usuarioInfo.Registrado) return;
+        var valores = new Dictionary<string, string>(_usuarioInfo.Valores, StringComparer.OrdinalIgnoreCase);
+        void Subir(string clave, string valor) { if (valor.Length > 0) valores[clave] = valor; }
+        Subir("oculta", local.Oculta ? "1" : "");
+        Subir("vista", local.Vista ? "1" : "");
+        Subir("hechos", string.Join(",", local.Hechos ?? []));
+        Subir("rubro", local.Rubro ?? "");
+        foreach (var clave in new[] { "oculta", "vista", "hechos", "rubro" })
+            if (valores.TryGetValue(clave, out var v)) await GuardarAsync(clave, v);
+        _usuarioInfo = _usuarioInfo with { Valores = valores, Registrado = true };
+        AplicarRecordado(valores);
+    }
+
+    private async Task ElegirTipAsync(bool conPausa)
+    {
+        if (!PuedeMostrarTip) return;
+        var tip = AyudaTips.Elegir(Nav.Uri, _tipsVistos, _tipFecha, _config.TipsCadaDias, DateTime.Today, _ia is not null, _ia?.Permisos.HaceTareas == true);
+        if (tip is null) return;
+        // Como una notificación: aparece un momento después de entrar a la pantalla.
+        if (conPausa) await Task.Delay(1500);
+        if (!PuedeMostrarTip || !AyudaTips.VaEn(tip, Nav.Uri)) return;
+        _tip = tip;
+        _tipsVistos.Add(tip.Clave);
+        _tipFecha = DateTime.Today.ToString("yyyy-MM-dd");
+        StateHasChanged();
+        await GuardarAsync("tips", string.Join(",", _tipsVistos));
+        await GuardarAsync("tip-fecha", _tipFecha);
+    }
+
+    private bool PuedeMostrarTip => _config.TipsHabilitados && Visible && !_oculta && !_abierto && _guia is null && !_mostrarAviso && _tip is null;
+
+    private void DescartarTip() => _tip = null;
+
+    private async Task ContarTipAsync(AyudaTip tip)
+    {
+        _tip = null;
+        if (!_abierto) await AbrirAsync();
+        _enChat = true;
+        _mensajes.Add(new Mensaje { Texto = $"**{tip.Texto}**\n\n{tip.Detalle}", GuiaDirecta = AyudaTips.GuiaDe(tip, _menu) });
+        _bajarAlFinal = true;
     }
 
     private void Cerrar() => _abierto = false;
@@ -781,6 +950,7 @@
     {
         await CancelarGuiaAsync();
         _abierto = false;
+        _tip = null;
         _oculta = true;
         await GuardarAsync("oculta", "1");
     }
@@ -1171,11 +1341,8 @@
         return texto;
     }
 
-    private async Task GuardarAsync(string nombre, string? valor)
-    {
-        try { await JS.InvokeVoidAsync("asistenteBurbuja.guardar", nombre, valor); }
-        catch (JSDisconnectedException) { }
-    }
+    // Se guarda en la base, por usuario (2026-12-16): así se recuerda en cualquier computadora.
+    private Task GuardarAsync(string nombre, string? valor) => Asistente.GuardarUsuarioAsync(nombre, valor);
 
     public async ValueTask DisposeAsync()
     {
