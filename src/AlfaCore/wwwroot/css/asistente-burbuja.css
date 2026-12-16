@@ -61,6 +61,28 @@
 }
 .asis-aviso button { margin-top: 8px; }
 
+/* "¿Sabías que…?" (2026-12-16): notificación chica con un dato de la pantalla. */
+.asis-aviso--tip { position: relative; padding-right: 34px; }
+.asis-aviso--tip p { margin: 4px 0 0; }
+.asis-aviso__marca {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    color: var(--asis-azul); text-transform: uppercase; letter-spacing: .03em;
+}
+.asis-aviso .asis-aviso__cerrar {
+    position: absolute; top: 6px; right: 6px; margin: 0; width: 26px; height: 26px; border: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer;
+    background: transparent; color: var(--alfa-text-secondary, #6b7280);
+}
+.asis-aviso .asis-aviso__cerrar:hover { background: var(--alfa-bg-hover, rgba(15, 23, 42, .06)); }
+.asis-tip-item {
+    display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 0 0 8px; padding: 10px 12px;
+    border-radius: 12px; text-align: left; cursor: pointer; font: inherit; font-size: 14px; line-height: 1.35;
+    background: var(--alfa-bg-surface, transparent); color: inherit;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-tip-item i { color: var(--asis-azul); margin-top: 2px; }
+.asis-tip-item:hover { border-color: var(--asis-azul); }
+
 .asis-panel {
     display: flex; flex-direction: column;
     width: min(380px, calc(100vw - 32px)); height: min(580px, calc(100vh - 120px));

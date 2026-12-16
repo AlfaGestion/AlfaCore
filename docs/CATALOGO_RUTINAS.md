@@ -167,9 +167,17 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
-- Propósito: configuración de la burbuja del Asistente Alfa y "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo).
-- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-16-090__ayuda_asistente_burbuja_config.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE` y el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync`. Solo lectura.
-- Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto.
+- Propósito: configuración de la burbuja del Asistente Alfa, "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo) y lo que la burbuja recuerda de cada usuario (`UsuarioAsync` / `GuardarUsuarioAsync`: bienvenida vista, burbuja escondida, rubro, tareas hechas, "¿Sabías que…?" vistos y días de uso). `UsuarioAsync` también dice si la empresa ya usa el sistema (comprobantes de venta y compra, contados con TOP) y si el usuario es nuevo (empezó a entrar 3 días o más después del primero de la empresa).
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-16-090__ayuda_asistente_burbuja_config.sql`; `AYUDA_EMPRESA_EN_USO_COMPROBANTES`, `AYUDA_TIPS_HABILITADOS`, `AYUDA_TIPS_CADA_DIAS`; script `2026-12-16-091__ayuda_asistente_usuario.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE`, `C_MV_Cpte`, el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync` y la tabla `ALFACORE_AYUDA_USUARIO` (una fila por usuario y dato; la única que escribe).
+- Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto. Lo que la versión anterior guardaba en el navegador se sube a la base la primera vez.
+
+### AyudaTips
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaTips.cs`
+- Propósito: los "¿Sabías que…?" de la burbuja por pantalla (texto corto, explicación y guía opcional), cuáles le sirven al usuario (con o sin Asistente IA / tareas) y cuál mostrar ahora (`Elegir`: uno no visto, respetando los días de espera).
+- Datos que usa: ninguno propio; las guías de `AyudaGuias` y el menú del usuario (para ofrecer «Empezar»).
+- Observaciones: sólo cosas que el sistema hace hoy y figuran en los manuales; si cambia una pantalla, revisar el texto. `AsistenteTipsTests` verifica que cada ruta y cada guía existan.
 
 ### AsistenteBurbuja
 
