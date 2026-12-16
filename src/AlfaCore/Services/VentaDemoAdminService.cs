@@ -461,6 +461,14 @@ public sealed partial class VentaDemoAdminService(
                 await cn.ExecuteAsync(new CommandDefinition(
                     "INSERT INTO dbo.ALFACORE_FAVORITOS (Usuario, Sistema, Clave, Orden) VALUES (@Usuario, @Sistema, @Clave, @Orden);",
                     new { Usuario = usuario, Sistema = SistemaLegacy, Clave = claves[orden], Orden = orden + 1 }, cancellationToken: ct));
+
+            // Los favoritos "de fábrica" (Clientes, Proveedores...) se muestran igual salvo que estén excluidos con "~".
+            await cn.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.ALFACORE_FAVORITOS (Usuario, Sistema, Clave, Orden)
+                SELECT DISTINCT @Usuario, @Sistema, N'~' + LTRIM(RTRIM(m.Clave)), 99
+                FROM dbo.ALFACORE_MENU_WEB m
+                WHERE m.EsFavoritoDefault = 1 AND LTRIM(RTRIM(m.Clave)) NOT IN @Claves;
+                """, new { Usuario = usuario, Sistema = SistemaLegacy, Claves = claves }, cancellationToken: ct));
         }
     }
 

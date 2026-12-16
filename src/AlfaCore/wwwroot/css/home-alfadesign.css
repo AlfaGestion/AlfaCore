@@ -240,6 +240,29 @@
 }
 
 /* Franja "Hoy" */
+.alfa-home__section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--alfa-space-8, 8px);
+}
+
+.alfa-home__eye {
+    padding: var(--alfa-space-4, 4px) var(--alfa-space-8, 8px);
+    border: 1px solid transparent;
+    border-radius: var(--alfa-radius-md, 8px);
+    background: none;
+    color: var(--alfa-text-secondary, #a6abb5);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.alfa-home__eye:hover,
+.alfa-home__eye:focus-visible {
+    border-color: var(--alfa-border-strong, #4d525e);
+    color: var(--alfa-text-primary, #f5f5f7);
+}
+
 .alfa-home__today {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));

@@ -122,7 +122,15 @@ else
         @if (_resumen is { } hoy)
         {
             <section class="alfa-home__section" aria-labelledby="home-hoy">
-                <h2 id="home-hoy" class="alfa-home__section-title">Hoy · @hoy.Fecha.ToString("dddd d 'de' MMMM", Cultura)</h2>
+                <div class="alfa-home__section-head">
+                    <h2 id="home-hoy" class="alfa-home__section-title">Hoy · @hoy.Fecha.ToString("dddd d 'de' MMMM", Cultura)</h2>
+                    <button type="button" class="alfa-home__eye" @onclick="AlternarImportesAsync"
+                            aria-pressed="@(_ocultarImportes ? "true" : "false")"
+                            title="@(_ocultarImportes ? "Mostrar importes" : "Ocultar importes")"
+                            aria-label="@(_ocultarImportes ? "Mostrar importes" : "Ocultar importes")">
+                        <i class="bi @(_ocultarImportes ? "bi-eye-slash" : "bi-eye")" aria-hidden="true"></i>
+                    </button>
+                </div>
                 <div class="alfa-home__today">
                     <button type="button" class="alfa-home__stat" @onclick='() => AbrirRuta("/ventas-dashboard")'>
                         <span class="alfa-home__stat-label">Vendido</span>
@@ -275,6 +283,10 @@ else
     private int _loadVersion;
     private ResumenDia? _resumen;
     private int _resumenVersion;
+    private bool _ocultarImportes;
+    private const string ImporteOculto = "$ ••••••";
+    private sealed record PreferenciaResumen(bool OcultarImportes);
+    private string PantallaPreferencia => $"inicio.resumen.{AppUserSession.CurrentUser?.UserName?.Trim().ToLowerInvariant()}";
     private static readonly System.Globalization.CultureInfo Cultura = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
 
     /// <summary>
@@ -492,6 +504,9 @@ else
         try
         {
             var resumen = await ResumenSvc.ObtenerAsync();
+            // La preferencia se lee antes de mostrar la franja, para que los importes ocultos no se vean ni un instante.
+            var preferencia = await FiltrosRecordados.LeerAsync<PreferenciaResumen>(JS, SessionSvc, PantallaPreferencia);
+            _ocultarImportes = preferencia?.OcultarImportes == true;
             if (_disposed || version != _resumenVersion || SessionSvc.GetActiveSession()?.Id != sesion)
                 return;
             _resumen = resumen;
@@ -505,15 +520,22 @@ else
 
     private void AbrirRuta(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
 
-    private static string Pesos(decimal? valor) => valor is { } v ? "$ " + v.ToString("N0", Cultura) : "—";
+    private async Task AlternarImportesAsync()
+    {
+        _ocultarImportes = !_ocultarImportes;
+        await FiltrosRecordados.GuardarAsync(JS, SessionSvc, PantallaPreferencia, new PreferenciaResumen(_ocultarImportes));
+    }
 
-    private static string DetalleVentas(ResumenDia hoy)
+    private string Pesos(decimal? valor)
+        => valor is not { } v ? "—" : _ocultarImportes ? ImporteOculto : "$ " + v.ToString("N0", Cultura);
+
+    private string DetalleVentas(ResumenDia hoy)
     {
         if (hoy.Vendido is not { } vendido)
             return "No se pudo calcular";
 
         var ventas = hoy.Comprobantes == 1 ? "1 venta" : $"{hoy.Comprobantes} ventas";
-        if (hoy.VendidoSemanaAnterior is not > 0)
+        if (_ocultarImportes || hoy.VendidoSemanaAnterior is not > 0)
             return ventas;
 
         var variacion = (vendido - hoy.VendidoSemanaAnterior.Value) / hoy.VendidoSemanaAnterior.Value * 100m;
