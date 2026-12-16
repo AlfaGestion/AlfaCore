@@ -100,10 +100,15 @@ Ajustes que salieron del repaso:
 - **Tope de IA por demo:** cada cliente central demo queda con `VentaDemo:TopeIaCreditos` (3000 por
   defecto, aviso al 80 %) para que un visitante no consuma el cupo.
 
+- **Franja "Hoy":** al crear y al restaurar una demo, el usuario demo recibe "Ver resumen del día" (sin
+  hacerlo administrador). Las de servicio técnico no: no tienen ventas ni caja.
+- **Datos de ejemplo:** `tests/AlfaCore.Tests/SiembraDemosTests.cs` carga una demo a pedido
+  (`ALFACORE_SIEMBRA_DEMOS` + `ALFACORE_TEST_SQL`); después hay que guardar su estado.
 - **Fechas al día:** después de restaurar, `CorrerFechasAsync` corre las columnas de fecha de las tablas
-  de `VentaDemo:CorrerFechasTablas` (por defecto `TICK[_]%` y `ALFACORE[_]PARTES[_]HORAS%`) tantos días
-  como pasaron desde `BackupDoradoUtc`. Así los tickets de servicio técnico no se ven cada día más vencidos.
-  Las ventas no se corren: sus vencimientos impagos son justamente el ejemplo de deuda.
+  de `VentaDemo:CorrerFechasTablas` (por defecto tickets, partes de horas, ventas, compras, caja y asientos)
+  tantos días como pasaron desde `BackupDoradoUtc`. Así los tickets no se ven cada día más vencidos y las
+  ventas llegan hasta hoy. Como los vencimientos se corren junto con las ventas, la antigüedad de la deuda
+  de ejemplo se mantiene igual.
 - **Distribuidora con ventas y deudas:** 8 proformas del 03/11 al 02/12; Almacén La Esquina, Bar Los
   Amigos, Supermercado Norte y Parrilla Don Julio son de cuenta corriente (condición `10`) y quedan con 6
   facturas impagas; Kiosco El Paso y Club Atlético Unión pagan de contado.

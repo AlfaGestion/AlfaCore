@@ -54,7 +54,10 @@ public sealed partial class VentaDemoAdminService(
     private const string AlfabetoClave = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 
     /// <summary>Claves de menú que el usuario demo nunca ve (si no se configura VentaDemo:MenuExcluido).</summary>
-    private static readonly string[] CorrerFechasPorDefecto = ["TICK[_]%", "ALFACORE[_]PARTES[_]HORAS%"];
+    private static readonly string[] CorrerFechasPorDefecto = ["TICK[_]%", "ALFACORE[_]PARTES[_]HORAS%",
+        // Ventas, compras, caja y asientos: sin esto los datos de ejemplo quedan cada día más viejos.
+        "C[_]MV[_]CPTE%", "V[_]MV[_]CPTE%", "V[_]MV[_]STOCK", "MV[_]ASIENTOS", "MV[_]APLICACION", "POS[_]TURNO%",
+        "ALFACORE[_]%[_]OPERACION"];
 
     private static readonly string[] MenuExcluidoPorDefecto =
     [
@@ -142,6 +145,7 @@ public sealed partial class VentaDemoAdminService(
             await AplicarActualizacionesAsync(baseDemo, usuario, ct);
             await PrepararBaseDemoAsync(baseDemo, login, negocio, ct);
             await DarPermisosAdministradoresAsync(baseDemo, fam.PermisosAdministradores, ct);
+            await DarResumenDelDiaAsync(baseDemo, login, fam, ct);
             await FijarFavoritosAsync(baseDemo, login, fam.Favoritos, ct);
 
             await central.ExecuteAsync(new CommandDefinition("""
@@ -432,6 +436,26 @@ public sealed partial class VentaDemoAdminService(
     }
 
     /// <summary>
+    /// Le da al usuario de la demo la franja "Hoy" del Inicio sin hacerlo administrador. Las demos de servicio
+    /// técnico quedan afuera: no tienen ventas ni caja y la franja mostraría todo en cero.
+    /// </summary>
+    private static async Task DarResumenDelDiaAsync(FilaBase b, string login, VentaDemoDefinicion definicion, CancellationToken ct)
+    {
+        if (definicion.Familia.Clave == VentaRubrosCatalogo.FamiliaServicios)
+            return;
+
+        await using var cn = new SqlConnection(ConexionBase(b));
+        await cn.OpenAsync(ct);
+        await cn.ExecuteAsync(new CommandDefinition("""
+            IF OBJECT_ID(N'dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS', N'U') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
+                               WHERE UPPER(LTRIM(RTRIM(Usuario))) = UPPER(@Login) AND Sistema = @Sistema AND Clave = @Clave)
+                INSERT INTO dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS (Usuario, Sistema, Clave, UsuarioGrabacion)
+                VALUES (@Login, @Sistema, @Clave, N'DEMO');
+            """, new { Login = login, Sistema = SistemaLegacy, Clave = PermisosWebCatalogo.ResumenDelDia }, cancellationToken: ct));
+    }
+
+    /// <summary>
     /// Deja esos favoritos, en ese orden, al usuario de la demo y a los administradores de la base. Se llama al
     /// crear la demo y después de cada restauración, así no depende de cuándo se guardó el estado.
     /// </summary>
@@ -502,8 +526,9 @@ public sealed partial class VentaDemoAdminService(
         };
         await AplicarActualizacionesAsync(baseDemo, "vuelta-a-cero", ct);
         await DarPermisosAdministradoresAsync(baseDemo, definicion.PermisosAdministradores, ct);
+        await DarResumenDelDiaAsync(baseDemo, LoginDe(definicion.Clave), definicion, ct);
         await FijarFavoritosAsync(baseDemo, LoginDe(definicion.Clave), definicion.Favoritos, ct);
-        await CorrerFechasAsync(demo, definicion, ct);
+        await CorrerFechasAsync(demo, ct);
     }
 
     /// <summary>
@@ -511,7 +536,7 @@ public sealed partial class VentaDemoAdminService(
     /// pasaron desde que se guardó el estado. Sin esto, en servicio técnico los tickets se ven cada día más
     /// vencidos y las horas cargadas quedan en semanas viejas.
     /// </summary>
-    private async Task CorrerFechasAsync(FilaDemoBase demo, VentaDemoDefinicion definicion, CancellationToken ct)
+    private async Task CorrerFechasAsync(FilaDemoBase demo, CancellationToken ct)
     {
         var dias = DiasACorrer(demo.BackupDoradoUtc, DateTime.UtcNow);
         if (dias <= 0)
@@ -520,7 +545,6 @@ public sealed partial class VentaDemoAdminService(
         var patrones = configuration.GetSection("VentaDemo:CorrerFechasTablas").Get<string[]>() is { Length: > 0 } conf
             ? conf
             : CorrerFechasPorDefecto;
-        patrones = patrones.Concat(definicion.TablasCorrerFechas).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         await using var cn = new SqlConnection(ConexionBase(new FilaBase
         {
             IdBase = demo.IdBase,
