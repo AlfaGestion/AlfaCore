@@ -638,6 +638,7 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCrmTareas>();
         // Etapa 2 (2026-12-17): acciones de Alfi, un solo mecanismo; cada módulo es una clase con métodos [AccionAlfi].
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiAcciones>();
+        builder.Services.AddScoped<IRecordatoriosService, RecordatoriosService>();
         foreach (var tipo in AlfaCore.Services.ConsultasIa.AlfiAcciones.Modulos)
             builder.Services.AddScoped(tipo);
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
@@ -655,6 +656,7 @@ public class Program
             builder.Services.AddHostedService<ModuloPruebaRecordatorioHostedService>();
             builder.Services.AddHostedService<BillingHostedService>();
             builder.Services.AddHostedService<CalendarioRecordatoriosHostedService>();
+            builder.Services.AddHostedService<RecordatoriosHostedService>();
             builder.Services.AddHostedService<ConversacionesAutoCierreHostedService>();
             builder.Services.AddHostedService<ConversacionesProgramadosHostedService>();
             builder.Services.AddHostedService<TicketsAvisosHostedService>();

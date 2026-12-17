@@ -13,6 +13,7 @@
 @inject IAppUserSessionService Users
 @inject ILogger<AsistenteBurbuja> Logger
 @inject AlfaCore.Services.ConsultasIa.IConsultasIaService Consultas
+@inject IRecordatoriosService Recordatorios
 
 @* Asistente Alfa (2026-12-11): burbuja de ayuda en todas las pantallas. Responde corto con los manuales,
    "Guiame" lleva a la pantalla e ilumina el botón, y si no alcanza deriva a soporte de ALFA NET. *@
@@ -289,6 +290,17 @@
                             {
                                 <div class="asis-msg asis-msg--asistente">
                                     @((MarkupString)AyudaManuales.Html(m.Texto))
+                                    @if (m.Recordatorio is { } recMsg)
+                                    {
+                                        @if (m.RecordatorioResultado is { } hecho)
+                                        {
+                                            <p class="asis-recordatorio__cuando"><i class="bi bi-check2" aria-hidden="true"></i> @hecho</p>
+                                        }
+                                        else
+                                        {
+                                            @BotonesRecordatorio(recMsg)
+                                        }
+                                    }
                                     @if (m.Ia is { } ia)
                                     {
                                         @ResultadosIa(ia)
@@ -397,6 +409,19 @@
                 </footer>
             </section>
         }
+        else if (_vencidos.FirstOrDefault() is { } rec)
+        {
+            @* Recordatorio vencido (2026-12-17): queda a la vista hasta que la persona lo marque Listo o lo posponga. *@
+            <div class="asis-aviso asis-aviso--recordatorio" role="alert">
+                <span class="asis-aviso__avatar" aria-hidden="true"><AlfiMascota Tam="28" /></span>
+                <div class="asis-aviso__cuerpo">
+                    <strong class="asis-aviso__titulo"><i class="bi bi-alarm" aria-hidden="true"></i> @Nombre, te recuerdo:</strong>
+                    <p>@rec.Texto</p>
+                    <p class="asis-recordatorio__cuando">Era para el @AlfaCore.Services.ConsultasIa.RecordatoriosAccionesAlfi.Texto(rec.FechaHora)@(_vencidos.Count > 1 ? $" · y {_vencidos.Count - 1} más" : "")</p>
+                    @BotonesRecordatorio(rec)
+                </div>
+            </div>
+        }
         else if (_guia is not null)
         {
             @* Durante la guía el panel se achica a esta tarjeta, para no tapar la pantalla en la que se trabaja. *@
@@ -451,7 +476,7 @@
                 aria-label="@(_abierto ? "Minimizar a " + AlfiMascota.Nombre : "Abrir a " + AlfiMascota.Nombre)"
                 title="@AlfiMascota.Nombre · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
             <AlfiMascota Tam="36" />
-            @if (!_abierto && (_mostrarAviso || _tip is not null)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
+            @if (!_abierto && (_mostrarAviso || _tip is not null || _vencidos.Count > 0)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
         <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
     </div>
@@ -480,6 +505,9 @@
         public AyudaGuia? GuiaDirecta { get; init; }
         /// <summary>Respuesta del Asistente IA (tablas, tareas): con el módulo, la burbuja es ese mismo chat.</summary>
         public AlfaCore.Models.ConsultasIaMensajeDto? Ia { get; init; }
+        /// <summary>Recordatorio vencido que avisa Alfi (2026-12-17) y qué hizo la persona con él.</summary>
+        public RecordatorioDto? Recordatorio { get; init; }
+        public string? RecordatorioResultado { get; set; }
     }
     private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos, string? Rubro);
     private sealed record TareaVisible(AyudaTarea Tarea, AyudaGuia Guia);
@@ -517,6 +545,10 @@
     private readonly Guid _conversacion = Guid.NewGuid();
     private CancellationTokenSource? _cts;
     private bool _abierto, _enChat, _oculta, _mostrarAviso, _pensando, _pasoNoEncontrado, _bajarAlFinal, _noSeGuardo;
+    // Recordatorios (2026-12-17): los vencidos a la vista y los que ya sonaron en esta pantalla (no vuelven a sonar).
+    private readonly List<RecordatorioDto> _vencidos = [];
+    private readonly HashSet<long> _avisados = [];
+    private CancellationTokenSource? _recCts;
     private string _pregunta = "";
     private int _noResueltas;
     private AyudaGuia? _guia;
@@ -765,6 +797,11 @@
                     {
                         <strong><i class="bi bi-list-check" aria-hidden="true"></i> Todavía no se hizo</strong>
                         <p>@t.Resumen</p>
+                        @if (!string.IsNullOrEmpty(t.Resultado))
+                        {
+                            @* Se intentó y no se pudo (2026-12-17): antes la burbuja seguía igual sin decir por qué. *@
+                            <p class="asis-tarea__aviso" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i> No se pudo hacer: @t.Resultado</p>
+                        }
                         @foreach (var a in l.Advertencias.Take(3))
                         {
                             <p class="asis-tarea__aviso"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @a</p>
@@ -872,6 +909,7 @@
             try
             {
                 var local = await JS.InvokeAsync<EstadoLocal>("asistenteBurbuja.iniciar", _ref, _raiz, ClaveUsuario);
+                IniciarRecordatorios();
                 await TraerDelNavegadorAsync(local);
                 if (_usuarioInfo?.Valor("vista") != "1" && !_abierto && (EsDemo || PreguntarExperiencia))
                 {
@@ -920,6 +958,7 @@
     {
         _abierto = true;
         _tip = null;
+        if (_vencidos.Count > 0) { _enChat = true; _bajarAlFinal = true; }
         if (_mostrarAviso) await DescartarAvisoAsync();
         if (MostrarRecorrido) _info ??= await Asistente.RecorridoAsync();
     }
@@ -1420,12 +1459,106 @@
         return texto;
     }
 
+    // ---- Recordatorios (2026-12-17) ----
+    private void IniciarRecordatorios()
+    {
+        if (_recCts is not null) return;
+        _recCts = new CancellationTokenSource();
+        var ct = _recCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var cada = 30;
+                await InvokeAsync(async () => cada = (await Recordatorios.ConfigAsync(ct)).RevisarCadaSeg);
+                while (!ct.IsCancellationRequested)
+                {
+                    await InvokeAsync(() => RevisarRecordatoriosAsync(ct));
+                    await Task.Delay(TimeSpan.FromSeconds(cada), ct);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Asistente Alfa: se cortó la revisión de recordatorios.");
+            }
+        }, ct);
+    }
+
+    private async Task RevisarRecordatoriosAsync(CancellationToken ct)
+    {
+        if (!Visible || Users.CurrentUser is null) return;
+        IReadOnlyList<RecordatorioDto> vencidos;
+        try { vencidos = await Recordatorios.VencidosAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Asistente Alfa: no se pudieron leer los recordatorios.");
+            return;
+        }
+        // Los que ya marcó en otra pestaña o equipo dejan de mostrarse.
+        var cambio = _vencidos.RemoveAll(v => vencidos.All(x => x.IdRecordatorio != v.IdRecordatorio)) > 0;
+        var nuevos = vencidos.Where(v => _avisados.Add(v.IdRecordatorio)).ToList();
+        foreach (var r in nuevos)
+        {
+            _vencidos.Add(r);
+            _mensajes.Add(new Mensaje { Texto = $"⏰ **{Nombre}, te recuerdo:** {r.Texto}", Recordatorio = r });
+        }
+        if (nuevos.Count > 0)
+        {
+            _oculta = false;
+            if (_abierto) { _enChat = true; _bajarAlFinal = true; }
+            StateHasChanged();
+            var sonido = true;
+            try { sonido = (await Recordatorios.ConfigAsync(ct)).Sonido; } catch (Exception ex) when (ex is not OperationCanceledException) { }
+            try { await JS.InvokeVoidAsync("asistenteBurbuja.llamarAtencion", _raiz, sonido, nuevos[0].Texto); }
+            catch (JSDisconnectedException) { }
+        }
+        else if (cambio) StateHasChanged();
+    }
+
+    private RenderFragment BotonesRecordatorio(RecordatorioDto r) => __builder =>
+    {
+        <div class="asis-msg__acciones">
+            <button type="button" class="asis-btn asis-btn--primario" @onclick="() => CerrarRecordatorioAsync(r, null)"><i class="bi bi-check2" aria-hidden="true"></i> Listo</button>
+            <button type="button" class="asis-btn" @onclick="() => CerrarRecordatorioAsync(r, TimeSpan.FromMinutes(10))">En 10 min</button>
+            <button type="button" class="asis-btn" @onclick="() => CerrarRecordatorioAsync(r, TimeSpan.FromHours(1))">En 1 hora</button>
+        </div>
+    };
+
+    /// <summary>Listo (sin demora) o "más tarde": se pospone y vuelve a sonar a esa hora.</summary>
+    private async Task CerrarRecordatorioAsync(RecordatorioDto r, TimeSpan? demora)
+    {
+        string resultado;
+        try
+        {
+            if (demora is { } d)
+            {
+                var cuando = DateTime.Now + d;
+                await Recordatorios.PosponerAsync(r.IdRecordatorio, cuando);
+                _avisados.Remove(r.IdRecordatorio);
+                resultado = $"Te lo vuelvo a recordar a las {cuando:HH:mm}.";
+            }
+            else
+            {
+                await Recordatorios.MarcarHechoAsync(r.IdRecordatorio);
+                resultado = "Listo, lo saqué de tus recordatorios.";
+            }
+        }
+        catch (InvalidOperationException ex) { resultado = ex.Message; }
+        _vencidos.RemoveAll(v => v.IdRecordatorio == r.IdRecordatorio);
+        foreach (var m in _mensajes.Where(m => m.Recordatorio?.IdRecordatorio == r.IdRecordatorio && m.RecordatorioResultado is null))
+            m.RecordatorioResultado = resultado;
+    }
+
     // Se guarda en la base, por usuario (2026-12-16): así se recuerda en cualquier computadora.
     private Task GuardarAsync(string nombre, string? valor) => Asistente.GuardarUsuarioAsync(nombre, valor);
 
     public async ValueTask DisposeAsync()
     {
         Nav.LocationChanged -= AlCambiarPantalla;
+        _recCts?.Cancel();
+        _recCts?.Dispose();
         _cts?.Cancel();
         _cts?.Dispose();
         try { await JS.InvokeVoidAsync("asistenteBurbuja.desconectar"); }

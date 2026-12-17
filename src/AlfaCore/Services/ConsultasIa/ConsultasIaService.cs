@@ -345,12 +345,13 @@ public sealed partial class ConsultasIaService(
                     new { Id = existente, Usuario = usuarioActual }, cancellationToken: ct));
                 if (es == 0) throw new InvalidOperationException("La consulta ya no existe. Empezá una nueva.");
                 idConv = existente;
-                historial = (await cn.QueryAsync<(string Pregunta, string? Respuesta)>(new CommandDefinition($"""
-                    SELECT Pregunta, Respuesta FROM (
-                        SELECT TOP ({MensajesDeContexto}) IdMensaje, Pregunta, Respuesta FROM dbo.CONSULTAS_IA_MENSAJE
+                historial = (await cn.QueryAsync<(string Pregunta, string? Respuesta, string? HerramientasJson)>(new CommandDefinition($"""
+                    SELECT Pregunta, Respuesta, HerramientasJson FROM (
+                        SELECT TOP ({MensajesDeContexto}) IdMensaje, Pregunta, Respuesta, HerramientasJson FROM dbo.CONSULTAS_IA_MENSAJE
                         WHERE IdConversacion = @Id AND Error IS NULL ORDER BY IdMensaje DESC) x
                     ORDER BY IdMensaje;
-                    """, new { Id = idConv }, cancellationToken: ct))).ToList();
+                    """, new { Id = idConv }, cancellationToken: ct)))
+                    .Select(h => (h.Pregunta, ConEstadoDeTareas(h.Respuesta, h.HerramientasJson))).ToList();
             }
             else
             {
@@ -811,6 +812,15 @@ public sealed partial class ConsultasIaService(
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = paraModeloClientes });
                         continue;
                     }
+                    if (nombre == RecordatoriosAccionesAlfi.Ver)
+                    {
+                        // Solo lectura: sus recordatorios pendientes, recién leídos (no los del comienzo de la charla).
+                        var verRec = servicios.GetService<IRecordatoriosService>() is { } rec
+                            ? await RecordatoriosAccionesAlfi.VerAsync(rec, ct)
+                            : JsonSerializer.Serialize(new { error = "Los recordatorios no están disponibles." });
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = verRec });
+                        continue;
+                    }
                     if (AlfiAcciones.EsAccion(nombre))
                     {
                         // Acción (etapa 2): queda preparada como tarea pendiente; se hace cuando el usuario confirma.
@@ -954,6 +964,26 @@ public sealed partial class ConsultasIaService(
                 """, new { Usuario = usuarioActual }, cancellationToken: ct))).Where(t => t.Length > 0).ToList();
         }
         catch (SqlException) { /* sin técnicos: alcanza con el usuario */ }
+        var ahora = $"Ahora son las {DateTime.Now:HH:mm}. ";
+        // Sus recordatorios pendientes, para "¿qué tengo para recordar?" o "cancelá el de Carlos" (2026-12-17).
+        var pendientes = "";
+        if (servicios.GetService<IRecordatoriosService>() is { } recordatorios)
+        {
+            try
+            {
+                var lista = await recordatorios.PendientesAsync(ct);
+                pendientes = lista.Count == 0 ? " No tiene recordatorios pendientes."
+                    : " Sus recordatorios pendientes (número: texto, cuándo): " + string.Join("; ", lista.Take(20).Select(r =>
+                        $"{r.IdRecordatorio}: {r.Texto}, {RecordatoriosAccionesAlfi.Texto(r.FechaHora)}{(r.FechaHora <= DateTime.Now ? " (ya le sonó; sigue a la vista hasta que toque Listo en el aviso)" : "")}")) + ".";
+            }
+            catch (Exception ex) when (ex is SqlException or InvalidOperationException) { }
+        }
+        if (pendientes.Length > 0) pendientes += " (Es la lista al empezar; si cambió algo en la charla, leela de nuevo con ver_mis_recordatorios.)";
+        return ahora + QuienEs(usuarioActual, tecnicos) + pendientes;
+    }
+
+    private static string QuienEs(string usuarioActual, List<string> tecnicos)
+    {
         return tecnicos.Count == 0
             ? $"El usuario que pregunta es '{usuarioActual}' y no figura como técnico (ningún técnico tiene ese usuario asociado). " +
               "Si pregunta por 'mis tickets', 'tengo asignados' o 'mis horas', decile eso primero (no digas que no tiene tickets) y ofrecé mostrarle los de todos."
@@ -970,7 +1000,11 @@ public sealed partial class ConsultasIaService(
         var arr = tareas is null ? null : ConsultasIaTareasService.Definiciones(conTareas, tabla);
         foreach (var d in ConsultasIaClientesTareas.Definiciones(cuentas ?? new(false, false), tabla)) (arr ??= []).Add(d);
         if (crm) foreach (var d in ConsultasIaCrmTareas.Definiciones(tabla)) (arr ??= []).Add(d);
-        if (acciones is not null) foreach (var d in AlfiAcciones.ParaOpenAi(acciones)) (arr ??= []).Add(d);
+        if (acciones is not null)
+        {
+            (arr ??= []).Add(RecordatoriosAccionesAlfi.DefinicionVer());
+            foreach (var d in AlfiAcciones.ParaOpenAi(acciones)) arr.Add(d);
+        }
         return arr;
     }
 
@@ -1232,6 +1266,24 @@ public sealed partial class ConsultasIaService(
     };
 
     // ---- utilidades --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// La respuesta anterior con lo que pasó después con cada tarea que preparó (2026-12-17): sin esto la IA solo veía
+    /// "quedó preparado, tocá Confirmar" y, en la pregunta siguiente, volvía a preparar lo que ya estaba hecho.
+    /// </summary>
+    internal static string? ConEstadoDeTareas(string? respuesta, string? herramientasJson)
+    {
+        var tareas = Leer(herramientasJson).Where(l => l.Tarea is not null && l.Error is null).Select(l => l.Tarea!).ToList();
+        if (tareas.Count == 0) return respuesta;
+        var estados = tareas.Select(t => $"\"{t.Resumen}\": " + t.Estado switch
+        {
+            ConsultasIaTareaDto.Hecha => "YA SE HIZO (el usuario confirmó)",
+            ConsultasIaTareaDto.Descartada => "el usuario la descartó",
+            ConsultasIaTareaDto.Fallida => "falló",
+            _ => "sigue sin confirmar (no la vuelvas a preparar salvo que la pida de nuevo)"
+        });
+        return (respuesta ?? "") + "\n[Estado de lo que preparaste: " + string.Join("; ", estados) + ".]";
+    }
 
     internal static List<ConsultasIaLlamadaDto> Leer(string? json)
     {
