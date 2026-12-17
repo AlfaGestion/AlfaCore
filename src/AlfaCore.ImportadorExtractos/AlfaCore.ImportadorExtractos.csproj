@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- La clave se cifra con DPAPI: el programa es solo para Windows. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AlfaCore\AlfaCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="importador.ejemplo.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- La referencia a la web arrastra sus appsettings, que traen contraseñas: no deben quedar junto al importador. -->
+  <Target Name="QuitarAppSettingsBuild" AfterTargets="Build">
+    <ItemGroup>
+      <_AppSettingsSalida Include="$(OutDir)appsettings*.json" />
+    </ItemGroup>
+    <Delete Files="@(_AppSettingsSalida)" />
+  </Target>
+  <Target Name="QuitarAppSettingsPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_AppSettingsPublicados Include="$(PublishDir)appsettings*.json" />
+    </ItemGroup>
+    <Delete Files="@(_AppSettingsPublicados)" />
+  </Target>
+</Project>

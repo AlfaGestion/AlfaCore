@@ -10,6 +10,10 @@
 
 Si no podés ingresar, revisá usuario y contraseña. Si sigue sin funcionar, avisá a soporte.
 
+### Cambiar mi contraseña o si me olvidé la contraseña
+
+Por ahora cada usuario no puede cambiar su propia contraseña desde AlfaCore: la cambia quien administra el sistema (un usuario con acceso a **Seguridad**). Pedíselo, y si te la olvidaste, lo mismo: te pone una nueva. Si sos vos quien administra, mirá *Cambiar la contraseña de un usuario* en el manual de Seguridad.
+
 ## La pantalla de inicio
 
 Al ingresar se ve **Inicio**:

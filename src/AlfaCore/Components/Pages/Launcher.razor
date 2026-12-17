@@ -2,6 +2,7 @@
 @page "/{idweb}/{idbase:int}"
 @layout AlfaCore.Components.Layout.MainLayout
 @using AlfaCore.Models
+@using AlfaCore.Services
 @inject AlfaCore.Services.IWorkspaceService WorkspaceSvc
 @inject AlfaCore.Services.IMenuService MenuSvc
 @inject AlfaCore.Services.IRecentService RecentSvc
@@ -10,6 +11,7 @@
 @inject AlfaCore.Services.IAppUserSessionService AppUserSession
 @inject AlfaCore.Services.IAppModeService AppMode
 @inject AlfaCore.Services.IRouteContextService RouteContext
+@inject AlfaCore.Services.IResumenDiaService ResumenSvc
 @inject ILogger<Launcher> Logger
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -116,6 +118,55 @@ else
                 }
             </div>
         </section>
+
+        @if (_resumen is { } hoy)
+        {
+            <section class="alfa-home__section" aria-labelledby="home-hoy">
+                <div class="alfa-home__section-head">
+                    <h2 id="home-hoy" class="alfa-home__section-title">Hoy · @hoy.Fecha.ToString("dddd d 'de' MMMM", Cultura)</h2>
+                    <button type="button" class="alfa-home__eye" @onclick="AlternarImportesAsync"
+                            aria-pressed="@(_ocultarImportes ? "true" : "false")"
+                            title="@(_ocultarImportes ? "Mostrar importes" : "Ocultar importes")"
+                            aria-label="@(_ocultarImportes ? "Mostrar importes" : "Ocultar importes")">
+                        <i class="bi @(_ocultarImportes ? "bi-eye-slash" : "bi-eye")" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="alfa-home__today">
+                    <button type="button" class="alfa-home__stat" @onclick='() => AbrirRuta("/ventas-dashboard")'>
+                        <span class="alfa-home__stat-label">Vendido</span>
+                        <strong class="alfa-home__stat-value">@Pesos(hoy.Vendido)</strong>
+                        <span class="alfa-home__stat-meta">@DetalleVentas(hoy)</span>
+                    </button>
+                    @if (hoy.Cobrado is not null)
+                    {
+                        <button type="button" class="alfa-home__stat" @onclick='() => AbrirRuta("/ventas/cobranzas")'>
+                            <span class="alfa-home__stat-label">Cobrado</span>
+                            <strong class="alfa-home__stat-value">@Pesos(hoy.Cobrado)</strong>
+                            @foreach (var medio in hoy.Medios.Take(3))
+                            {
+                                <span class="alfa-home__stat-meta">@medio.Nombre: @Pesos(medio.Importe)</span>
+                            }
+                        </button>
+                    }
+                    @if (hoy.EfectivoEnCaja is not null)
+                    {
+                        <button type="button" class="alfa-home__stat" @onclick='() => AbrirRuta("/caja-bancos/cierre")'>
+                            <span class="alfa-home__stat-label">Efectivo en caja</span>
+                            <strong class="alfa-home__stat-value">@Pesos(hoy.EfectivoEnCaja)</strong>
+                            <span class="alfa-home__stat-meta">Según lo registrado</span>
+                        </button>
+                    }
+                    @if (hoy.ArticulosParaReponer is { } reponer)
+                    {
+                        <button type="button" class="alfa-home__stat" @onclick='() => AbrirRuta("/stock")'>
+                            <span class="alfa-home__stat-label">Para reponer</span>
+                            <strong class="alfa-home__stat-value">@reponer</strong>
+                            <span class="alfa-home__stat-meta">@(hoy.ArticulosSinStock == 1 ? "1 artículo sin stock" : $"{hoy.ArticulosSinStock} artículos sin stock")</span>
+                        </button>
+                    }
+                </div>
+            </section>
+        }
 
         <section class="alfa-home__section" aria-labelledby="home-favoritos">
             <h2 id="home-favoritos" class="alfa-home__section-title">Favoritos</h2>
@@ -230,6 +281,13 @@ else
     private IReadOnlyList<ShellWorkspaceSectionDto> _moduleSections = [];
     private bool _disposed;
     private int _loadVersion;
+    private ResumenDia? _resumen;
+    private int _resumenVersion;
+    private bool _ocultarImportes;
+    private const string ImporteOculto = "$ ••••••";
+    private sealed record PreferenciaResumen(bool OcultarImportes);
+    private string PantallaPreferencia => $"inicio.resumen.{AppUserSession.CurrentUser?.UserName?.Trim().ToLowerInvariant()}";
+    private static readonly System.Globalization.CultureInfo Cultura = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
 
     /// <summary>
     /// Igual que en MainLayout: no alcanza con "ya hizo login interno alguna vez"
@@ -421,6 +479,7 @@ else
                 await LoadHomeAsync(showLoader: false);
             }
             await InvokeAsync(StateHasChanged);
+            await CargarResumenAsync();
         }
         catch (NavigationException)
         {
@@ -431,6 +490,57 @@ else
             _error = "No se pudo cargar el shell principal. Revisá la base activa o intentá nuevamente.";
             _loading = false;
         }
+    }
+
+    // Se pide después del Inicio: son consultas más pesadas y no tienen que demorar el menú.
+    private async Task CargarResumenAsync()
+    {
+        var version = ++_resumenVersion;
+        _resumen = null;
+        var sesion = SessionSvc.GetActiveSession()?.Id;
+        if (_disposed || sesion is null || !IsActiveSessionAuthorized || !CanUseActiveSessionForRoute())
+            return;
+
+        try
+        {
+            var resumen = await ResumenSvc.ObtenerAsync();
+            // La preferencia se lee antes de mostrar la franja, para que los importes ocultos no se vean ni un instante.
+            var preferencia = await FiltrosRecordados.LeerAsync<PreferenciaResumen>(JS, SessionSvc, PantallaPreferencia);
+            _ocultarImportes = preferencia?.OcultarImportes == true;
+            if (_disposed || version != _resumenVersion || SessionSvc.GetActiveSession()?.Id != sesion)
+                return;
+            _resumen = resumen;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Launcher: no se pudo cargar el resumen del día.");
+        }
+    }
+
+    private void AbrirRuta(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
+
+    private async Task AlternarImportesAsync()
+    {
+        _ocultarImportes = !_ocultarImportes;
+        await FiltrosRecordados.GuardarAsync(JS, SessionSvc, PantallaPreferencia, new PreferenciaResumen(_ocultarImportes));
+    }
+
+    private string Pesos(decimal? valor)
+        => valor is not { } v ? "—" : _ocultarImportes ? ImporteOculto : "$ " + v.ToString("N0", Cultura);
+
+    private string DetalleVentas(ResumenDia hoy)
+    {
+        if (hoy.Vendido is not { } vendido)
+            return "No se pudo calcular";
+
+        var ventas = hoy.Comprobantes == 1 ? "1 venta" : $"{hoy.Comprobantes} ventas";
+        if (_ocultarImportes || hoy.VendidoSemanaAnterior is not > 0)
+            return ventas;
+
+        var variacion = (vendido - hoy.VendidoSemanaAnterior.Value) / hoy.VendidoSemanaAnterior.Value * 100m;
+        var dia = hoy.Fecha.ToString("dddd", Cultura);
+        return $"{ventas} · {(variacion >= 0 ? "+" : "")}{variacion.ToString("N0", Cultura)}% vs. {dia} pasado";
     }
 
     private async Task OpenNodeAsync(ShellMenuNodeDto item)
@@ -721,6 +831,7 @@ else
 
             await LoadHomeAsync(showLoader: !hasCachedHome);
             StateHasChanged();
+            await CargarResumenAsync();
         });
     }
 

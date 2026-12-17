@@ -34,11 +34,11 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
         {
             var cfg = await ConfigAsync(cn, ct);
             var defaults = await cn.QueryFirstOrDefaultAsync<CuentasDefault>(new CommandDefinition(ventas ? """
-                SELECT TOP (1) LTRIM(RTRIM(ISNULL(Servicios,''))) Compras, LTRIM(RTRIM(ISNULL(DFI_IVARI,''))) Iva, LTRIM(RTRIM(ISNULL(V_DFI_PERCIVA,''))) Otros
+                SELECT TOP (1) LTRIM(RTRIM(ISNULL(Servicios,''))) Compras, LTRIM(RTRIM(ISNULL(DFI_IVARI,''))) Iva, LTRIM(RTRIM(ISNULL(V_DFI_PERCIVA,''))) Otros, LTRIM(RTRIM(ISNULL(V_DFI_PERCIB,''))) Iibb
                 FROM dbo.V_TA_INPUT_VENTAS WHERE LTRIM(RTRIM(IdMotivoVta))='1';
                 """ : """
                 SELECT TOP (1) LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(Servicios)),''),C_CFI_CTACPRA))) Compras, LTRIM(RTRIM(ISNULL(CFI_IVARI,''))) Iva,
-                       LTRIM(RTRIM(ISNULL(C_CFI_PERCIVA,''))) Otros
+                       LTRIM(RTRIM(ISNULL(C_CFI_PERCIVA,''))) Otros, LTRIM(RTRIM(ISNULL(C_CFI_PERCIB,''))) Iibb
                 FROM dbo.V_TA_INPUT_COMPRAS WHERE LTRIM(RTRIM(IdMotivoCpra))='1' ORDER BY CASE WHEN LTRIM(RTRIM(CondIva))='1' THEN 0 ELSE 1 END;
                 """, cancellationToken: ct)) ?? new CuentasDefault();
             var cuentasImputables = (await cn.QueryAsync<CompraCargaOpcion>(new CommandDefinition("""
@@ -67,8 +67,16 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
                 if (prov is not null)
                 {
                     fila.Proveedor = prov.Codigo; fila.ProveedorNombre = prov.Nombre;
-                    if (!ventas && await CuentaComprasDelProveedorAsync(cn, null, prov, a.Letra, ct) is { } cc)
-                    { fila.CuentaCompras = cc.Cuenta; fila.CuentaComprasOrigen = cc.Origen; }
+                    fila.Cuenta = await CuentaDelMaestroAsync(cn, null, prov, a.Letra, ventas, ct);
+                }
+                else
+                {
+                    // El alta deja al proveedor sin cuenta propia y con motivo de compra 1.
+                    if (!ventas) fila.CuentaAlta = await CuentaDelMaestroAsync(cn, null,
+                        new Proveedor { Motivo = "1", CondicionIva = a.Letra == "C" ? "5" : "1" }, a.Letra, false, ct);
+                    var varios = ventas ? cfg.ConsumidorFinal : cfg.ProveedoresVarios;
+                    if (varios.Length > 0 && await ProveedorPorCodigoAsync(cn, varios, ventas, ct, null) is { } generico)
+                        fila.CuentaVarios = await CuentaDelMaestroAsync(cn, null, generico, a.Letra, ventas, ct);
                 }
                 fila.Bloqueo = await BloqueoAsync(cn, null, a, prov?.Codigo, cfg, ventas, ct) ?? "";
                 filas.Add(fila);
@@ -79,7 +87,7 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             if (delCuit.Count > 0) unidades = delCuit;
             return new ControlArcaImportacionContexto
             {
-                CuentaCompras = defaults.Compras, CuentaIva = defaults.Iva, CuentaOtrosTributos = defaults.Otros,
+                CuentaCompras = defaults.Compras, CuentaIva = defaults.Iva, CuentaOtrosTributos = defaults.Otros, CuentaPercepcionIibb = defaults.Iibb,
                 Ventas = ventas, CuentaProveedoresVarios = ventas ? cfg.ConsumidorFinal : cfg.ProveedoresVarios, Cuentas = cuentasImputables,
                 Unidades = unidades.Select(u => new CompraCargaOpcion { Codigo = u.Codigo, Descripcion = u.Descripcion }).ToList(),
                 Unidad = unidades.FirstOrDefault(u => cuit.Length > 0 && Digitos(u.Cuit) == cuit).Codigo ?? unidades.FirstOrDefault().Codigo ?? "",
@@ -93,7 +101,10 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
         {
             if (s.Comprobantes.Count is 0 or > 500) throw new ReglaException("Elegí entre 1 y 500 comprobantes para importar.");
             var cfg = await ConfigAsync(cn, ct);
-            foreach (var (cuenta, nombre) in new[] { (s.CuentaCompras, "compras"), (s.CuentaIva, "IVA crédito fiscal"), (s.CuentaOtrosTributos, "otros tributos / percepciones") })
+            var exigidas = new List<(string, string)> { (s.CuentaCompras, s.Ventas ? "ventas" : "compras"), (s.CuentaIva, "IVA") };
+            if (s.Comprobantes.Any(c => c.PercepcionIva is > 0)) exigidas.Add((s.CuentaOtrosTributos, "percepción de IVA"));
+            if (s.Comprobantes.Any(c => c.PercepcionIibb is > 0)) exigidas.Add((s.CuentaPercepcionIibb, "percepción de Ingresos Brutos"));
+            foreach (var (cuenta, nombre) in exigidas)
                 if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
                     "SELECT COUNT(*) FROM dbo.MA_CUENTAS WHERE LTRIM(RTRIM(CODIGO))=@c AND ISNULL(TITULO,0)=0 AND ISNULL(Dada_De_Baja,0)=0;",
                     new { c = cuenta.Trim() }, cancellationToken: ct)) == 0)
@@ -125,15 +136,12 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
                 try
                 {
                     var prov = await CuentaDelComprobanteAsync(cn, a, s.Ventas, cfg, ct, null);
-                    // Proveedor nuevo (creado acá, ahora o antes en esta misma importación) o proveedores varios: la cuenta de
-                    // compras es la elegida en la importación. Con un proveedor propio, la suya (imputación o motivo de compra).
-                    var cuentaDeLaImportacion = false;
                     if (prov is null && creados.TryGetValue(Digitos(a.DocContraparte), out var codigoCreado))
                     {
                         prov = await ProveedorPorCodigoAsync(cn, codigoCreado, s.Ventas, ct, null);
-                        cuentaDeLaImportacion = true;
                     }
-                    var bloqueo = await BloqueoAsync(cn, null, a, prov?.Codigo, cfg, s.Ventas, ct);
+                    var bloqueo = a.FaltaRepartirTributos ? "Falta indicar cuánto de «Otros tributos» es percepción: no se importó."
+                        : await BloqueoAsync(cn, null, a, prov?.Codigo, cfg, s.Ventas, ct);
                     if (bloqueo is not null) { fila.Resultado = bloqueo; continue; }
                     if (prov is null)
                     {
@@ -154,15 +162,14 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
                                 fila.Resultado = $"Proveedor {codigo} creado. ";
                                 break;
                         }
-                        cuentaDeLaImportacion = true;
                         // Con el proveedor definitivo, volver a controlar que no esté cargado.
                         bloqueo = await BloqueoAsync(cn, null, a, prov.Codigo, cfg, s.Ventas, ct);
                         if (bloqueo is not null) { fila.Resultado += bloqueo; continue; }
                     }
                     fila.Proveedor = prov.Codigo; fila.ProveedorNombre = prov.Nombre;
-                    var (asiento, cuentaCompras) = await GrabarAsync(cn, a, prov, s, cfg, transmision, cuentaDeLaImportacion, ct);
+                    var (asiento, cuenta) = await GrabarAsync(cn, a, prov, s, cfg, transmision, ct);
                     fila.Importado = true;
-                    fila.Resultado += s.Ventas ? $"Importado: asiento {asiento}." : $"Importado: asiento {asiento}, cuenta de compras {cuentaCompras}.";
+                    fila.Resultado += $"Importado: asiento {asiento}, cuenta de {(s.Ventas ? "ventas" : "compras")} {cuenta.Cuenta} ({cuenta.Origen}).";
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) when (ex is ReglaException or AppUserFacingException or AppValidationException or SqlException)
@@ -194,7 +201,7 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             await ArcaTransmisionRegistro.CerrarAsync(cn, transmision, importados, log.ToString(), ct);
             await events.LogAuditAsync("ControlArca", "ImportarFaltantes", s.Ventas ? "V_MV_CPTE" : "C_MV_CPTE", $"{importados} de {resultados.Count}",
                 $"Importó {importados} de {resultados.Count} comprobantes {(s.Ventas ? "emitidos" : "recibidos")} de ARCA al libro de IVA {(s.Ventas ? "ventas" : "compras")} (transmisión {transmision}).",
-                new { Transmision = transmision, s.CuentaCompras, s.CuentaIva, s.CuentaOtrosTributos, s.Unidad, s.ProveedoresNuevos,
+                new { Transmision = transmision, s.CuentaCompras, s.CuentaIva, s.CuentaOtrosTributos, s.CuentaPercepcionIibb, s.Unidad, s.ProveedoresNuevos,
                       Comprobantes = resultados.Select(r => new { r.Comprobante, r.Cuit, r.Importado, r.Resultado }) }, CancellationToken.None);
             return resultados;
         }, ct);
@@ -284,20 +291,22 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             """, new { tc = Tc(a.Clase, true), suc = a.PuntoVenta.ToString("0000"), num = a.NumeroDesde.ToString("00000000"), letra = a.Letra.Trim() }, tx, cancellationToken: ct));
 
     internal sealed record Armado(IReadOnlyList<ControlArcaAsientoLinea> Lineas, decimal Imputacion, decimal Iva, decimal NetoGravado, decimal NoGravado,
-        decimal Exento, decimal Otros, IReadOnlyList<ArcaAlicuota> Alicuotas, string? Error);
+        decimal Exento, decimal PercepcionIva, decimal PercepcionIibb, IReadOnlyList<ArcaAlicuota> Alicuotas, string? Error);
 
     /// <summary>Arma el asiento como el legacy: las A y M discriminan IVA; en B y C todo (menos otros tributos) va a la cuenta de compras.</summary>
-    internal static Armado Armar(ArcaMisComprobante a, string proveedor, string compras, string iva, string otros, bool ventas = false)
+    internal static Armado Armar(ArcaMisComprobante a, string proveedor, string compras, string iva, string percIva, bool ventas = false, string percIibb = "")
     {
         // En ventas la empresa es la que emite: el libro de IVA ventas discrimina también las B (ARCA informa neto e IVA de cada una).
         var discrimina = ventas ? a.Letra != "C" : a.Letra is "A" or "M";
         var alicuotas = discrimina ? a.Alicuotas.Where(x => x.Iva != 0 || x.Neto != 0).ToList() : [];
         var ivaTotal = !discrimina ? 0 : alicuotas.Count > 0 ? alicuotas.Sum(x => x.Iva) : a.Iva;
         if (discrimina && alicuotas.Count == 0 && a.Iva != 0) alicuotas.Add(new ArcaAlicuota(21m, a.NetoGravado, a.Iva));
-        var otrosTributos = a.OtrosTributos;
-        var imputacion = a.Total - ivaTotal - otrosTributos;
+        var percepcionIva = a.PercepcionIva ?? 0; var percepcionIibb = a.PercepcionIibb ?? 0;
+        // Los otros tributos que no son percepción quedan en la imputación (costo o venta), como no gravado.
+        var imputacion = a.Total - ivaTotal - percepcionIva - percepcionIibb;
         string? error = null;
-        if (imputacion < 0 || otrosTributos < 0 || ivaTotal < 0) error = "Los importes de ARCA no cierran (IVA u otros tributos mayores al total).";
+        if (imputacion < 0 || a.OtrosTributos < 0 || ivaTotal < 0) error = "Los importes de ARCA no cierran (IVA u otros tributos mayores al total).";
+        if (percepcionIva < 0 || percepcionIibb < 0 || percepcionIva + percepcionIibb > a.OtrosTributos) error = "Las percepciones no pueden ser negativas ni superar los otros tributos de ARCA.";
         if (alicuotas.Count(x => x.Iva != 0) > 4) error = "Tiene más de cuatro alícuotas de IVA: cargalo a mano.";
         if (a.Total == 0) error = "ARCA lo informa con importe 0: no hay nada que registrar.";
         // Compras: proveedor al Haber (NC al Debe). Ventas, al revés: cliente al Debe (NC al Haber).
@@ -305,17 +314,18 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
         var lineas = new List<ControlArcaAsientoLinea> { new(proveedor, proveedorDh, a.Total) };
         if (imputacion != 0) lineas.Add(new(compras, otroDh, imputacion));
         if (ivaTotal != 0) lineas.Add(new(iva, otroDh, ivaTotal));
-        if (otrosTributos != 0) lineas.Add(new(otros, otroDh, otrosTributos));
+        if (percepcionIva != 0) lineas.Add(new(percIva, otroDh, percepcionIva));
+        if (percepcionIibb != 0) lineas.Add(new(percIibb, otroDh, percepcionIibb));
         return new Armado(lineas, imputacion, ivaTotal, discrimina ? a.NetoGravado : 0,
-            discrimina ? a.NoGravado : imputacion, discrimina ? a.Exento : 0, otrosTributos,
+            discrimina ? a.NoGravado + a.TributosSinPercepcion : imputacion, discrimina ? a.Exento : 0, percepcionIva, percepcionIibb,
             // Mismo orden de casilleros que el legacy: 21, 10,5, 27 y después el resto.
             alicuotas.Where(x => x.Iva != 0).OrderBy(x => x.Tasa switch { 21m => 0, 10.5m => 1, 27m => 2, _ => 3 }).ThenByDescending(x => x.Tasa).ToList(), error);
     }
 
     // ── Grabación ───────────────────────────────────────────────────────────────────────────────
 
-    private async Task<(int Asiento, string CuentaCompras)> GrabarAsync(SqlConnection cn, ArcaMisComprobante a, Proveedor prov, ControlArcaImportacionSolicitud s, Config cfg,
-        int transmision, bool cuentaDeLaImportacion, CancellationToken ct)
+    private async Task<(int Asiento, ControlArcaCuenta Cuenta)> GrabarAsync(SqlConnection cn, ArcaMisComprobante a, Proveedor prov, ControlArcaImportacionSolicitud s, Config cfg,
+        int transmision, CancellationToken ct)
     {
         using var tx = cn.BeginTransaction(IsolationLevel.Serializable);
         CommandDefinition Q(string sql, object? args = null) => new(sql, args, tx, commandTimeout: 60, cancellationToken: ct);
@@ -324,10 +334,9 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'ALFACORE_COMPRAS_REGISTRO',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000; SELECT @r;
             """)) < 0) throw new ReglaException("Hay otra compra guardándose. Reintentá en unos segundos.");
         if (await BloqueoAsync(cn, tx, a, prov.Codigo, cfg, s.Ventas, ct) is { } bloqueo) throw new ReglaException(bloqueo);
-        var cuentaCompras = s.CuentaCompras.Trim();
-        if (!s.Ventas && !cuentaDeLaImportacion && await CuentaComprasDelProveedorAsync(cn, tx, prov, a.Letra, ct) is { } propia)
-            cuentaCompras = propia.Cuenta;
-        var armado = Armar(a, prov.Codigo, cuentaCompras, s.CuentaIva.Trim(), s.CuentaOtrosTributos.Trim(), s.Ventas);
+        var cuenta = await CuentaDelMaestroAsync(cn, tx, prov, a.Letra, s.Ventas, ct);
+        if (cuenta.Cuenta.Length == 0) cuenta = cuenta with { Cuenta = s.CuentaCompras.Trim() };
+        var armado = Armar(a, prov.Codigo, cuenta.Cuenta, s.CuentaIva.Trim(), s.CuentaOtrosTributos.Trim(), s.Ventas, s.CuentaPercepcionIibb.Trim());
         var tc = Tc(a.Clase, s.Ventas); var tcAsiento = s.Ventas ? tc : cfg.Equivalencia(tc);
         var suc = a.PuntoVenta.ToString("0000"); var num = a.NumeroDesde.ToString("00000000"); var id = suc + num + a.Letra;
         var periodo = (await cn.QuerySingleAsync<int>(Q("""
@@ -345,34 +354,40 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
         decimal Tasa(int i) => i < al.Count ? al[i].Tasa : 0; decimal Iva(int i) => i < al.Count ? al[i].Iva * signo : 0;
         var liva = s.Ventas ? "Ventas" : a.Letra == "C" && prov.CondicionIva == "5" && !string.Equals(cfg.MonotributoAlIva, "SI", StringComparison.OrdinalIgnoreCase) ? "" : "Compras";
         var condIva = prov.CondicionIva.Length > 0 ? prov.CondicionIva : a.Letra == "C" ? "5" : "1";
+        // Datos que ARCA no informa: salen del maestro. La cuenta genérica no presta su tipo de documento.
+        var generica = prov.Codigo == (s.Ventas ? cfg.ConsumidorFinal : cfg.ProveedoresVarios).Trim();
+        var domicilio = $"{prov.Calle} {prov.NumeroCalle}".Trim();
         var p = new DynamicParameters(new
         {
             transmision, tc, tcAsiento, id, suc, num, letra = a.Letra, cuenta = prov.Codigo, nombre = Corto(prov.Nombre, 50), detalle = Corto(prov.Nombre, 200),
             cuit = Digitos(a.DocContraparte), fecha = a.Fecha.Date, total = a.Total, periodo, mes = a.Fecha.Month, asiento, tipo = tipoReg,
             unidad = CodigoPk.Format(s.Unidad, 4), motivo = CodigoPk.Format(prov.Motivo.Length > 0 ? prov.Motivo : "1", 4), ivaCond = CodigoPk.Format(condIva, 4),
             provincia = CodigoPk.Format(prov.Provincia, 4), usuario = UsuarioImportacion, liva,
-            domicilio = prov.Domicilio.Length > 0 ? Corto(prov.Domicilio, 50) : ".", localidad = prov.Localidad.Length > 0 ? Corto(prov.Localidad, 50) : ".",
+            domicilio = domicilio.Length > 0 ? Corto(domicilio, 50) : ".", localidad = prov.Localidad.Length > 0 ? Corto(prov.Localidad, 50) : ".",
             vendedor = prov.Vendedor.Length > 0 ? CodigoPk.Format(prov.Vendedor, 4) : null,
+            postal = prov.CodigoPostal.Length > 0 ? Corto(prov.CodigoPostal, 10) : null, telefono = prov.Telefono.Length > 0 ? Corto(prov.Telefono, 50) : null,
+            docTipo = !generica && prov.DocumentoTipo.Length > 0 ? CodigoPk.Format(prov.DocumentoTipo, 4) : "   1",
+            condicion = prov.CondicionComercial.Length > 0 ? CodigoPk.Format(prov.CondicionComercial, 4) : null,
             livaTotal = a.Total * signo, gravado = armado.NetoGravado * signo, noGravado = armado.NoGravado * signo, exento = armado.Exento * signo,
-            perc = armado.Otros * signo, tasa1 = Tasa(0), iva1 = Iva(0), tasa2 = Tasa(1), iva2 = Iva(1), tasa3 = Tasa(2), iva3 = Iva(2), tasa4 = Tasa(3), iva4 = Iva(3),
+            perc = armado.PercepcionIva * signo, iibb = armado.PercepcionIibb * signo, tasa1 = Tasa(0), iva1 = Iva(0), tasa2 = Tasa(1), iva2 = Iva(1), tasa3 = Tasa(2), iva3 = Iva(2), tasa4 = Tasa(3), iva4 = Iva(3),
             ivaTotal = armado.Iva, netoCpte = armado.NetoGravado, noGravCpte = armado.NoGravado,
             cae = a.Cae.Length is > 0 and <= 14 ? a.Cae : null, codigoDgi = CodigoPk.Format(a.CodigoTipo.ToString(CultureInfo.InvariantCulture), 4)
         });
         if (s.Ventas)
             await cn.ExecuteAsync(Q("""
-                INSERT dbo.V_MV_CPTE(TC,IDCOMPROBANTE,IDCOMPLEMENTO,CUENTA,FECHA,FECHAESTINICIO,FECHAESTFIN,NOMBRE,DOMICILIO,LOCALIDAD,DOCUMENTOTIPO,DOCUMENTONUMERO,
-                  CONDICIONIVA,IMPORTE,Importe_S_IVA,ImporteIva,NetoGravado,NetoNoGravado,AlicIva,ImporteIva2,AlicIva2,IDMOTIVOCPRAVTA,IdVendedor,
+                INSERT dbo.V_MV_CPTE(TC,IDCOMPROBANTE,IDCOMPLEMENTO,CUENTA,FECHA,FECHAESTINICIO,FECHAESTFIN,NOMBRE,DOMICILIO,LOCALIDAD,CODIGOPOSTAL,IDPROVINCIA,TELEFONO,
+                  DOCUMENTOTIPO,DOCUMENTONUMERO,CONDICIONIVA,IDCOND_CPRA_VTA,IMPORTE,Importe_S_IVA,ImporteIva,NetoGravado,NetoNoGravado,AlicIva,ImporteIva2,AlicIva2,IDMOTIVOCPRAVTA,IdVendedor,
                   SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,USUARIO,FechaHora_Grabacion,Transmision,COMENTARIOS)
-                VALUES(@tc,@id,0,@cuenta,@fecha,@fecha,@fecha,@nombre,@domicilio,@localidad,'   1',@cuit,@ivaCond,@total,@netoCpte,@ivaTotal,@netoCpte,@noGravCpte,
+                VALUES(@tc,@id,0,@cuenta,@fecha,@fecha,@fecha,@nombre,@domicilio,@localidad,@postal,@provincia,@telefono,@docTipo,@cuit,@ivaCond,@condicion,@total,@netoCpte,@ivaTotal,@netoCpte,@noGravCpte,
                   @tasa1,ABS(@iva2),@tasa2,@motivo,@vendedor,@suc,@num,@letra,@unidad,'   1',1,@usuario,GETDATE(),@transmision,
                   N'Importado desde ARCA (Mis Comprobantes Emitidos) por AlfaCore');
                 """, p));
         else
         await cn.ExecuteAsync(Q("""
-            INSERT dbo.C_MV_CPTE(TC,IDCOMPROBANTE,CUENTA,FECHA,VENCIMIENTO,FechaSubdiario,NOMBRE,DOMICILIO,LOCALIDAD,IDPROVINCIA,DOCUMENTOTIPO,DOCUMENTONUMERO,
-              CONDICIONIVA,IMPORTE,ImporteIva,NetoGravado,NetoNoGravado,AlicIva,ImporteIva2,AlicIva2,SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,
+            INSERT dbo.C_MV_CPTE(TC,IDCOMPROBANTE,CUENTA,FECHA,VENCIMIENTO,FechaSubdiario,NOMBRE,DOMICILIO,LOCALIDAD,CODIGOPOSTAL,IDPROVINCIA,TELEFONO,DOCUMENTOTIPO,DOCUMENTONUMERO,
+              CONDICIONIVA,IDCOND_CPRA_VTA,IDMOTIVOCPRAVTA,IMPORTE,ImporteIva,NetoGravado,NetoNoGravado,AlicIva,ImporteIva2,AlicIva2,SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,
               USUARIO,FechaHora_Grabacion,Transmision,COMENTARIOS)
-            VALUES(@tc,@id,@cuenta,@fecha,@fecha,@fecha,@nombre,'.','.',@provincia,'   1',@cuit,@ivaCond,@total,@ivaTotal,@netoCpte,@noGravCpte,
+            VALUES(@tc,@id,@cuenta,@fecha,@fecha,@fecha,@nombre,@domicilio,@localidad,@postal,@provincia,@telefono,@docTipo,@cuit,@ivaCond,@condicion,@motivo,@total,@ivaTotal,@netoCpte,@noGravCpte,
               @tasa1,ABS(@iva2),@tasa2,@suc,@num,@letra,@unidad,'   1',1,@usuario,GETDATE(),@transmision,N'Importado desde ARCA (Mis Comprobantes Recibidos) por AlfaCore');
             """, p));
         foreach (var (linea, i) in armado.Lineas.Select((l, i) => (l, i)))
@@ -392,35 +407,38 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             """, new { tc, id, usuarioReal = users.GetCurrentUserName(), periodo, tipo = tipoReg, fecha = a.Fecha.Date, mes = a.Fecha.Month, asiento, cuenta = prov.Codigo }));
         ct.ThrowIfCancellationRequested();
         tx.Commit();
-        return (asiento, cuentaCompras);
+        return (asiento, cuenta);
     }
 
-    internal sealed record CuentaComprasProveedor(string Cuenta, string Origen);
-
     /// <summary>
-    /// Cuenta de compras de un proveedor, como ObtieneArregloCuentasCompras de V_MV_CPRA: el código de imputación del maestro y, si no
-    /// tiene, C_CFI_CTACPRA de V_TA_INPUT_COMPRAS para su motivo de compra y su condición de IVA (Repuestos si esa columna está vacía,
-    /// por compatibilidad). Solo cuentas imputables. Null = no hay ninguna: se usa la «Cuenta de compras» elegida en la importación.
+    /// Cuenta de compras (proveedor) o de ventas (cliente) del maestro: su código de imputación y, si no tiene, la de su motivo de
+    /// compra o venta para su condición de IVA (V_TA_INPUT_*: C_CFI_CTACPRA / V_DFI_CTAVTA y, si está vacía, Repuestos, como el
+    /// legacy). Solo cuentas imputables. Sin ninguna de las dos, <c>Cuenta</c> queda vacía y vale la elegida en la importación.
     /// </summary>
-    private static async Task<CuentaComprasProveedor?> CuentaComprasDelProveedorAsync(SqlConnection cn, SqlTransaction? tx, Proveedor prov, string letra, CancellationToken ct)
+    private static async Task<ControlArcaCuenta> CuentaDelMaestroAsync(SqlConnection cn, SqlTransaction? tx, Proveedor prov, string letra, bool ventas, CancellationToken ct)
     {
         async Task<bool> Imputable(string cuenta) => cuenta.Length > 0 && await cn.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM dbo.MA_CUENTAS WHERE LTRIM(RTRIM(CODIGO))=@c AND ISNULL(TITULO,0)=0 AND ISNULL(Dada_De_Baja,0)=0;",
             new { c = cuenta }, tx, cancellationToken: ct)) > 0;
-        if (await Imputable(prov.Imputacion)) return new(prov.Imputacion, "Imputación del proveedor");
-        if (prov.Motivo.Length == 0) return null;
+        var (quien, operacion) = ventas ? ("cliente", "venta") : ("proveedor", "compra");
+        if (await Imputable(prov.Imputacion)) return new(prov.Imputacion, $"Cuenta del {quien}");
+        var sinPropia = prov.Imputacion.Length > 0 ? $"la cuenta {prov.Imputacion} del {quien} no es imputable" : $"el {quien} no tiene cuenta";
+        if (prov.Motivo.Length == 0) return new("", $"Elegida al importar: {sinPropia} ni motivo de {operacion}");
         var condIva = prov.CondicionIva.Length > 0 ? prov.CondicionIva : letra == "C" ? "5" : "1";
-        var motivo = await cn.QueryFirstOrDefaultAsync<(string Cuenta, string Descripcion)>(new CommandDefinition("""
-            SELECT TOP (1) COALESCE(NULLIF(LTRIM(RTRIM(i.C_CFI_CTACPRA)),''), LTRIM(RTRIM(ISNULL(i.Repuestos,'')))),
-                   ISNULL(LTRIM(RTRIM(m.Descripcion)),'')
-            FROM dbo.V_TA_INPUT_COMPRAS i
-            LEFT JOIN dbo.V_TA_MotivoCpra m ON LTRIM(RTRIM(m.IdMotivoCpra))=LTRIM(RTRIM(i.IdMotivoCpra))
-            WHERE LTRIM(RTRIM(i.IdMotivoCpra))=@m AND LTRIM(RTRIM(i.CondIva))=@c;
-            """, new { m = prov.Motivo.Trim(), c = condIva.Trim() }, tx, cancellationToken: ct));
-        var cuenta = motivo.Cuenta?.Trim() ?? "";
-        return await Imputable(cuenta)
-            ? new(cuenta, $"Motivo de compra {prov.Motivo.Trim()}{(motivo.Descripcion?.Length > 0 ? " · " + motivo.Descripcion : "")}")
-            : null;
+        var (tabla, id, columna, motivos) = ventas
+            ? ("V_TA_INPUT_VENTAS", "IdMotivoVta", "V_DFI_CTAVTA", "V_TA_MotivoVta")
+            : ("V_TA_INPUT_COMPRAS", "IdMotivoCpra", "C_CFI_CTACPRA", "V_TA_MotivoCpra"); // Solo nombres constantes; nunca entrada de usuario.
+        var fila = await cn.QueryFirstOrDefaultAsync(new CommandDefinition(
+            $"SELECT TOP (1) * FROM dbo.{tabla} WHERE LTRIM(RTRIM({id}))=@m AND LTRIM(RTRIM(CondIva))=@c;",
+            new { m = prov.Motivo.Trim(), c = condIva.Trim() }, tx, cancellationToken: ct)) as IDictionary<string, object>;
+        // Por nombre y no en el SELECT: hay bases viejas sin la columna de la cuenta por omisión.
+        string Valor(string campo) => fila?.FirstOrDefault(x => x.Key.Equals(campo, StringComparison.OrdinalIgnoreCase)).Value?.ToString()?.Trim() ?? "";
+        var cuenta = Valor(columna) is { Length: > 0 } propia ? propia : Valor("Repuestos");
+        if (!await Imputable(cuenta)) return new("", $"Elegida al importar: {sinPropia} y el motivo de {operacion} {prov.Motivo.Trim()} tampoco");
+        var descripcion = (await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            $"SELECT TOP (1) LTRIM(RTRIM(ISNULL(Descripcion,''))) FROM dbo.{motivos} WHERE LTRIM(RTRIM({id}))=@m;",
+            new { m = prov.Motivo.Trim() }, tx, cancellationToken: ct)))?.Trim();
+        return new(cuenta, $"Motivo de {operacion} {prov.Motivo.Trim()}{(string.IsNullOrEmpty(descripcion) ? "" : " · " + descripcion)}");
     }
 
     internal const string InsertarAsientoSql = """
@@ -437,7 +455,7 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
           CASE WHEN @cabecera=1 THEN @tasa2 ELSE 0 END,CASE WHEN @cabecera=1 THEN @iva2 ELSE 0 END,
           CASE WHEN @cabecera=1 THEN @tasa3 ELSE 0 END,CASE WHEN @cabecera=1 THEN @iva3 ELSE 0 END,
           CASE WHEN @cabecera=1 THEN @tasa4 ELSE 0 END,CASE WHEN @cabecera=1 THEN @iva4 ELSE 0 END,0,0,
-          CASE WHEN @cabecera=1 THEN @perc ELSE 0 END,0,0,
+          CASE WHEN @cabecera=1 THEN @perc ELSE 0 END,CASE WHEN @cabecera=1 THEN @iibb ELSE 0 END,0,
           CASE WHEN @cabecera=1 THEN @cae END,CASE WHEN @cabecera=1 THEN @codigoDgi END,@transmision);
         """;
 
@@ -542,28 +560,37 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
 
     // ── Datos ───────────────────────────────────────────────────────────────────────────────────
 
-    private sealed class CuentasDefault { public string Compras { get; set; } = ""; public string Iva { get; set; } = ""; public string Otros { get; set; } = ""; }
+    private sealed class CuentasDefault { public string Compras { get; set; } = ""; public string Iva { get; set; } = ""; public string Otros { get; set; } = ""; public string Iibb { get; set; } = ""; }
 
     private sealed class Proveedor
     {
         public string Codigo { get; set; } = ""; public string Nombre { get; set; } = ""; public string CondicionIva { get; set; } = "";
-        public string Motivo { get; set; } = ""; public string Provincia { get; set; } = "";
-        /// <summary>Solo proveedores: CodigoImputacion del maestro (cuenta de compras habitual).</summary>
+        /// <summary>Motivo de compra (proveedores) o de venta (clientes).</summary>
+        public string Motivo { get; set; } = "";
+        /// <summary>CodigoImputacion del maestro: cuenta de compras o ventas habitual.</summary>
         public string Imputacion { get; set; } = "";
-        /// <summary>Solo clientes (ventas).</summary>
-        public string Domicilio { get; set; } = ""; public string Localidad { get; set; } = ""; public string Vendedor { get; set; } = "";
+        public string Calle { get; set; } = ""; public string NumeroCalle { get; set; } = ""; public string Localidad { get; set; } = "";
+        public string Provincia { get; set; } = ""; public string CodigoPostal { get; set; } = ""; public string Telefono { get; set; } = "";
+        public string DocumentoTipo { get; set; } = ""; public string CondicionComercial { get; set; } = ""; public string Vendedor { get; set; } = "";
     }
 
-    private const string ProveedorSql = """
+    private const string DatosMaestroSql = """
         SELECT TOP (1) LTRIM(RTRIM(CODIGO)) Codigo, LTRIM(RTRIM(ISNULL(RAZON_SOCIAL,''))) Nombre, LTRIM(RTRIM(ISNULL(IVA,''))) CondicionIva,
-               LTRIM(RTRIM(ISNULL(IdMotivoCpra,''))) Motivo, LTRIM(RTRIM(ISNULL(PROVINCIA,''))) Provincia,
-               LTRIM(RTRIM(ISNULL(CodigoImputacion,''))) Imputacion
+               LTRIM(RTRIM(ISNULL(CodigoImputacion,''))) Imputacion, LTRIM(RTRIM(ISNULL(CALLE,''))) Calle, LTRIM(RTRIM(ISNULL(NUMERO,''))) NumeroCalle,
+               LTRIM(RTRIM(ISNULL(LOCALIDAD,''))) Localidad, LTRIM(RTRIM(ISNULL(PROVINCIA,''))) Provincia, LTRIM(RTRIM(ISNULL(CPOSTAL,''))) CodigoPostal,
+               LTRIM(RTRIM(ISNULL(TELEFONO,''))) Telefono, LTRIM(RTRIM(ISNULL(DOCUMENTO_TIPO,''))) DocumentoTipo,
+               LTRIM(RTRIM(ISNULL(idCond_Cpra_Vta,''))) CondicionComercial, LTRIM(RTRIM(ISNULL(IdVendedor,''))) Vendedor,
+        """;
+
+    private const string ProveedorSql = DatosMaestroSql + """
+
+               LTRIM(RTRIM(ISNULL(IdMotivoCpra,''))) Motivo
         FROM dbo.VT_PROVEEDORES WHERE ISNULL(TITULO,0)=0 AND ISNULL(Dada_De_Baja,0)=0
         """;
 
-    private const string ClienteSql = """
-        SELECT TOP (1) LTRIM(RTRIM(CODIGO)) Codigo, LTRIM(RTRIM(ISNULL(RAZON_SOCIAL,''))) Nombre, LTRIM(RTRIM(ISNULL(IVA,''))) CondicionIva,
-               LTRIM(RTRIM(ISNULL(CALLE,''))) Domicilio, LTRIM(RTRIM(ISNULL(LOCALIDAD,''))) Localidad, LTRIM(RTRIM(ISNULL(IdVendedor,''))) Vendedor
+    private const string ClienteSql = DatosMaestroSql + """
+
+               LTRIM(RTRIM(ISNULL(IdMotivoVta,''))) Motivo
         FROM dbo.VT_CLIENTES WHERE ISNULL(Dada_De_Baja,0)=0
         """;
 

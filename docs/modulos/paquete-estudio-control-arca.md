@@ -54,3 +54,7 @@ El libro pasa `Cuenta` mediante `ComprobanteVerAccion`, `ComprobanteVerService.P
 El control funciona sin proveedor previamente creado y se ejecuta tanto en la revisión como durante la grabación, bajo el bloqueo de compras existente. Los errores SQL pasan por el logging central. No se alteran duplicados históricos.
 
 Archivos de esta corrección: `LibroIvaPanel.razor`, `ComprobanteVerAccion.razor`, `ComprobanteVerHost.razor`, `ComprobanteViewer.razor`, `ComprobanteViewerPage.razor`, `ComprobanteVerService.cs`, `IComprobanteViewerService.cs`, `ComprobanteViewerService.cs`, `ControlArcaImportacionService.cs`, `tests/AlfaCore.Tests/ComprasIdentidadFiscalTests.cs` y el manual de contabilidad. Las pruebas incluyen propagación de la cuenta al visor/asiento y consultas de solo lectura de dos cuentas con la misma factura en FERNANDEZF2.
+
+## Percepciones en la importación de compras
+
+El cuadro de importación admite los archivos de Mis Retenciones y de percepciones de ARBA (`ControlArcaPercepciones`). Cruza por CUIT del agente, punto de venta, número y clase; si el archivo trae solo el número exige la misma fecha. No hay tablas nuevas: lo leído se guarda en la carpeta tenant de `ArcaServidorService` como `PERC_{IVA|IIBB}_{CUIT}_{AAAAMM}.json`, unido a lo que ya había sin repetir. La limpieza de la descarga no toca esos archivos.

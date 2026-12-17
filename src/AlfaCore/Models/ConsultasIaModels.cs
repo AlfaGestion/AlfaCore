@@ -229,7 +229,8 @@ public sealed class ConsultasIaLlamadaDto
     /// <summary>Tarea que preparó el Asistente IA (cambio de precios, alta de artículos): se hace recién cuando el usuario la confirma.</summary>
     public ConsultasIaTareaDto? Tarea { get; set; }
     /// <summary>Búsquedas intermedias (buscar_*): no se muestran como resultado si hubo otra herramienta.</summary>
-    public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal);
+    /// <summary>Paso intermedio (buscar un código o ver qué vistas hay): no se repite en una frecuente ni se adjunta.</summary>
+    public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal) || Herramienta == "describir_esquema";
 }
 
 /// <summary>Presupuesto (PR) armado por la IA a partir de un pedido en lenguaje natural (2026-12-05). No se graba:
@@ -363,6 +364,13 @@ public sealed class ConsultasIaTareaDto
 
     public const string TipoPrecios = "PRECIOS";
     public const string TipoAltaArticulos = "ALTA_ARTICULOS";
+    public const string TipoAltaClientes = "ALTA_CLIENTES";
+    /// <summary>Alta de proveedores: usa la misma lista <see cref="Clientes"/> (la ficha es la misma).</summary>
+    public const string TipoAltaProveedores = "ALTA_PROVEEDORES";
+    /// <summary>Alta de oportunidades en el CRM (2026-12-16).</summary>
+    public const string TipoAltaOportunidades = "ALTA_OPORTUNIDADES";
+    /// <summary>Acción genérica de Alfi (etapa 2, 2026-12-17): <see cref="Accion"/> con <see cref="ArgumentosAccion"/>.</summary>
+    public const string TipoAccion = "ACCION";
 
     public string Tipo { get; set; } = string.Empty;
     public string Estado { get; set; } = Pendiente;
@@ -372,12 +380,33 @@ public sealed class ConsultasIaTareaDto
     public ArticuloLoteRequest? Precios { get; set; }
     /// <summary>Alta de artículos: lo que se va a crear, tal como se mostró.</summary>
     public List<ConsultasIaAltaArticuloDto>? Altas { get; set; }
+    /// <summary>Alta de clientes (planilla): lo que se va a crear, tal como se mostró. El código se asigna al grabar.</summary>
+    public List<ConsultasIaAltaClienteDto>? Clientes { get; set; }
+    /// <summary>Alta de oportunidades del CRM: lo que se va a crear, tal como se mostró.</summary>
+    public List<ConsultasIaAltaOportunidadDto>? Oportunidades { get; set; }
+    /// <summary>Acción genérica: nombre de la acción (AlfiAcciones) y sus argumentos JSON, tal como se mostraron.</summary>
+    public string? Accion { get; set; }
+    public string? ArgumentosAccion { get; set; }
     /// <summary>Qué pasó al confirmar (o por qué falló).</summary>
     public string? Resultado { get; set; }
     public DateTime? FechaHecha { get; set; }
     public string? HechaPor { get; set; }
 
     public bool EstaPendiente => Estado == Pendiente;
+}
+
+/// <summary>Una oportunidad del CRM propuesta por el Asistente IA (2026-12-16).</summary>
+public sealed class ConsultasIaAltaOportunidadDto
+{
+    public string Titulo { get; set; } = string.Empty;
+    public string Descripcion { get; set; } = string.Empty;
+    /// <summary>Código del cliente si ya está cargado; vacío si no (su nombre queda en la descripción).</summary>
+    public string ClienteCodigo { get; set; } = string.Empty;
+    public string ClienteNombre { get; set; } = string.Empty;
+    public decimal Importe { get; set; }
+    public DateTime? FechaCierre { get; set; }
+    public int? IdEtapa { get; set; }
+    public string EtapaNombre { get; set; } = string.Empty;
 }
 
 /// <summary>Un artículo nuevo propuesto por el Asistente IA.</summary>
@@ -397,4 +426,25 @@ public sealed class ConsultasIaAltaArticuloDto
     /// <summary>Rubro o unidad que no existen y se crean al grabar (se avisa en la vista previa).</summary>
     public bool RubroNuevo { get; set; }
     public bool UnidadNueva { get; set; }
+}
+
+/// <summary>Un cliente nuevo propuesto por el Asistente IA desde una planilla (2026-12-15). Ya validado con las reglas de la ficha.</summary>
+public sealed class ConsultasIaAltaClienteDto
+{
+    public string RazonSocial { get; set; } = string.Empty;
+    public string DocumentoTipoCodigo { get; set; } = string.Empty;
+    public string NumeroDocumento { get; set; } = string.Empty;
+    public string Calle { get; set; } = string.Empty;
+    public string Numero { get; set; } = string.Empty;
+    public string Localidad { get; set; } = string.Empty;
+    public string CodigoPostal { get; set; } = string.Empty;
+    public string ProvinciaCodigo { get; set; } = string.Empty;
+    public string ProvinciaDescripcion { get; set; } = string.Empty;
+    public string IvaCodigo { get; set; } = string.Empty;
+    public string IvaDescripcion { get; set; } = string.Empty;
+    public string Telefono { get; set; } = string.Empty;
+    public string Mail { get; set; } = string.Empty;
+    public string Contacto { get; set; } = string.Empty;
+    /// <summary>La dirección o la condición de IVA se completaron con el padrón de ARCA.</summary>
+    public bool DesdeArca { get; set; }
 }

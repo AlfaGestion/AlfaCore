@@ -117,21 +117,50 @@
             </AlfaButton>
         </div>
 
+        var buscadas = Buscadas(r.Filas);
+        <div class="ca-barra" role="search" aria-label="Buscar y filtrar">
+            <label class="ca-barra__buscar">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" value="@_buscar" @oninput='e => _buscar = e.Value?.ToString() ?? ""' aria-label="Buscar"
+                       placeholder="@($"Buscar por {(r.Recibidos ? "proveedor" : "cliente")}, CUIT, número, importe u observación")" />
+            </label>
+            <select class="ca-input" value="@_clase" @onchange='e => _clase = e.Value?.ToString() ?? ""' aria-label="Tipo de comprobante">
+                <option value="">Todos los tipos</option>
+                <option value="FC">Facturas</option>
+                <option value="NC">Notas de crédito</option>
+                <option value="ND">Notas de débito</option>
+            </select>
+            <select class="ca-input" value="@_letra" @onchange='e => _letra = e.Value?.ToString() ?? ""' aria-label="Letra">
+                <option value="">Todas las letras</option>
+                @foreach (var letra in r.Filas.Select(f => f.Letra).Where(x => x.Length > 0).Distinct().Order())
+                {
+                    <option value="@letra">Letra @letra</option>
+                }
+            </select>
+            <label class="ca-barra__fecha">Desde <input type="date" class="ca-input" value="@_desde?.ToString("yyyy-MM-dd")" @onchange="e => _desde = Fecha(e.Value)" /></label>
+            <label class="ca-barra__fecha">Hasta <input type="date" class="ca-input" value="@_hasta?.ToString("yyyy-MM-dd")" @onchange="e => _hasta = Fecha(e.Value)" /></label>
+            @if (HayFiltros)
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-x-circle" OnClick="_ => LimpiarFiltros()">Limpiar</AlfaButton>
+            }
+        </div>
+
         <div class="ca-filtros" role="group" aria-label="Filtrar por estado">
-            <button type="button" class="@(_estado is null ? "is-activo" : null)" @onclick="() => _estado = null">Con novedades (@r.Filas.Count(f => f.Estado != ControlArcaEstado.Coincide))</button>
+            <button type="button" class="@(_estado is null ? "is-activo" : null)" @onclick="() => _estado = null">Con novedades (@buscadas.Count(f => f.Estado != ControlArcaEstado.Coincide))</button>
             @foreach (var e in Enum.GetValues<ControlArcaEstado>())
             {
-                var n = r.Cantidad(e);
-                if (n == 0) continue;
+                var n = buscadas.Count(f => f.Estado == e);
+                if (n == 0 && _estado != e) continue;
                 <button type="button" class="ca-estado--@(e.ToString().ToLowerInvariant()) @(_estado == e ? "is-activo" : null)" @onclick="() => _estado = e">@ControlArcaService.EstadoTexto(e) (@n)</button>
             }
         </div>
 
-        var filas = r.Filas.Where(f => _estado is null ? f.Estado != ControlArcaEstado.Coincide : f.Estado == _estado).ToList();
+        var filas = Ordenadas(buscadas.Where(f => _estado is null ? f.Estado != ControlArcaEstado.Coincide : f.Estado == _estado));
         var seleccionable = PuedeImportar(r);
         @if (filas.Count == 0)
         {
-            <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="Sin novedades" Message="Todos los comprobantes del archivo coinciden con el sistema." />
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="@(HayFiltros ? "Sin resultados" : "Sin novedades")"
+                            Message="@(HayFiltros ? "Ningún comprobante cumple la búsqueda y los filtros." : "No hay comprobantes para este estado.")" />
         }
         else
         {
@@ -143,8 +172,13 @@
                             <th class="ca-sel"><input type="checkbox" aria-label="Seleccionar los faltantes" checked="@(Importables(filas).Any() && Importables(filas).All(f => _sel.Contains(f)))"
                                                       @onchange="e => SeleccionarTodos(filas, e.Value is true)" /></th>
                         }
-                        <th>Estado</th><th>Tipo</th><th>Comprobante</th><th>@(r.Recibidos ? "Proveedor" : "Cliente")</th><th>Fecha ARCA</th><th>Fecha sistema</th>
-                        <th class="n">Total ARCA</th><th class="n">Total sistema</th><th class="n">Diferencia</th><th>Observación</th></tr></thead>
+                        @foreach (var (campo, titulo, numerica) in Columnas(r.Recibidos))
+                        {
+                            <th class="@(numerica ? "n" : null)" aria-sort="@(_orden != campo ? "none" : _ordenDesc ? "descending" : "ascending")">
+                                <button type="button" class="ca-orden" @onclick="() => Ordenar(campo)">@titulo@if (_orden == campo) { <i class="bi @(_ordenDesc ? "bi-caret-down-fill" : "bi-caret-up-fill")" aria-hidden="true"></i> }</button>
+                            </th>
+                        }
+                    </tr></thead>
                     <tbody>
                     @foreach (var f in filas)
                     {
@@ -194,9 +228,10 @@
     {
         <div class="ca-imp">
             <div class="ca-imp__grid">
-                <AlfaSelect Label="@(ctx.Ventas ? "Cuenta de ventas" : "Cuenta de compras (proveedores nuevos o sin imputación)")" Value="@_solicitud.CuentaCompras" ValueChanged="v => _solicitud.CuentaCompras = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
+                <AlfaSelect Label="@(ctx.Ventas ? "Cuenta de ventas (si el cliente y su motivo no tienen)" : "Cuenta de compras (si el proveedor y su motivo no tienen)")" Value="@_solicitud.CuentaCompras" ValueChanged="v => _solicitud.CuentaCompras = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="@(ctx.Ventas ? "IVA débito fiscal" : "IVA crédito fiscal")" Value="@_solicitud.CuentaIva" ValueChanged="v => _solicitud.CuentaIva = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
-                <AlfaSelect Label="Otros tributos (percepciones)" Value="@_solicitud.CuentaOtrosTributos" ValueChanged="v => _solicitud.CuentaOtrosTributos = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
+                <AlfaSelect Label="Percepción de IVA" Value="@_solicitud.CuentaOtrosTributos" ValueChanged="v => _solicitud.CuentaOtrosTributos = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
+                <AlfaSelect Label="Percepción de Ingresos Brutos" Value="@_solicitud.CuentaPercepcionIibb" ValueChanged="v => _solicitud.CuentaPercepcionIibb = v ?? string.Empty" Options="@_opcionesCuentas" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="Unidad de negocio" Value="@_solicitud.Unidad" ValueChanged="v => _solicitud.Unidad = v ?? string.Empty" Options="@_opcionesUnidades" Disabled="@(_impHecho || _impBusy)" />
                 <AlfaSelect Label="@(ctx.Ventas ? "Clientes que no existen" : "Proveedores que no existen")" Value="@_solicitud.ProveedoresNuevos.ToString()" ValueChanged="CambiarModoProveedor"
                             Options="@OpcionesProveedor(ctx)" Disabled="@(_impHecho || _impBusy)" />
@@ -206,9 +241,44 @@
                                 Options="@_opcionesCondiciones" Disabled="@(_impHecho || _impBusy)" />
                 }
             </div>
+            @if (ConTributos.Count > 0)
+            {
+                <p class="ca-nota">ARCA informa un solo importe de <b>Otros tributos</b>. Indicá en cada comprobante, mirando la factura, cuánto es percepción de IVA y cuánto de Ingresos Brutos; el resto va @(ctx.Ventas ? "a ventas" : "al costo") como no gravado. Los que queden sin indicar no se importan.</p>
+                @if (!ctx.Ventas)
+                {
+                    <div class="ca-perc">
+                        <label>Completar con <b>Mis Retenciones</b> de ARCA y percepciones de <b>ARBA</b>
+                            <InputFile OnChange="PercepcionesElegidasAsync" accept=".xlsx,.xls,.csv" multiple disabled="@(_impHecho || _impBusy)" />
+                        </label>
+                        <details class="ca-ayuda">
+                            <summary>¿De dónde bajo estos archivos?</summary>
+                            <p><b>Mis Retenciones (percepciones de IVA)</b></p>
+                            <ol>
+                                <li>Entrá a arca.gob.ar con la clave fiscal del CUIT que estás importando (@_solicitud.CuitArchivo).</li>
+                                <li>Abrí el servicio <b>Mis Retenciones</b> y elegí <b>Nueva consulta</b>.</li>
+                                <li>Impuesto: IVA. Fechas: el mes de los comprobantes (conviene sumar unos días antes y después).</li>
+                                <li>Exportá el resultado en <b>CSV</b> (no uses «para aplicativos SIAP») y subilo acá.</li>
+                            </ol>
+                            <p><b>ARBA (percepciones de Ingresos Brutos de provincia de Buenos Aires)</b></p>
+                            <ol>
+                                <li>Entrá a arba.gov.ar con el CUIT y la clave CIT.</li>
+                                <li>Ingresos Brutos → <b>DDJJ y deducciones</b> → <b>Deducciones informadas por los Agentes de Recaudación</b> → <b>Consulta y descarga</b>.</li>
+                                <li>Elegí el período (AAAA-MM) y descargá el detalle de percepciones en Excel. El archivo se llama CUIT + «PerAgente» + período. Subilo acá.</li>
+                            </ol>
+                            <p>Los nombres de los menús pueden cambiar. ARBA no incluye las percepciones de otras provincias (por ejemplo Córdoba o Santa Fe): esas se cargan a mano mirando la factura. Los archivos quedan guardados por CUIT y mes, así que alcanza con subirlos una vez.</p>
+                        </details>
+                        @if (_percError is not null) { <span class="ca-mal">@_percError</span> }
+                        @if (_percIva is not null || _percIibb is not null)
+                        {
+                            <span>@ResumenPercepciones()</span>
+                            <button type="button" class="ca-link" disabled="@(_impHecho || _impBusy)" title="Borra lo guardado de este CUIT para estos meses y los vecinos" @onclick="OlvidarPercepcionesAsync">Olvidar lo guardado</button>
+                        }
+                    </div>
+                }
+            }
             <div class="ca-tabla__marco"><div class="ca-tabla__scroll ca-imp__scroll">
                 <table class="ca-tabla">
-                    <thead><tr><th>Comprobante</th><th>Fecha</th><th>@(ctx.Ventas ? "Receptor" : "Emisor")</th><th>@(ctx.Ventas ? "Cliente" : "Proveedor")</th>@if (!ctx.Ventas) { <th>Cuenta de compras</th> }<th class="n">Total</th><th>@(_impHecho ? "Resultado" : "Estado")</th></tr></thead>
+                    <thead><tr><th>Comprobante</th><th>Fecha</th><th>@(ctx.Ventas ? "Receptor" : "Emisor")</th><th>@(ctx.Ventas ? "Cliente" : "Proveedor")</th><th>@(ctx.Ventas ? "Cuenta de ventas" : "Cuenta de compras")</th><th class="n">Total</th>@if (ConTributos.Count > 0) { <th>Otros tributos</th> }<th>@(_impHecho ? "Resultado" : "Estado")</th></tr></thead>
                     <tbody>
                     @foreach (var f in ctx.Filas)
                     {
@@ -220,17 +290,44 @@
                                 @if (f.Proveedor.Length > 0) { <span>@f.Proveedor · @f.ProveedorNombre</span> }
                                 else { <span class="ca-imp__nuevo">@ProveedorNuevoTexto()</span> }
                             </td>
-                            @if (!ctx.Ventas)
+                            <td class="ca-cuenta">
+                                @if (CuentaDeFila(f) is { } cuenta)
+                                {
+                                    var deLaImportacion = cuenta.Cuenta.Length == 0;
+                                    @CuentaTexto(ctx, deLaImportacion ? _solicitud.CuentaCompras : cuenta.Cuenta)
+                                    <small class="@(deLaImportacion ? "ca-imp__nuevo" : null)">@cuenta.Origen</small>
+                                }
+                            </td>
+                            <td class="n">@f.Total.ToString("N2", Culture)</td>
+                            @if (ConTributos.Count > 0)
                             {
-                                <td>
-                                    @if (f.CuentaCompras.Length > 0) { @CuentaTexto(ctx, f.CuentaCompras)<small>@f.CuentaComprasOrigen</small> }
-                                    else { @CuentaTexto(ctx, _solicitud.CuentaCompras)<small>De la importación</small> }
+                                <td class="ca-trib">
+                                    @if (ConTributos.TryGetValue(f.Clave, out var c))
+                                    {
+                                        var fijo = _impHecho || _impBusy;
+                                        <strong>@c.OtrosTributos.ToString("N2", Culture)</strong>
+                                        <label>IVA <input type="number" step="0.01" min="0" class="ca-input" disabled="@fijo" value="@Invariante(c.PercepcionIva)" @onchange="e => { _percAuto.Remove(f.Clave); c.PercepcionIva = Importe(e.Value); }" /></label>
+                                        <label>IIBB <input type="number" step="0.01" min="0" class="ca-input" disabled="@fijo" value="@Invariante(c.PercepcionIibb)" @onchange="e => { _percAuto.Remove(f.Clave); c.PercepcionIibb = Importe(e.Value); }" /></label>
+                                        <span class="ca-trib__atajos">
+                                            <button type="button" disabled="@fijo" @onclick="() => RepartirAMano(f.Clave, c, c.OtrosTributos, 0)">Todo IVA</button>
+                                            <button type="button" disabled="@fijo" @onclick="() => RepartirAMano(f.Clave, c, 0, c.OtrosTributos)">Todo IIBB</button>
+                                            <button type="button" disabled="@fijo" @onclick="() => RepartirAMano(f.Clave, c, 0, 0)">No es percepción</button>
+                                        </span>
+                                        @if (!c.FaltaRepartirTributos) { <small>Resto: @c.TributosSinPercepcion.ToString("N2", Culture)</small> }
+                                        @if (_percCruces.TryGetValue(f.Clave, out var cruce))
+                                        {
+                                            <small>@cruce.Nota</small>
+                                            @if (!cruce.Completo && c.FaltaRepartirTributos && cruce.Iva + cruce.Iibb > 0 && cruce.Iva + cruce.Iibb <= c.OtrosTributos)
+                                            {
+                                                <span class="ca-trib__atajos"><button type="button" disabled="@fijo" @onclick="() => RepartirAMano(f.Clave, c, cruce.Iva, cruce.Iibb)">Usar lo informado (el resto al costo)</button></span>
+                                            }
+                                        }
+                                    }
                                 </td>
                             }
-                            <td class="n">@f.Total.ToString("N2", Culture)</td>
                             <td class="ca-obs">
                                 @if (_impHecho) { <span class="@(f.Importado ? "ca-ok" : "ca-mal")">@f.Resultado</span> }
-                                else if (f.Bloqueo.Length > 0) { <span class="ca-mal">@f.Bloqueo</span> }
+                                else if (ProblemaDeFila(f) is { Length: > 0 } problema) { <span class="ca-mal">@problema</span> }
                                 else { <span class="ca-ok">Se importa</span> }
                             </td>
                         </tr>
@@ -349,6 +446,10 @@
     private const long MaximoArchivo = 15 * 1024 * 1024;
     private ControlArcaResultado? _r;
     private ControlArcaEstado? _estado;
+    // Búsqueda, filtros y orden de la grilla
+    private string _buscar = "", _clase = "", _letra = "", _orden = "";
+    private DateTime? _desde, _hasta;
+    private bool _ordenDesc;
     private string? _archivo;
     private byte[]? _bytes;
     private AppUiMessage? _feedback;
@@ -375,6 +476,11 @@
     private IReadOnlyList<AlfaSelectOption> _opcionesCuentas = [], _opcionesUnidades = [], _opcionesCondiciones = [];
     private bool _impBusy, _impHecho;
     private string? _impError;
+    // Percepciones informadas (Mis Retenciones = IVA, ARBA = IIBB) para separar «Otros tributos».
+    private IReadOnlyList<ArcaPercepcionInformada>? _percIva, _percIibb;
+    private readonly Dictionary<string, ArcaPercepcionCruce> _percCruces = [];
+    private readonly HashSet<string> _percAuto = [];
+    private string? _percError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -402,9 +508,61 @@
 
     private async Task ControlarAsync(byte[] bytes, string nombre)
     {
+        // Al volver a comparar el mismo archivo (después de importar) se conservan búsqueda y filtros.
+        if (_archivo != nombre) LimpiarFiltros();
         _archivo = nombre; _bytes = bytes;
         var r = await UiOps.RunAsync(() => Service.ControlarAsync(bytes, nombre), "Control contra ARCA");
         if (r.Success) { _r = r.Value; _estado = null; _sel.Clear(); } else _feedback = r.Feedback;
+    }
+
+    // ── Búsqueda, filtros y orden ──
+
+    private bool HayFiltros => _buscar.Trim().Length > 0 || _clase.Length > 0 || _letra.Length > 0 || _desde is not null || _hasta is not null;
+    private void LimpiarFiltros() { _buscar = _clase = _letra = ""; _desde = _hasta = null; }
+    private static DateTime? Fecha(object? v)
+        => DateTime.TryParseExact(v?.ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var f) ? f : null;
+
+    private List<ControlArcaFila> Buscadas(IEnumerable<ControlArcaFila> filas)
+    {
+        var texto = _buscar.Trim();
+        bool Contiene(string? s) => Culture.CompareInfo.IndexOf(s ?? "", texto,
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+        return filas.Where(f => (_clase.Length == 0 || f.Clase == _clase) && (_letra.Length == 0 || f.Letra == _letra)
+            && (_desde is null || (f.FechaArca ?? f.FechaSistema) >= _desde) && (_hasta is null || (f.FechaArca ?? f.FechaSistema) <= _hasta)
+            && (texto.Length == 0 || Contiene(f.Nombre) || Contiene(f.Cuit) || Contiene(f.Comprobante) || Contiene(f.ComprobanteSistema) || Contiene(f.Observacion)
+                || Contiene(f.TotalArca?.ToString("N2", Culture)) || Contiene(f.TotalSistema?.ToString("N2", Culture)))).ToList();
+    }
+
+    private static (string Campo, string Titulo, bool Numerica)[] Columnas(bool recibidos) =>
+    [
+        ("estado", "Estado", false), ("tipo", "Tipo", false), ("comprobante", "Comprobante", false), ("nombre", recibidos ? "Proveedor" : "Cliente", false),
+        ("fechaArca", "Fecha ARCA", false), ("fechaSistema", "Fecha sistema", false), ("totalArca", "Total ARCA", true), ("totalSistema", "Total sistema", true),
+        ("diferencia", "Diferencia", true), ("observacion", "Observación", false)
+    ];
+
+    private void Ordenar(string campo) { _ordenDesc = _orden == campo && !_ordenDesc; _orden = campo; }
+
+    /// <summary>Sin columna elegida queda el orden del control (primero las novedades).</summary>
+    private List<ControlArcaFila> Ordenadas(IEnumerable<ControlArcaFila> filas)
+    {
+        if (_orden.Length == 0) return filas.ToList();
+        var texto = StringComparer.Create(Culture, ignoreCase: true);
+        IOrderedEnumerable<ControlArcaFila> Por<T>(Func<ControlArcaFila, T> clave, IComparer<T>? comparador = null)
+            => _ordenDesc ? filas.OrderByDescending(clave, comparador) : filas.OrderBy(clave, comparador);
+        var ordenadas = _orden switch
+        {
+            "estado" => Por(f => ControlArcaService.EstadoTexto(f.Estado), texto),
+            "tipo" => Por(f => $"{f.Clase} {f.Letra}", texto),
+            "comprobante" => Por(f => (f.PuntoVenta, f.Numero)),
+            "nombre" => Por(f => f.Nombre, texto),
+            "fechaArca" => Por(f => f.FechaArca),
+            "fechaSistema" => Por(f => f.FechaSistema),
+            "totalArca" => Por(f => f.TotalArca),
+            "totalSistema" => Por(f => f.TotalSistema),
+            "diferencia" => Por(f => f.TotalArca is not null && f.TotalSistema is not null ? f.Diferencia : (decimal?)null),
+            _ => Por(f => f.Observacion, texto)
+        };
+        return ordenadas.ThenBy(f => f.PuntoVenta).ThenBy(f => f.Numero).ToList();
     }
 
     // ── Descarga ──
@@ -547,9 +705,107 @@
         foreach (var f in Importables(filas)) { if (valor) _sel.Add(f); else _sel.Remove(f); }
         UpdateHeader();
     }
-    private int CantidadImportable => _imp?.Filas.Count(f => f.Bloqueo.Length == 0) ?? 0;
+    private int CantidadImportable => _imp?.Filas.Count(f => ProblemaDeFila(f).Length == 0) ?? 0;
+    /// <summary>Comprobantes de la importación que traen otros tributos, por clave.</summary>
+    private Dictionary<string, ArcaMisComprobante> ConTributos => _solicitud.Comprobantes.Where(c => c.OtrosTributos != 0)
+        .GroupBy(ControlArcaImportacionService.Clave).ToDictionary(g => g.Key, g => g.First());
+    private string ProblemaDeFila(ControlArcaImportacionFila f)
+    {
+        if (f.Bloqueo.Length > 0) return f.Bloqueo;
+        if (!ConTributos.TryGetValue(f.Clave, out var c)) return "";
+        if (c.FaltaRepartirTributos) return "Indicá los otros tributos";
+        return c.PercepcionIva < 0 || c.PercepcionIibb < 0 || c.TributosSinPercepcion < 0 ? "Las percepciones superan los otros tributos" : "";
+    }
+    private static void Repartir(ArcaMisComprobante c, decimal iva, decimal iibb) { c.PercepcionIva = iva; c.PercepcionIibb = iibb; }
+    private void RepartirAMano(string clave, ArcaMisComprobante c, decimal iva, decimal iibb) { _percAuto.Remove(clave); Repartir(c, iva, iibb); }
+    private async Task PercepcionesElegidasAsync(InputFileChangeEventArgs e)
+    {
+        if (_imp is null || _impBusy || _impHecho) return;
+        _impBusy = true; _percError = null; StateHasChanged();
+        try
+        {
+            foreach (var archivo in e.GetMultipleFiles(6))
+            {
+                if (archivo.Size > MaximoArchivo) throw new InvalidOperationException($"«{archivo.Name}» supera los 15 MB.");
+                await using var origen = archivo.OpenReadStream(MaximoArchivo);
+                using var ms = new MemoryStream();
+                await origen.CopyToAsync(ms);
+                var leido = ControlArcaPercepciones.Leer(new ConciliacionArchivo(archivo.Name, ms.ToArray()));
+                if (leido.Cuit.Length > 0 && leido.Cuit != new string(_solicitud.CuitArchivo.Where(char.IsAsciiDigit).ToArray()))
+                    throw new InvalidOperationException($"«{archivo.Name}» es del CUIT {leido.Cuit} y estás importando el {_solicitud.CuitArchivo}.");
+                if (leido.Iibb) _percIibb = ControlArcaPercepciones.Unir(_percIibb ?? [], leido.Percepciones);
+                else _percIva = ControlArcaPercepciones.Unir(_percIva ?? [], leido.Percepciones);
+                try { await Service.GuardarPercepcionesAsync(_solicitud.CuitArchivo, leido); }
+                catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = $"Se usa ahora, pero no quedó guardado. {ex.Message}"; }
+            }
+        }
+        catch (Exception ex) { _percError = ex is InvalidOperationException ? ex.Message : "No se pudo leer el archivo."; }
+        finally { AplicarPercepciones(); _impBusy = false; if (!_disposed) StateHasChanged(); }
+    }
+
+    private List<DateTime> FechasConTributos() => ConTributos.Values.Select(c => c.Fecha).ToList();
+
+    private async Task CargarPercepcionesGuardadasAsync()
+    {
+        if (_solicitud.Ventas || ConTributos.Count == 0 || _solicitud.CuitArchivo.Length == 0) return;
+        try
+        {
+            var (iva, iibb) = await Service.PercepcionesGuardadasAsync(_solicitud.CuitArchivo, FechasConTributos());
+            if (iva.Count > 0) _percIva = iva;
+            if (iibb.Count > 0) _percIibb = iibb;
+            AplicarPercepciones();
+        }
+        catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = ex.Message; }
+    }
+
+    private async Task OlvidarPercepcionesAsync()
+    {
+        if (_impBusy || _impHecho) return;
+        _impBusy = true; _percError = null;
+        try
+        {
+            await Service.QuitarPercepcionesAsync(_solicitud.CuitArchivo, FechasConTributos());
+            foreach (var (clave, c) in ConTributos) if (_percAuto.Remove(clave)) c.PercepcionIva = c.PercepcionIibb = null;
+            _percIva = _percIibb = null; _percCruces.Clear();
+        }
+        catch (Exception ex) when (ex is AppUserFacingException or InvalidOperationException) { _percError = ex.Message; }
+        finally { _impBusy = false; }
+    }
+
+    /// <summary>Completa solo lo que cierra exacto y no pisa lo que se cargó a mano.</summary>
+    private void AplicarPercepciones()
+    {
+        _percCruces.Clear();
+        if (_percIva is null && _percIibb is null) return;
+        foreach (var (clave, c) in ConTributos)
+        {
+            if (_percAuto.Remove(clave)) c.PercepcionIva = c.PercepcionIibb = null;
+            var cruce = ControlArcaPercepciones.Cruzar(c, _percIva ?? [], _percIibb ?? []);
+            if (!c.FaltaRepartirTributos) continue;
+            _percCruces[clave] = cruce;
+            if (cruce.Completo) { Repartir(c, cruce.Iva, cruce.Iibb); _percAuto.Add(clave); }
+        }
+    }
+
+    private string ResumenPercepciones()
+    {
+        var partes = new List<string>();
+        if (_percIva is not null) partes.Add($"Mis Retenciones: {_percIva.Count} percepciones de IVA");
+        if (_percIibb is not null) partes.Add($"ARBA: {_percIibb.Count} de IIBB");
+        return $"{string.Join(" · ", partes)}. Completados: {_percAuto.Count} de {ConTributos.Count} comprobantes con otros tributos.";
+    }
+
+    private static string Invariante(decimal? v) => v?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private static decimal? Importe(object? v)
+        => decimal.TryParse(v?.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 2) : null;
     private static string CuentaTexto(ControlArcaImportacionContexto c, string cuenta)
         => c.Cuentas.FirstOrDefault(x => x.Codigo.Trim() == cuenta.Trim()) is { } x ? $"{x.Codigo} · {x.Descripcion}" : cuenta;
+    private ControlArcaCuenta? CuentaDeFila(ControlArcaImportacionFila f) => f.Cuenta ?? _solicitud.ProveedoresNuevos switch
+    {
+        ControlArcaProveedorModo.Alta => f.CuentaAlta,
+        ControlArcaProveedorModo.Varios => f.CuentaVarios,
+        _ => null
+    };
     private string ProveedorNuevoTexto() => _solicitud.ProveedoresNuevos switch
     {
         ControlArcaProveedorModo.Alta => "Nuevo: se da de alta con los datos de ARCA",
@@ -578,6 +834,7 @@
         try
         {
             var comprobantes = _sel.Select(f => f.Arca!).ToList();
+            foreach (var c in comprobantes) c.PercepcionIva = c.PercepcionIibb = null;
             var cuit = _r.CuitArchivo;
             var ventas = !_r.Recibidos;
             var r = await UiOps.RunAsync(() => Importacion.ContextoAsync(comprobantes, cuit, ventas), "Importar faltantes");
@@ -589,11 +846,13 @@
             _solicitud = new ControlArcaImportacionSolicitud
             {
                 Comprobantes = comprobantes, CuentaCompras = ctx.CuentaCompras, CuentaIva = ctx.CuentaIva, CuentaOtrosTributos = ctx.CuentaOtrosTributos,
-                Unidad = ctx.Unidad, CondicionCompra = ctx.CondicionCompra, Archivo = _archivo ?? string.Empty, CuitArchivo = cuit, Ventas = ctx.Ventas,
+                CuentaPercepcionIibb = ctx.CuentaPercepcionIibb, Unidad = ctx.Unidad, CondicionCompra = ctx.CondicionCompra, Archivo = _archivo ?? string.Empty, CuitArchivo = cuit, Ventas = ctx.Ventas,
                 ProveedoresNuevos = ctx.PuedeCrearProveedores ? ControlArcaProveedorModo.Alta
                     : ctx.CuentaProveedoresVarios.Length > 0 ? ControlArcaProveedorModo.Varios : ControlArcaProveedorModo.Omitir
             };
             _impHecho = false; _impError = null; _imp = ctx;
+            _percIva = _percIibb = null; _percError = null; _percCruces.Clear(); _percAuto.Clear();
+            await CargarPercepcionesGuardadasAsync();
         }
         finally { _busy = false; if (!_disposed) { UpdateHeader(); StateHasChanged(); } }
     }
@@ -604,13 +863,13 @@
         _impBusy = true; _impError = null; StateHasChanged();
         try
         {
-            var bloqueadas = _imp.Filas.Where(f => f.Bloqueo.Length > 0).Select(f => f.Clave).ToHashSet();
+            var bloqueadas = _imp.Filas.Where(f => ProblemaDeFila(f).Length > 0).Select(f => f.Clave).ToHashSet();
             _solicitud.Comprobantes = _solicitud.Comprobantes.Where(c => !bloqueadas.Contains(ControlArcaImportacionService.Clave(c))).ToList();
             var resultado = await Importacion.ImportarAsync(_solicitud);
             var porClave = resultado.GroupBy(x => x.Clave).ToDictionary(g => g.Key, g => g.First());
             foreach (var f in _imp.Filas)
             {
-                if (!porClave.TryGetValue(f.Clave, out var x)) { f.Resultado = f.Bloqueo; continue; }
+                if (!porClave.TryGetValue(f.Clave, out var x)) { f.Resultado = f.Bloqueo.Length > 0 ? f.Bloqueo : "No se importó: faltaba indicar los otros tributos."; continue; }
                 f.Resultado = x.Resultado; f.Importado = x.Importado;
                 if (x.Proveedor.Length > 0) { f.Proveedor = x.Proveedor; f.ProveedorNombre = x.ProveedorNombre; }
             }

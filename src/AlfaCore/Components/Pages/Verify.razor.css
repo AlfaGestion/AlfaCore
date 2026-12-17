@@ -356,3 +356,47 @@ html body .modulo-card.is-selected {
     box-shadow: var(--alfa-shadow-borde);
 }
 /* === fin sombras === */
+
+/* --- "Tu elección": el módulo que eligió en la landing, arriba y ya marcado --- */
+
+.eleccion {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    margin-bottom: 26px;
+}
+
+.eleccion > .modulo-card {
+    width: min(460px, 100%);
+}
+
+.eleccion__activa {
+    cursor: default;
+}
+
+.eleccion__estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: .82rem;
+    font-weight: 700;
+    color: #11844e;
+}
+
+.eleccion__nota {
+    margin: 0;
+    font-size: .85rem;
+    color: #5d7185;
+}
+
+.modulos__intro--extra {
+    padding-top: 22px;
+    border-top: 1px dashed rgba(15, 33, 56, 0.14);
+    max-width: none;
+}
+
+.modulos__intro--extra p {
+    max-width: 520px;
+    margin: 0 auto;
+}

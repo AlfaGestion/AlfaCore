@@ -115,6 +115,102 @@ Criterio aplicado:
 - Datos que usa: `dbo.AYUDA_IA_MENSAJES` (script `2026-11-26-010__ayuda_ia_historial.sql`) y `TA_CONFIGURACION.AYUDA_IA_HISTORIAL_DIAS` (60 por defecto): al guardar borra lo más viejo.
 - Observaciones: sin la tabla (base sin actualizar) la ayuda funciona igual, sin historial. Las fuentes guardadas se vuelven a leer de los manuales y se descartan las que ya no existen.
 
+### AyudaGuias
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaGuias.cs`
+- Propósito: guías paso a paso del Asistente Alfa ("Guiame"): llevar a la pantalla e iluminar el botón a tocar.
+- Datos que usa: catálogo estático; cada guía cita un artículo de `AyudaManuales` y usa el menú del usuario (`AyudaIaService.CaminoMenu`) para ofrecerse sólo si tiene la pantalla.
+- Observaciones: la IA no elige la guía; `ParaRespuesta` recorre los artículos citados y usa la guía escrita a mano o, si no hay, `Automatica`: la pantalla del artículo (`AyudaIaService.Pantalla`) y los botones que nombra el manual (`[[bi:icono]] **Etiqueta**`, de los pasos numerados si los hay), que el navegador busca por texto e ícono; cada cosa en negrita de la primera oración de un paso numerado (casilla, solapa, sección) es un paso propio; lo que sigue es aclaración. Los artículos del mostrador entran por la tarjeta del selector de punto de venta. Nunca lleva a pantallas sin burbuja (`AYUDA_BURBUJA_RUTAS_OCULTAS`). Los botones de la barra de arriba (`MainPageHeader`, `ModuleListToolbar`) llevan `data-ayuda` con su `PageHeaderAction.Key`, así un paso los ilumina con `[data-ayuda='key']` sin tocar cada pantalla. `AsistenteBurbujaTests` falla si el artículo o el botón no existen.
+
+### AyudaRecorridos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaRecorridos.cs`
+- Propósito: bienvenida del Asistente Alfa por rubro: para cada familia de la página de venta (comercio, gastronomía, distribuidora, servicios) hasta 5 tareas cortas en orden, cada una con su guía (escrita a mano en `AyudaGuias` o armada con un artículo del manual).
+- Datos que usa: catálogo estático; el rubro lo resuelve `AsistenteAyudaService.RecorridoAsync` sin preguntarle al cliente lo que ya se sabe: primero la demo de la página de venta (`IVentaDemoService.GetDemoPorLoginAsync`), después el rubro asignado por ALFA NET (`IRubrosService.GetFamiliaDeBaseAsync`) y, si no hay, la actividad del CUIT en ARCA (`IRubrosService.ProponerFamiliaAsync`, solo lectura, con la caché y el límite del padrón central), que se confirma con un toque. Lo elegido y lo hecho se guardan en el navegador del usuario (no en la base).
+- Observaciones: las tareas sin pantalla en el menú del usuario no se muestran; las que ya están hechas según los datos (artículos y clientes propios, sin contar el artículo "*" ni el consumidor final que trae una base nueva; facturas; punto de venta de mostrador o de salón) tampoco. Una tarea con `Requiere` (abrir la caja, vender, las mesas) no se puede empezar hasta hacer la previa (armar el punto de venta o el salón). En las guías, después de «Guardar» la burbuja mira si quedó una casilla en rojo o salió un aviso de error: si es así no sigue y lo dice. Al terminar una guía del recorrido la burbuja festeja y ofrece la siguiente. `AsistenteBurbujaTests` falla si una familia no tiene recorrido, si una tarea apunta a una guía o artículo que no existe o si una guía escrita a mano tiene más de 6 pasos.
+
+### ConsultasIaPlanilla
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaPlanilla.cs`
+- Propósito: planilla (xlsx, xls o csv) adjunta al Asistente IA o a la burbuja para que haga una tarea con todas sus filas ("dame de alta estos artículos").
+- Datos que usa: el archivo, solo en memoria durante la pregunta (no se guarda). Busca la fila de títulos (la primera con dos celdas completas), descarta columnas vacías y toma hasta 1000 filas.
+- Observaciones: a la IA le llegan solo los títulos y 8 filas de muestra (`ParaLaIa`); ella dice qué columna es cada dato (`preparar_alta_articulos_planilla`) y `ConsultasIaTareasService.PrepararAltaDesdePlanillaAsync` arma la tarea con todas las filas, leyendo los artículos de la base una sola vez: los que ya existen (mismo código, código de barras o descripción) no se tocan y se listan aparte. Se graba recién con «Confirmar», con las mismas rutinas que la pantalla de Artículos y el permiso del usuario. `Numero` entiende "1.234,50", "1,234.50" y "1.500" (mil quinientos); las celdas numéricas con tres decimales justos llegan con un cero de más para no confundirse. Con el módulo, la burbuja del Asistente Alfa usa este mismo chat (`IConsultasIaService`), y la respuesta sacada del manual deja una marca `[[fuente:id]]` (`ConsultasIaFuenteAyuda`) que la pantalla oculta y con la que la burbuja ofrece «Guiame». Pruebas: `AsistenteIaPlanillaTests`, y `AsistenteIaPlanillaIntegracionTests` contra una base de pruebas (opt-in).
+
+### ConsultasIaClientesTareas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaClientesTareas.cs`
+- Propósito: alta de clientes y de proveedores desde una planilla adjunta al Asistente IA o a la burbuja (`preparar_alta_clientes_planilla`, `preparar_alta_proveedores_planilla`) o dictados por chat, de a pocos (`preparar_alta_cuentas`, hasta 20): vista previa y grabado recién con «Confirmar».
+- Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes o proveedores de la base (`VT_CLIENTES` / `VT_PROVEEDORES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
+- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes o de Proveedores, cada una por separado (`PermitidosAsync`; lo vuelve a controlar al preparar y al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests`, `AsistenteIaPreciosYCuentasTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
+
+### ConsultasIaAccesos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaAccesos.cs`
+- Propósito: qué puede consultar y hacer Alfi para el usuario que pregunta (decisión del 17/12/2026: "Alfi ve y hace todo; lo que cambia es lo que puede el usuario").
+- Datos que usa: las rutas del menú web visibles del usuario (`IMenuService.GetSearchItemsAsync`, mismos permisos de `ALFACORE_TAREAS_WEB`).
+- Observaciones: cada consulta de datos (`AreasPorHerramienta`) y cada vista `dir.` de la consulta libre (`AreasPorVista`) tiene un área; un área se habilita si el usuario ve alguna pantalla suya. Cada ruta cuenta para su prefijo más largo (ver solo `/ventas/cobranzas` no habilita Ventas). `PuedeRuta` es el permiso de las acciones. Una consulta nueva de `AlfaCore.Dir` sin área no se ofrece: `ConsultasIaTests` lo exige. Superadministrador: `Todas`.
+
+### AlfiAcciones
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAcciones.cs`
+- Propósito: mecanismo único para que Alfi HAGA cosas (etapa 2). Una acción es un método marcado con `[AccionAlfi(nombre, título, ruta)]` en una clase de acciones del módulo, con parámetros simples y `[Description]`; devuelve `AccionPreparada` (resumen, datos de la vista previa y `Hacer`).
+- Datos que usa: nada propio; cada acción llama a la rutina de la pantalla (ej. `TicketsAccionesAlfi` → `ITicketsService`).
+- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). Pruebas: `AlfiAccionesTests`.
+
+### ConsultasIaCrmTareas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaCrmTareas.cs`
+- Propósito: cargar oportunidades del CRM desde el Asistente IA o la burbuja: escritas en el chat o leídas de un PDF, una foto o un texto adjunto (`preparar_alta_oportunidades`, hasta 50) o desde una planilla (`preparar_alta_oportunidades_planilla`, todas las filas). Vista previa y grabado recién con «Confirmar».
+- Datos que usa: `ICrmService` (etapas con `GetLookupsAsync`, grabado con `SaveOpportunityAsync`, el mismo de la pantalla del CRM), los clientes de la base (`VT_CLIENTES`) y los nombres de las oportunidades ya cargadas (`CRM_OPORTUNIDADES`, sin las dadas de baja).
+- Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla del CRM (lo vuelve a controlar al preparar y al grabar). Solo el nombre es obligatorio (si falta, usa el cliente). Si el cliente ya está cargado (mismo nombre, sin tildes ni mayúsculas) queda asociado; si no, su nombre, el contacto, el email y el teléfono van a la descripción. Sin etapa o con una que no existe queda en la primera etapa abierta; nunca en una "perdida". Las que tienen el mismo nombre que una existente o repetidas no se cargan. Los PDF y las fotos los lee la IA (`ConsultasIaPlanilla` con `Archivo`, `ConsultasIaService.ContenidoUsuario`). Pruebas: `AsistenteIaCrmTests`.
+
+### ConsultasIaTareasService (precios puntuales)
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaTareasService.Valores.cs`
+- Propósito: cambiar el precio de venta y/o el costo de artículos que ya existen con el valor nuevo de cada uno, por chat (`preparar_precios_articulos`, hasta 100) o con una lista de precios adjunta (`preparar_precios_planilla`). Vista previa con lo que cambia y grabado con «Confirmar».
+- Datos que usa: `V_MA_ARTICULOS` (código, código de barras, descripción, costo y el precio de la clase de venta, leídos una vez) y la búsqueda de Artículos para lo dicho con palabras. Graba con la acción por lote `ArticuloLoteAcciones.Valores` de `ArticulosService.AplicarLoteAsync` (borrador de precios, política de precios, cascada de fórmulas y auditoría como el resto del lote).
+- Observaciones: busca cada artículo por código, código de barras o descripción exacta; si la descripción la comparten varios no elige. Lo que no encuentra, lo repetido y lo que ya tiene ese valor se lista aparte. Avisa precios que se duplican o caen a la mitad (posible columna equivocada), bajas y precio menor que el costo. Sin permiso de costos solo cambia precios; en modo Retail solo el costo. Lógica sin base en `ArmarValores` (testeable).
+
+### AyudaEntrevistas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaEntrevistas.cs`
+- Propósito: preguntas que hace el Asistente Alfa antes de una guía, para llevar a cada uno por su camino (por ejemplo, conectar WhatsApp: si ya usa WhatsApp Business, si el chip está activo, si tiene el celular a mano y una cuenta de Facebook).
+- Datos que usa: catálogo estático escrito a mano; los artículos que ofrece abrir son de `AyudaManuales`.
+- Observaciones: se abre con «Guiame» cuando la guía (`AyudaGuia.Entrevista`) la tiene; la IA no decide el camino. `AsistenteBurbujaTests` falla si una respuesta lleva a una pregunta que no existe, si queda una pregunta inalcanzable o si no hay forma de llegar a la guía.
+
+### AsistenteAyudaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenteAyudaService.cs`
+- Propósito: configuración de la burbuja del Asistente Alfa, "Primeros pasos" de la empresa (hay artículos, hay comprobantes de venta, hay logo) y lo que la burbuja recuerda de cada usuario (`UsuarioAsync` / `GuardarUsuarioAsync`: bienvenida vista, burbuja escondida, rubro, tareas hechas, "¿Sabías que…?" vistos y días de uso). Si es la primera vez de la persona en AlfaCore no se deduce: la burbuja se lo pregunta una vez y lo guarda ("experiencia"). `UsuarioAsync` también dice si entró por una demo.
+- Datos que usa: `TA_CONFIGURACION` grupo AYUDA (`AYUDA_BURBUJA_HABILITADA`, `AYUDA_BURBUJA_RUTAS_OCULTAS`, `AYUDA_SOPORTE_WHATSAPP`; script `2026-12-16-090__ayuda_asistente_burbuja_config.sql`; `AYUDA_TIPS_HABILITADOS`, `AYUDA_TIPS_CADA_DIAS`; script `2026-12-16-091__ayuda_asistente_usuario.sql`), `V_MA_ARTICULOS`, `V_MV_CPTE`, el logo vía `IConfiguracionGeneralService.GetLogoInfoAsync` y la tabla `ALFACORE_AYUDA_USUARIO` (una fila por usuario y dato; la única que escribe).
+- Observaciones: si algo falla registra en `AUX_ERR` y la burbuja sigue con los valores por defecto. Lo que la versión anterior guardaba en el navegador se sube a la base la primera vez.
+
+### AyudaTips
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AyudaTips.cs`
+- Propósito: los "¿Sabías que…?" de la burbuja por pantalla (texto corto, explicación y guía opcional), cuáles le sirven al usuario (con o sin Asistente IA / tareas) y cuál mostrar ahora (`Elegir`: uno no visto, respetando los días de espera).
+- Datos que usa: ninguno propio; las guías de `AyudaGuias` y el menú del usuario (para ofrecer «Empezar»).
+- Observaciones: sólo cosas que el sistema hace hoy y figuran en los manuales; si cambia una pantalla, revisar el texto. `AsistenteTipsTests` verifica que cada ruta y cada guía existan.
+
+### AsistenteBurbuja
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/AsistenteBurbuja.razor` (+ `wwwroot/js/asistente-burbuja.js`, `wwwroot/css/asistente-burbuja.css`)
+- Propósito: burbuja de ayuda flotante en todas las pantallas (montada en `MainLayout`): primeros pasos, respuesta corta con `IAyudaIaService.PreguntarBreveAsync`, "Guiame", "Ver los pasos" (texto del artículo citado), "Ver en el manual" (abre `AyudaContextualDialog` en ese artículo) y "Hablar con soporte" (WhatsApp con un resumen). En la burbuja (`breve`) la IA primero elige artículos en un índice de todos los manuales (busca por sentido, no por palabras iguales) y los suma antes que los de `Recuperar`; si el mensaje no pide ayuda (saludo, gracias) contesta una charla corta sin fuentes, que no cuenta como "no encontré".
+- Datos que usa: los servicios de arriba e `IAyudaHistorialService` (las preguntas quedan en el historial de la ayuda).
+- Observaciones: la posición, si está escondida, si ya vio el saludo y los pasos hechos se guardan en el navegador (localStorage, por base y usuario).
+
 ### FiltroPeriodo
 
 - Tipo: Page
@@ -1498,6 +1594,22 @@ Criterio aplicado:
 
 ## Stored Procedures usados
 
+### ConciliacionExtractoImportacion
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConciliacionExtractoImportacion.cs`
+- Propósito: guarda un extracto ya leído, omite duplicados, clasifica y propone coincidencias, sin depender de la sesión web.
+- Datos que usa: `MA_CUENTAS`, `TA_CONFIGURACION` y tablas `BK_` de conciliación.
+- Observaciones: la usan `ConciliacionBancariaService.ImportarAsync` y `src/AlfaCore.ImportadorExtractos`. No confirma la transacción ni genera cobranzas o asientos.
+
+### CobranzasPagosTools
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore.Dir/Tools/CobranzasPagosTools.cs`
+- Propósito: herramientas `cobranzas` y `pagos` de las consultas con IA (MCP y AlfaCore), por período, medio y contraparte.
+- Datos que usa: `dir.vw_CobranzasPagos` (update 2026-12-16-040) y `dir.vw_ExtractoBancario`.
+- Observaciones: solo lectura. Los movimientos del banco sin registrar se informan aparte y no se suman.
+
 ### ConciliacionTarjetasService
 
 - Tipo: Service
@@ -1547,3 +1659,11 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: genera el cierre de caja completo en Excel y lo adjunta a envíos de email.
 - Datos que usa: `ICierreCajaService`, `IConfiguracionGeneralService`, `IAppEventService`, ClosedXML.
 - Observaciones: conserva filtros y totales sin paginación; WhatsApp reutiliza `IConversacionesService.UploadAttachmentAsync` desde la pantalla.
+
+### ControlArcaPercepciones
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ControlArcaPercepciones.cs`
+- Propósito: lee los archivos de Mis Retenciones (IVA) y percepciones de ARBA (IIBB) y reparte los Otros tributos de cada comprobante de Mis Comprobantes.
+- Datos que usa: los archivos subidos, guardados por CUIT y mes en la carpeta ARCA de la base; no consulta ni graba la base.
+- Observaciones: `Cruzar` completa solo cuando lo informado cierra con el total; cada agente rellena distinto punto de venta y número, se reconocen con cualquier relleno de ceros.

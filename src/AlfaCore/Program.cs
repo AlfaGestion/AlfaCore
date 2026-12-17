@@ -466,6 +466,7 @@ public class Program
         builder.Services.AddScoped<IVb6BridgeService, Vb6BridgeService>();
         builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
         builder.Services.AddScoped<IGestionDashboardService, GestionDashboardService>();
+        builder.Services.AddScoped<IResumenDiaService, ResumenDiaService>();
         builder.Services.AddScoped<IPuntoVentaService, PuntoVentaService>();
         builder.Services.AddScoped<ConciliacionExtractoLector>();
         builder.Services.AddScoped<ConciliacionBancariaService>();
@@ -487,6 +488,7 @@ public class Program
         builder.Services.AddScoped<IAyudaIaService, AyudaIaService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IAyudaSistemaService, AlfaCore.Services.ConsultasIa.AyudaSistemaService>();
         builder.Services.AddScoped<IAyudaHistorialService, AyudaHistorialService>();
+        builder.Services.AddScoped<IAsistenteAyudaService, AsistenteAyudaService>();
         builder.Services.AddScoped<CobranzasService>();
         builder.Services.AddScoped<IPuntoVentaAnticiposService, PuntoVentaAnticiposService>();
         builder.Services.AddScoped<INotaPedidoCierreService, NotaPedidoCierreService>();
@@ -621,15 +623,23 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IMcpConfigProvider, AlfaCore.Dir.Infra.McpConfigProvider>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IAuditLog, AlfaCore.Dir.Infra.SqlAuditLog>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.SqlExecutor>();
-        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false, FilasMinimas = 1000 });
+        // 2026-12-17: Alfi tiene todas las consultas (también soporte, contabilidad y la consulta libre); lo que usa en cada pregunta
+        // depende de las pantallas que ve el usuario (ConsultasIaAccesos).
+        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false, FilasMinimas = 1000, ConsultarSqlSiempre = true });
         builder.Services.AddScoped<AlfaCore.Dir.Tools.ToolRunner>();
-        foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposNegocio)
+        foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposAsistente)
             builder.Services.AddScoped(tipo);
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaConfigService, AlfaCore.Services.ConsultasIa.ConsultasIaConfigService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaDocumentosService, AlfaCore.Services.ConsultasIa.ConsultasIaDocumentosService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaPresupuestoService, AlfaCore.Services.ConsultasIa.ConsultasIaPresupuestoService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaTareasService, AlfaCore.Services.ConsultasIa.ConsultasIaTareasService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaClientesTareas>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCrmTareas>();
+        // Etapa 2 (2026-12-17): acciones de Alfi, un solo mecanismo; cada módulo es una clase con métodos [AccionAlfi].
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiAcciones>();
+        foreach (var tipo in AlfaCore.Services.ConsultasIa.AlfiAcciones.Modulos)
+            builder.Services.AddScoped(tipo);
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();

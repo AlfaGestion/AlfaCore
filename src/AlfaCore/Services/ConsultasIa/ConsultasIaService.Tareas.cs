@@ -22,7 +22,7 @@ public sealed partial class ConsultasIaService
         var permisos = await config.GetPermisosAsync(ct);
         if (!permisos.PuedeUsar || !permisos.HaceTareas)
             throw new InvalidOperationException("Tu usuario no tiene permiso para que el Asistente IA haga tareas. Pedíselo a quien administra el sistema (Asistente IA > Configuración).");
-        var tareas = servicios.GetService<IConsultasIaTareasService>() ?? throw new InvalidOperationException("Las tareas del Asistente IA no están disponibles.");
+        var tareas = servicios.GetService<IConsultasIaTareasService>();
 
         ConsultasIaTareaDto tarea;
         List<ConsultasIaLlamadaDto> llamadas;
@@ -48,13 +48,17 @@ public sealed partial class ConsultasIaService
 
         try
         {
-            tarea.Resultado = await tareas.EjecutarAsync(tarea, ct);
+            tarea.Resultado = tarea.Tipo == ConsultasIaTareaDto.TipoAccion
+                // Acción genérica (etapa 2): se vuelve a controlar la pantalla con los permisos de ahora y se rearma con los datos de ahora.
+                ? await (servicios.GetService<AlfiAcciones>() ?? throw new InvalidOperationException("Las acciones del Asistente IA no están disponibles."))
+                    .EjecutarAsync(tarea, await AccesosAsync(ct), ct)
+                : await (tareas ?? throw new InvalidOperationException("Las tareas del Asistente IA no están disponibles.")).EjecutarAsync(tarea, ct);
             tarea.Estado = ConsultasIaTareaDto.Hecha;
             tarea.FechaHecha = DateTime.Now;
             tarea.HechaPor = Usuario;
             await events.LogAuditAsync(Modulo, "ConfirmarTarea", "CONSULTAS_IA_MENSAJE", idMensaje.ToString(CultureInfo.InvariantCulture),
                 $"Tarea del Asistente IA confirmada por el usuario: {tarea.Resumen}",
-                new { tarea.Tipo, tarea.Resumen, tarea.Resultado, Precios = tarea.Precios is null ? null : new { tarea.Precios.Accion, tarea.Precios.Porcentaje, tarea.Precios.AplicarA, tarea.Precios.Utilidad, tarea.Precios.Redondeo, Cantidad = tarea.Precios.Codigos.Count },
+                new { tarea.Tipo, tarea.Resumen, tarea.Resultado, tarea.Accion, tarea.ArgumentosAccion, Precios = tarea.Precios is null ? null : new { tarea.Precios.Accion, tarea.Precios.Porcentaje, tarea.Precios.AplicarA, tarea.Precios.Utilidad, tarea.Precios.Redondeo, Cantidad = tarea.Precios.Codigos.Count },
                       Altas = tarea.Altas?.Select(a => a.Codigo) }, CancellationToken.None);
         }
         catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
@@ -67,7 +71,7 @@ public sealed partial class ConsultasIaService
         {
             var codigo = await events.LogErrorAsync(Modulo, "ConfirmarTarea", ex, "No se pudo hacer la tarea del Asistente IA.", new { idMensaje, indice, tarea.Tipo }, ct: CancellationToken.None);
             tarea.Estado = ConsultasIaTareaDto.Fallida;
-            tarea.Resultado = $"No se pudo hacer la tarea (código {codigo}). Revisá en Artículos si quedó algo cambiado antes de volver a pedirla.";
+            tarea.Resultado = $"No se pudo hacer la tarea (código {codigo}). Revisá en la pantalla correspondiente si quedó algo cambiado antes de volver a pedirla.";
         }
 
         await using (var cn = await AbrirAsync(CancellationToken.None))

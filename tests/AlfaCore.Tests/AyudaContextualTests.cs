@@ -146,6 +146,13 @@ public sealed class AyudaContextualTests
         menu.Add(new(){ModuloNombre="Partes de horas",SeccionNombre="Módulo principal",Nombre="Partes de horas",RutaWeb="/crm/partes-horas"});
         var recordar=AyudaIaService.Recuperar("¿Cómo hago para que un ticket me vuelva a aparecer en 3 días?","general").First(f=>f.Tema=="tickets");
         Assert.Equal("Tickets → Soporte → Mesa de ayuda",AyudaIaService.ComoLlegar(recordar,menu));
+        // Un artículo con pantalla propia que el usuario no tiene en el menú no cae en otra pantalla del manual:
+        // "¿Cómo cargo un contacto?" decía Archivos → Maestros → Artículos (2026-12-11).
+        menu.Add(new(){ModuloNombre="Archivos",SeccionNombre="Maestros",Nombre="Artículos",RutaWeb="/articulos"});
+        var contacto=new AyudaFuente("archivos","crear-o-editar-un-contacto","Contactos","");
+        Assert.Equal(AyudaIaService.FueraDelMenu,AyudaIaService.ComoLlegar(contacto,menu));
+        menu.Add(new(){ModuloNombre="Archivos",SeccionNombre="Maestros",Nombre="Contactos",RutaWeb="/contactos"});
+        Assert.Equal("Archivos → Maestros → Contactos",AyudaIaService.ComoLlegar(contacto,menu));
     }
 
     private sealed class NavegacionDePrueba:NavigationManager

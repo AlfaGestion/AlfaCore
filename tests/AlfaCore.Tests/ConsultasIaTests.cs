@@ -10,24 +10,73 @@ namespace AlfaCore.Tests;
 
 public sealed class ConsultasIaTests
 {
+    private static List<string> Nombres(System.Text.Json.Nodes.JsonArray a) => a.Select(h => h!["function"]!["name"]!.GetValue<string>()).ToList();
+
     [Fact]
-    public void ElCatalogoSoloOfreceHerramientasDeNegocio()
+    public void AlfiTieneTodasLasConsultasYCadaUnaTieneSuArea()
     {
         var nombres = ConsultasIaHerramientas.Definiciones.Select(d => d.Nombre).ToList();
         Assert.Contains("ventas_resumen", nombres);
-        Assert.Contains("ficha_cliente", nombres);
-        Assert.Contains("compras_resumen", nombres);
-        Assert.DoesNotContain("consultar_sql", nombres);
-        Assert.DoesNotContain("describir_esquema", nombres);
-        Assert.DoesNotContain(nombres, n => n.Contains("soporte") || n.Contains("ticket") || n.Contains("conversacion")
-            || n.Contains("encuesta") || n.Contains("partes_horas"));
+        Assert.Contains("tickets_listado", nombres);
+        Assert.Contains("mayor_cuenta", nombres);
+        Assert.Contains("consultar_sql", nombres);
         Assert.Equal(nombres.Count, nombres.Distinct().Count());
+        // Una consulta nueva sin área no se ofrecería nunca: tiene que estar en el mapa (y el mapa no tiene sobrantes).
+        Assert.Empty(nombres.Except(ConsultasIaAccesos.AreasPorHerramienta.Keys));
+        Assert.Empty(ConsultasIaAccesos.AreasPorHerramienta.Keys.Except(nombres));
 
-        var herramientas = ConsultasIaHerramientas.ParaOpenAi();
+        var herramientas = ConsultasIaHerramientas.ParaOpenAi(accesos: ConsultasIaAccesos.Todas);
         // Las de datos más la de ayuda del sistema (documentación, no datos).
         Assert.Equal(nombres.Count + 1, herramientas.Count);
         Assert.Contains(ConsultasIaHerramientas.BuscarAyuda, herramientas.Select(h => h!["function"]!["name"]!.GetValue<string>()));
         Assert.All(herramientas, h => Assert.Equal("function", h!["type"]!.GetValue<string>()));
+
+        // Sin accesos: solo la ayuda.
+        Assert.Equal([ConsultasIaHerramientas.BuscarAyuda], Nombres(ConsultasIaHerramientas.ParaOpenAi()));
+    }
+
+    [Fact]
+    public void LasConsultasDependenDeLasPantallasDelUsuario()
+    {
+        var soporte = ConsultasIaAccesos.DesdeRutas(["/tickets", "/tickets/seguimiento"]);
+        var ofrecidas = Nombres(ConsultasIaHerramientas.ParaOpenAi(accesos: soporte));
+        Assert.Contains("tickets_listado", ofrecidas);
+        Assert.Contains("buscar_clientes", ofrecidas);
+        Assert.Contains("partes_horas_resumen", ofrecidas);
+        Assert.Contains("consultar_sql", ofrecidas);
+        Assert.DoesNotContain("ventas_resumen", ofrecidas);
+        Assert.DoesNotContain("mayor_cuenta", ofrecidas);
+        Assert.DoesNotContain("conversaciones_listado", ofrecidas);
+
+        // Ver solo Cobranzas (dentro de /ventas) no habilita todo Ventas.
+        var cobranzas = ConsultasIaAccesos.DesdeRutas(["/ventas/cobranzas"]);
+        Assert.True(cobranzas.PuedeHerramienta("cobranzas"));
+        Assert.True(cobranzas.PuedeHerramienta("deuda_clientes"));
+        Assert.False(cobranzas.PuedeHerramienta("ventas_resumen"));
+
+        var ventas = ConsultasIaAccesos.DesdeRutas(["/ventas/reportes?x=1"]);
+        Assert.True(ventas.PuedeHerramienta("ventas_resumen"));
+        Assert.False(ventas.PuedeHerramienta("tickets_listado"));
+        Assert.False(ventas.PuedeHerramienta("inventada"));
+    }
+
+    [Fact]
+    public void LaConsultaLibreSoloLeeLasVistasPermitidas()
+    {
+        var soporte = ConsultasIaAccesos.DesdeRutas(["/tickets"]);
+        static JsonElement Sql(string sql) => JsonSerializer.SerializeToElement(new { sql });
+
+        Assert.Null(ConsultasIaService.MotivoSinPermiso("consultar_sql", Sql("SELECT COUNT(*) FROM dir.vw_Tickets WHERE Cerrado = 0"), soporte));
+        Assert.NotNull(ConsultasIaService.MotivoSinPermiso("consultar_sql", Sql("SELECT SUM(NetoSinIva) FROM dir.vw_Ventas"), soporte));
+        // Escondida en una subconsulta o en una CTE con el mismo nombre que otra vista: igual se detecta.
+        Assert.NotNull(ConsultasIaService.MotivoSinPermiso("consultar_sql",
+            Sql("SELECT t.Numero FROM dir.vw_Tickets t WHERE EXISTS (SELECT 1 FROM dir.vw_MayorContable m WHERE m.Importe > 0)"), soporte));
+        Assert.NotNull(ConsultasIaService.MotivoSinPermiso("consultar_sql",
+            Sql("WITH vw_Tickets AS (SELECT * FROM dir.vw_Ventas) SELECT * FROM vw_Tickets"), soporte));
+        // vw_Config no es de nadie.
+        Assert.NotNull(ConsultasIaService.MotivoSinPermiso("consultar_sql", Sql("SELECT * FROM dir.vw_Config"), ConsultasIaAccesos.Todas));
+        // Una herramienta de otra área se rechaza aunque el modelo la pida.
+        Assert.NotNull(ConsultasIaService.MotivoSinPermiso("mayor_cuenta", JsonSerializer.SerializeToElement(new { }), soporte));
     }
 
     [Fact]
@@ -98,10 +147,13 @@ public sealed class ConsultasIaTests
             new() { Herramienta = "buscar_clientes", ArgumentosJson = """{"texto":"perez"}""" },
             new() { Herramienta = "ficha_cliente", ArgumentosJson = """{"cliente":"12"}""" },
             new() { Herramienta = "ventas_resumen", ArgumentosJson = """{"desde":"2026-11-01"}""", Error = "fallo" },
-            new() { Herramienta = "consultar_sql", ArgumentosJson = "{}" }
+            new() { Herramienta = "describir_esquema", ArgumentosJson = "{}" },
+            new() { Herramienta = "consultar_sql", ArgumentosJson = """{"sql":"SELECT COUNT(*) FROM dir.vw_Tickets"}""" },
+            new() { Herramienta = "inventada", ArgumentosJson = "{}" }
         };
         var g = ConsultasIaService.LlamadasParaFrecuente(llamadas, new DateTime(2026, 11, 18));
-        Assert.Equal(["ficha_cliente"], g.Select(x => x.Herramienta));
+        // La consulta libre se repite (al repetirla se vuelven a controlar los permisos); describir_esquema es un paso intermedio.
+        Assert.Equal(["ficha_cliente", "consultar_sql"], g.Select(x => x.Herramienta));
     }
 
     [Fact]

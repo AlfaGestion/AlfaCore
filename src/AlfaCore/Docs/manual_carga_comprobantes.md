@@ -73,6 +73,19 @@ Si cambiás cualquier dato después de validar, hay que **Validar** otra vez.
 
 La nota de crédito devuelve el stock e invierte el asiento y el IVA. La nota de débito usa los precios actuales del cliente.
 
+## Anular una factura o una venta hecha mal
+
+Una factura electrónica que ya tiene CAE **no se borra ni se anula**: ARCA no lo permite. Para dejarla sin efecto se hace una **nota de crédito** por lo que hay que devolver: por el total si toda la venta estuvo mal, o solo por los artículos que se devuelven o se cobraron de más.
+
+- **Desde acá:** en el comprobante directo elegí el Tipo **Nota de crédito electrónica**, la **Factura asociada** y los artículos (ver *Notas de crédito y débito*). **Validar** y **Emitir**.
+- **Desde el punto de venta:** menú ☰ → **Nota de crédito (NC)** y elegí la venta a corregir (ver el manual del Punto de Venta).
+
+Si la factura salió con un dato equivocado (cliente, CUIT, precio), hacé la nota de crédito por el total y después una factura nueva bien hecha.
+
+Si la emisión dio error o no sabés si salió, **no hagas otra factura ni una nota de crédito**: primero tocá **Recuperar operación** (ver *Historial y recuperación*). Si ARCA la rechazó, no existe: corregila con **Corregir comprobante**.
+
+Una **factura proforma** (sin CAE) se corrige igual, con una **nota de crédito proforma**.
+
 ## Factura proforma
 
 En el comprobante directo, elegí **Factura proforma**. No pide CAE ni entra al libro de IVA, pero sí genera asiento y mueve stock según el talonario. Después de **Validar**, tocá **Grabar proforma**. El PDF se baja desde la carga o desde el historial.
@@ -117,10 +130,6 @@ Las tarjetas muestran la cantidad de comprobantes, el importe sin anulados y cu�
 
   Se envía en segundo plano. La columna **Último envío** muestra el último envío por cualquiera de los dos canales.
 
-**WhatsApp: la primera vez**
-
-WhatsApp solo deja escribirle a un cliente con una **plantilla aprobada por Meta**, y para mandar la factura la plantilla tiene que llevar un **documento en el encabezado**. Si todavía no hay ninguna, en el diálogo aparece **Crear plantilla para facturas**: abre **Conversaciones → Plantillas** con una plantilla ya armada (nombre del cliente y detalle del comprobante). Guardala, enviala a aprobación y, cuando Meta la apruebe, ya podés compartir por WhatsApp.
-
 **Enviar varios por mail**
 
 Marcá las casillas de la izquierda (la del título marca toda la página). Arriba aparece **Enviar por mail (N)**: cada comprobante se envía a los mails de su cliente con el asunto y el mensaje de **Ventas → Configuración → Mail de facturación**. [[bi:x-lg]] **Quitar selección** desmarca todo. Los anulados no se pueden seleccionar.
@@ -128,6 +137,19 @@ Marcá las casillas de la izquierda (la del título marca toda la página). Arri
 **Exportar**
 
 [[bi:file-earmark-excel]] **Excel** y [[bi:printer]] **PDF** (en la barra de arriba) exportan **todas las páginas** del filtro aplicado, no solo la visible. [[bi:arrow-clockwise]] **Actualizar** vuelve a consultar con el mismo filtro.
+
+### Mandar una factura por WhatsApp o por mail
+
+1. Entrá a **Ventas → Carga de comprobantes** y tocá la pestaña **Ver comprobantes**, arriba.
+2. Buscá la factura (por cliente o número).
+3. En su fila tocá [[bi:share]] **Compartir**.
+4. En **Canal** elegí **WhatsApp** o **Email**, revisá el celular o el mail y tocá **Enviar**. Por WhatsApp va como PDF adjunto.
+
+Para WhatsApp hace falta tener WhatsApp conectado en **Conversaciones** y una plantilla aprobada para facturas (ver abajo). En el punto de venta, al terminar la venta también se puede mandar el comprobante por mail desde la ventana del ticket.
+
+**WhatsApp: la primera vez**
+
+WhatsApp solo deja escribirle a un cliente con una **plantilla aprobada por Meta**, y para mandar la factura la plantilla tiene que llevar un **documento en el encabezado**. Si todavía no hay ninguna, en el diálogo aparece **Crear plantilla para facturas**: abre **Conversaciones → Plantillas** con una plantilla ya armada (nombre del cliente y detalle del comprobante). Guardala, enviala a aprobación y, cuando Meta la apruebe, ya podés compartir por WhatsApp.
 
 ## Configuración
 

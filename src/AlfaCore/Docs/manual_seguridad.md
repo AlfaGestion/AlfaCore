@@ -10,7 +10,7 @@ Alta, edición y baja de los usuarios que entran al sistema.
 
 1. Tocá [[bi:plus-circle]] **Nuevo usuario**, el botón azul de arriba a la izquierda.
 2. Completá **Nombre** (con ese nombre ingresa al sistema) y **Email**.
-3. Definí la contraseña inicial. Si marcás **Clave próximo inicio**, el usuario tiene que cambiarla la primera vez que entra.
+3. En la solapa **Acceso**, definí la contraseña inicial (hasta 13 caracteres). **Clave próximo inicio** la deja marcada para que la cambie (AlfaCore web todavía no lo pide al entrar).
 4. Pulsá **Guardar**.
 
 Después, en **Autorización de tareas**, definí qué puede usar (o asignale un perfil).
@@ -22,6 +22,15 @@ Hacé clic en el usuario para abrir su ficha y editarla; [[bi:x-circle]] **Cance
 **Buscar y filtrar**
 
 El buscador filtra por nombre o email. El embudo permite ver activos o inactivos; el filtro **Activos** viene aplicado.
+
+### Cambiar la contraseña de un usuario
+
+Sirve cuando alguien se olvidó la contraseña o la quiere cambiar (también la tuya).
+
+1. Entrá a **Archivos → Seguridad → Usuarios** y tocá el usuario para abrir su ficha.
+2. Tocá la solapa **Acceso**.
+3. Escribí la nueva contraseña en **Contraseña** y otra vez en **Confirmación de contraseña** (hasta 13 caracteres). Con el ojo la podés ver mientras la escribís.
+4. Tocá **Guardar**, arriba. La próxima vez que entre, usa la nueva.
 
 ## Autorización de tareas
 

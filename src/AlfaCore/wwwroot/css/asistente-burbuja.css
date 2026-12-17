@@ -1,0 +1,386 @@
+/* Asistente Alfa: burbuja de ayuda flotante (2026-12-11). Colores del tema AlfaDesign (claro y oscuro). */
+.asis {
+    --asis-azul: var(--alfa-accent, #2f6fed);
+    /* Alfi (2026-12-16): la chispa violeta de la mascota, también para "Alfa IA". */
+    --asis-violeta: #8B5CF6;
+    --asis-bottom: 24px;
+    position: fixed;
+    right: 24px;
+    bottom: var(--asis-bottom, 24px);
+    /* Por encima de las ventanas (AlfaDialog 2100-2300, y la de "Nuevo punto de venta", 30000): si no, la guía
+       quedaba tapada y no se podía tocar. */
+    z-index: 30100;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    font-family: inherit;
+    pointer-events: none;
+}
+.asis[hidden] { display: none; }
+.asis--izq { right: auto; left: 24px; align-items: flex-start; }
+.asis > * { pointer-events: auto; }
+
+.asis-burbuja {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 60px; height: 60px; border: 2px solid var(--asis-azul); border-radius: 50%;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--asis-azul);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .28);
+    position: relative; cursor: grab; touch-action: none; user-select: none;
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.asis-burbuja:hover { transform: scale(1.06); }
+.asis-burbuja:focus-visible { outline: 3px solid color-mix(in srgb, var(--asis-azul) 45%, transparent); outline-offset: 3px; }
+.asis--arrastrando .asis-burbuja { position: fixed; cursor: grabbing; transform: scale(1.08); transition: none; }
+.asis-burbuja__punto {
+    position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--alfa-danger, #d93636); border: 2px solid var(--alfa-bg-surface, #fff);
+}
+
+.asis-zona-ocultar {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    display: none; align-items: center; justify-content: center; gap: 8px;
+    padding: 12px 18px; border-radius: 999px; font-size: 13px;
+    background: rgba(15, 23, 42, .78); color: #fff;
+}
+.asis-zona-ocultar.is-visible { display: inline-flex; }
+.asis-zona-ocultar.is-encima { background: var(--alfa-danger, #d93636); }
+
+/* Escondida (2026-12-16): el robot queda asomado en el borde, a la misma altura; un toque lo trae de vuelta.
+   El color va acá porque la pestaña está fuera de .asis (antes quedaba transparente y no se veía). */
+.asis-pestana {
+    position: fixed; right: 0; bottom: var(--asis-bottom, 24px);
+    display: inline-flex; align-items: center; justify-content: flex-start; gap: 2px;
+    height: 44px; padding: 0 8px 0 10px; border: 0; border-radius: 22px 0 0 22px; cursor: pointer;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-accent, #2f6fed); opacity: .95;
+    border: 2px solid var(--alfa-accent, #2f6fed); border-right: 0;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .3); z-index: 30100;
+    transition: padding .15s ease, opacity .15s ease;
+}
+.asis-pestana:hover, .asis-pestana:focus-visible { opacity: 1; padding-right: 14px; }
+.asis-pestana i { font-size: 12px; }
+/* Si la burbuja estaba a la izquierda, la pestaña asoma por la izquierda, mirando hacia adentro. */
+.asis--izq .asis-pestana {
+    right: auto; left: 0; flex-direction: row-reverse; padding: 0 10px 0 8px;
+    border-radius: 0 22px 22px 0; border-right: 2px solid var(--alfa-accent, #2f6fed); border-left: 0;
+}
+.asis--izq .asis-pestana:hover, .asis--izq .asis-pestana:focus-visible { padding-right: 10px; padding-left: 14px; }
+.asis--izq .asis-pestana__flecha { transform: rotate(180deg); }
+.asis[data-oculta] > :not(.asis-pestana) { display: none !important; }
+.asis-recorrido__fin { position: relative; padding-right: 28px; }
+.asis-recorrido__cerrar { position: absolute; top: -4px; right: -6px; }
+
+.asis-aviso {
+    position: relative; display: flex; align-items: flex-start; gap: 12px;
+    max-width: 340px; padding: 14px 16px; border-radius: 16px;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-text-primary, #111827);
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .18); font-size: 14px; line-height: 1.4;
+}
+.asis-aviso button { margin-top: 8px; }
+.asis-aviso__avatar {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--asis-azul) 20%, transparent);
+}
+.asis-aviso__cuerpo { flex: 1; min-width: 0; padding-right: 10px; }
+.asis-aviso__titulo { display: block; color: var(--asis-azul); font-size: 14px; font-weight: 600; }
+.asis-aviso__cuerpo p { margin: 3px 0 0; font-size: 15px; line-height: 1.4; }
+.asis-aviso--guia { display: block; }
+
+/* "¿Sabías que…?" (2026-12-16): notificación chica con un dato de la pantalla. */
+.asis-aviso--tip { position: relative; padding-right: 34px; }
+.asis-aviso--tip p { margin: 4px 0 0; }
+.asis-aviso__marca {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+    color: var(--asis-azul); text-transform: uppercase; letter-spacing: .03em;
+}
+.asis-aviso .asis-aviso__cerrar {
+    position: absolute; top: 6px; right: 6px; margin: 0; width: 26px; height: 26px; border: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer;
+    background: transparent; color: var(--alfa-text-secondary, #6b7280);
+}
+.asis-aviso .asis-aviso__cerrar:hover { background: var(--alfa-bg-hover, rgba(15, 23, 42, .06)); }
+.asis-tip-item {
+    display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 0 0 8px; padding: 10px 12px;
+    border-radius: 12px; text-align: left; cursor: pointer; font: inherit; font-size: 14px; line-height: 1.35;
+    background: var(--alfa-bg-surface, transparent); color: inherit;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-tip-item i { color: var(--asis-azul); margin-top: 2px; }
+.asis-tip-item:hover { border-color: var(--asis-azul); }
+
+.asis-panel {
+    display: flex; flex-direction: column;
+    width: min(380px, calc(100vw - 32px)); height: max(300px, min(580px, calc(100vh - var(--asis-bottom, 24px) - 130px)));
+    border-radius: 16px; overflow: hidden;
+    background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-text-primary, #111827);
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+    box-shadow: 0 18px 48px rgba(15, 23, 42, .28);
+}
+.asis-panel__cabecera {
+    display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px;
+    border-bottom: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-panel__avatar {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--asis-azul) 20%, transparent);
+}
+.asis-en-linea { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--alfa-success, #22c55e); vertical-align: 1px; }
+.asis-panel__titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.asis-panel__titulo strong { font-size: 15px; }
+.asis-panel__titulo small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-icono-btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--alfa-text-secondary, #6b7280);
+}
+.asis-icono-btn:hover { background: var(--alfa-state-hover, rgba(15, 23, 42, .06)); color: var(--alfa-text-primary, #111827); }
+
+.asis-panel__cuerpo { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.asis-seccion-titulo { margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--alfa-text-secondary, #6b7280); }
+
+.asis-paso {
+    display: flex; align-items: stretch; width: 100%;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12)); border-radius: 12px;
+}
+.asis-paso:hover { border-color: var(--asis-azul); }
+.asis-paso__abrir {
+    flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; text-align: left;
+    border: 0; background: transparent; color: inherit; border-radius: 12px 0 0 12px; cursor: pointer;
+}
+/* "Ya lo hice": lo saca de la lista sin hacer la guía. */
+.asis-paso__listo {
+    flex: none; width: 40px; border: 0; border-left: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+    background: transparent; color: var(--alfa-text-secondary, #6b7280); border-radius: 0 12px 12px 0; cursor: pointer; font-size: 16px;
+}
+.asis-paso__listo:hover { color: var(--alfa-success, #15803d); background: color-mix(in srgb, var(--alfa-success, #15803d) 12%, transparent); }
+.asis-seccion-titulo small { font-weight: 500; text-transform: none; letter-spacing: 0; }
+.asis-paso__marca {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--alfa-border-strong, #9ca3af); font-size: 13px;
+}
+.asis-paso__texto { flex: 1; display: flex; flex-direction: column; }
+.asis-paso__texto strong { font-size: 14px; font-weight: 600; }
+.asis-paso__texto small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-paso__ir { color: var(--asis-azul); font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+.asis-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.asis-chip {
+    padding: 6px 11px; border-radius: 999px; font-size: 13px;
+    border: 1px solid color-mix(in srgb, var(--asis-azul) 40%, transparent);
+    background: color-mix(in srgb, var(--asis-azul) 8%, transparent); color: inherit;
+}
+.asis-chip:hover { background: color-mix(in srgb, var(--asis-azul) 16%, transparent); }
+
+.asis-msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; }
+.asis-msg p { margin: 0 0 6px; }
+.asis-msg p:last-child, .asis-msg ol:last-child, .asis-msg ul:last-child { margin-bottom: 0; }
+.asis-msg ol, .asis-msg ul { padding-left: 20px; margin: 4px 0 6px; }
+.asis-msg--usuario { align-self: flex-end; background: var(--asis-azul); color: var(--alfa-on-accent, #fff); border-bottom-right-radius: 4px; }
+.asis-msg--asistente {
+    align-self: flex-start; position: relative; margin-left: 36px; max-width: calc(100% - 36px);
+    background: var(--alfa-bg-row-alt, rgba(15, 23, 42, .05)); border-top-left-radius: 4px;
+}
+/* Alfi al costado de cada respuesta (el mismo dibujo que AlfiMascota.razor). */
+.asis-msg--asistente::before {
+    content: ""; position: absolute; left: -36px; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    background: color-mix(in srgb, var(--asis-azul) 20%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M30 21 Q29.5 12.5 37 11' fill='none' stroke='%234C9EF8' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M42 2 Q43.3 7.7 49 9 Q43.3 10.3 42 16 Q40.7 10.3 35 9 Q40.7 7.7 42 2 Z' fill='%238B5CF6'/%3E%3Cpath d='M32 19 C47 19 57 31 58 45 C59 55 50 59 32 59 C14 59 5 55 6 45 C7 31 17 19 32 19 Z' fill='%234C9EF8'/%3E%3Cellipse cx='25' cy='39' rx='3.6' ry='5.4' fill='%230D1117'/%3E%3Cellipse cx='39' cy='39' rx='3.6' ry='5.4' fill='%230D1117'/%3E%3Cellipse cx='18.5' cy='48' rx='4.6' ry='2.7' fill='%23A6CEFF' opacity='.75'/%3E%3Cellipse cx='45.5' cy='48' rx='4.6' ry='2.7' fill='%23A6CEFF' opacity='.75'/%3E%3C/svg%3E") center / 20px no-repeat;
+}
+.asis-msg__acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.asis-msg__acciones--columna { flex-direction: column; margin-top: 10px; }
+.asis-btn--ancho { width: 100%; justify-content: center; padding: 9px 12px; }
+.asis-msg__links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.asis-msg__links .asis-link { font-size: 13px; }
+.asis-btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; border: 1px solid var(--alfa-border-default, rgba(15, 23, 42, .2));
+    background: var(--alfa-bg-surface, #fff); color: inherit;
+}
+.asis-btn:hover { border-color: var(--asis-azul); }
+.asis-btn--primario { background: var(--asis-azul); border-color: var(--asis-azul); color: var(--alfa-on-accent, #fff); }
+.asis-btn--primario:hover { filter: brightness(1.08); }
+.asis-pasos-manual { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--alfa-border-default, rgba(15, 23, 42, .2)); font-size: 13px; }
+.asis-pasos-manual h2, .asis-pasos-manual h3 { font-size: 14px; margin: 6px 0; }
+.asis-sirvio { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--alfa-text-secondary, #6b7280); }
+.asis-sirvio button { padding: 2px 6px; border-radius: 8px; border: 0; background: transparent; color: inherit; font-size: 15px; cursor: pointer; }
+.asis-sirvio button:hover { color: var(--asis-azul); background: color-mix(in srgb, var(--asis-azul) 12%, transparent); }
+.asis-pensando { align-self: flex-start; display: inline-flex; gap: 4px; padding: 12px 14px; }
+.asis-pensando span { width: 7px; height: 7px; border-radius: 50%; background: var(--alfa-text-secondary, #6b7280); animation: asis-puntos 1.2s infinite ease-in-out; }
+.asis-pensando span:nth-child(2) { animation-delay: .15s; }
+.asis-pensando span:nth-child(3) { animation-delay: .3s; }
+@keyframes asis-puntos { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+
+.asis-guia {
+    padding: 12px; border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--asis-azul) 45%, transparent);
+    background: color-mix(in srgb, var(--asis-azul) 7%, transparent);
+}
+.asis-guia__barra { display: flex; gap: 4px; margin: 8px 0; }
+.asis-guia__barra span { flex: 1; height: 4px; border-radius: 2px; background: var(--alfa-border-default, rgba(15, 23, 42, .2)); }
+.asis-guia__barra span.is-hecho { background: var(--asis-azul); }
+.asis-guia p { margin: 0 0 8px; font-size: 14px; }
+
+.asis-panel__pie { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12)); }
+.asis-entrada { display: flex; gap: 6px; align-items: flex-end; }
+.asis-entrada input, .asis-entrada__texto {
+    flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; font-size: 14px;
+    border: 1px solid var(--alfa-border-default, rgba(15, 23, 42, .2));
+    background: var(--alfa-bg-input, #fff); color: inherit;
+}
+.asis-entrada__texto { resize: none; max-height: 120px; overflow-y: auto; line-height: 1.4; font-family: inherit; }
+.asis-entrada input:focus, .asis-entrada__texto:focus { outline: 2px solid color-mix(in srgb, var(--asis-azul) 45%, transparent); border-color: var(--asis-azul); }
+.asis-soporte-link { align-self: center; border: 0; background: transparent; color: var(--alfa-text-secondary, #6b7280); font-size: 12px; text-decoration: underline; }
+.asis-soporte-link:hover { color: var(--asis-azul); }
+
+/* El botón que hay que tocar en este paso. */
+.asis-resaltado {
+    position: relative; z-index: 1070 !important;
+    outline: 3px solid var(--alfa-accent, #2f6fed) !important; outline-offset: 3px;
+    animation: asis-latido 1.4s ease-in-out infinite;
+}
+@keyframes asis-latido {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--alfa-accent, #2f6fed) 55%, transparent); }
+    50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--alfa-accent, #2f6fed) 0%, transparent); }
+}
+.asis-globo {
+    position: fixed; z-index: 30110; max-width: 280px; padding: 10px 12px; border-radius: 10px;
+    background: var(--alfa-accent, #2f6fed); color: var(--alfa-on-accent, #fff);
+    font-size: 14px; line-height: 1.35; box-shadow: 0 10px 26px rgba(15, 23, 42, .28); pointer-events: none;
+}
+
+@media (max-width: 640px) {
+    .asis { right: 12px; }
+    .asis--izq { left: 12px; }
+    .asis-panel { height: calc(100vh - 110px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .asis-resaltado, .asis-pensando span { animation: none; }
+}
+@media print { .asis, .asis-pestana, .asis-globo { display: none !important; } }
+
+/* Tarjeta de la guía con el panel achicado. */
+.asis-aviso--guia { max-width: 320px; padding: 0; }
+.asis-aviso--guia .asis-guia { border: 0; background: transparent; }
+
+/* La casilla o solapa del paso, marcada dentro de la línea del manual. */
+.asis-guia__marca {
+    background: color-mix(in srgb, var(--alfa-accent, #2f6fed) 16%, transparent);
+    color: inherit; font-weight: 600; border-radius: 4px; padding: 0 3px;
+}
+.asis-globo[hidden] { display: none; }
+
+/* Respuestas a las preguntas del asistente (entrevista antes de una guía). */
+.asis-opciones { margin-top: 8px; }
+.asis-opciones .asis-chip:disabled { opacity: .55; cursor: default; }
+.asis-opciones .asis-chip.is-elegida { opacity: 1; background: var(--asis-azul, #2f6fed); color: #fff; border-color: transparent; }
+
+/* Bienvenida y recorrido por rubro (2026-12-15). */
+.asis-bienvenida, .asis-festejo {
+    display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px;
+    background: var(--alfa-surface-2, rgba(15, 23, 42, .04)); border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12));
+}
+.asis-bienvenida strong, .asis-festejo > strong { font-size: 15px; }
+.asis-bienvenida p, .asis-festejo p { margin: 0; font-size: 14px; line-height: 1.45; }
+.asis-rubros { display: grid; gap: 8px; }
+.asis-rubro {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 8px 12px; text-align: left;
+    border: 1px solid var(--alfa-border-subtle, rgba(15, 23, 42, .12)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer;
+}
+.asis-rubro:hover, .asis-rubro:focus-visible { border-color: var(--asis-azul); }
+.asis-rubro small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-link {
+    align-self: flex-start; padding: 6px 0; border: 0; background: transparent; cursor: pointer;
+    color: var(--alfa-text-secondary, #6b7280); font-size: 12px; text-decoration: underline;
+}
+.asis-avance { flex: none; height: 6px; border-radius: 3px; background: var(--alfa-border-subtle, rgba(15, 23, 42, .12)); overflow: hidden; }
+.asis-avance span { display: block; height: 100%; background: var(--alfa-success, #15803d); border-radius: 3px; }
+.asis-paso--sugerido { border-color: var(--asis-azul); }
+.asis-festejo { border-color: color-mix(in srgb, var(--alfa-success, #15803d) 45%, transparent); }
+.asis-festejo__sigue {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--asis-azul);
+}
+.asis-festejo__sigue small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-festejo__sigue span { font-weight: 600; }
+
+/* Tarea que espera a otra (sin punto de venta no hay caja que abrir). */
+.asis-paso--espera .asis-paso__abrir { cursor: default; opacity: .6; }
+.asis-paso--espera .asis-paso__ir { display: none; }
+
+/* «Guardar» no guardó: lo dice la guía en vez de seguir. */
+.asis-guia__error { color: var(--alfa-danger, #d93025); font-weight: 600; }
+
+/* Asistente IA dentro de la burbuja (2026-12-15): tarea preparada, tablas chicas y planilla adjunta. */
+.asis-tarea { margin-top: 8px; padding: 10px; border: 1px solid var(--alfa-border-default, #d0d7de); border-left: 3px solid var(--alfa-accent, #2563eb); border-radius: 8px; background: var(--alfa-surface-raised, #fff); }
+.asis-tarea.is-cerrada { border-left-color: var(--alfa-border-default, #d0d7de); }
+.asis-tarea strong { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.asis-tarea p { margin: 4px 0; }
+.asis-tarea__aviso { font-size: 12px; color: var(--alfa-text-secondary, #57606a); }
+.asis-tabla-ia { margin-top: 8px; }
+.asis-tabla-ia__marco { overflow-x: auto; margin: 6px 0 2px; }
+.asis-tabla-ia__marco table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.asis-tabla-ia__marco th, .asis-tabla-ia__marco td { padding: 3px 6px; border-bottom: 1px solid var(--alfa-border-default, #d0d7de); text-align: left; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.asis-tabla-ia__marco th { font-weight: 600; color: var(--alfa-text-secondary, #57606a); }
+.asis-adjunto { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 8px; border-radius: 8px; background: var(--alfa-state-selected, #eef4ff); font-size: 12px; }
+.asis-adjunto span { flex: 1; }
+.asis-adjunto--error { background: transparent; color: var(--alfa-danger, #cf222e); }
+.asis-adjuntar { cursor: pointer; flex: none; }
+.asis-msg--usuario { white-space: pre-line; }
+
+/* ---- Diseño de Alfi (2026-12-16): inicio de la burbuja ---- */
+.asis-hola h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }
+.asis-hola p { margin: 4px 0 0; font-size: 14px; color: var(--alfa-text-secondary, #6b7280); }
+.asis-recorrido {
+    display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px;
+    background: var(--alfa-bg-row-alt, rgba(15, 23, 42, .05));
+}
+.asis-recorrido__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--alfa-text-secondary, #6b7280); }
+.asis-recorrido__cab strong { color: var(--alfa-success, #15803d); text-transform: none; letter-spacing: 0; font-size: 13px; }
+.asis-proximo {
+    display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px;
+    border: 1.5px solid var(--asis-azul); background: color-mix(in srgb, var(--asis-azul) 14%, transparent);
+}
+.asis-proximo--espera { opacity: .75; }
+.asis-proximo__num {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--asis-azul); color: var(--alfa-on-accent, #fff); font-size: 14px; font-weight: 700;
+}
+.asis-proximo__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.asis-proximo__texto strong { font-size: 16px; font-weight: 600; }
+.asis-proximo__texto small { color: var(--alfa-text-secondary, #6b7280); font-size: 12px; }
+.asis-proximo .asis-btn { flex: none; padding: 9px 14px; }
+.asis-recorrido__links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.asis-recorrido__hechos {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent;
+    font-size: 13px; color: var(--alfa-text-secondary, #6b7280); cursor: pointer;
+}
+.asis-recorrido__hechos i { color: var(--alfa-success, #15803d); font-size: 16px; }
+.asis-recorrido__hechos:hover { color: var(--alfa-text-primary, #111827); }
+.asis-recorrido__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.asis-recorrido__lista i { color: var(--alfa-success, #15803d); margin-right: 6px; }
+.asis-recorrido__fin { display: flex; align-items: center; gap: 10px; }
+.asis-recorrido__fin p { margin: 0; font-size: 14px; }
+.asis-ia-tarjeta {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 14px;
+    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: color-mix(in srgb, var(--asis-violeta) 22%, var(--alfa-bg-surface-raised, #fff));
+}
+.asis-ia-tarjeta--info { cursor: default; }
+.asis-ia-tarjeta > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.asis-ia-tarjeta strong { color: var(--asis-violeta); font-size: 14px; }
+.asis-ia-tarjeta small { font-size: 13px; line-height: 1.35; }
+.asis-ia-tarjeta > i { color: var(--asis-violeta); }
+button.asis-ia-tarjeta:hover { background: color-mix(in srgb, var(--asis-violeta) 30%, var(--alfa-bg-surface-raised, #fff)); }
+
+/* Alfi pensando: la chispa titila. */
+.alfi__chispa { transform-box: fill-box; transform-origin: center; }
+.alfi--pensando .alfi__chispa { animation: alfi-chispa 1s ease-in-out infinite; }
+@keyframes alfi-chispa { 0%, 100% { transform: scale(1) rotate(0); opacity: 1; } 50% { transform: scale(.7) rotate(20deg); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .alfi--pensando .alfi__chispa { animation: none; } }
+
+/* Inicio más liviano (2026-12-16): preguntas frecuentes chicas y tarjeta de tareas compacta. */
+.asis-chips--chicos .asis-chip { padding: 4px 10px; font-size: 12px; }
+.asis-ia-tarjeta { padding: 8px 12px; gap: 10px; }
+.asis-ia-tarjeta strong { font-size: 13px; }
+.asis-ia-tarjeta small { font-size: 12px; }
+.asis-hola h2 { font-size: 17px; }
+.asis-tip-item { padding: 8px 10px; font-size: 13px; }

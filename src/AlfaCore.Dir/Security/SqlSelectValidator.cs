@@ -36,6 +36,31 @@ public static class SqlSelectValidator
         return visitor.Error is null ? new ValidacionSql(true, null) : Falla(visitor.Error);
     }
 
+    /// <summary>
+    /// Vistas del esquema dir que usa una consulta ya validada (sin el prefijo "dir.", ej. "vw_Ventas"). Sirve para que quien
+    /// llama limite qué vistas puede leer cada usuario. Si no se puede leer, devuelve null.
+    /// </summary>
+    public static IReadOnlySet<string>? Vistas(string? sql)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) return null;
+        var parser = new TSql100Parser(initialQuotedIdentifiers: true);
+        using var lector = new StringReader(sql);
+        var fragmento = parser.Parse(lector, out var errores);
+        if (errores.Count > 0 || fragmento is not TSqlScript script) return null;
+        var vistas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        script.Accept(new Recolector(vistas));
+        return vistas;
+    }
+
+    /// <summary>Junta los objetos con esquema; los nombres sin esquema son CTEs (Validar rechaza cualquier otro).</summary>
+    private sealed class Recolector(HashSet<string> vistas) : TSqlFragmentVisitor
+    {
+        public override void Visit(NamedTableReference node)
+        {
+            if (node.SchemaObject.SchemaIdentifier is not null) vistas.Add(node.SchemaObject.BaseIdentifier.Value);
+        }
+    }
+
     private static ValidacionSql Falla(string error) => new(false, error);
 
     private sealed class Visitante : TSqlFragmentVisitor

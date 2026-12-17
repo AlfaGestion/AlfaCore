@@ -41,88 +41,60 @@
                 @if (_result?.Success == true && !_pruebaFinalizada)
                 {
                     <div class="modulos">
-                        <div class="modulos__intro">
-                            <span class="modulos__badge">Probá gratis</span>
-                            <h3>Elegí con qué querés arrancar</h3>
-                            <p>Activá todos los que quieras probar sin costo — los días de prueba de cada uno dependen del plan que elijas. Te avisamos por email antes de que venza cada prueba; si no la contratás, se desactiva sola, sin sorpresas.</p>
+                        @if (_eleccion is not null)
+                        {
+                            <div class="eleccion">
+                                <span class="modulos__badge">Tu elección</span>
+                                @if (EleccionYaActiva)
+                                {
+                                    var infoEleccion = GetModuloInfo(_eleccion.Codigo);
+                                    <div class="modulo-card is-selected eleccion__activa">
+                                        <span class="modulo-card__icon"><i class="bi @infoEleccion.Icono"></i></span>
+                                        <span class="modulo-card__body">
+                                            <span class="modulo-card__name">@_eleccion.Nombre</span>
+                                            <span class="modulo-card__desc">@infoEleccion.Descripcion</span>
+                                            <span class="eleccion__estado"><i class="bi bi-check-circle-fill"></i> Prueba activada@(string.IsNullOrWhiteSpace(_result.PlanPreactivado) ? string.Empty : $" · plan {_result.PlanPreactivado.ToLowerInvariant()}")</span>
+                                        </span>
+                                    </div>
+                                }
+                                else if (_moduloEleccion is not null)
+                                {
+                                    @ModuloCard(_moduloEleccion)
+                                    <p class="eleccion__nota">Ya te dejamos marcado lo que elegiste. Si preferís otro plan, cambialo acá.</p>
+                                }
+                            </div>
+                        }
+
+                        <div class="modulos__intro @(_eleccion is not null ? "modulos__intro--extra" : string.Empty)">
+                            @if (_eleccion is not null)
+                            {
+                                <h3>¿Te interesa sumar algún módulo más?</h3>
+                                <p>Conocé nuestras otras opciones. Las podés probar gratis junto con @_eleccion.Nombre; si no las contratás, se desactivan solas, sin sorpresas.</p>
+                            }
+                            else
+                            {
+                                <span class="modulos__badge">Probá gratis</span>
+                                <h3>Elegí con qué querés arrancar</h3>
+                                <p>Activá todos los que quieras probar sin costo — los días de prueba de cada uno dependen del plan que elijas. Te avisamos por email antes de que venza cada prueba; si no la contratás, se desactiva sola, sin sorpresas.</p>
+                            }
                         </div>
 
                         @if (_modulosLoading)
                         {
                             <span class="spinner-border spinner-border-sm"></span>
                         }
-                        else if (_modulos.Count == 0)
+                        else if (ModulosOtros.Count == 0)
                         {
-                            <p><em>No hay módulos disponibles para probar en este momento.</em></p>
+                            <p><em>No hay otros módulos disponibles para probar en este momento.</em></p>
                         }
                         else
                         {
                             <div class="modulos__grid">
-                                @foreach (var modulo in _modulos)
+                                @foreach (var modulo in ModulosOtros)
                                 {
-                                    var info = GetModuloInfo(modulo.Codigo);
-                                    var planes = _planesPorModulo.TryGetValue(modulo.Codigo, out var planesModulo) ? planesModulo : [];
-
-                                    if (planes.Count > 0)
-                                    {
-                                        <div @key="modulo.Id" class="modulo-card modulo-card--planes">
-                                            <span class="modulo-card__icon"><i class="bi @info.Icono"></i></span>
-                                            <span class="modulo-card__body">
-                                                <span class="modulo-card__name">@modulo.Nombre</span>
-                                                <span class="modulo-card__desc">@info.Descripcion</span>
-                                                <div class="plan-option-list">
-                                                    @foreach (var plan in planes)
-                                                    {
-                                                        var idModuloActual = modulo.Id;
-                                                        var idPlanActual = plan.Id;
-                                                        var seleccionado = _planesSeleccionados.TryGetValue(idModuloActual, out var idPlanElegido) && idPlanElegido == idPlanActual;
-                                                        <label @key="plan.Id" class="plan-option @(seleccionado ? "is-selected" : string.Empty)">
-                                                            <input type="radio" name="@($"plan-modulo-{idModuloActual}")" class="plan-option__radio"
-                                                                   checked="@seleccionado" @onchange="() => ElegirPlan(idModuloActual, idPlanActual)" />
-                                                            <span class="plan-option__body">
-                                                                <span class="plan-option__name">@plan.Nombre</span>
-                                                                <span class="plan-option__price">@plan.Moneda @plan.Precio.ToString("0.##")@PlanDisplayHelper.FormatPeriodoCorto(plan.TipoFacturacion)</span>
-                                                                @if (plan.DiasPrueba > 0)
-                                                                {
-                                                                    <span class="plan-option__trial"><i class="bi bi-gift-fill"></i> @plan.DiasPrueba días gratis</span>
-                                                                }
-                                                            </span>
-                                                            <span class="plan-option__mark"><i class="bi bi-check-lg"></i></span>
-                                                        </label>
-                                                    }
-                                                    <label class="plan-option plan-option--none @(!_planesSeleccionados.ContainsKey(modulo.Id) ? "is-selected" : string.Empty)">
-                                                        <input type="radio" name="@($"plan-modulo-{modulo.Id}")" class="plan-option__radio"
-                                                               checked="@(!_planesSeleccionados.ContainsKey(modulo.Id))" @onchange="() => QuitarPlan(modulo.Id)" />
-                                                        <span class="plan-option__body">
-                                                            <span class="plan-option__name">No, gracias</span>
-                                                        </span>
-                                                        <span class="plan-option__mark"><i class="bi bi-check-lg"></i></span>
-                                                    </label>
-                                                </div>
-                                            </span>
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        var seleccionado = _seleccionados.Contains(modulo.Id);
-                                        <label @key="modulo.Id" class="modulo-card @(seleccionado ? "is-selected" : string.Empty)">
-                                            <input type="checkbox" class="modulo-card__checkbox" checked="@seleccionado"
-                                                   @onchange="args => ToggleModulo(modulo.Id, args)" />
-                                            <span class="modulo-card__icon"><i class="bi @info.Icono"></i></span>
-                                            <span class="modulo-card__body">
-                                                <span class="modulo-card__name">@modulo.Nombre</span>
-                                                <span class="modulo-card__desc">@info.Descripcion</span>
-                                                @if (modulo.Precio > 0)
-                                                {
-                                                    <span class="modulo-card__price">USD @modulo.Precio.ToString("0.##")/mes después de la prueba</span>
-                                                }
-                                            </span>
-                                            <span class="modulo-card__mark"><i class="bi bi-check-lg"></i></span>
-                                        </label>
-                                    }
+                                    @ModuloCard(modulo)
                                 }
                             </div>
-
                         }
 
                         @if (!string.IsNullOrWhiteSpace(_pruebaFeedback))
@@ -131,16 +103,17 @@
                         }
 
                         <div class="public-verify__actions">
-                            @if (_modulos.Count > 0)
+                            @if (TotalSeleccionados > 0 || (!EleccionYaActiva && _modulos.Count > 0))
                             {
                                 <button type="button" class="btn btn--primary" disabled="@(_pruebaEnCurso || TotalSeleccionados == 0)" @onclick="IniciarPruebaAsync">
-                                    @(_pruebaEnCurso ? "Activando..." : TotalSeleccionados == 0 ? "Elegí al menos un módulo" : $"Empezar prueba gratis ({TotalSeleccionados})")
+                                    @TextoBotonPrueba
                                 </button>
                             }
                             @if (!_pruebaEnCurso)
                             {
-                                <a href="/login" class="btn @(_modulos.Count > 0 ? "btn--ghost" : "btn--primary")">
-                                    @(_modulos.Count > 0 && string.IsNullOrWhiteSpace(_pruebaFeedback) ? "Elegir más tarde e iniciar sesión" : "Iniciar sesión")
+                                var hayBotonPrueba = TotalSeleccionados > 0 || (!EleccionYaActiva && _modulos.Count > 0);
+                                <a href="/login" class="btn @(hayBotonPrueba ? "btn--ghost" : "btn--primary")">
+                                    @TextoBotonLogin
                                 </a>
                             }
                         </div>
@@ -148,9 +121,9 @@
                 }
                 else
                 {
-                    @if (_result?.Success == true && !string.IsNullOrWhiteSpace(_result.ModuloPreactivado))
+                    @if (_result?.Success == true && EleccionYaActiva)
                     {
-                        <div class="public-verify__db">Ya activamos tu prueba de <strong>@_result.ModuloPreactivado</strong>. Iniciá sesión para empezar.</div>
+                        <div class="public-verify__db">Tu prueba de <strong>@_result.ModuloPreactivado</strong> ya está activa. @_pruebaResultMessage</div>
                     }
                     else if (!string.IsNullOrWhiteSpace(_pruebaResultMessage))
                     {
@@ -189,7 +162,45 @@
     private string? _pruebaFeedback;
     private string? _pruebaResultMessage;
 
+    /// <summary>Módulo que eligió en la landing antes de registrarse (null si entró sin elegir).</summary>
+    private LandingContenido? _eleccion;
+    /// <summary>El mismo módulo en el catálogo, cuando todavía hay que confirmarlo (no se activó solo).</summary>
+    private ModuloDto? _moduloEleccion;
+
+    private bool EleccionYaActiva => !string.IsNullOrWhiteSpace(_result?.ModuloPreactivado);
+
     private int TotalSeleccionados => _seleccionados.Count + _planesSeleccionados.Count;
+
+    /// <summary>Todos los módulos salvo el que eligió en la landing, que va arriba como "Tu elección".</summary>
+    private IReadOnlyList<ModuloDto> ModulosOtros => _eleccion is null
+        ? _modulos
+        : _modulos.Where(m => !string.Equals(m.Codigo, _eleccion.Codigo, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    private string TextoBotonPrueba
+    {
+        get
+        {
+            if (_pruebaEnCurso)
+                return "Activando...";
+            if (TotalSeleccionados == 0)
+                return "Elegí al menos un módulo";
+            if (EleccionYaActiva)
+                return TotalSeleccionados == 1 ? "Sumar 1 módulo a mi prueba" : $"Sumar {TotalSeleccionados} módulos a mi prueba";
+            return $"Empezar prueba gratis ({TotalSeleccionados})";
+        }
+    }
+
+    private string TextoBotonLogin
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_pruebaFeedback))
+                return "Iniciar sesión";
+            if (EleccionYaActiva)
+                return TotalSeleccionados > 0 ? "No, gracias, iniciar sesión" : "Iniciar sesión";
+            return _modulos.Count > 0 ? "Elegir más tarde e iniciar sesión" : "Iniciar sesión";
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -199,10 +210,10 @@
 
         if (_result?.Success == true)
         {
-            if (!string.IsNullOrWhiteSpace(_result.ModuloPreactivado))
-                _pruebaFinalizada = true;
-            else
-                await CargarModulosAsync();
+            _eleccion = string.IsNullOrWhiteSpace(_result.ModuloLandingSlug)
+                ? null
+                : LandingContenidoCatalogo.Todos.FirstOrDefault(m => string.Equals(m.Slug, _result.ModuloLandingSlug, StringComparison.OrdinalIgnoreCase));
+            await CargarModulosAsync();
         }
     }
 
@@ -236,12 +247,116 @@
         // elige cualquier módulo que dependa de ellos — no tiene sentido ofrecerlos como opción
         // propia. Un módulo entra al selector si tiene precio de catálogo (flujo histórico) o si
         // ya tiene Planes reales cargados (aunque Modulos.Precio no se haya actualizado).
+        // Lo que la cuenta ya tiene (en prueba, activo o pedido) no se vuelve a ofrecer — salvo el
+        // módulo de la landing, que se muestra arriba como "Tu elección" con su estado.
+        var yaTomados = new HashSet<string>(_result?.CodigosModulosYaTomados ?? [], StringComparer.OrdinalIgnoreCase);
         _modulos = catalogoCompleto
             .Where(m => m.Precio > 0 || (_planesPorModulo.TryGetValue(m.Codigo, out var planes) && planes.Count > 0))
+            .Where(m => !yaTomados.Contains(m.Codigo) || string.Equals(m.Codigo, _eleccion?.Codigo, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+
+        MarcarEleccionDeLanding();
 
         _modulosLoading = false;
     }
+
+    /// <summary>
+    /// Si eligió un módulo en la landing y no se pudo activar solo (por ejemplo, tiene plan mensual
+    /// y anual con prueba y no eligió ninguno), lo deja marcado arriba para que solo confirme:
+    /// el plan del link si vino, si no el mensual con prueba, si no el primero con prueba.
+    /// </summary>
+    private void MarcarEleccionDeLanding()
+    {
+        _moduloEleccion = null;
+        if (_eleccion is null || EleccionYaActiva)
+            return;
+
+        _moduloEleccion = _modulos.FirstOrDefault(m => string.Equals(m.Codigo, _eleccion.Codigo, StringComparison.OrdinalIgnoreCase));
+        if (_moduloEleccion is null)
+        {
+            // El módulo ya no se ofrece: se muestra el selector común, sin bloque "Tu elección".
+            _eleccion = null;
+            return;
+        }
+
+        if (_planesPorModulo.TryGetValue(_moduloEleccion.Codigo, out var planes) && planes.Count > 0)
+        {
+            var plan = planes.FirstOrDefault(p => PlanQuery is > 0 && p.Id == PlanQuery.Value)
+                       ?? planes.FirstOrDefault(p => p.DiasPrueba > 0 && p.TipoFacturacion == PlanTipoFacturacion.Mensual)
+                       ?? planes.FirstOrDefault(p => p.DiasPrueba > 0)
+                       ?? planes[0];
+            _planesSeleccionados[_moduloEleccion.Id] = plan.Id;
+        }
+        else
+        {
+            _seleccionados.Add(_moduloEleccion.Id);
+        }
+    }
+
+    /// <summary>Tarjeta de un módulo: con selector de planes si tiene Planes reales, si no con checkbox.</summary>
+    private RenderFragment ModuloCard(ModuloDto modulo) => __builder =>
+    {
+        var info = GetModuloInfo(modulo.Codigo);
+        var planes = _planesPorModulo.TryGetValue(modulo.Codigo, out var planesModulo) ? planesModulo : [];
+
+        if (planes.Count > 0)
+        {
+            <div @key="modulo.Id" class="modulo-card modulo-card--planes @(_planesSeleccionados.ContainsKey(modulo.Id) ? "is-selected" : string.Empty)">
+                <span class="modulo-card__icon"><i class="bi @info.Icono"></i></span>
+                <span class="modulo-card__body">
+                    <span class="modulo-card__name">@modulo.Nombre</span>
+                    <span class="modulo-card__desc">@info.Descripcion</span>
+                    <div class="plan-option-list">
+                        @foreach (var plan in planes)
+                        {
+                            var idModuloActual = modulo.Id;
+                            var idPlanActual = plan.Id;
+                            var seleccionado = _planesSeleccionados.TryGetValue(idModuloActual, out var idPlanElegido) && idPlanElegido == idPlanActual;
+                            <label @key="plan.Id" class="plan-option @(seleccionado ? "is-selected" : string.Empty)">
+                                <input type="radio" name="@($"plan-modulo-{idModuloActual}")" class="plan-option__radio"
+                                       checked="@seleccionado" @onchange="() => ElegirPlan(idModuloActual, idPlanActual)" />
+                                <span class="plan-option__body">
+                                    <span class="plan-option__name">@plan.Nombre</span>
+                                    <span class="plan-option__price">@plan.Moneda @plan.Precio.ToString("0.##")@PlanDisplayHelper.FormatPeriodoCorto(plan.TipoFacturacion)</span>
+                                    @if (plan.DiasPrueba > 0)
+                                    {
+                                        <span class="plan-option__trial"><i class="bi bi-gift-fill"></i> @plan.DiasPrueba días gratis</span>
+                                    }
+                                </span>
+                                <span class="plan-option__mark"><i class="bi bi-check-lg"></i></span>
+                            </label>
+                        }
+                        <label class="plan-option plan-option--none @(!_planesSeleccionados.ContainsKey(modulo.Id) ? "is-selected" : string.Empty)">
+                            <input type="radio" name="@($"plan-modulo-{modulo.Id}")" class="plan-option__radio"
+                                   checked="@(!_planesSeleccionados.ContainsKey(modulo.Id))" @onchange="() => QuitarPlan(modulo.Id)" />
+                            <span class="plan-option__body">
+                                <span class="plan-option__name">No, gracias</span>
+                            </span>
+                            <span class="plan-option__mark"><i class="bi bi-check-lg"></i></span>
+                        </label>
+                    </div>
+                </span>
+            </div>
+        }
+        else
+        {
+            var seleccionado = _seleccionados.Contains(modulo.Id);
+            <label @key="modulo.Id" class="modulo-card @(seleccionado ? "is-selected" : string.Empty)">
+                <input type="checkbox" class="modulo-card__checkbox" checked="@seleccionado"
+                       @onchange="args => ToggleModulo(modulo.Id, args)" />
+                <span class="modulo-card__icon"><i class="bi @info.Icono"></i></span>
+                <span class="modulo-card__body">
+                    <span class="modulo-card__name">@modulo.Nombre</span>
+                    <span class="modulo-card__desc">@info.Descripcion</span>
+                    @if (modulo.Precio > 0)
+                    {
+                        <span class="modulo-card__price">USD @modulo.Precio.ToString("0.##")/mes después de la prueba</span>
+                    }
+                </span>
+                <span class="modulo-card__mark"><i class="bi bi-check-lg"></i></span>
+            </label>
+        }
+    };
 
     private void ToggleModulo(int idModulo, ChangeEventArgs args)
     {

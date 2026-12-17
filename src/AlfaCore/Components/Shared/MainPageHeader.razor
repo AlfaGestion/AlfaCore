@@ -139,6 +139,7 @@
                 <button type="button"
                         class="@(GetActionClass(action) + (action.CollapseOnNarrow ? " main-page-header__action--collapse" : ""))"
                         title="@DisplayTitle(action.Title, action.Label)"
+                        data-ayuda="@(string.IsNullOrWhiteSpace(action.Key) ? null : action.Key)"
                         disabled="@(action.Disabled || action.Busy)"
                         @onclick="() => RunAsync(action.OnClick)">
                     @if (!string.IsNullOrWhiteSpace(action.Icon))

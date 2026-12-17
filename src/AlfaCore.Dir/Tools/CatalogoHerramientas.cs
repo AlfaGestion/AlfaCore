@@ -38,7 +38,13 @@ public sealed record DefinicionHerramienta(
 public static class CatalogoHerramientas
 {
     /// <summary>Herramientas de negocio (ventas, compras, fichas, stock, deudas y cheques). NO incluye soporte ni SQL libre.</summary>
-    public static readonly IReadOnlyList<Type> TiposNegocio = [typeof(NegocioTools), typeof(FichaTools), typeof(ComprasTools), typeof(ChequesTools), typeof(StockTools), typeof(RemitosTools)];
+    public static readonly IReadOnlyList<Type> TiposNegocio = [typeof(NegocioTools), typeof(FichaTools), typeof(ComprasTools), typeof(ChequesTools), typeof(StockTools), typeof(RemitosTools), typeof(CobranzasPagosTools)];
+
+    /// <summary>
+    /// Todo lo que puede consultar el Asistente IA de AlfaCore (Alfi): negocio, contabilidad, soporte y la consulta libre sobre el
+    /// esquema dir. Qué usa cada pregunta lo decide AlfaCore según las pantallas que ve el usuario (ConsultasIaAccesos).
+    /// </summary>
+    public static readonly IReadOnlyList<Type> TiposAsistente = [.. TiposNegocio, typeof(ContabilidadTools), typeof(SoporteTools), typeof(SqlTools)];
 
     public static IReadOnlyList<DefinicionHerramienta> Leer(IEnumerable<Type> tipos) =>
         tipos.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance)

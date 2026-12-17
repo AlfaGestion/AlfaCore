@@ -353,7 +353,7 @@ public sealed partial class CobranzasService(ISessionService sessions, IAppUserS
         return await GrabarAsync(cn,tx,solicitud,user,ct);
     }
 
-    private async Task<CobranzaResultado> GrabarAsync(SqlConnection cn,SqlTransaction tx,CobranzaSolicitud solicitud,Usuario user,CancellationToken ct)
+    private static async Task<CobranzaResultado> GrabarAsync(SqlConnection cn,SqlTransaction tx,CobranzaSolicitud solicitud,Usuario user,CancellationToken ct)
     {
         CommandDefinition Q(string sql,object? args=null)=>Cmd(sql,args,tx,ct);
         var total=ValidarImportes(solicitud);

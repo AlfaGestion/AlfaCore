@@ -23,13 +23,18 @@ public enum PermisoWebAlmacen
 /// true = solo lo tiene quien lo tenga tildado: no se da por "sin permisos cargados = ve todo" y tampoco
 /// convierte al usuario en "restringido" (no le esconde el resto del menú).
 /// </param>
+/// <param name="PorDefectoAdministrador">
+/// true = los usuarios con TA_USUARIOS.Administrador lo tienen sin necesidad de tildarlo; si se les destilda
+/// queda grabada la negación (<see cref="PermisosWebCatalogo.SufijoDenegado"/>). Solo para permisos explícitos.
+/// </param>
 public sealed record PermisoWebAccion(
     string Clave,
     string PadreClave,
     string Nombre,
     string Descripcion,
     bool Explicito,
-    PermisoWebAlmacen Almacen);
+    PermisoWebAlmacen Almacen,
+    bool PorDefectoAdministrador = false);
 
 /// <summary>
 /// Catálogo único de permisos de acción (2026-11-18). Las filas de dbo.ALFACORE_MENU_WEB las crea el
@@ -62,8 +67,17 @@ public static class PermisosWebCatalogo
     public const string ArticulosEtiquetas = "D010115-WEB-ETIQUETAS";
     public const string ArticulosEtiquetasConfigurar = "D010115-WEB-ETIQUETAS-CONFIG";
 
+    /// <summary>Franja "Hoy" del Inicio: ventas, cobranzas, efectivo en caja y artículos para reponer.</summary>
+    public const string ResumenDelDia = "DTABLEROS-WEB-RESUMEN-DIA";
+
+    /// <summary>Se agrega a la clave para recordar que a un administrador se le sacó un permiso que tiene por defecto.</summary>
+    public const string SufijoDenegado = "-NO";
+
     public static IReadOnlyList<PermisoWebAccion> Acciones { get; } =
     [
+        new(ResumenDelDia, "DTABLEROS", "Ver resumen del día",
+            "Muestra en el Inicio lo vendido y cobrado hoy, el efectivo en caja y los artículos para reponer. Los administradores lo tienen por defecto.",
+            Explicito: true, PermisoWebAlmacen.Explicitos, PorDefectoAdministrador: true),
         new(PuntoVentaBotonera, "D6054", "Editar botonera táctil",
             "Permite mover, cambiar y copiar los botones de rubros y artículos del Punto de Venta. Se da solo si se tilda (o si el usuario es administrador del sistema).",
             Explicito: true, PermisoWebAlmacen.Explicitos),

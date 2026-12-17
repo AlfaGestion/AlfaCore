@@ -94,6 +94,15 @@ public sealed class AutorizacionTareasService(
 
             var esquema = await LoadEsquemaAsync(cn, token);
             var claves = await LoadClavesUsuarioAsync(cn, null, esquema, sistemaPermisos, usuario, token);
+            // Permisos que el administrador tiene por defecto: se muestran tildados mientras no se le hayan sacado.
+            if (userData.Administrador)
+            {
+                foreach (var accion in PermisosWebCatalogo.Acciones.Where(x => x.PorDefectoAdministrador))
+                {
+                    if (!claves.Propias.Contains(accion.Clave + PermisosWebCatalogo.SufijoDenegado))
+                        claves.Propias.Add(accion.Clave);
+                }
+            }
             var menu = await LoadMenuAsync(cn, menuSistema, token);
             var items = BuildTree(menu, key => claves.Propias.Contains(key) || claves.DePerfil.Contains(key), claves.DePerfil.Contains);
 
@@ -176,6 +185,25 @@ public sealed class AutorizacionTareasService(
                     .Select(x => x.Trim().ToUpperInvariant())
                     .Where(x => managedKeys.Contains(x) && (!clavesPerfil.Contains(x) || actuales.Propias.Contains(x))),
                 StringComparer.OrdinalIgnoreCase);
+
+            // Permisos por defecto del administrador: lo tildado "porque sí" no se graba como fila propia (así lo
+            // pierde si deja de ser administrador) y lo destildado se graba como negación.
+            var negar = new List<string>();
+            var quitarNegacion = new List<string>();
+            var eraAdministrador = (await LoadUserDataAsync(cn, request.PermisosSistema, request.Usuario, token)).Administrador;
+            foreach (var accion in PermisosWebCatalogo.Acciones.Where(x => x.PorDefectoAdministrador && managedKeys.Contains(x.Clave)))
+            {
+                var tildada = request.TareasSeleccionadas.Any(x => string.Equals(x?.Trim(), accion.Clave, StringComparison.OrdinalIgnoreCase));
+                var tieneFila = actuales.Propias.Contains(accion.Clave) || actuales.DePerfil.Contains(accion.Clave);
+                var cambio = ResolverPorDefectoAdministrador(tildada, tieneFila, eraAdministrador, request.Administrador);
+                if (cambio.NoGrabar)
+                    selected.Remove(accion.Clave);
+                if (cambio.Negar)
+                    negar.Add(accion.Clave + PermisosWebCatalogo.SufijoDenegado);
+                if (cambio.QuitarNegacion)
+                    quitarNegacion.Add(accion.Clave + PermisosWebCatalogo.SufijoDenegado);
+            }
+
             var expandedSelection = ExpandSelectionWithAncestors(selected, menu.ParentByKey, managedKeys);
             string? alfaGoEmailActual = null;
             string? alfaGoEmailNuevo = null;
@@ -237,6 +265,23 @@ public sealed class AutorizacionTareasService(
                     token);
 
                 await GuardarClavesPropiasAsync(cn, tx, esquema, request.PermisosSistema, request.Usuario, managedKeys, expandedSelection, token);
+
+                if (esquema.Explicitos)
+                {
+                    if (quitarNegacion.Count > 0)
+                        await cn.ExecuteAsync(new CommandDefinition("""
+                            DELETE FROM dbo.ALFACORE_PERMISOS_WEB_EXPLICITOS
+                            WHERE UPPER(LTRIM(RTRIM(Usuario))) = @Usuario AND UPPER(LTRIM(RTRIM(Sistema))) = @Sistema
+                              AND UPPER(LTRIM(RTRIM(Clave))) IN @Claves;
+                            """, new
+                        {
+                            Usuario = request.Usuario.Trim().ToUpperInvariant(),
+                            Sistema = request.PermisosSistema.Trim().ToUpperInvariant(),
+                            Claves = quitarNegacion
+                        }, tx, cancellationToken: token));
+                    foreach (var clave in negar)
+                        await InsertExplicitoAsync(cn, tx, request.Usuario, request.PermisosSistema, clave, null, token);
+                }
 
                 if (esquema.Perfiles)
                 {
@@ -1470,6 +1515,15 @@ public sealed class AutorizacionTareasService(
     /// Conversaciones" a un usuario sin restricciones no tiene que darle "Conversaciones" como opción del menú
     /// (eso lo convertiría en restringido y le escondería el resto).
     /// </summary>
+    /// <summary>Qué grabar de un permiso que los administradores tienen por defecto.</summary>
+    /// <param name="tildada">Cómo quedó el check al guardar.</param>
+    /// <param name="tieneFila">Si ya lo tenía grabado (propio o del perfil).</param>
+    internal static (bool NoGrabar, bool Negar, bool QuitarNegacion) ResolverPorDefectoAdministrador(
+        bool tildada, bool tieneFila, bool eraAdministrador, bool seraAdministrador)
+        => tildada
+            ? (eraAdministrador && !tieneFila, false, true)
+            : (false, eraAdministrador && seraAdministrador, false);
+
     internal static HashSet<string> ExpandSelectionWithAncestors(
         HashSet<string> selected,
         IReadOnlyDictionary<string, string> parentByKey,

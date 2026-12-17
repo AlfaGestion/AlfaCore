@@ -1,4 +1,9 @@
 .mon-page {
+    /* position: relative (2026-12-17): los textos ocultos para lectores de pantalla (.visually-hidden, en
+       position: absolute) toman como referencia este contenedor. Sin esto se ubicaban respecto de la
+       ventana, a la altura de su fila (más de 10.000 px con muchas alertas), y estiraban la página
+       entera: aparecía una segunda barra de desplazamiento y no se llegaba a las últimas filas. */
+    position: relative;
     flex: 1 1 auto;
     height: 100%;
     min-height: 0;
@@ -99,7 +104,7 @@
 
 .mon__filtros {
     display: grid;
-    grid-template-columns: 180px 220px 220px minmax(0, 1fr);
+    grid-template-columns: 170px 170px 190px 200px minmax(0, 1fr);
     gap: var(--alfa-space-12, 12px);
     align-items: end;
 }
@@ -400,4 +405,78 @@ html[data-theme="light"] .mon__prio {
 .mon__sort:hover,
 .mon__sort.is-active {
     color: var(--alfa-text-primary, #f3f4f6);
+}
+
+/* Vista "Por cliente y base" (2026-12-17) */
+.mon__row--clic {
+    cursor: pointer;
+}
+
+.mon__row--clic:hover td,
+.mon__row--clic.is-open td {
+    background: var(--alfa-state-hover, #22262e);
+}
+
+.mon__muted {
+    color: var(--alfa-text-secondary, #a6abb5);
+}
+
+.mon__backup {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mon__punto {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--alfa-text-secondary, #a6abb5);
+}
+
+.mon__punto--critico { background: var(--alfa-danger, #ef5350); }
+.mon__punto--aviso { background: var(--alfa-warning, #e3b25a); }
+.mon__punto--ok { background: var(--alfa-success, #4caf7a); }
+
+.mon__expandir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--alfa-border-default, #333640);
+    border-radius: var(--alfa-radius-6, 6px);
+    background: transparent;
+    color: var(--alfa-text-secondary, #a6abb5);
+    cursor: pointer;
+}
+
+.mon__expandir:hover {
+    color: var(--alfa-text-primary, #f5f5f7);
+}
+
+.mon__expandir:focus-visible {
+    outline: 2px solid var(--alfa-accent, #4f9efa);
+    outline-offset: 2px;
+}
+
+.mon__table .mon__detalle-base > td {
+    padding: 0 var(--alfa-space-8, 8px) var(--alfa-space-12, 12px) var(--alfa-space-32, 32px);
+    background: var(--alfa-state-hover, #22262e);
+}
+
+.mon__subtabla {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.mon__table .mon__subtabla td {
+    padding: 6px var(--alfa-space-8, 8px);
+    border-bottom: 1px solid var(--alfa-border-default, #333640);
+}
+
+.mon__table .mon__subtabla tr:last-child td {
+    border-bottom: 0;
 }

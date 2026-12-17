@@ -53,7 +53,7 @@ Para filtrar, tocá la flecha a la derecha del buscador. Ahí están los filtros
 2. Completá **Nombre del ticket**.
 3. En **Cliente / empresa** buscá y elegí el cliente; en **Usuario / contacto**, la persona que lo pidió.
 4. En **Asignado a**, elegí el técnico.
-5. En **Prioridad**, tocá las estrellas: una es **Baja**, dos **Media** y tres **Alta**. Con [[bi:stars]] **Sugerir con IA** la IA propone la prioridad según el pedido: tocá **Aplicar** para usarla o **Descartar**.
+5. En **Prioridad**, tocá las estrellas: una es Baja, dos Media y tres Alta. Con [[bi:stars]] **Sugerir con IA** la IA propone la prioridad según el pedido: tocá **Aplicar** para usarla o **Descartar**.
 6. En **Etiquetas**, tocá [[bi:tag]] para agregar etiquetas.
 7. En la solapa **Descripción**, escribí el problema. Escribí **/** (o tocá [[bi:three-dots-vertical]]) para insertar títulos, listas, casillas o enlaces.
 8. Tocá **Guardar**, arriba a la izquierda.

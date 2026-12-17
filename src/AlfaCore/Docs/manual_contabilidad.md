@@ -188,7 +188,17 @@ En **Gestión contable → Control ARCA** se controla lo cargado en el sistema c
 1. Elegí si controlás ventas (emitidos) o compras (recibidos), el mes y la **Unidad de negocio**.
 2. Subí el Excel o CSV descargado de ARCA, o usá la descarga automática si está configurada ([[bi:gear]] **Configurar descarga**: CUIT de ingreso, clave fiscal y CUIT representado; la clave queda guardada protegida).
 3. El sistema marca qué comprobantes coinciden, cuáles faltan en el sistema y cuáles tienen diferencias. Si todo coincide, lo informa.
-4. En compras, los comprobantes que faltan se pueden importar; para proveedores nuevos se usa la **Condición de compra** elegida.
+4. Los comprobantes que faltan se pueden importar, tanto compras como ventas; para proveedores nuevos se usa la **Condición de compra** elegida. Domicilio, localidad, provincia, código postal, teléfono, tipo de documento, condición de compra o venta y vendedor (en ventas) se toman de la ficha del proveedor o cliente, porque ARCA no los informa.
+5. La cuenta de compras o ventas del asiento sale, en este orden: la **cuenta de la ficha** del proveedor o cliente; si no tiene, la de su **motivo de compra o venta**; y si tampoco, la **elegida en la importación**. Antes de importar, cada comprobante muestra la cuenta y de dónde sale, y el resultado lo repite.
+6. ARCA informa un solo importe de **Otros tributos**. Para cada comprobante que lo tenga, indicá mirando la factura cuánto es **percepción de IVA** y cuánto **de Ingresos Brutos** (o usá **Todo IVA**, **Todo IIBB** o **No es percepción**). El resto va al costo como no gravado. Los que queden sin indicar no se importan.
+
+   Para no hacerlo a mano, en ese mismo cuadro podés subir los archivos de percepciones (uno o varios, Excel o CSV):
+   - **Mis Retenciones** (ARCA, impuestos 216 y 767, percepciones): trae las percepciones de **IVA**.
+   - **Percepciones de ARBA** del mismo CUIT: trae las de **Ingresos Brutos** de provincia de Buenos Aires.
+
+   Se completan solos los comprobantes en los que lo informado coincide con los Otros tributos. Si es menos, se muestra cuánto falta y podés **usar lo informado (el resto al costo)**; si es más, se avisa y no se completa nada. Lo que escribiste a mano no se pisa. Dónde bajarlos (la pantalla lo explica en **¿De dónde bajo estos archivos?**): Mis Retenciones, en arca.gob.ar con clave fiscal → *Mis Retenciones* → *Nueva consulta* → impuesto IVA y fechas del mes → exportar a CSV; ARBA, en arba.gov.ar con clave CIT → *Ingresos Brutos* → *DDJJ y deducciones* → *Deducciones informadas por los Agentes de Recaudación* → *Consulta y descarga* → período → detalle de percepciones en Excel. Los archivos quedan guardados por CUIT y mes: la próxima vez se aplican solos, y subir uno nuevo agrega lo que falte. Si subiste uno de otro contribuyente, usá **Olvidar lo guardado**. Las percepciones de otras provincias no están en el archivo de ARBA: revisá la factura y cargalas antes de mandar el resto al costo.
+
+Sobre el resultado podés **buscar** (nombre, CUIT, número, importe u observación), filtrar por tipo, letra, fechas y estado, y **ordenar** tocando el título de cada columna. [[bi:x-circle]] **Limpiar** quita la búsqueda y los filtros.
 
 [[bi:clock-history]] **Historial** muestra los controles anteriores. [[bi:file-earmark-excel]] **Excel** descarga el resultado. [[bi:arrow-left]] **Volver al paquete** regresa al Paquete para el estudio si llegaste desde ahí.
 
