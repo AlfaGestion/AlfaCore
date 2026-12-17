@@ -8,7 +8,7 @@ public interface IProduccionOpService
 {
     /// <summary>Crea las órdenes del plan (una por sector) con lo que hay para producir. Devuelve los números de orden.</summary>
     /// <remarks>Después reparte las órdenes entre los pedidos que entregan hasta <paramref name="diasAnticipo"/> días de la fecha.</remarks>
-    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, CancellationToken ct = default);
+    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default);
     /// <summary>Reparte stock y órdenes abiertas entre los pedidos sin generar órdenes; devuelve cuántos pedidos avanzaron.</summary>
     Task<int> VincularPedidosAsync(DateTime fecha, int diasAnticipo, CancellationToken ct = default);
     Task<IReadOnlyList<OpResumen>> ListarAsync(OpFiltro filtro, CancellationToken ct = default);
@@ -38,21 +38,22 @@ public sealed class ProduccionOpService(
     public const string TcSalida = "VS";
     private const string Modulo = "ProduccionOp";
 
-    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, CancellationToken ct = default)
+    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default)
         => EjecutarAsync<IReadOnlyList<int>>("Crear", async (cn, token) =>
         {
             var aProducir = (lineas ?? []).Where(x => x.AProducir > 0).ToList();
             if (aProducir.Count == 0) throw new CargaComprobantesReglaException("No hay nada para producir: poné cantidades en «A producir».");
             await ValidarTablasAsync(cn, token);
             var usuario = appUserSession.GetCurrentUserName().Trim();
+            var turnoOp = ProduccionPlanService.NormalizarTurno(turno);
             var ids = new List<int>();
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
             foreach (var g in aProducir.GroupBy(x => (x.Sector ?? "").Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 var id = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
-                    INSERT INTO dbo.PROD_OP (Fecha, Sector, Estado, UsuarioAlta) VALUES (@Fecha, @Sector, 0, @Usuario);
+                    INSERT INTO dbo.PROD_OP (Fecha, Sector, Turno, Estado, UsuarioAlta) VALUES (@Fecha, @Sector, @Turno, 0, @Usuario);
                     SELECT CONVERT(int, SCOPE_IDENTITY());
-                    """, new { Fecha = fecha.Date, Sector = g.Key, Usuario = usuario }, tx, cancellationToken: token));
+                    """, new { Fecha = fecha.Date, Sector = g.Key, Turno = turnoOp, Usuario = usuario }, tx, cancellationToken: token));
                 foreach (var l in g)
                     await cn.ExecuteAsync(new CommandDefinition("""
                         INSERT INTO dbo.PROD_OP_LINEA (IdOp, Articulo, Descripcion, Unidad, CantidadPlan) VALUES (@IdOp, @Articulo, @Descripcion, @Unidad, @Cantidad);
@@ -60,7 +61,7 @@ public sealed class ProduccionOpService(
                 ids.Add(id);
             }
             await tx.CommitAsync(token);
-            await events.LogAuditAsync(Modulo, "Crear", "PROD_OP", string.Join(",", ids), $"Se crearon {ids.Count} órdenes de producción para el {fecha:dd/MM/yyyy}.",
+            await events.LogAuditAsync(Modulo, "Crear", "PROD_OP", string.Join(",", ids), $"Se crearon {ids.Count} órdenes de producción para el {fecha:dd/MM/yyyy}{(turnoOp.Length > 0 ? " (" + turnoOp + ")" : "")}.",
                 new { Usuario = usuario, Ordenes = ids }, token);
             await ActualizarPedidosAsync(cn, "Vincular", () => VincularAsync(cn, fecha, diasAnticipo, token), token);
             return ids;
@@ -87,7 +88,7 @@ public sealed class ProduccionOpService(
         {
             if (!await ExisteAsync(cn, "dbo.PROD_OP", token)) return [];
             return (await cn.QueryAsync<OpResumen>(new CommandDefinition("""
-                SELECT TOP (300) o.IdOp, o.Fecha, LTRIM(RTRIM(o.Sector)) AS Sector, CONVERT(int, o.Estado) AS Estado, o.Responsable,
+                SELECT TOP (300) o.IdOp, o.Fecha, LTRIM(RTRIM(o.Sector)) AS Sector, LTRIM(RTRIM(ISNULL(o.Turno, N''))) AS Turno, CONVERT(int, o.Estado) AS Estado, o.Responsable,
                        ISNULL(o.Observaciones, N'') AS Observaciones, o.UsuarioAlta, o.FechaAlta, o.FechaInicio, o.FechaFin,
                        ISNULL(o.CpteIngreso, N'') AS CpteIngreso, ISNULL(o.CpteEgreso, N'') AS CpteEgreso,
                        (SELECT COUNT(1) FROM dbo.PROD_OP_LINEA l WHERE l.IdOp = o.IdOp) AS Items,
@@ -95,8 +96,9 @@ public sealed class ProduccionOpService(
                 FROM dbo.PROD_OP o
                 WHERE ((@Abiertas = 1 AND o.Estado IN (0, 1)) OR (@Abiertas = 0 AND (@Estado IS NULL OR o.Estado = @Estado)))
                   AND (@Desde IS NULL OR o.Fecha >= @Desde) AND (@Hasta IS NULL OR o.Fecha < DATEADD(day, 1, @Hasta))
-                ORDER BY o.Fecha, o.IdOp;
-                """, new { Abiertas = filtro.SoloAbiertas, Estado = filtro.Estado is { } e ? (int?)e : null, Desde = filtro.Desde?.Date, Hasta = filtro.Hasta?.Date },
+                  AND (@Turno = N'' OR LTRIM(RTRIM(ISNULL(o.Turno, N''))) = @Turno)
+                ORDER BY o.Fecha, CASE LTRIM(RTRIM(ISNULL(o.Turno, N''))) WHEN N'Tarde' THEN 1 ELSE 0 END, o.IdOp;
+                """, new { Abiertas = filtro.SoloAbiertas, Estado = filtro.Estado is { } e ? (int?)e : null, Desde = filtro.Desde?.Date, Hasta = filtro.Hasta?.Date, Turno = ProduccionPlanService.NormalizarTurno(filtro.Turno) },
                 commandTimeout: 60, cancellationToken: token))).AsList();
         }, ct);
 
@@ -275,7 +277,7 @@ public sealed class ProduccionOpService(
     private static async Task<OpDetalle> LeerAsync(SqlConnection cn, int idOp, SqlTransaction? tx, CancellationToken ct)
     {
         var cab = await cn.QuerySingleOrDefaultAsync<OpResumen>(new CommandDefinition("""
-            SELECT o.IdOp, o.Fecha, LTRIM(RTRIM(o.Sector)) AS Sector, CONVERT(int, o.Estado) AS Estado, o.Responsable,
+            SELECT o.IdOp, o.Fecha, LTRIM(RTRIM(o.Sector)) AS Sector, LTRIM(RTRIM(ISNULL(o.Turno, N''))) AS Turno, CONVERT(int, o.Estado) AS Estado, o.Responsable,
                    ISNULL(o.Observaciones, N'') AS Observaciones, o.UsuarioAlta, o.FechaAlta, o.FechaInicio, o.FechaFin,
                    ISNULL(o.CpteIngreso, N'') AS CpteIngreso, ISNULL(o.CpteEgreso, N'') AS CpteEgreso, 0 AS Items, CONVERT(decimal(18,4), 0) AS TotalPlan
             FROM dbo.PROD_OP o WHERE o.IdOp = @Id;

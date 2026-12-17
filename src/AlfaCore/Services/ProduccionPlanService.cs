@@ -14,6 +14,10 @@ public interface IProduccionPlanService
     Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosAsync(IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default);
     /// <summary>Guarda la tanda y el sector de cada artículo (PROD_ARTICULO).</summary>
     Task<int> GuardarArticulosAsync(IReadOnlyList<ProduccionArticuloConfig> items, CancellationToken ct = default);
+    Task<IReadOnlyList<ProduccionEvento>> ListarEventosAsync(CancellationToken ct = default);
+    /// <summary>Alta o modificación de un evento; devuelve su id.</summary>
+    Task<int> GuardarEventoAsync(ProduccionEvento evento, CancellationToken ct = default);
+    Task EliminarEventoAsync(int idEvento, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -47,7 +51,9 @@ public sealed class ProduccionPlanService(
             var semanas = Math.Clamp(filtro.SemanasVentaEsperada, 1, 52);
             var anticipo = Math.Clamp(filtro.DiasAnticipo, 0, 30);
             var atrasados = EntOrDefault(await ConfigAsync(cn, ClaveDiasAtrasados, token), 7, 0, 90);
-            var plan = new ProduccionPlan { Fecha = fecha };
+            var turno = NormalizarTurno(filtro.Turno);
+            var corte = EntOrDefault(await ConfigAsync(cn, PedidoSectorService.ClaveHoraCorte, token), PedidoSectorCalculo.HoraCorteTurnoPorDefecto, 1, 23);
+            var plan = new ProduccionPlan { Fecha = fecha, Turno = turno };
 
             var tieneConfig = await ExisteAsync(cn, "dbo.PROD_ARTICULO", token);
             var tieneEstado = await ExisteAsync(cn, "dbo.PROD_PEDIDO_ESTADO", token);
@@ -73,8 +79,11 @@ public sealed class ProduccionPlanService(
             // El sector se filtra al final: la demanda baja de una receta a otra aunque estén en sectores distintos.
             var ids = articulos.Select(x => x.Articulo).ToArray();
 
-            var pedidos = (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition($"""
-                    SELECT LTRIM(RTRIM(i.IDARTICULO)) AS Articulo, SUM(ISNULL(i.CANTIDAD, 0)) AS Cantidad
+            var pedidosFilas = (await cn.QueryAsync<(string Articulo, decimal Cantidad, int EsTarde)>(new CommandDefinition($"""
+                    SELECT LTRIM(RTRIM(i.IDARTICULO)) AS Articulo, SUM(ISNULL(i.CANTIDAD, 0)) AS Cantidad,
+                           CASE WHEN c.FECHAENTREGA < @Fecha THEN 0
+                                WHEN c.FECHAENTREGA >= DATEADD(day, 1, @Fecha) THEN 1
+                                WHEN DATEPART(hour, c.FECHAENTREGA) < @Corte THEN 0 ELSE 1 END AS EsTarde
                     FROM dbo.V_MV_CPTE c
                     JOIN dbo.V_MV_CPTEINSUMOS i ON LTRIM(RTRIM(i.TC)) = 'NP' AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE)) AND ISNULL(i.IDCOMPLEMENTO, 0) = 0
                     WHERE LTRIM(RTRIM(c.TC)) = 'NP' AND ISNULL(c.IDCOMPLEMENTO, 0) = 0 AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.BLOQUEADA, 0) = 0
@@ -84,27 +93,45 @@ public sealed class ProduccionPlanService(
                       AND NOT EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND e.Estado = 3
                                       AND e.IdEstado = (SELECT MAX(e2.IdEstado) FROM dbo.PROD_PEDIDO_ESTADO e2 WHERE e2.IdCpte = c.ID))
                       """ : "")}
-                    GROUP BY LTRIM(RTRIM(i.IDARTICULO));
-                """, new { Fecha = fecha, Anticipo = anticipo, Atrasados = atrasados }, commandTimeout: 90, cancellationToken: token)))
-                .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
+                    GROUP BY LTRIM(RTRIM(i.IDARTICULO)),
+                           CASE WHEN c.FECHAENTREGA < @Fecha THEN 0
+                                WHEN c.FECHAENTREGA >= DATEADD(day, 1, @Fecha) THEN 1
+                                WHEN DATEPART(hour, c.FECHAENTREGA) < @Corte THEN 0 ELSE 1 END;
+                """, new { Fecha = fecha, Anticipo = anticipo, Atrasados = atrasados, Corte = corte }, commandTimeout: 90, cancellationToken: token)));
+            Dictionary<string, decimal> PorTurno(IEnumerable<(string Articulo, decimal Cantidad, int EsTarde)> filas, bool tarde)
+                => filas.Where(x => (x.EsTarde == 1) == tarde).GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
 
-            var venta = new Dictionary<string, decimal>();
+            var ventaFilas = new List<(string Articulo, decimal Cantidad, int EsTarde)>();
+            (ProduccionEvento Evento, DateTime Referencia)? evento = null;
+            if (filtro.UsaVentaEsperada && await ExisteAsync(cn, "dbo.PROD_EVENTO", token))
+                evento = ProduccionEventoCalculo.Buscar(await LeerEventosAsync(cn, token), fecha);
+            if (evento is { } ev) plan.Evento = ev.Evento.Nombre;
             if (filtro.UsaVentaEsperada)
             {
-                venta = (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition($"""
+                ventaFilas = (await cn.QueryAsync<(string Articulo, decimal Cantidad, int EsTarde)>(new CommandDefinition($"""
                     WITH t AS (
                         SELECT LTRIM(RTRIM(CODIGO)) AS TC FROM dbo.V_TA_CPTE WHERE UPPER(LTRIM(RTRIM(ISNULL(SISTEMA, '')))) = 'VENTAS'
                         UNION SELECT '{StockComprobanteReglas.TcInsumos}'
+                    ), h AS (
+                        SELECT LTRIM(RTRIM(c.TC)) AS TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComp, MIN(c.FechaHora_Grabacion) AS Hora
+                        FROM dbo.V_MV_CPTE c WHERE c.FECHA >= @Desde AND c.FECHA < @Hasta
+                        GROUP BY LTRIM(RTRIM(c.TC)), LTRIM(RTRIM(c.IDCOMPROBANTE))
                     )
-                    SELECT LTRIM(RTRIM(m.IDArticulo)), SUM(-ISNULL(m.CantidadUD, 0))
+                    SELECT LTRIM(RTRIM(m.IDArticulo)), SUM(-ISNULL(m.CantidadUD, 0)),
+                           CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END
                     FROM dbo.V_MV_STOCK m JOIN t ON t.TC = LTRIM(RTRIM(m.TC))
+                    LEFT JOIN h ON h.TC = LTRIM(RTRIM(m.TC)) AND h.IdComp = LTRIM(RTRIM(m.IDCOMPROBANTE))
                     WHERE ISNULL(m.Anulado, 0) = 0 AND LTRIM(RTRIM(m.IDArticulo)) IN @Ids
-                      AND m.FECHA >= DATEADD(day, -7 * @Semanas, @Fecha) AND m.FECHA < @Fecha
-                      AND DATEDIFF(day, CONVERT(date, m.FECHA), @Fecha) % 7 = 0
-                    GROUP BY LTRIM(RTRIM(m.IDArticulo));
-                    """, new { Ids = ids, Fecha = fecha, Semanas = semanas }, commandTimeout: 120, cancellationToken: token)))
-                    .ToDictionary(x => x.Articulo, x => ProduccionPlanCalculo.VentaEsperada(x.Cantidad, semanas));
+                      AND m.FECHA >= @Desde AND m.FECHA < @Hasta
+                      {(evento is null ? "AND DATEDIFF(day, CONVERT(date, m.FECHA), @Fecha) % 7 = 0" : "")}
+                    GROUP BY LTRIM(RTRIM(m.IDArticulo)), CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END;
+                    """, new { Ids = ids, Fecha = fecha, Semanas = semanas, Corte = corte, Desde = evento is { } e0 ? e0.Referencia.Date : fecha.AddDays(-7 * semanas), Hasta = evento is { } e1 ? e1.Referencia.Date.AddDays(1) : fecha }, commandTimeout: 120, cancellationToken: token))).AsList();
             }
+            Dictionary<string, decimal> VentaTurno(bool tarde) => PorTurno(ventaFilas, tarde)
+                .ToDictionary(x => x.Key, x => evento is { } e ? ProduccionEventoCalculo.Ajustar(x.Value, e.Evento.Porcentaje) : ProduccionPlanCalculo.VentaEsperada(x.Value, semanas), StringComparer.OrdinalIgnoreCase);
+            if (evento is { } ee)
+                plan.Avisos.Add($"Evento «{ee.Evento.Nombre}»: la venta esperada son las ventas del {ee.Referencia:dd/MM/yyyy}{(ee.Evento.Porcentaje != 0 ? $" {ee.Evento.Porcentaje:+0.##;-0.##}%" : "")} es el objetivo del día; el mostrador es lo que falta para llegar a él después de descontar los encargos (no el promedio de las últimas semanas).");
 
             var stock = (await cn.QueryAsync<(string Articulo, decimal Saldo)>(new CommandDefinition("""
                 SELECT LTRIM(RTRIM(IDArticulo)), SUM(ISNULL(CantidadUD, 0)) FROM dbo.V_MV_STOCK
@@ -112,24 +139,22 @@ public sealed class ProduccionPlanService(
                 """, new { Ids = ids }, commandTimeout: 90, cancellationToken: token))).ToDictionary(x => x.Articulo, x => x.Saldo);
 
             // OP pendientes: órdenes propias (PROD_OP) planificadas o en producción; cuentan por su cantidad planificada.
-            var op = !await ExisteAsync(cn, "dbo.PROD_OP", token) || !await ExisteAsync(cn, "dbo.PROD_OP_LINEA", token)
-                ? new Dictionary<string, decimal>()
-                : (await cn.QueryAsync<(string Articulo, decimal Cantidad)>(new CommandDefinition("""
-                    SELECT LTRIM(RTRIM(l.Articulo)), SUM(ISNULL(l.CantidadPlan, 0))
+            // La OP sin turno (anteriores a esta función) cuenta como de la mañana.
+            var tieneTurnoOp = await cn.ExecuteScalarAsync<int>(new CommandDefinition("SELECT CASE WHEN COL_LENGTH(N'dbo.PROD_OP', N'Turno') IS NULL THEN 0 ELSE 1 END;", cancellationToken: token)) == 1;
+            var opFilas = !await ExisteAsync(cn, "dbo.PROD_OP", token) || !await ExisteAsync(cn, "dbo.PROD_OP_LINEA", token)
+                ? new List<(string Articulo, decimal Cantidad, int EsTarde)>()
+                : (await cn.QueryAsync<(string Articulo, decimal Cantidad, int EsTarde)>(new CommandDefinition($"""
+                    SELECT LTRIM(RTRIM(l.Articulo)), SUM(ISNULL(l.CantidadPlan, 0)),
+                           {(tieneTurnoOp ? "CASE WHEN LTRIM(RTRIM(ISNULL(o.Turno, N''))) = N'Tarde' THEN 1 ELSE 0 END" : "0")}
                     FROM dbo.PROD_OP o JOIN dbo.PROD_OP_LINEA l ON l.IdOp = o.IdOp
                     WHERE o.Estado IN (0, 1) AND LTRIM(RTRIM(l.Articulo)) IN @Ids
-                    GROUP BY LTRIM(RTRIM(l.Articulo));
-                    """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token))).ToDictionary(x => x.Articulo, x => x.Cantidad);
+                    GROUP BY LTRIM(RTRIM(l.Articulo)){(tieneTurnoOp ? ", CASE WHEN LTRIM(RTRIM(ISNULL(o.Turno, N''))) = N'Tarde' THEN 1 ELSE 0 END" : "")};
+                    """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token))).AsList();
 
-            foreach (var a in articulos)
-            {
-                a.VentaEsperada = venta.GetValueOrDefault(a.Articulo);
-                a.Stock = stock.GetValueOrDefault(a.Articulo);
-                a.OpPendientes = op.GetValueOrDefault(a.Articulo);
-            }
+            foreach (var a in articulos) a.Stock = stock.GetValueOrDefault(a.Articulo);
             // Packs (fórmula sin marca de producción) y recetas: la demanda baja de pack a receta y de receta a receta.
             var formulas = await LeerFormulasAsync(cn, ids, token);
-            var pendientes = pedidos.Keys.Where(x => !ids.Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
+            var pendientes = pedidosFilas.Select(x => x.Articulo).Distinct(StringComparer.OrdinalIgnoreCase).Where(x => !ids.Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
             var leidos = new HashSet<string>(ids.Concat(pendientes), StringComparer.OrdinalIgnoreCase);
             for (var nivel = 0; pendientes.Length > 0 && nivel < ProduccionPlanCalculo.MaxNivelesDemanda; nivel++)
             {
@@ -137,7 +162,12 @@ public sealed class ProduccionPlanService(
                 formulas.AddRange(filas);
                 pendientes = filas.Select(x => x.Insumo).Where(leidos.Add).ToArray();
             }
-            plan.Avisos.AddRange(ProduccionPlanCalculo.ExplotarDemanda(articulos, pedidos, formulas, await LeerEquivalenciasAsync(cn, ids, token)));
+            var entradaManana = new ProduccionPlanCalculo.TurnoEntrada(PorTurno(pedidosFilas, false), VentaTurno(false), PorTurno(opFilas, false));
+            var entradaTarde = new ProduccionPlanCalculo.TurnoEntrada(PorTurno(pedidosFilas, true), VentaTurno(true), PorTurno(opFilas, true));
+            plan.Avisos.AddRange(ProduccionPlanCalculo.ExplotarTurno(articulos, turno, entradaManana, entradaTarde, formulas, await LeerEquivalenciasAsync(cn, ids, token), ventaEsObjetivo: evento is not null));
+            if (turno.Length > 0) plan.Avisos.Add(turno == PedidoSectorCalculo.TurnoManana
+                ? $"Turno Mañana: pedidos con entrega antes de las {corte}:00 (más los atrasados), el stock mínimo y la venta esperada de la mañana."
+                : $"Turno Tarde: pedidos con entrega desde las {corte}:00 (y los de días siguientes). Parte de lo que sobra de la mañana, aunque su orden todavía no esté generada.");
 
             var sectorFiltro = filtro.Sector.Trim();
             plan.Lineas = articulos
@@ -155,6 +185,50 @@ public sealed class ProduccionPlanService(
 
     public Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosAsync(IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default)
         => EjecutarAsync("Insumos", async (cn, token) => await CalcularInsumosCoreAsync(cn, lineas, token), ct);
+
+    private static async Task<List<ProduccionEvento>> LeerEventosAsync(SqlConnection cn, CancellationToken ct)
+        => (await cn.QueryAsync<ProduccionEvento>(new CommandDefinition("""
+            SELECT IdEvento, LTRIM(RTRIM(Nombre)) AS Nombre, Desde, Hasta, RefDesde, Porcentaje, Activo FROM dbo.PROD_EVENTO ORDER BY Desde DESC, IdEvento;
+            """, cancellationToken: ct))).AsList();
+
+    public Task<IReadOnlyList<ProduccionEvento>> ListarEventosAsync(CancellationToken ct = default)
+        => EjecutarAsync<IReadOnlyList<ProduccionEvento>>("Eventos", async (cn, token) =>
+            await ExisteAsync(cn, "dbo.PROD_EVENTO", token) ? await LeerEventosAsync(cn, token) : [], ct);
+
+    public Task<int> GuardarEventoAsync(ProduccionEvento evento, CancellationToken ct = default)
+        => EjecutarAsync("GuardarEvento", async (cn, token) =>
+        {
+            var error = ProduccionEventoCalculo.Validar(evento);
+            if (error is not null) throw new CargaComprobantesReglaException(error);
+            if (!await ExisteAsync(cn, "dbo.PROD_EVENTO", token))
+                throw new CargaComprobantesReglaException("La base activa no tiene eventos de producción. Aplicá el update 2026-12-17-103.");
+            var p = new { evento.IdEvento, Nombre = evento.Nombre.Trim(), Desde = evento.Desde.Date, Hasta = evento.Hasta.Date, RefDesde = evento.RefDesde.Date, evento.Porcentaje, evento.Activo };
+            if (evento.IdEvento > 0)
+            {
+                var n = await cn.ExecuteAsync(new CommandDefinition("UPDATE dbo.PROD_EVENTO SET Nombre=@Nombre, Desde=@Desde, Hasta=@Hasta, RefDesde=@RefDesde, Porcentaje=@Porcentaje, Activo=@Activo WHERE IdEvento=@IdEvento;", p, cancellationToken: token));
+                if (n == 0) throw new CargaComprobantesReglaException("El evento ya no existe.");
+                return evento.IdEvento;
+            }
+            return await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                INSERT INTO dbo.PROD_EVENTO (Nombre, Desde, Hasta, RefDesde, Porcentaje, Activo) VALUES (@Nombre, @Desde, @Hasta, @RefDesde, @Porcentaje, @Activo);
+                SELECT CONVERT(int, SCOPE_IDENTITY());
+                """, p, cancellationToken: token));
+        }, ct);
+
+    public Task EliminarEventoAsync(int idEvento, CancellationToken ct = default)
+        => EjecutarAsync("EliminarEvento", async (cn, token) =>
+        {
+            if (await ExisteAsync(cn, "dbo.PROD_EVENTO", token))
+                await cn.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.PROD_EVENTO WHERE IdEvento = @Id;", new { Id = idEvento }, cancellationToken: token));
+            return true;
+        }, ct);
+
+    public static string NormalizarTurno(string? turno)
+    {
+        var t = (turno ?? "").Trim();
+        if (string.Equals(t, PedidoSectorCalculo.TurnoManana, StringComparison.OrdinalIgnoreCase) || string.Equals(t, "Manana", StringComparison.OrdinalIgnoreCase)) return PedidoSectorCalculo.TurnoManana;
+        return string.Equals(t, PedidoSectorCalculo.TurnoTarde, StringComparison.OrdinalIgnoreCase) ? PedidoSectorCalculo.TurnoTarde : "";
+    }
 
     private const int MaxNiveles = 10;
 
@@ -195,7 +269,7 @@ public sealed class ProduccionPlanService(
     }
 
     /// <summary>Renglones de fórmula de los artículos indicados (V_MA_INSUMOS), de a lotes para no pasar el tope de parámetros.</summary>
-    private static async Task<List<FormulaRenglon>> LeerFormulasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
+    internal static async Task<List<FormulaRenglon>> LeerFormulasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
     {
         var filas = new List<FormulaRenglon>();
         foreach (var lote in ids.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(500))
@@ -209,7 +283,7 @@ public sealed class ProduccionPlanService(
     }
 
     /// <summary>Equivalencias de unidad (S_TA_EQUIV) de los artículos indicados; vacío si la base no tiene la tabla.</summary>
-    private static async Task<List<UnidadEquivalencia>> LeerEquivalenciasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
+    internal static async Task<List<UnidadEquivalencia>> LeerEquivalenciasAsync(SqlConnection cn, IEnumerable<string> ids, CancellationToken ct)
     {
         var filas = new List<UnidadEquivalencia>();
         if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(

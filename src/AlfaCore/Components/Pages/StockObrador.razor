@@ -40,7 +40,7 @@
                 <article class="obr-card obr-card--@c.Estado.ToString().ToLowerInvariant()">
                     <header>
                         <strong>Orden @c.IdOp</strong>
-                        <span>@(c.Sector.Length == 0 ? "Sin sector" : c.Sector) · @c.Fecha.ToString("dd/MM")</span>
+                        <span>@(c.Sector.Length == 0 ? "Sin sector" : c.Sector) · @c.Fecha.ToString("dd/MM")@(c.Turno.Length > 0 ? " · " + c.Turno : "")</span>
                         <em>@ProduccionOpCalculo.Texto(c.Estado)</em>
                     </header>
                     @foreach (var l in d.Lineas)

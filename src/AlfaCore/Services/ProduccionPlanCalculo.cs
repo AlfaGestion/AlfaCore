@@ -49,7 +49,7 @@ public static class ProduccionPlanCalculo
     /// <returns>Avisos para mostrar (unidades sin equivalencia).</returns>
     public static List<string> ExplotarDemanda(
         IReadOnlyList<ProduccionPlanLinea> lineas, IReadOnlyDictionary<string, decimal> pedidos,
-        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias)
+        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false)
     {
         var comparador = StringComparer.OrdinalIgnoreCase;
         var avisos = new List<string>();
@@ -108,6 +108,8 @@ public static class ProduccionPlanCalculo
             }
             linea.Pedidos = pedidos.GetValueOrDefault(nodo) + porPacks.GetValueOrDefault(nodo);
             linea.ParaOtros = porRecetas.GetValueOrDefault(nodo);
+            // Evento: la venta del año anterior incluye los encargos; el mostrador es lo que falta para llegar a ese objetivo.
+            if (ventaEsObjetivo) linea.VentaEsperada = MostradorHastaObjetivo(linea.VentaEsperada, pedidos.GetValueOrDefault(nodo));
             linea.Necesidad = Necesidad(linea.Pedidos + linea.ParaOtros, linea.VentaEsperada, linea.Minimo, linea.Stock, linea.OpPendientes);
             linea.AProducir = AProducir(linea.Necesidad, linea.Tanda);
             if (linea.AProducir > 0)
@@ -115,6 +117,51 @@ public static class ProduccionPlanCalculo
         }
         return avisos;
     }
+
+    /// <summary>Lo que entra al cálculo de un turno: pedidos, venta esperada y OP pendientes por artículo.</summary>
+    public sealed record TurnoEntrada(
+        IReadOnlyDictionary<string, decimal> Pedidos, IReadOnlyDictionary<string, decimal> Venta, IReadOnlyDictionary<string, decimal> Op);
+
+    /// <summary>
+    /// Plan de un turno. "Tarde" arranca de lo que sobra de la mañana (stock + lo que la mañana produce − lo que consume),
+    /// así no se produce dos veces lo mismo; el stock mínimo solo rige para la mañana. Deja en las líneas el resultado del turno pedido.
+    /// </summary>
+    public static List<string> ExplotarTurno(
+        IReadOnlyList<ProduccionPlanLinea> lineas, string turno, TurnoEntrada manana, TurnoEntrada tarde,
+        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false)
+    {
+        var formulas = renglones.ToList();
+        void Pasada(TurnoEntrada e)
+        {
+            foreach (var l in lineas) { l.VentaEsperada = e.Venta.GetValueOrDefault(l.Articulo); l.OpPendientes = e.Op.GetValueOrDefault(l.Articulo); }
+        }
+        if (string.IsNullOrWhiteSpace(turno))
+        {
+            var venta = Unir(manana.Venta, tarde.Venta); var op = Unir(manana.Op, tarde.Op);
+            Pasada(new TurnoEntrada(Unir(manana.Pedidos, tarde.Pedidos), venta, op));
+            return ExplotarDemanda(lineas, Unir(manana.Pedidos, tarde.Pedidos), formulas, equivalencias, ventaEsObjetivo);
+        }
+        Pasada(manana);
+        var avisos = ExplotarDemanda(lineas, manana.Pedidos, formulas, equivalencias, ventaEsObjetivo);
+        if (!string.Equals(turno.Trim(), PedidoSectorCalculo.TurnoTarde, StringComparison.OrdinalIgnoreCase)) return avisos;
+        foreach (var l in lineas)
+        {
+            l.Stock = Math.Max(0m, Math.Max(l.Stock, 0m) + l.OpPendientes + l.AProducir - (l.Pedidos + l.ParaOtros + l.VentaEsperada));
+            l.Minimo = 0m;
+        }
+        Pasada(tarde);
+        return ExplotarDemanda(lineas, tarde.Pedidos, formulas, equivalencias, ventaEsObjetivo);
+    }
+
+    private static Dictionary<string, decimal> Unir(IReadOnlyDictionary<string, decimal> a, IReadOnlyDictionary<string, decimal> b)
+    {
+        var r = new Dictionary<string, decimal>(a, StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in b) r[kv.Key] = r.GetValueOrDefault(kv.Key) + kv.Value;
+        return r;
+    }
+
+    /// <summary>Previsión de mostrador de un evento: objetivo total menos los encargos ya tomados (nunca negativa).</summary>
+    public static decimal MostradorHastaObjetivo(decimal objetivo, decimal encargos) => Math.Max(Math.Max(objetivo, 0m) - Math.Max(encargos, 0m), 0m);
 
     /// <summary>Convierte una cantidad entre las unidades de un artículo; null si no hay equivalencia.</summary>
     public static decimal? Convertir(string articulo, decimal cantidad, string desde, string hasta, IEnumerable<UnidadEquivalencia> equivalencias)
@@ -171,12 +218,23 @@ public static class ProduccionPlanCalculo
             var cubetas = necesidad.GetValueOrDefault(articulo) ?? [];
             var elabora = seAbre(articulo);
             foreach (var c in cubetas)
+            {
+                // El stock está en la unidad del artículo y la necesidad en la de la fórmula (fetas contra bloques de pan):
+                // se pasa el stock a la unidad de la necesidad para que «falta» compare lo mismo con lo mismo.
+                var stock = d.Stock;
+                var aviso = c.SinEquivalencia ? $"No hay equivalencia entre {c.Unidad} y {d.Unidad}: su fórmula no se abrió." : "";
+                if (!c.SinEquivalencia && d.Unidad.Length > 0 && !Igual(c.Unidad, d.Unidad))
+                {
+                    var convertido = Convertir(articulo, d.Stock, d.Unidad, c.Unidad, equivalencias);
+                    if (convertido is not null) stock = convertido.Value;
+                    else aviso = $"El stock está en {d.Unidad} y la fórmula usa {c.Unidad}, sin equivalencia: no se pudo comparar.";
+                }
                 resultado.Add(new ProduccionPlanInsumo
                 {
-                    Articulo = articulo, Descripcion = d.Descripcion, Unidad = c.Unidad, Stock = d.Stock,
-                    Necesario = Math.Round(c.Cantidad, 4), SeElabora = elabora && !c.SinEquivalencia,
-                    Aviso = c.SinEquivalencia ? $"No hay equivalencia entre {c.Unidad} y {d.Unidad}: su fórmula no se abrió." : ""
+                    Articulo = articulo, Descripcion = d.Descripcion, Unidad = c.Unidad, Stock = Math.Round(stock, 4),
+                    Necesario = Math.Round(c.Cantidad, 4), SeElabora = elabora && !c.SinEquivalencia, Aviso = aviso
                 });
+            }
 
             var enUnidad = cubetas.Where(c => !c.SinEquivalencia).Sum(c => c.Cantidad);
             var propio = propios.GetValueOrDefault(articulo);

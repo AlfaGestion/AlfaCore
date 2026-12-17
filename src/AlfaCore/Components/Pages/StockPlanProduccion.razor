@@ -22,6 +22,11 @@
         <label>Pedidos de los próximos <input type="number" min="0" max="30" class="planprod-n" @bind="_filtro.DiasAnticipo" /> días</label>
         <label class="planprod-check"><input type="checkbox" @bind="_filtro.UsaVentaEsperada" /> Sumar venta esperada</label>
         <label>últimas <input type="number" min="1" max="52" class="planprod-n" @bind="_filtro.SemanasVentaEsperada" /> semanas</label>
+        <select class="planprod-sector" @bind="_filtro.Turno" @bind:after="CalcularAsync" title="Mañana: pedidos antes de la hora de corte. Tarde: el resto, partiendo de lo que sobra de la mañana.">
+            <option value="">Todo el día</option>
+            <option value="Mañana">Turno mañana</option>
+            <option value="Tarde">Turno tarde</option>
+        </select>
         <select class="planprod-sector" @bind="_filtro.Sector" @bind:after="CalcularAsync">
             <option value="">Todos los sectores</option>
             @foreach (var s in _sectores) { <option value="@s">@s</option> }
@@ -30,6 +35,7 @@
     </div>
 
     <ProduccionSectoresPanel AlGuardar="SectoresGuardadosAsync" />
+    <ProduccionEventosPanel AlCambiar="CalcularAsync" />
     @if (_plan is not null && _sectores.Count == 0) { <p class="planprod-nota">Todavía no hay sectores (panadería, confitería…). Se crean abriendo «Sectores de producción», acá arriba.</p> }
 
     @foreach (var aviso in _plan?.Avisos ?? []) { <p class="planprod-aviso">@aviso</p> }
@@ -228,7 +234,7 @@
     {
         if (_plan is null) return;
         _busy = true; StateHasChanged();
-        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
+        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _plan.Turno, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
         Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));

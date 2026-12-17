@@ -19,6 +19,8 @@ public sealed class OpResumen
     public int IdOp { get; set; }
     public DateTime Fecha { get; set; }
     public string Sector { get; set; } = "";
+    /// <summary>"Mañana", "Tarde" o vacío (sin turno).</summary>
+    public string Turno { get; set; } = "";
     public OpEstado Estado { get; set; }
     public string Responsable { get; set; } = "";
     public string Observaciones { get; set; } = "";
@@ -59,6 +61,8 @@ public sealed class OpFiltro
     /// <summary>Vacío = las abiertas (planificadas y en producción).</summary>
     public OpEstado? Estado { get; set; }
     public bool SoloAbiertas { get; set; } = true;
+    /// <summary>Vacío = todos los turnos.</summary>
+    public string Turno { get; set; } = "";
 }
 
 /// <summary>Rendimiento de un artículo en las órdenes confirmadas de un período: lo planificado contra lo realmente producido.</summary>

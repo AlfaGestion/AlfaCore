@@ -8,6 +8,20 @@ public sealed class ProduccionPlanFiltro
     public bool UsaVentaEsperada { get; set; } = true;
     public int SemanasVentaEsperada { get; set; } = 4;
     public string Sector { get; set; } = "";
+    /// <summary>"" = el día entero; "Mañana" o "Tarde" (la tarde parte de lo que sobra de la mañana).</summary>
+    public string Turno { get; set; } = "";
+}
+
+public sealed class ProduccionEvento
+{
+    public int IdEvento { get; set; }
+    public string Nombre { get; set; } = "";
+    public DateTime Desde { get; set; } = DateTime.Today;
+    public DateTime Hasta { get; set; } = DateTime.Today;
+    /// <summary>Primer día del mismo evento el año anterior; la venta de ese día reemplaza al promedio de semanas.</summary>
+    public DateTime RefDesde { get; set; } = DateTime.Today.AddYears(-1);
+    public decimal Porcentaje { get; set; }
+    public bool Activo { get; set; } = true;
 }
 
 public sealed class ProduccionPlanLinea
@@ -50,6 +64,9 @@ public sealed class ProduccionPlanInsumo
 public sealed class ProduccionPlan
 {
     public DateTime Fecha { get; set; }
+    public string Turno { get; set; } = "";
+    /// <summary>Evento que cubre la fecha (venta esperada del año anterior); vacío si se usa el promedio de semanas.</summary>
+    public string Evento { get; set; } = "";
     public List<ProduccionPlanLinea> Lineas { get; set; } = [];
     public List<ProduccionPlanInsumo> Insumos { get; set; } = [];
     public List<string> Avisos { get; set; } = [];

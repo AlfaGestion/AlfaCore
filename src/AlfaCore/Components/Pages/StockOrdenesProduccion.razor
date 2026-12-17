@@ -28,6 +28,11 @@
                 </select>
             </label>
         }
+        <label>Turno
+            <select @onchange="e => { _filtro.Turno = e.Value?.ToString() ?? string.Empty; return CargarAsync(); }">
+                <option value="">Todos</option><option value="Mañana">Mañana</option><option value="Tarde">Tarde</option>
+            </select>
+        </label>
         <label>Desde <input type="date" value="@Fecha(_filtro.Desde)" @onchange="e => { _filtro.Desde = Parse(e); return CargarAsync(); }" /></label>
         <label>Hasta <input type="date" value="@Fecha(_filtro.Hasta)" @onchange="e => { _filtro.Hasta = Parse(e); return CargarAsync(); }" /></label>
     </div>
@@ -64,12 +69,12 @@
             else
             {
                 <table class="op-table">
-                    <thead><tr><th>N°</th><th>Fecha</th><th>Sector</th><th>Estado</th><th class="num">Ítems</th><th class="num">Total plan.</th></tr></thead>
+                    <thead><tr><th>N°</th><th>Fecha</th><th>Sector</th><th>Turno</th><th>Estado</th><th class="num">Ítems</th><th class="num">Total plan.</th></tr></thead>
                     <tbody>
                         @foreach (var o in _ops)
                         {
                             <tr class="@(_sel?.Cabecera.IdOp == o.IdOp ? "is-sel" : "")" @onclick="() => AbrirAsync(o.IdOp)">
-                                <td>@o.IdOp</td><td>@o.Fecha.ToString("dd/MM/yyyy")</td><td>@(o.Sector.Length == 0 ? "—" : o.Sector)</td>
+                                <td>@o.IdOp</td><td>@o.Fecha.ToString("dd/MM/yyyy")</td><td>@(o.Sector.Length == 0 ? "—" : o.Sector)</td><td>@(o.Turno.Length == 0 ? "—" : o.Turno)</td>
                                 <td><span class="op-estado op-estado--@o.Estado.ToString().ToLowerInvariant()">@ProduccionOpCalculo.Texto(o.Estado)</span></td>
                                 <td class="num">@o.Items</td><td class="num">@Num(o.TotalPlan)</td>
                             </tr>
@@ -85,7 +90,7 @@
             <section class="op-detalle">
                 <header>
                     <h3>Orden @c.IdOp · @ProduccionOpCalculo.Texto(c.Estado)</h3>
-                    <small>@c.Fecha.ToString("dd/MM/yyyy") · @(c.Sector.Length == 0 ? "sin sector" : c.Sector) · creada por @c.UsuarioAlta@(c.Responsable.Length > 0 ? " · resp. " + c.Responsable : "")</small>
+                    <small>@c.Fecha.ToString("dd/MM/yyyy")@(c.Turno.Length > 0 ? " " + c.Turno : "") · @(c.Sector.Length == 0 ? "sin sector" : c.Sector) · creada por @c.UsuarioAlta@(c.Responsable.Length > 0 ? " · resp. " + c.Responsable : "")</small>
                 </header>
                 <table class="op-table">
                     <thead><tr><th>Artículo</th><th class="num">Planificado</th><th class="num">Real</th></tr></thead>

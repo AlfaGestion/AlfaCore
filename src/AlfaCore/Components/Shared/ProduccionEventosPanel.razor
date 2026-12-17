@@ -1,0 +1,90 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using System.Globalization
+@inject IProduccionPlanService Service
+@inject IAppUiOperationService UiOps
+
+@* Eventos con venta esperada propia: para esas fechas se usa la venta del mismo evento del año anterior más un porcentaje. *@
+<details class="pev" open="@_abierto">
+    <summary @onclick="AlternarAsync" @onclick:preventDefault="true">Eventos (Navidad, Día de la Madre…): venta esperada del año anterior</summary>
+    <AlfaNotification Message="@_feedback" />
+    @if (_abierto)
+    {
+        <p class="pev__ayuda">Si la fecha del plan cae dentro de un evento activo, la venta esperada es lo vendido el mismo día del evento del año anterior, más el porcentaje, en lugar del promedio de las últimas semanas.</p>
+        <div class="pev__scroll">
+            <table class="pev__tabla">
+                <thead><tr><th>Evento</th><th>Desde</th><th>Hasta</th><th>Mismo evento, año anterior (desde)</th><th class="num">+ %</th><th>Activo</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var e in _lista)
+                    {
+                        <tr>
+                            <td><input type="text" maxlength="80" @bind="e.Nombre" /></td>
+                            <td><input type="date" value="@F(e.Desde)" @onchange="x => e.Desde = P(x, e.Desde)" /></td>
+                            <td><input type="date" value="@F(e.Hasta)" @onchange="x => e.Hasta = P(x, e.Hasta)" /></td>
+                            <td><input type="date" value="@F(e.RefDesde)" @onchange="x => e.RefDesde = P(x, e.RefDesde)" /></td>
+                            <td class="num"><input type="number" step="1" class="pev__n" @bind="e.Porcentaje" /></td>
+                            <td><input type="checkbox" @bind="e.Activo" /></td>
+                            <td>
+                                <button type="button" class="pev__btn" disabled="@_busy" @onclick="() => GuardarAsync(e)">Guardar</button>
+                                @if (e.IdEvento > 0) { <button type="button" class="pev__btn pev__btn--sec" disabled="@_busy" @onclick="() => EliminarAsync(e)">Quitar</button> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <button type="button" class="pev__btn" @onclick="Nuevo">Agregar evento</button>
+    }
+</details>
+
+@code {
+    /// <summary>Se avisa después de guardar o quitar, para que la pantalla vuelva a calcular.</summary>
+    [Parameter] public EventCallback AlCambiar { get; set; }
+
+    private List<ProduccionEvento> _lista = [];
+    private AppUiMessage? _feedback;
+    private bool _abierto, _busy;
+
+    private static string F(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static DateTime P(ChangeEventArgs e, DateTime actual) => DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : actual;
+
+    private async Task AlternarAsync()
+    {
+        _abierto = !_abierto;
+        if (_abierto) await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.ListarEventosAsync(), "Eventos de producción", default);
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _lista = r.Value!.ToList(); _feedback = null;
+    }
+
+    private void Nuevo()
+    {
+        var d = DateTime.Today.AddDays(1);
+        _lista.Insert(0, new ProduccionEvento { Desde = d, Hasta = d, RefDesde = d.AddYears(-1) });
+    }
+
+    private async Task GuardarAsync(ProduccionEvento e)
+    {
+        _busy = true;
+        var r = await UiOps.RunAsync(() => Service.GuardarEventoAsync(e), "Guardar evento", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        await CargarAsync();
+        _feedback = AppUiMessage.Success("Evento guardado", "El plan ya lo usa para esas fechas.");
+        await AlCambiar.InvokeAsync();
+    }
+
+    private async Task EliminarAsync(ProduccionEvento e)
+    {
+        _busy = true;
+        var r = await UiOps.RunAsync(async () => { await Service.EliminarEventoAsync(e.IdEvento); return true; }, "Quitar evento", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        await CargarAsync();
+        await AlCambiar.InvokeAsync();
+    }
+}

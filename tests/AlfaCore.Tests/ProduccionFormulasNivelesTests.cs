@@ -68,3 +68,28 @@ public sealed class ProduccionFormulasNivelesTests
         Assert.DoesNotContain(r, x => x.Articulo == "32");
     }
 }
+
+public sealed class ProduccionStockEnOtraUnidadTests
+{
+    [Fact]
+    public void ElStockSePasaALaUnidadDeLaFormula_ParaCompararFetasConFetas()
+    {
+        FormulaRenglon[] formulas = [new("TRIPLE", "PAN", 0.5m, "ft")];
+        var datos = new Dictionary<string, InsumoDatos> { ["PAN"] = new("Pan inglés", "BL", 6m) };
+        UnidadEquivalencia[] equivalencias = [new("PAN", "BL", "ft", 50m)];
+        var pan = ProduccionPlanCalculo.AbrirFormulas(new Dictionary<string, decimal> { ["TRIPLE"] = 100 }, formulas, datos, equivalencias).Single();
+        Assert.Equal("ft", pan.Unidad);
+        Assert.Equal(300m, pan.Stock);      // 6 bloques × 50 fetas
+        Assert.Equal(50m, pan.Necesario);
+        Assert.Equal(0m, pan.Falta);
+    }
+
+    [Fact]
+    public void SinEquivalenciaAvisaEnVezDeCompararUnidadesDistintas()
+    {
+        FormulaRenglon[] formulas = [new("TRIPLE", "PAN", 0.5m, "ft")];
+        var datos = new Dictionary<string, InsumoDatos> { ["PAN"] = new("Pan inglés", "BL", 6m) };
+        var pan = ProduccionPlanCalculo.AbrirFormulas(new Dictionary<string, decimal> { ["TRIPLE"] = 100 }, formulas, datos, []).Single();
+        Assert.Contains("sin equivalencia", pan.Aviso);
+    }
+}
