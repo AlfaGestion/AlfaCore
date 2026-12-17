@@ -79,4 +79,7 @@
 .ca-trib__atajos button { padding: 2px 8px; font-size: 11px; border-radius: 999px; border: 1px solid var(--alfa-border-default); background: transparent; color: var(--alfa-text-primary); cursor: pointer; }
 .ca-perc { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--alfa-text-secondary); }
 .ca-perc label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-.ca-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--alfa-primary, #2563eb); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.ca-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--alfa-primary, #2563eb); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.ca-ayuda summary { cursor: pointer; color: var(--alfa-primary, #2563eb); }
+.ca-ayuda p { margin: 6px 0 2px; }
+.ca-ayuda ol { margin: 0; padding-left: 18px; }

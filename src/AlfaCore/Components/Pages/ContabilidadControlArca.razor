@@ -250,6 +250,23 @@
                         <label>Completar con <b>Mis Retenciones</b> de ARCA y percepciones de <b>ARBA</b>
                             <InputFile OnChange="PercepcionesElegidasAsync" accept=".xlsx,.xls,.csv" multiple disabled="@(_impHecho || _impBusy)" />
                         </label>
+                        <details class="ca-ayuda">
+                            <summary>¿De dónde bajo estos archivos?</summary>
+                            <p><b>Mis Retenciones (percepciones de IVA)</b></p>
+                            <ol>
+                                <li>Entrá a arca.gob.ar con la clave fiscal del CUIT que estás importando (@_solicitud.CuitArchivo).</li>
+                                <li>Abrí el servicio <b>Mis Retenciones</b> y elegí <b>Nueva consulta</b>.</li>
+                                <li>Impuesto: IVA. Fechas: el mes de los comprobantes (conviene sumar unos días antes y después).</li>
+                                <li>Exportá el resultado en <b>CSV</b> (no uses «para aplicativos SIAP») y subilo acá.</li>
+                            </ol>
+                            <p><b>ARBA (percepciones de Ingresos Brutos de provincia de Buenos Aires)</b></p>
+                            <ol>
+                                <li>Entrá a arba.gov.ar con el CUIT y la clave CIT.</li>
+                                <li>Ingresos Brutos → <b>DDJJ y deducciones</b> → <b>Deducciones informadas por los Agentes de Recaudación</b> → <b>Consulta y descarga</b>.</li>
+                                <li>Elegí el período (AAAA-MM) y descargá el detalle de percepciones en Excel. El archivo se llama CUIT + «PerAgente» + período. Subilo acá.</li>
+                            </ol>
+                            <p>Los nombres de los menús pueden cambiar. ARBA no incluye las percepciones de otras provincias (por ejemplo Córdoba o Santa Fe): esas se cargan a mano mirando la factura. Los archivos quedan guardados por CUIT y mes, así que alcanza con subirlos una vez.</p>
+                        </details>
                         @if (_percError is not null) { <span class="ca-mal">@_percError</span> }
                         @if (_percIva is not null || _percIibb is not null)
                         {
