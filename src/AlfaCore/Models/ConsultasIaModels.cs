@@ -369,6 +369,8 @@ public sealed class ConsultasIaTareaDto
     public const string TipoAltaProveedores = "ALTA_PROVEEDORES";
     /// <summary>Alta de oportunidades en el CRM (2026-12-16).</summary>
     public const string TipoAltaOportunidades = "ALTA_OPORTUNIDADES";
+    /// <summary>Acción genérica de Alfi (etapa 2, 2026-12-17): <see cref="Accion"/> con <see cref="ArgumentosAccion"/>.</summary>
+    public const string TipoAccion = "ACCION";
 
     public string Tipo { get; set; } = string.Empty;
     public string Estado { get; set; } = Pendiente;
@@ -382,6 +384,9 @@ public sealed class ConsultasIaTareaDto
     public List<ConsultasIaAltaClienteDto>? Clientes { get; set; }
     /// <summary>Alta de oportunidades del CRM: lo que se va a crear, tal como se mostró.</summary>
     public List<ConsultasIaAltaOportunidadDto>? Oportunidades { get; set; }
+    /// <summary>Acción genérica: nombre de la acción (AlfiAcciones) y sus argumentos JSON, tal como se mostraron.</summary>
+    public string? Accion { get; set; }
+    public string? ArgumentosAccion { get; set; }
     /// <summary>Qué pasó al confirmar (o por qué falló).</summary>
     public string? Resultado { get; set; }
     public DateTime? FechaHecha { get; set; }

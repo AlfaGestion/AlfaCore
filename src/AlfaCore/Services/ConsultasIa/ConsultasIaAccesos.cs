@@ -127,11 +127,17 @@ public sealed class ConsultasIaAccesos
     // ---- Instancia: las áreas del usuario que pregunta -----------------------------------------------------------------
 
     private readonly HashSet<string> _areas;
+    /// <summary>Rutas visibles normalizadas; null = todas (superadministrador).</summary>
+    private readonly HashSet<string>? _rutas;
 
-    private ConsultasIaAccesos(IEnumerable<string> areas) => _areas = new HashSet<string>(areas, StringComparer.Ordinal) { General };
+    private ConsultasIaAccesos(IEnumerable<string> areas, HashSet<string>? rutas)
+    {
+        _areas = new HashSet<string>(areas, StringComparer.Ordinal) { General };
+        _rutas = rutas;
+    }
 
-    /// <summary>Todas las áreas (superadministrador).</summary>
-    public static ConsultasIaAccesos Todas { get; } = new(PantallasPorArea.Keys);
+    /// <summary>Todas las áreas y pantallas (superadministrador).</summary>
+    public static ConsultasIaAccesos Todas { get; } = new(PantallasPorArea.Keys, null);
 
     /// <summary>
     /// Las áreas de las pantallas que el usuario ve en su menú. Cada pantalla cuenta para el prefijo más largo que la abarca:
@@ -140,7 +146,8 @@ public sealed class ConsultasIaAccesos
     public static ConsultasIaAccesos DesdeRutas(IEnumerable<string> rutasVisibles)
     {
         var areas = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var ruta in rutasVisibles.Select(Normalizar).Where(r => r.Length > 1))
+        var rutas = new HashSet<string>(rutasVisibles.Select(Normalizar).Where(r => r.Length > 1), StringComparer.Ordinal);
+        foreach (var ruta in rutas)
         {
             var prefijo = PantallasPorArea.Values.SelectMany(p => p)
                 .Where(p => ruta == p || ruta.StartsWith(p + "/", StringComparison.Ordinal))
@@ -150,7 +157,15 @@ public sealed class ConsultasIaAccesos
             foreach (var a in PantallasPorArea.Where(a => a.Value.Contains(prefijo)))
                 areas.Add(a.Key);
         }
-        return new(areas);
+        return new(areas, rutas);
+    }
+
+    /// <summary>¿Ve el usuario esa pantalla (o una dentro de ella)? Es el permiso de las acciones de Alfi.</summary>
+    public bool PuedeRuta(string ruta)
+    {
+        if (_rutas is null) return true;
+        var r = Normalizar(ruta);
+        return _rutas.Any(v => v == r || v.StartsWith(r + "/", StringComparison.Ordinal));
     }
 
     public IReadOnlySet<string> Areas => _areas;

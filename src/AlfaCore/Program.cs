@@ -636,6 +636,10 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaTareasService, AlfaCore.Services.ConsultasIa.ConsultasIaTareasService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaClientesTareas>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCrmTareas>();
+        // Etapa 2 (2026-12-17): acciones de Alfi, un solo mecanismo; cada módulo es una clase con métodos [AccionAlfi].
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiAcciones>();
+        foreach (var tipo in AlfaCore.Services.ConsultasIa.AlfiAcciones.Modulos)
+            builder.Services.AddScoped(tipo);
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         builder.Services.AddScoped<AlfaCore.Services.Rubros.IRubrosService, AlfaCore.Services.Rubros.RubrosService>();
         builder.Services.AddHostedService<IaUsoFlushService>();

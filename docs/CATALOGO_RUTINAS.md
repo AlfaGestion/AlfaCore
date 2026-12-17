@@ -147,6 +147,22 @@ Criterio aplicado:
 - Datos que usa: la planilla (`ConsultasIaPlanilla`), los clientes o proveedores de la base (`VT_CLIENTES` / `VT_PROVEEDORES`, leídos una vez), los combos de la ficha (`ICuentasComercialesService.GetLookupDataAsync`) y, para completar direcciones, el padrón de ARCA (`IArcaPadronService`, hasta 50 consultas por planilla; si falla no insiste).
 - Observaciones: se ofrece con el permiso "Hace tareas" y acceso a la pantalla de Clientes o de Proveedores, cada una por separado (`PermitidosAsync`; lo vuelve a controlar al preparar y al grabar). No inventa datos obligatorios: sin CUIT/DNI, con CUIT inválido o sin calle/localidad (y sin ARCA que la complete) el cliente queda afuera con su motivo. Los que ya existen (mismo documento o razón social, sin tildes ni mayúsculas) no se tocan. Un DNI sin condición de IVA queda como consumidor final; entiende RI, MT, CF y EX; los tipos de documento se reconocen sin puntos ("C.U.I.T."). Graba con `SaveAsync` de Clientes (código siguiente, mismas validaciones). Pruebas: `AsistenteIaClientesPlanillaTests`, `AsistenteIaPreciosYCuentasTests` y `AsistenteIaPlanillaIntegracionTests` (opt-in, base de pruebas).
 
+### ConsultasIaAccesos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaAccesos.cs`
+- Propósito: qué puede consultar y hacer Alfi para el usuario que pregunta (decisión del 17/12/2026: "Alfi ve y hace todo; lo que cambia es lo que puede el usuario").
+- Datos que usa: las rutas del menú web visibles del usuario (`IMenuService.GetSearchItemsAsync`, mismos permisos de `ALFACORE_TAREAS_WEB`).
+- Observaciones: cada consulta de datos (`AreasPorHerramienta`) y cada vista `dir.` de la consulta libre (`AreasPorVista`) tiene un área; un área se habilita si el usuario ve alguna pantalla suya. Cada ruta cuenta para su prefijo más largo (ver solo `/ventas/cobranzas` no habilita Ventas). `PuedeRuta` es el permiso de las acciones. Una consulta nueva de `AlfaCore.Dir` sin área no se ofrece: `ConsultasIaTests` lo exige. Superadministrador: `Todas`.
+
+### AlfiAcciones
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAcciones.cs`
+- Propósito: mecanismo único para que Alfi HAGA cosas (etapa 2). Una acción es un método marcado con `[AccionAlfi(nombre, título, ruta)]` en una clase de acciones del módulo, con parámetros simples y `[Description]`; devuelve `AccionPreparada` (resumen, datos de la vista previa y `Hacer`).
+- Datos que usa: nada propio; cada acción llama a la rutina de la pantalla (ej. `TicketsAccionesAlfi` → `ITicketsService`).
+- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). Pruebas: `AlfiAccionesTests`.
+
 ### ConsultasIaCrmTareas
 
 - Tipo: Service
