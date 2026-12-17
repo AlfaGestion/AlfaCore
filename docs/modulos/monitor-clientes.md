@@ -29,6 +29,13 @@ estado de sus controles, el **último backup correcto** (control `BACKUP`) y la 
 - El encabezado "Último backup OK" ordena por esa fecha. Las fechas de otro año muestran el año.
 - La agrupación está en `MonitorClientesVista.AgruparPorBase` (sin base de datos, probada en
   `MonitorClientesVistaTests`).
+- En tablet y celular (hasta 900 px) cada base es una tarjeta (estado, cliente y botón para desplegar arriba;
+  base, último backup, nube, problemas y último reporte abajo, con su etiqueta) y sus controles desplegados
+  también, con el menú de seguimiento a la derecha. No hay encabezado, así que el orden por "Último backup OK"
+  solo se cambia en escritorio. Probado en modo claro y oscuro a 1440, 820 y 390 px.
+- `.mon__table-wrap` tiene `position: relative` por la misma causa que la doble barra (abajo): sin eso, el
+  texto oculto "Acciones" de los encabezados escapaba del recorte de la tabla y ensanchaba la página en el
+  celular.
 
 ### Doble barra de desplazamiento (arreglado 17/12/2026)
 

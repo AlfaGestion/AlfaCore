@@ -123,8 +123,8 @@
                                     {
                                         var abierta = _baseAbierta == b.IdOrigen;
                                         <tr class="mon__row mon__row--@EstadoClase(b.Estado) mon__row--clic @(abierta ? "is-open" : null)" @onclick="() => AlternarBase(b.IdOrigen)">
-                                            <td class="is-nowrap"><AlfaTag Tone="@EstadoTone(b.Estado)">@EstadoTexto(b.Estado)</AlfaTag></td>
-                                            <td>
+                                            <td class="is-nowrap mon__b-estado"><AlfaTag Tone="@EstadoTone(b.Estado)">@EstadoTexto(b.Estado)</AlfaTag></td>
+                                            <td class="mon__b-cliente">
                                                 <div class="mon__cliente">
                                                     @if (!string.IsNullOrEmpty(b.PrioridadCodigo))
                                                     {
@@ -136,13 +136,13 @@
                                                     </span>
                                                 </div>
                                             </td>
-                                            <td>
+                                            <td class="mon__b-base">
                                                 <span>@b.DbNombre</span>
                                                 <small>@b.DbServidor@(string.IsNullOrWhiteSpace(b.HostCliente) ? string.Empty : $" · {b.HostCliente}")</small>
                                             </td>
-                                            <td class="is-nowrap">@BackupCelda(b.EstadoBackup, b.UltimoBackupOk)</td>
-                                            <td class="is-nowrap">@BackupCelda(b.EstadoBackupNube, b.UltimoBackupNubeOk)</td>
-                                            <td>
+                                            <td class="is-nowrap mon__b-backup"><span class="mon__etiqueta-movil">Último backup OK </span>@BackupCelda(b.EstadoBackup, b.UltimoBackupOk)</td>
+                                            <td class="is-nowrap mon__b-nube"><span class="mon__etiqueta-movil">En la nube </span>@BackupCelda(b.EstadoBackupNube, b.UltimoBackupNubeOk)</td>
+                                            <td class="mon__b-problemas">
                                                 @if (b.Criticos + b.Avisos + b.SinDatos == 0)
                                                 {
                                                     <span class="mon__muted">Todo OK</span>
@@ -157,8 +157,8 @@
                                                     <small>@string.Join(" · ", b.Filas.Where(f => f.Estado != MonitorEstado.Ok).Select(f => f.TipoNombre).Distinct().Take(4))</small>
                                                 }
                                             </td>
-                                            <td class="is-nowrap">@FechaCorta(b.UltimoReporte)</td>
-                                            <td class="is-nowrap">
+                                            <td class="is-nowrap mon__b-reporte"><span class="mon__etiqueta-movil">Último reporte </span>@FechaCorta(b.UltimoReporte)</td>
+                                            <td class="is-nowrap mon__b-expandir">
                                                 <button type="button" class="mon__expandir" aria-expanded="@abierta.ToString().ToLowerInvariant()"
                                                         aria-label="@(abierta ? "Ocultar controles" : "Ver controles")" @onclick:stopPropagation="true" @onclick="() => AlternarBase(b.IdOrigen)">
                                                     <i class="bi @(abierta ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i>
@@ -174,23 +174,23 @@
                                                             @foreach (var f in b.Filas)
                                                             {
                                                                 <tr>
-                                                                    <td class="is-nowrap"><AlfaTag Tone="@EstadoTone(f.Estado)">@EstadoTexto(f.Estado)</AlfaTag></td>
-                                                                    <td>
+                                                                    <td class="is-nowrap mon__s-estado"><AlfaTag Tone="@EstadoTone(f.Estado)">@EstadoTexto(f.Estado)</AlfaTag></td>
+                                                                    <td class="mon__s-control">
                                                                         <span>@f.TipoNombre</span>
                                                                         @if (!string.IsNullOrWhiteSpace(f.Destino))
                                                                         {
                                                                             <small>@f.Destino</small>
                                                                         }
                                                                     </td>
-                                                                    <td class="is-nowrap">@UltimoOkTexto(f)</td>
-                                                                    <td>
+                                                                    <td class="is-nowrap mon__s-ok"><span class="mon__etiqueta-movil">Último OK </span>@UltimoOkTexto(f)</td>
+                                                                    <td class="mon__s-motivo">
                                                                         <span>@f.Motivo</span>
                                                                         @if (!string.IsNullOrWhiteSpace(f.Mensaje))
                                                                         {
                                                                             <small>@f.Mensaje</small>
                                                                         }
                                                                     </td>
-                                                                    <td class="is-nowrap">
+                                                                    <td class="is-nowrap mon__s-seg">
                                                                         @if (f.RequiereRevisionManual)
                                                                         {
                                                                             <span title="@RevisionManualTitulo(f)"><AlfaTag Tone="AlfaTagTone.Warning">Revisión manual</AlfaTag></span>
@@ -204,7 +204,7 @@
                                                                             <AlfaTag Tone="AlfaTagTone.Neutral">Silenciado hasta @hastaSub.ToString("dd/MM HH:mm", Es)</AlfaTag>
                                                                         }
                                                                     </td>
-                                                                    <td class="is-nowrap">
+                                                                    <td class="is-nowrap mon__s-menu">
                                                                         @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || f.RequiereRevisionManual || !string.IsNullOrWhiteSpace(f.Nota))
                                                                         {
                                                                             <AlfaActionMenu Items="@MenuFila(f)" TriggerLabel="Seguimiento" MenuLabel="Seguimiento de la alerta" Disabled="@_guardando" />

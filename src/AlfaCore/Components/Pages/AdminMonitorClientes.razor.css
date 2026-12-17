@@ -110,6 +110,9 @@
 }
 
 .mon__table-wrap {
+    /* relative: los textos visually-hidden (position: absolute) de los encabezados quedan recortados
+       por la tabla en vez de ensanchar la página en el celular. */
+    position: relative;
     overflow-x: auto;
 }
 
@@ -479,4 +482,119 @@ html[data-theme="light"] .mon__prio {
 
 .mon__table .mon__subtabla tr:last-child td {
     border-bottom: 0;
+}
+
+/* Etiquetas que solo se ven en tarjetas (tablet y celular), donde no hay encabezado de columnas. */
+.mon__etiqueta-movil {
+    display: none;
+}
+
+/* Vista "Por cliente" en tablet y celular (2026-12-17): cada base es una tarjeta y sus controles
+   desplegados también, en vez de una tabla más ancha que la pantalla. */
+@media (max-width: 900px) {
+    .mon__table--bases thead {
+        display: none;
+    }
+
+    .mon__table--bases,
+    .mon__table--bases > tbody,
+    .mon__table--bases .mon__detalle-base,
+    .mon__table--bases .mon__detalle-base > td,
+    .mon__table--bases .mon__subtabla,
+    .mon__table--bases .mon__subtabla > tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .mon__table--bases .mon__row--clic {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "estado cliente expandir"
+            "base base base"
+            "backup backup nube"
+            "problemas problemas problemas"
+            "reporte reporte reporte";
+        gap: var(--alfa-space-8, 8px) var(--alfa-space-12, 12px);
+        padding: var(--alfa-space-12, 12px);
+        border-bottom: 1px solid var(--alfa-border-default, #333640);
+        border-left: 3px solid transparent;
+    }
+
+    .mon__table--bases .mon__row--critico { border-left-color: var(--alfa-danger, #ef5350); }
+    .mon__table--bases .mon__row--aviso { border-left-color: var(--alfa-warning, #e3b25a); }
+    .mon__table--bases .mon__row--sindatos { border-left-color: var(--alfa-text-secondary, #a6abb5); }
+    .mon__table--bases .mon__row--ok { border-left-color: var(--alfa-success, #4caf7a); }
+
+    .mon__table--bases .mon__row--clic.is-open {
+        background: var(--alfa-state-hover, #22262e);
+    }
+
+    .mon__table--bases .mon__row--clic > td,
+    .mon__table--bases .mon__row--clic > td:first-child,
+    .mon__table--bases .mon__row--clic:hover > td,
+    .mon__table--bases .mon__row--clic.is-open > td {
+        display: block;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        white-space: normal;
+    }
+
+    .mon__b-estado { grid-area: estado; }
+    .mon__b-cliente { grid-area: cliente; }
+    .mon__b-expandir { grid-area: expandir; justify-self: end; }
+    .mon__b-base { grid-area: base; }
+    .mon__b-backup { grid-area: backup; }
+    .mon__b-nube { grid-area: nube; }
+    .mon__b-problemas { grid-area: problemas; }
+    .mon__b-reporte { grid-area: reporte; }
+
+    .mon__table--bases .mon__etiqueta-movil {
+        display: block;
+        color: var(--alfa-text-secondary, #a6abb5);
+        font-size: 11px;
+    }
+
+    .mon__table--bases .mon__detalle-base > td {
+        padding: 0 0 var(--alfa-space-8, 8px) var(--alfa-space-12, 12px);
+        border-left: 3px solid var(--alfa-border-default, #333640);
+    }
+
+    .mon__table--bases .mon__subtabla tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "estado control menu"
+            "ok ok ok"
+            "motivo motivo motivo"
+            "seg seg seg";
+        gap: 6px var(--alfa-space-8, 8px);
+        padding: var(--alfa-space-8, 8px) var(--alfa-space-8, 8px) var(--alfa-space-8, 8px) 0;
+        border-bottom: 1px solid var(--alfa-border-default, #333640);
+    }
+
+    .mon__table--bases .mon__subtabla tr:last-child {
+        border-bottom: 0;
+    }
+
+    .mon__table--bases .mon__subtabla td,
+    .mon__table--bases .mon__subtabla tr:last-child td {
+        display: block;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+    }
+
+    .mon__s-estado { grid-area: estado; }
+    .mon__s-control { grid-area: control; }
+    .mon__s-menu { grid-area: menu; justify-self: end; }
+    .mon__s-ok { grid-area: ok; }
+    .mon__s-motivo { grid-area: motivo; }
+    .mon__s-seg { grid-area: seg; }
+
+    .mon__s-seg:empty,
+    .mon__s-menu:empty {
+        display: none;
+    }
 }
