@@ -37,7 +37,7 @@ function Probar-Sql([string]$cs, [string]$sql) {
 if (-not (Test-Path (Join-Path $Carpeta "AlfaCore.Mcp.dll"))) { throw "No esta $Carpeta\AlfaCore.Mcp.dll: copiar primero la carpeta publicada." }
 
 Write-Host "`n=== 1. Datos de conexion (las claves no se muestran) ===" -ForegroundColor Cyan
-$sqlDatos  = Leer-Obligatorio "Servidor SQL de DATOS, con la instancia (ej. 10.8.0.20\ALFANET)"
+$sqlDatos  = Leer-Obligatorio "Servidor SQL de DATOS, con IP y puerto (ej. 10.8.0.20,1433; mas fiable que usar instancia nombrada, no depende de SQL Browser/UDP 1434)"
 $baseDatos = Leer-Obligatorio "Base de DATOS (la que tiene el esquema dir)"
 $claveDatos = Leer-Clave "Clave del login mcp_dir_ro"
 $sqlAuth   = Read-Host "Servidor SQL del almacen OAuth (Enter = 10.8.0.31)"; if (-not $sqlAuth) { $sqlAuth = "10.8.0.31" }
