@@ -21,7 +21,7 @@ public sealed class AccionAlfiAttribute(string nombre, string titulo, string rut
     public string Nombre { get; } = nombre;
     /// <summary>Título corto para el usuario ("Cambiar el estado de un ticket").</summary>
     public string Titulo { get; } = titulo;
-    /// <summary>Pantalla que da permiso: la acción se ofrece solo a quien la ve en su menú.</summary>
+    /// <summary>Pantalla que da permiso: la acción se ofrece solo a quien la ve en su menú. Vacía: es personal, la tiene cualquiera.</summary>
     public string Ruta { get; } = ruta;
 }
 
@@ -55,7 +55,8 @@ public sealed record DefinicionAccion(string Nombre, string Titulo, string Descr
             ["function"] = new JsonObject
             {
                 ["name"] = Nombre,
-                ["description"] = Descripcion + " NO lo hace: queda preparado y se hace cuando el usuario toca 'Confirmar'.",
+                ["description"] = Descripcion + " NO lo hace: queda preparado y se hace cuando el usuario toca 'Confirmar'. " +
+                                  "Llamarla SOLO si el último mensaje del usuario pide hacer exactamente esto; nunca para mostrar o listar.",
                 ["parameters"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -75,7 +76,7 @@ public sealed record DefinicionAccion(string Nombre, string Titulo, string Descr
 public sealed class AlfiAcciones(IServiceProvider servicios)
 {
     /// <summary>Clases de acciones habilitadas (se registran en el contenedor desde Program.cs).</summary>
-    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi)];
+    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi), typeof(RecordatoriosAccionesAlfi)];
 
     public static readonly IReadOnlyList<DefinicionAccion> Definiciones = Leer(Modulos);
 
@@ -216,8 +217,14 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
     }
 
     internal const string ReglasPrompt =
-        "- Acciones (cambiar estado, asignar, agregar notas, crear, etc.): cuando el usuario te pida HACER algo y tengas la herramienta, usala. " +
+        "- Acciones (cambiar estado, asignar, agregar notas, crear, cancelar, etc.): usalas SOLO cuando el usuario te pide explícitamente HACER " +
+        "eso. Nunca prepares una acción por iniciativa propia: si pide ver o listar algo, solo mostralo (podés ofrecer, con una pregunta, " +
+        "hacer algo más). " +
         "La herramienta NO lo hace: deja la acción preparada y el usuario la ve y toca 'Confirmar'. Decile qué va a pasar y que lo confirme; " +
         "nunca digas que ya está hecho. Si te falta un dato indispensable (por ejemplo, de qué ticket se trata), buscalo con las consultas o preguntalo. " +
-        "Para varias cosas iguales (ej. cerrar 3 tickets), prepará una acción por cada una.";
+        "Para varias cosas iguales (ej. cerrar 3 tickets), prepará una acción por cada una. Prepará SOLO lo que pide el último mensaje: " +
+        "lo de mensajes anteriores ya está hecho, descartado o esperando su confirmación (lo dice el estado al final de cada respuesta).\n" +
+        "- Recordatorios: si el usuario dice 'recordame...', 'avisame...' o 'no me dejes olvidar...', usá crear_recordatorio con la fecha y hora " +
+        "calculadas desde ahora (si no dice la hora, preguntala). Vos le RECORDÁS a él: no mandás el mensaje ni hacés la tarea; si pide que le " +
+        "escribas a alguien a esa hora, aclaráselo con amabilidad. Para ver o cancelar los suyos usá la lista de recordatorios pendientes.";
 }

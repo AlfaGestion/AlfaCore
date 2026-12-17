@@ -285,7 +285,9 @@ public sealed class StockTools(ToolRunner runner, SqlExecutor sql)
             var p = new Dictionary<string, object?> { ["Max"] = t + 1, ["DesdeVenta"] = DateTime.Today.AddDays(-n), ["Dias"] = (decimal)n };
             var mov = FiltroMovimientos(p, deposito, null);
             var art = FiltroArticulos(p, null, rubro, incluirSuspendidos: false);
-            var cob = "s.Stock / (s.Salidas / @Dias)";
+            // NULLIF: el WHERE s.Salidas > 0 no garantiza que SQL Server filtre antes de calcular el
+            // SELECT/ORDER BY; sin esto da "Divide by zero" en bases con artículos sin salidas.
+            var cob = "s.Stock / NULLIF(s.Salidas / @Dias, 0)";
             if (maximo_dias is { } md) p["MaxDias"] = (decimal)md;
             var agregado = $"""
                 FROM (SELECT m.ArticuloCodigo, SUM(m.Cantidad) AS Stock,

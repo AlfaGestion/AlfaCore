@@ -368,8 +368,52 @@
         },
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },
+        // Recordatorio vencido (2026-12-17): Alfi se mueve, suena un "ding" y, si la pestaña no está a la vista,
+        // el título parpadea hasta que vuelve. El sonido lo genera el navegador (sin archivos); si el navegador todavía
+        // no deja reproducir audio (la persona no tocó nada en la página), avisa igual sin sonido.
+        llamarAtencion(raiz, conSonido, texto) {
+            const boton = raiz && raiz.querySelector(".asis-burbuja, .asis-pestana");
+            if (boton) {
+                boton.classList.remove("asis-burbuja--llamando");
+                void boton.offsetWidth;
+                boton.classList.add("asis-burbuja--llamando");
+                setTimeout(() => boton.classList.remove("asis-burbuja--llamando"), 4200);
+            }
+            if (conSonido) sonar();
+            if (document.hidden) parpadearTitulo(texto || "Recordatorio");
+        },
         desconectar() { turno++; quitarResaltado(); estado = null; }
     };
+    let audio = null;
+    function sonar() {
+        try {
+            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+            if (audio.state === "suspended") audio.resume();
+            const t0 = audio.currentTime;
+            [[880, 0], [1318.5, .18]].forEach(([f, d]) => {
+                const o = audio.createOscillator(), g = audio.createGain();
+                o.type = "sine"; o.frequency.value = f;
+                g.gain.setValueAtTime(0.0001, t0 + d);
+                g.gain.exponentialRampToValueAtTime(0.25, t0 + d + .02);
+                g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + .45);
+                o.connect(g).connect(audio.destination);
+                o.start(t0 + d); o.stop(t0 + d + .5);
+            });
+        } catch { /* sin audio: queda el movimiento y el aviso */ }
+    }
+    let parpadeo = null;
+    function parpadearTitulo(texto) {
+        if (parpadeo) return;
+        const original = document.title;
+        let on = false;
+        parpadeo = setInterval(() => { on = !on; document.title = on ? "⏰ " + texto : original; }, 1000);
+        const parar = () => {
+            if (document.hidden) return;
+            clearInterval(parpadeo); parpadeo = null; document.title = original;
+            document.removeEventListener("visibilitychange", parar);
+        };
+        document.addEventListener("visibilitychange", parar);
+    }
     // Entrada de texto (2026-12-16): Enter envía, Shift+Enter baja de renglón y el cuadro crece hasta 5 renglones.
     function ajustarAlto(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
     document.addEventListener("keydown", e => {

@@ -20,7 +20,8 @@ public sealed class TicketsAccionesAlfi(ITicketsService tickets, IAppUserSession
     [Description("Cambia el estado de UN ticket: cerrarlo, reabrirlo, pasarlo a en proceso, en espera, escalado, etc.")]
     public async Task<AccionPreparada> CambiarEstado(
         [Description(DescNumero)] int numero,
-        [Description("Estado nuevo, con el nombre que usa el sistema (ej. 'Cerrado', 'En proceso', 'En espera', 'Nuevo').")] string estado,
+        [Description("Estado nuevo, con el nombre que usa el sistema (ej. 'Cerrado', 'En proceso', 'En espera', 'Nuevo'). " +
+                     "Para 'reabrir' o 'abrir' un ticket cerrado usá 'En proceso', salvo que diga otro estado.")] string estado,
         [Description("Opcional: nota para dejar en el ticket junto con el cambio (ej. el motivo del cierre).")] string? nota = null,
         CancellationToken ct = default)
     {

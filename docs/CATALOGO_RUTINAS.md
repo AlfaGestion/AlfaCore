@@ -161,7 +161,15 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAcciones.cs`
 - Propósito: mecanismo único para que Alfi HAGA cosas (etapa 2). Una acción es un método marcado con `[AccionAlfi(nombre, título, ruta)]` en una clase de acciones del módulo, con parámetros simples y `[Description]`; devuelve `AccionPreparada` (resumen, datos de la vista previa y `Hacer`).
 - Datos que usa: nada propio; cada acción llama a la rutina de la pantalla (ej. `TicketsAccionesAlfi` → `ITicketsService`).
-- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). Pruebas: `AlfiAccionesTests`.
+- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). También recordatorios personales (`RecordatoriosAccionesAlfi`, ruta vacía: los puede usar cualquiera con "Hace tareas"). Pruebas: `AlfiAccionesTests`.
+
+### RecordatoriosService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/RecordatoriosService.cs` (job: `RecordatoriosHostedService.cs`; con Alfi: `ConsultasIa/RecordatoriosAccionesAlfi.cs`)
+- Propósito: recordatorios personales con día y hora ("recordame mañana a las 9 mandarle un mensaje a Carlos"). Crear, listar los pendientes, los que ya sonaron, Listo, posponer y cancelar, siempre solo los del usuario actual.
+- Datos que usa: `ALFACORE_RECORDATORIOS` (script `2026-12-17-090__alfi_recordatorios.sql`); claves `ALFI_RECORDATORIOS_SONIDO` y `ALFI_RECORDATORIOS_REVISAR_SEG` (grupo AYUDA).
+- Observaciones: el job revisa cada minuto (todas las bases habilitadas en SaaS), marca AVISADO y manda notificación al celular o la PC con `INotificacionesPushService` si el usuario las activó. Aunque no las tenga, la burbuja de Alfi revisa cada `REVISAR_SEG`, se sacude, suena y muestra el aviso con Listo / En 10 min / En 1 hora; queda a la vista hasta que toque Listo. Alfi los crea y cancela como acción con confirmación y los lee con `ver_mis_recordatorios` (solo lectura). Recuerda: nunca le escribe a nadie.
 
 ### ConsultasIaCrmTareas
 

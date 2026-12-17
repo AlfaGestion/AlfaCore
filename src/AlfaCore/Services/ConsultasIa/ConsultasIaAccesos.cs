@@ -163,7 +163,7 @@ public sealed class ConsultasIaAccesos
     /// <summary>¿Ve el usuario esa pantalla (o una dentro de ella)? Es el permiso de las acciones de Alfi.</summary>
     public bool PuedeRuta(string ruta)
     {
-        if (_rutas is null) return true;
+        if (_rutas is null || string.IsNullOrWhiteSpace(ruta)) return true;
         var r = Normalizar(ruta);
         return _rutas.Any(v => v == r || v.StartsWith(r + "/", StringComparison.Ordinal));
     }

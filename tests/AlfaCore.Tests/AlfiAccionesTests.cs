@@ -22,7 +22,7 @@ public sealed class AlfiAccionesTests
         Assert.Empty(nombres.Intersect(ConsultasIaHerramientas.Definiciones.Select(d => d.Nombre)));
         Assert.All(AlfiAcciones.Definiciones, d =>
         {
-            Assert.StartsWith("/", d.Ruta);
+            Assert.True(d.Ruta.Length == 0 || d.Ruta.StartsWith('/'), d.Nombre); // vacía = personal (recordatorios)
             Assert.Equal(typeof(Task<AccionPreparada>), d.Metodo.ReturnType);
             Assert.All(d.Parametros, p => Assert.False(string.IsNullOrWhiteSpace(p.Descripcion), $"{d.Nombre}.{p.Nombre} sin descripción"));
             var f = d.ParaOpenAi()["function"]!;
@@ -36,13 +36,19 @@ public sealed class AlfiAccionesTests
     [Fact]
     public void LasAccionesSeOfrecenSoloSiElUsuarioVeLaPantalla()
     {
-        Assert.NotEmpty(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas(["/tickets"])));
-        Assert.NotEmpty(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.Todas));
-        Assert.Empty(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas(["/ventas", "/tickets-viejos"])));
-        Assert.Empty(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas([])));
+        static List<string> N(IEnumerable<System.Text.Json.Nodes.JsonObject> a) => a.Select(x => x["function"]!["name"]!.GetValue<string>()).ToList();
+        Assert.Contains("cerrar_ticket".Replace("cerrar", "cambiar_estado"), N(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas(["/tickets"]))));
+        Assert.Contains("crear_ticket", N(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.Todas)));
+        var sinTickets = N(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas(["/ventas", "/tickets-viejos"])));
+        Assert.DoesNotContain(sinTickets, n => n.Contains("ticket"));
+        // Los recordatorios son personales: los tiene cualquiera, aunque no vea ninguna pantalla.
+        Assert.Equal(["cancelar_recordatorio", "crear_recordatorio"], N(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas([]))));
         // Sin el permiso "Hace tareas" no se ofrecen (HerramientasDeTareas recibe null).
         Assert.Null(ConsultasIaService.HerramientasDeTareas(null, false, null, null, false, null));
-        Assert.NotNull(ConsultasIaService.HerramientasDeTareas(null, false, null, null, false, ConsultasIaAccesos.DesdeRutas(["/tickets"])));
+        var conAcciones = N(ConsultasIaService.HerramientasDeTareas(null, false, null, null, false, ConsultasIaAccesos.DesdeRutas(["/tickets"]))!.Cast<System.Text.Json.Nodes.JsonObject>());
+        // Para ver sus recordatorios tiene una consulta de solo lectura (sin ella usaba "cancelar" para buscarlos).
+        Assert.Contains(RecordatoriosAccionesAlfi.Ver, conAcciones);
+        Assert.False(AlfiAcciones.EsAccion(RecordatoriosAccionesAlfi.Ver));
     }
 
     [Fact]
@@ -172,5 +178,67 @@ public sealed class AlfiAccionesTests
         var (sinTecnico, _) = Armar("alguien");
         var (_, otra) = await sinTecnico.PrepararAsync("asignar_ticket", """{"numero":12,"tecnico":"yo"}""", tickets, true, default);
         Assert.Contains("no está asociado a ningún técnico", otra.Error);
+    }
+
+    // ---- recordatorios -------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task RecordatorioSePreparaSinGrabarYAlConfirmarSeCrea()
+    {
+        var creados = new List<(string Texto, DateTime Cuando)>();
+        var svc = DispatchProxy.Create<IRecordatoriosService, CargaComprobantesUiTests.EventOnlyProxy>();
+        ((CargaComprobantesUiTests.EventOnlyProxy)(object)svc).Handler = (m, a) => m.Name switch
+        {
+            "CrearAsync" => Crear(creados, (string)a![0]!, (DateTime)a[1]!),
+            _ => throw new NotSupportedException(m.Name)
+        };
+        var sp = new ServiceCollection().AddSingleton(svc).AddScoped<RecordatoriosAccionesAlfi>().AddScoped<AlfiAcciones>().BuildServiceProvider();
+        var acciones = sp.GetRequiredService<AlfiAcciones>();
+        var manana = DateTime.Today.AddDays(1);
+        var nadie = ConsultasIaAccesos.DesdeRutas([]);
+
+        var (paraModelo, l) = await acciones.PrepararAsync("crear_recordatorio",
+            $$"""{"texto":"Mandarle un mensaje a Carlos","fecha":"{{manana:yyyy-MM-dd}}","hora":"9:00"}""", nadie, true, default);
+        Assert.Null(l.Error);
+        Assert.Empty(creados);
+        Assert.Contains("\"hecho\":false", paraModelo);
+        Assert.Contains("Mandarle un mensaje a Carlos", l.Tarea!.Resumen);
+        Assert.Contains(l.Filas, f => (string)f[0]! == "Cuándo" && ((string)f[1]!).Contains("a las 09:00"));
+
+        Assert.StartsWith("Listo", await acciones.EjecutarAsync(l.Tarea, nadie, default));
+        Assert.Equal(("Mandarle un mensaje a Carlos", manana.AddHours(9)), creados.Single());
+
+        // Hora pasada o mal escrita: no queda tarea.
+        var ayer = DateTime.Today.AddDays(-1);
+        Assert.Contains("ya pasó", (await acciones.PrepararAsync("crear_recordatorio",
+            $$"""{"texto":"x","fecha":"{{ayer:yyyy-MM-dd}}","hora":"10:00"}""", nadie, true, default)).Llamada.Error);
+        Assert.Contains("HH:MM", (await acciones.PrepararAsync("crear_recordatorio",
+            $$"""{"texto":"x","fecha":"{{manana:yyyy-MM-dd}}","hora":"9 de la mañana"}""", nadie, true, default)).Llamada.Error);
+        Assert.Throws<InvalidOperationException>(() => RecordatoriosAccionesAlfi.FechaHora("2026-12-18", "24:00"));
+        Assert.Equal(new DateTime(2026, 12, 18, 15, 30, 0), RecordatoriosAccionesAlfi.FechaHora("2026-12-18", "15:30"));
+    }
+
+    private static Task<long> Crear(List<(string, DateTime)> creados, string texto, DateTime cuando)
+    {
+        creados.Add((texto, cuando));
+        return Task.FromResult((long)creados.Count);
+    }
+
+    [Fact]
+    public void ElHistorialLeDiceALaIaQuePasoConLoQuePreparo()
+    {
+        var llamadas = new List<ConsultasIaLlamadaDto>
+        {
+            new() { Herramienta = "crear_recordatorio", Tarea = new() { Tipo = ConsultasIaTareaDto.TipoAccion, Resumen = "Recordarte \"Tomar agua\"", Estado = ConsultasIaTareaDto.Hecha } },
+            new() { Herramienta = "asignar_ticket", Tarea = new() { Tipo = ConsultasIaTareaDto.TipoAccion, Resumen = "Asignar el ticket 3", Estado = ConsultasIaTareaDto.Descartada } },
+            new() { Herramienta = "ventas_resumen" }
+        };
+        var r = ConsultasIaService.ConEstadoDeTareas("Quedó preparado.", JsonSerializer.Serialize(llamadas));
+        Assert.StartsWith("Quedó preparado.", r);
+        Assert.Contains("Tomar agua\"\": YA SE HIZO", r);
+        Assert.Contains("Asignar el ticket 3\": el usuario la descartó", r);
+        // Sin tareas, la respuesta queda igual.
+        Assert.Equal("Hola", ConsultasIaService.ConEstadoDeTareas("Hola", JsonSerializer.Serialize(new[] { llamadas[2] })));
+        Assert.Equal("Hola", ConsultasIaService.ConEstadoDeTareas("Hola", null));
     }
 }

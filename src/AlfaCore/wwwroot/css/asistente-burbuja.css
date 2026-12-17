@@ -32,6 +32,19 @@
 .asis-burbuja:hover { transform: scale(1.06); }
 .asis-burbuja:focus-visible { outline: 3px solid color-mix(in srgb, var(--asis-azul) 45%, transparent); outline-offset: 3px; }
 .asis--arrastrando .asis-burbuja { position: fixed; cursor: grabbing; transform: scale(1.08); transition: none; }
+/* Recordatorio vencido (2026-12-17): Alfi se sacude y late un momento para llamar la atención. */
+.asis-burbuja--llamando { animation: asis-sacude .5s ease-in-out 0s 4, asis-latido 1.4s ease-in-out 0s 3; }
+@keyframes asis-sacude {
+    0%, 100% { transform: rotate(0) scale(1); }
+    20% { transform: rotate(-14deg) scale(1.1); }
+    40% { transform: rotate(12deg) scale(1.1); }
+    60% { transform: rotate(-8deg) scale(1.05); }
+    80% { transform: rotate(5deg) scale(1.02); }
+}
+.asis-aviso--recordatorio { border-left: 4px solid var(--alfa-warning, #f0a04b); }
+.asis-aviso--recordatorio .asis-aviso__titulo i { color: var(--alfa-warning, #f0a04b); }
+.asis-recordatorio__cuando { font-size: 12px; opacity: .75; margin: 2px 0 0; }
+@media (prefers-reduced-motion: reduce) { .asis-burbuja--llamando { animation: none; } }
 .asis-burbuja__punto {
     position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%;
     background: var(--alfa-danger, #d93636); border: 2px solid var(--alfa-bg-surface, #fff);
