@@ -14,8 +14,11 @@ namespace AlfaCore.Services.ConsultasIa;
 /// </summary>
 internal static class ConsultasIaHerramientas
 {
-    /// <summary>Solo herramientas de negocio: nunca las de soporte (tickets, conversaciones) ni consultar_sql / describir_esquema.</summary>
-    public static readonly IReadOnlyList<DefinicionHerramienta> Definiciones = CatalogoHerramientas.Leer(CatalogoHerramientas.TiposNegocio);
+    /// <summary>
+    /// Todas las consultas de Alfi (negocio, contabilidad, soporte y consulta libre). Cuáles se ofrecen en cada pregunta lo decide
+    /// <see cref="ConsultasIaAccesos"/> con las pantallas que ve el usuario.
+    /// </summary>
+    public static readonly IReadOnlyList<DefinicionHerramienta> Definiciones = CatalogoHerramientas.Leer(CatalogoHerramientas.TiposAsistente);
 
     private static readonly Dictionary<string, DefinicionHerramienta> PorNombre = Definiciones.ToDictionary(d => d.Nombre, StringComparer.Ordinal);
 
@@ -78,14 +81,15 @@ internal static class ConsultasIaHerramientas
     };
 
     /// <summary>Herramientas en el formato "tools" de chat/completions.</summary>
-    public static JsonArray ParaOpenAi(bool conEmail = false, bool conPresupuesto = false, JsonArray? propias = null)
+    /// <param name="accesos">Las áreas del usuario. Sin accesos no se ofrece ninguna consulta de datos (solo la ayuda).</param>
+    public static JsonArray ParaOpenAi(bool conEmail = false, bool conPresupuesto = false, JsonArray? propias = null, ConsultasIaAccesos? accesos = null)
     {
         var arr = new JsonArray { DefinicionAyuda() };
         if (conEmail) arr.Add(DefinicionEmail());
         if (conPresupuesto) arr.Add(ConsultasIaPresupuestoService.Definicion());
         foreach (var p in propias ?? [])
             arr.Add(p!.DeepClone());
-        foreach (var d in Definiciones)
+        foreach (var d in Definiciones.Where(d => accesos?.PuedeHerramienta(d.Nombre) == true))
             arr.Add(new JsonObject
             {
                 ["type"] = "function",

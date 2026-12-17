@@ -229,7 +229,8 @@ public sealed class ConsultasIaLlamadaDto
     /// <summary>Tarea que preparó el Asistente IA (cambio de precios, alta de artículos): se hace recién cuando el usuario la confirma.</summary>
     public ConsultasIaTareaDto? Tarea { get; set; }
     /// <summary>Búsquedas intermedias (buscar_*): no se muestran como resultado si hubo otra herramienta.</summary>
-    public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal);
+    /// <summary>Paso intermedio (buscar un código o ver qué vistas hay): no se repite en una frecuente ni se adjunta.</summary>
+    public bool EsBusqueda => Herramienta.StartsWith("buscar_", StringComparison.Ordinal) || Herramienta == "describir_esquema";
 }
 
 /// <summary>Presupuesto (PR) armado por la IA a partir de un pedido en lenguaje natural (2026-12-05). No se graba:

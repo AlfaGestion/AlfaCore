@@ -623,9 +623,11 @@ public class Program
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IMcpConfigProvider, AlfaCore.Dir.Infra.McpConfigProvider>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.IAuditLog, AlfaCore.Dir.Infra.SqlAuditLog>();
         builder.Services.AddScoped<AlfaCore.Dir.Infra.SqlExecutor>();
-        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false, FilasMinimas = 1000 });
+        // 2026-12-17: Alfi tiene todas las consultas (también soporte, contabilidad y la consulta libre); lo que usa en cada pregunta
+        // depende de las pantallas que ve el usuario (ConsultasIaAccesos).
+        builder.Services.AddSingleton(new AlfaCore.Dir.Tools.ToolRunnerOptions { ExigirMcpHabilitado = false, FilasMinimas = 1000, ConsultarSqlSiempre = true });
         builder.Services.AddScoped<AlfaCore.Dir.Tools.ToolRunner>();
-        foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposNegocio)
+        foreach (var tipo in AlfaCore.Dir.Tools.CatalogoHerramientas.TiposAsistente)
             builder.Services.AddScoped(tipo);
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaConfigService, AlfaCore.Services.ConsultasIa.ConsultasIaConfigService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.IConsultasIaService, AlfaCore.Services.ConsultasIa.ConsultasIaService>();

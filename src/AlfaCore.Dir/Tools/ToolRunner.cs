@@ -34,6 +34,12 @@ public sealed class ToolRunnerOptions
     /// exporta el usuario (a la IA le llega recortada), así que puede ser más alto que para el conector MCP. Null: lo de la base.
     /// </summary>
     public int? FilasMinimas { get; init; }
+
+    /// <summary>
+    /// Habilitar consultar_sql aunque la base tenga IA_MCP_CONSULTAR_SQL_HABILITADO = NO (esa clave es del conector MCP externo).
+    /// AlfaCore lo prende: ahí la consulta libre se limita a las vistas de las pantallas que ve el usuario.
+    /// </summary>
+    public bool ConsultarSqlSiempre { get; init; }
 }
 
 /// <summary>
@@ -59,6 +65,8 @@ public sealed class ToolRunner(IMcpConfigProvider config, IAuditLog audit, IMcpU
             cfg = await config.GetAsync(ct);
             if (_filasMinimas is int piso)
                 cfg = cfg with { TopMaximo = Math.Max(cfg.TopMaximo, piso), MaxFilas = Math.Max(cfg.MaxFilas, piso) };
+            if (opciones?.ConsultarSqlSiempre == true && !cfg.ConsultarSqlHabilitado)
+                cfg = cfg with { ConsultarSqlHabilitado = true };
             if (_exigirHabilitado && !cfg.Habilitado)
                 throw new ToolUserException("El servidor MCP está deshabilitado (clave IA_MCP_HABILITADO).");
 
