@@ -157,6 +157,19 @@ Son los nombres de inicio de sesión de AlfaCore, compartidos con Conversaciones
 contactos externos. La entrega requiere una suscripción push activa y notificaciones habilitadas por
 el usuario en su navegador. No se envía ningún aviso al seleccionar o guardar destinatarios.
 
+## Revisión manual (17/12/2026)
+
+- Menú de cada fila (en las dos vistas): **Requiere revisión manual** / **Quitar revisión manual**. Marca lo
+  que no se arregla solo ni reintentando (ej. permisos de Windows sobre la carpeta del backup) y hay que
+  conectarse al servidor. No silencia ni saca la alerta del chat.
+- Se guarda en `MON_SEGUIMIENTO.RevisionManualPor` / `RevisionManualFecha` (columnas que agrega el script del
+  esquema si faltan) y se borra sola cuando el control vuelve a OK, igual que el tomado y la nota.
+- Etiqueta "Revisión manual" en la fila (y en el resumen de la base en la vista Por cliente); filtro de
+  estado "Revisión manual".
+- No hay "reintentar backup" desde AlfaCore: `BACKUP_NUBE` depende de EM_Backup en el cliente y una orden por
+  SQL no lo ejecuta. Si se quiere más adelante, el camino es una cola de órdenes que el Timer consulte (como
+  `actualizacion-pendiente`), no conexión por VPN con credenciales del cliente.
+
 ## Actualizaciones: AlfaActualizacion_Monitor (29/10/2026)
 
 Setup (Inno Setup) que actualiza en el cliente TimerLiquidacion, EM_Backup, NETCPV y ControlBase.

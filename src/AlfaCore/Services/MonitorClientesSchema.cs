@@ -19,7 +19,7 @@ public static class MonitorClientesSchema
 -- MON_CONTROL_CLIENTE: límites propios de un cliente (NULL = usa el del tipo) o control desactivado.
 -- MON_ORIGEN: cada sistema que reporta (cliente + servidor SQL + base), con la hora del último reporte.
 -- MON_ESTADO: último dato de cada control de cada origen (una fila por tipo + destino, ej. un PDV).
--- MON_SEGUIMIENTO: quién tomó una alerta, hasta cuándo está silenciada y una nota (fase 2).
+-- MON_SEGUIMIENTO: quién tomó una alerta, hasta cuándo está silenciada, una nota y si requiere revisión manual.
 -- MON_CONFIG: configuración de los avisos al chat de soporte (clave / valor).
 -- MON_ACTUALIZACION: versiones de AlfaActualizacion_Monitor y a quién se liberan.
 SET NOCOUNT ON;
@@ -158,6 +158,12 @@ BEGIN
     );
 END;
 
+-- Revisión manual (2026-12-17): marca que la alerta no se arregla sola ni reintentando (ej. permisos de
+-- Windows sobre la carpeta del backup) y que alguien tiene que conectarse al servidor del cliente.
+-- Se borra sola cuando el control vuelve a OK, igual que el tomado y la nota.
+IF COL_LENGTH(N'dbo.MON_SEGUIMIENTO', N'RevisionManualPor') IS NULL
+    ALTER TABLE dbo.MON_SEGUIMIENTO ADD RevisionManualPor nvarchar(80) NULL, RevisionManualFecha datetime NULL;
+
 IF OBJECT_ID(N'dbo.MON_CONFIG', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.MON_CONFIG
@@ -223,6 +229,7 @@ COMMIT TRANSACTION;
                          AND OBJECT_ID(N'dbo.MON_ESTADO', N'U') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_CONTROL_ORIGEN', N'U') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_SEGUIMIENTO', N'U') IS NOT NULL
+                         AND COL_LENGTH(N'dbo.MON_SEGUIMIENTO', N'RevisionManualPor') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_CONFIG', N'U') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_ACTUALIZACION', N'U') IS NOT NULL
                          AND EXISTS (SELECT 1 FROM dbo.MON_CONTROL_TIPO WHERE Codigo = N'ACTUALIZACION')

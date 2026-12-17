@@ -230,7 +230,8 @@ public sealed class MonitorClientesService(
             INNER JOIN dbo.MON_ORIGEN o ON o.IdOrigen = e.IdOrigen
             WHERE o.Desactivado = 0;
 
-            SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo, Destino, TomadoPor, TomadoFecha, SilenciadoHasta, SilenciadoPor, Nota
+            SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo, Destino, TomadoPor, TomadoFecha, SilenciadoHasta, SilenciadoPor, Nota,
+                   RevisionManualPor, RevisionManualFecha
             FROM dbo.MON_SEGUIMIENTO;
 
             SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo FROM dbo.MON_CONTROL_ORIGEN;
@@ -508,13 +509,16 @@ public sealed class MonitorClientesService(
                 SilenciadoHasta = CASE WHEN @CambiarSilencio = 1 THEN @SilenciarHasta ELSE SilenciadoHasta END,
                 SilenciadoPor = CASE WHEN @CambiarSilencio = 1 THEN CASE WHEN @SilenciarHasta IS NULL THEN NULL ELSE @Usuario END ELSE SilenciadoPor END,
                 Nota = CASE WHEN @CambiarNota = 1 THEN @Nota ELSE Nota END,
+                RevisionManualPor = CASE WHEN @RevisionManual IS NULL THEN RevisionManualPor WHEN @RevisionManual = 1 THEN @Usuario ELSE NULL END,
+                RevisionManualFecha = CASE WHEN @RevisionManual IS NULL THEN RevisionManualFecha WHEN @RevisionManual = 1 THEN GETDATE() ELSE NULL END,
                 FechaModificacion = GETDATE(),
                 UsuarioModificacion = @Usuario
             WHERE IdOrigen = @IdOrigen AND TipoCodigo = @TipoCodigo AND Destino = @Destino;
 
             DELETE FROM dbo.MON_SEGUIMIENTO
             WHERE IdOrigen = @IdOrigen AND TipoCodigo = @TipoCodigo AND Destino = @Destino
-              AND TomadoPor IS NULL AND Nota IS NULL AND (SilenciadoHasta IS NULL OR SilenciadoHasta <= GETDATE());
+              AND TomadoPor IS NULL AND Nota IS NULL AND RevisionManualPor IS NULL
+              AND (SilenciadoHasta IS NULL OR SilenciadoHasta <= GETDATE());
             """,
             new
             {
@@ -523,6 +527,7 @@ public sealed class MonitorClientesService(
                 Destino = Recortar(request.Destino, 120),
                 Usuario = usuario,
                 request.Tomar,
+                request.RevisionManual,
                 CambiarSilencio = request.CambiarSilencio,
                 request.SilenciarHasta,
                 CambiarNota = request.CambiarNota,
@@ -531,7 +536,7 @@ public sealed class MonitorClientesService(
 
         await appEvents.LogAuditAsync("MonitorClientes", "Seguimiento", "MON_SEGUIMIENTO",
             MonitorClave.Armar(request.IdOrigen, request.TipoCodigo, request.Destino), "Seguimiento del monitor actualizado.",
-            new { request.Tomar, request.CambiarSilencio, request.SilenciarHasta, request.CambiarNota, Usuario = usuario }, ct).ConfigureAwait(false);
+            new { request.Tomar, request.RevisionManual, request.CambiarSilencio, request.SilenciarHasta, request.CambiarNota, Usuario = usuario }, ct).ConfigureAwait(false);
     }
 
     public async Task<int> LimpiarSeguimientosAsync(MonitorTableroDto tablero, CancellationToken ct = default)
@@ -544,7 +549,7 @@ public sealed class MonitorClientesService(
 
         await using var cn = await AbrirAsync(ct).ConfigureAwait(false);
         var seguimientos = (await cn.QueryAsync<SeguimientoFila>(new CommandDefinition(
-            "SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo, Destino, TomadoPor, TomadoFecha, SilenciadoHasta, SilenciadoPor, Nota FROM dbo.MON_SEGUIMIENTO;",
+            "SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo, Destino, TomadoPor, TomadoFecha, SilenciadoHasta, SilenciadoPor, Nota, RevisionManualPor, RevisionManualFecha FROM dbo.MON_SEGUIMIENTO;",
             cancellationToken: ct)).ConfigureAwait(false)).ToList();
 
         var tocados = 0;
@@ -560,15 +565,16 @@ public sealed class MonitorClientesService(
                     "DELETE FROM dbo.MON_SEGUIMIENTO WHERE IdOrigen = @IdOrigen AND TipoCodigo = @TipoCodigo AND Destino = @Destino;",
                     parametros, cancellationToken: ct)).ConfigureAwait(false);
             }
-            else if (resuelta && (s.TomadoPor is not null || s.Nota is not null))
+            else if (resuelta && (s.TomadoPor is not null || s.Nota is not null || s.RevisionManualPor is not null))
             {
                 tocados += await cn.ExecuteAsync(new CommandDefinition(
                     """
-                    UPDATE dbo.MON_SEGUIMIENTO SET TomadoPor = NULL, TomadoFecha = NULL, Nota = NULL, FechaModificacion = GETDATE()
+                    UPDATE dbo.MON_SEGUIMIENTO SET TomadoPor = NULL, TomadoFecha = NULL, Nota = NULL,
+                           RevisionManualPor = NULL, RevisionManualFecha = NULL, FechaModificacion = GETDATE()
                     WHERE IdOrigen = @IdOrigen AND TipoCodigo = @TipoCodigo AND Destino = @Destino;
                     """, parametros, cancellationToken: ct)).ConfigureAwait(false);
             }
-            else if (!resuelta && silencioVencido && s.SilenciadoHasta is not null && s.TomadoPor is null && s.Nota is null)
+            else if (!resuelta && silencioVencido && s.SilenciadoHasta is not null && s.TomadoPor is null && s.Nota is null && s.RevisionManualPor is null)
             {
                 tocados += await cn.ExecuteAsync(new CommandDefinition(
                     "DELETE FROM dbo.MON_SEGUIMIENTO WHERE IdOrigen = @IdOrigen AND TipoCodigo = @TipoCodigo AND Destino = @Destino;",
@@ -866,6 +872,8 @@ public sealed class MonitorClientesService(
         public DateTime? SilenciadoHasta { get; init; }
         public string? SilenciadoPor { get; init; }
         public string? Nota { get; init; }
+        public string? RevisionManualPor { get; init; }
+        public DateTime? RevisionManualFecha { get; init; }
     }
 
     internal static void AplicarSeguimiento(IReadOnlyList<MonitorFilaDto> filas, IReadOnlyList<SeguimientoFila> seguimientos, DateTime ahora)
@@ -881,6 +889,8 @@ public sealed class MonitorClientesService(
             f.TomadoPor = NullSiVacio(s.TomadoPor?.Trim());
             f.TomadoFecha = f.TomadoPor is null ? null : s.TomadoFecha;
             f.Nota = NullSiVacio(s.Nota?.Trim());
+            f.RevisionManualPor = NullSiVacio(s.RevisionManualPor?.Trim());
+            f.RevisionManualFecha = f.RevisionManualPor is null ? null : s.RevisionManualFecha;
             if (s.SilenciadoHasta is { } hasta && hasta > ahora)
             {
                 f.Silenciado = true;

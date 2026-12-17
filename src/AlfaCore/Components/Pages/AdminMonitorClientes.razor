@@ -150,6 +150,10 @@
                                                 else
                                                 {
                                                     <span>@ProblemasTexto(b)</span>
+                                                    @if (b.Filas.Any(f => f.RequiereRevisionManual))
+                                                    {
+                                                        <AlfaTag Tone="AlfaTagTone.Warning">Revisión manual</AlfaTag>
+                                                    }
                                                     <small>@string.Join(" · ", b.Filas.Where(f => f.Estado != MonitorEstado.Ok).Select(f => f.TipoNombre).Distinct().Take(4))</small>
                                                 }
                                             </td>
@@ -187,6 +191,10 @@
                                                                         }
                                                                     </td>
                                                                     <td class="is-nowrap">
+                                                                        @if (f.RequiereRevisionManual)
+                                                                        {
+                                                                            <span title="@RevisionManualTitulo(f)"><AlfaTag Tone="AlfaTagTone.Warning">Revisión manual</AlfaTag></span>
+                                                                        }
                                                                         @if (f.Tomado)
                                                                         {
                                                                             <AlfaTag Tone="AlfaTagTone.Accent">Tomado: @f.TomadoPor</AlfaTag>
@@ -197,7 +205,7 @@
                                                                         }
                                                                     </td>
                                                                     <td class="is-nowrap">
-                                                                        @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || !string.IsNullOrWhiteSpace(f.Nota))
+                                                                        @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || f.RequiereRevisionManual || !string.IsNullOrWhiteSpace(f.Nota))
                                                                         {
                                                                             <AlfaActionMenu Items="@MenuFila(f)" TriggerLabel="Seguimiento" MenuLabel="Seguimiento de la alerta" Disabled="@_guardando" />
                                                                         }
@@ -295,6 +303,10 @@
                                         </td>
                                         <td>
                                             <div class="mon__seg">
+                                                @if (f.RequiereRevisionManual)
+                                                {
+                                                    <span title="@RevisionManualTitulo(f)"><AlfaTag Tone="AlfaTagTone.Warning">Revisión manual</AlfaTag></span>
+                                                }
                                                 @if (f.Tomado)
                                                 {
                                                     <AlfaTag Tone="AlfaTagTone.Accent">Tomado: @f.TomadoPor</AlfaTag>
@@ -310,7 +322,7 @@
                                             </div>
                                         </td>
                                         <td class="is-nowrap">
-                                            @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || !string.IsNullOrWhiteSpace(f.Nota))
+                                            @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || f.RequiereRevisionManual || !string.IsNullOrWhiteSpace(f.Nota))
                                             {
                                                 <AlfaActionMenu Items="@MenuFila(f)" TriggerLabel="Seguimiento" MenuLabel="Seguimiento de la alerta" Disabled="@_guardando" />
                                             }
@@ -499,6 +511,7 @@
                     <li>Un cliente puede tener límites propios o un control desactivado en <code>MON_CONTROL_CLIENTE</code> (ALFANET2007).</li>
                     <li>La prioridad P1 a P4 es la clasificación del cliente (la misma de Conversaciones).</li>
                     <li>Con el menú de cada fila: <strong>Lo tomo</strong> la saca del aviso al chat; <strong>Silenciar</strong> la saca por un tiempo (por ejemplo, un PDV que se apaga de noche). Cuando el control vuelve a OK, la alerta queda libre sola y la nota se borra.</li>
+                    <li><strong>Requiere revisión manual</strong> marca las alertas que no se arreglan solas (por ejemplo, permisos de Windows sobre la carpeta del backup) y hay que conectarse al servidor. Sigue avisando al chat; la marca se borra sola cuando el control vuelve a OK.</li>
                 </ol>
             </details>
         }
@@ -748,9 +761,14 @@
         new("critico", "Críticos"),
         new("aviso", "Avisos"),
         new("sindatos", "Sin datos"),
+        new("revision", "Revisión manual"),
         new("ok", "OK"),
         new("todos", "Todos")
     ];
+
+    private string RevisionManualTitulo(MonitorFilaDto f)
+        => $"Requiere revisión manual: hay que conectarse al servidor. Marcada por {f.RevisionManualPor}"
+           + (f.RevisionManualFecha is { } rf ? " el " + rf.ToString("dd/MM HH:mm", Es) : string.Empty);
 
     private IReadOnlyList<AlfaSelectOption> PrioridadOptions
         => new[] { new AlfaSelectOption(string.Empty, "Todas"), new AlfaSelectOption("1,2", "P1 y P2") }
@@ -777,6 +795,7 @@
                 "critico" => q.Where(f => f.Estado == MonitorEstado.Critico),
                 "aviso" => q.Where(f => f.Estado == MonitorEstado.Aviso),
                 "sindatos" => q.Where(f => f.Estado == MonitorEstado.SinDatos),
+                "revision" => q.Where(f => f.RequiereRevisionManual),
                 "ok" => q.Where(f => f.Estado == MonitorEstado.Ok),
                 "todos" => q,
                 _ => q.Where(f => f.Estado != MonitorEstado.Ok)
@@ -833,6 +852,7 @@
                 "critico" => q.Where(b => b.Estado == MonitorEstado.Critico),
                 "aviso" => q.Where(b => b.Estado == MonitorEstado.Aviso),
                 "sindatos" => q.Where(b => b.Estado == MonitorEstado.SinDatos),
+                "revision" => q.Where(b => b.Filas.Any(f => f.RequiereRevisionManual)),
                 "ok" => q.Where(b => b.Estado == MonitorEstado.Ok),
                 "todos" => q,
                 _ => q.Where(b => b.Estado != MonitorEstado.Ok)
@@ -1095,6 +1115,12 @@
         else
             items.Add(new AlfaActionMenuItem { Key = "tomar", Label = "Lo tomo", Icon = "bi bi-person-check", OnClick = () => SeguimientoAsync(f, tomar: true) });
 
+        // No se arregla sola ni reintentando (ej. permisos de Windows en la carpeta del backup): hay que conectarse al servidor.
+        if (f.RequiereRevisionManual)
+            items.Add(new AlfaActionMenuItem { Key = "norevision", Label = "Quitar revisión manual", Icon = "bi bi-x-circle", OnClick = () => SeguimientoAsync(f, revisionManual: false) });
+        else
+            items.Add(new AlfaActionMenuItem { Key = "revision", Label = "Requiere revisión manual", Icon = "bi bi-tools", OnClick = () => SeguimientoAsync(f, revisionManual: true) });
+
         var ahora = DateTime.Now;
         var manana8 = ahora.Date.AddDays(ahora.Hour < 8 ? 0 : 1).AddHours(8);
         items.Add(new AlfaActionMenuItem { Key = "sil1", Label = "Silenciar 1 h", Icon = "bi bi-bell-slash", SeparatorBefore = true, OnClick = () => SeguimientoAsync(f, silenciarHasta: ahora.AddHours(1), cambiarSilencio: true) });
@@ -1122,7 +1148,7 @@
     }
 
     private async Task SeguimientoAsync(MonitorFilaDto f, bool? tomar = null, DateTime? silenciarHasta = null, bool cambiarSilencio = false,
-        string? nota = null, bool cambiarNota = false)
+        string? nota = null, bool cambiarNota = false, bool? revisionManual = null)
     {
         if (_guardando)
             return;
@@ -1136,6 +1162,7 @@
                 Destino = f.Destino,
                 Usuario = UsuarioActual,
                 Tomar = tomar,
+                RevisionManual = revisionManual,
                 SilenciarHasta = silenciarHasta,
                 CambiarSilencio = cambiarSilencio,
                 Nota = nota,

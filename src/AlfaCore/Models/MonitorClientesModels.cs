@@ -93,6 +93,12 @@ public sealed class MonitorFilaDto
     public string? SilenciadoPor { get; set; }
     public string? Nota { get; set; }
 
+    /// <summary>Quién marcó que la alerta requiere revisión manual (conectarse al servidor del cliente).</summary>
+    public string? RevisionManualPor { get; set; }
+    public DateTime? RevisionManualFecha { get; set; }
+
+    public bool RequiereRevisionManual => !string.IsNullOrWhiteSpace(RevisionManualPor);
+
     /// <summary>True si está silenciada en el momento en que se armó el tablero.</summary>
     public bool Silenciado { get; set; }
 
@@ -162,6 +168,9 @@ public sealed class MonitorSeguimientoRequest
 
     /// <summary>True = lo toma el usuario; false = queda libre; null = no cambia.</summary>
     public bool? Tomar { get; init; }
+
+    /// <summary>True = requiere revisión manual; false = se quita la marca; null = no cambia.</summary>
+    public bool? RevisionManual { get; init; }
 
     /// <summary>Si <see cref="CambiarSilencio"/> es true: hasta cuándo queda silenciada (null = quita el silencio).</summary>
     public DateTime? SilenciarHasta { get; init; }
