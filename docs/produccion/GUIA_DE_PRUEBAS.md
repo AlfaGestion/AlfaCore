@@ -269,3 +269,12 @@ Ventas > Comandas > Cierre por sector, en un celular o notebook con cámara y en
 - [ ] Negar el permiso: avisa que no se dio permiso y se puede seguir escribiendo el número.
 - [ ] «Leer QR de una foto»: sacar una foto al QR y abre el pedido; con una foto sin QR avisa.
 - [ ] Probar en Chrome de Android y en Chrome/Edge de Windows (usan distinto lector).
+
+## 14. Promedio de mostrador sin encargos (17/12/2026)
+
+Stock > Plan de producción, fecha de un día con ventas facturadas desde pedidos en las últimas semanas:
+
+- [ ] Con «Mostrador sin encargos» marcada, la venta esperada de los artículos que se vendieron por pedido baja respecto de la casilla desmarcada.
+- [ ] Un artículo que solo se vende en mostrador no cambia entre una opción y otra.
+- [ ] Con un evento activo para esa fecha, la casilla no cambia nada (rige el objetivo menos encargos).
+- [ ] Poner `PROD_MOSTRADOR_SIN_ENCARGOS` = `NO` en la configuración: el plan abre con la casilla desmarcada.

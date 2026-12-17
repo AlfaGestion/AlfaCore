@@ -31,6 +31,7 @@ public sealed class ProduccionPlanService(
     public const string MenuKey = "D80-PRODPLAN";
     public const string ClaveSemanas = "PROD_SEMANAS_VENTA_ESPERADA";
     public const string ClaveUsaVentaEsperada = "PROD_USA_VENTA_ESPERADA";
+    public const string ClaveMostradorSinEncargos = "PROD_MOSTRADOR_SIN_ENCARGOS";
     public const string ClaveDiasAnticipo = "PROD_DIAS_ANTICIPO_PLAN";
     public const string ClaveDiasAtrasados = "PROD_DIAS_ATRASADOS_PLAN";
     private const string Modulo = "ProduccionPlan";
@@ -41,7 +42,8 @@ public sealed class ProduccionPlanService(
             var semanas = EntOrDefault(await ConfigAsync(cn, ClaveSemanas, token), 4, 1, 52);
             var anticipo = EntOrDefault(await ConfigAsync(cn, ClaveDiasAnticipo, token), 0, 0, 30);
             var usa = !string.Equals((await ConfigAsync(cn, ClaveUsaVentaEsperada, token)).Trim(), "NO", StringComparison.OrdinalIgnoreCase);
-            return new ProduccionPlanFiltro { Fecha = DateTime.Today.AddDays(1), SemanasVentaEsperada = semanas, DiasAnticipo = anticipo, UsaVentaEsperada = usa };
+            var sinEnc = !string.Equals((await ConfigAsync(cn, ClaveMostradorSinEncargos, token)).Trim(), "NO", StringComparison.OrdinalIgnoreCase);
+            return new ProduccionPlanFiltro { Fecha = DateTime.Today.AddDays(1), SemanasVentaEsperada = semanas, DiasAnticipo = anticipo, UsaVentaEsperada = usa, MostradorSinEncargos = sinEnc };
         }, ct);
 
     public Task<ProduccionPlan> GetPlanAsync(ProduccionPlanFiltro filtro, CancellationToken ct = default)
@@ -102,6 +104,8 @@ public sealed class ProduccionPlanService(
                 => filas.Where(x => (x.EsTarde == 1) == tarde).GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
 
+            // Promedio de mostrador: sin las ventas que salieron de un pedido (ya están en los pedidos del plan).
+            var sinEncargos = filtro.MostradorSinEncargos;
             var ventaFilas = new List<(string Articulo, decimal Cantidad, int EsTarde)>();
             (ProduccionEvento Evento, DateTime Referencia)? evento = null;
             if (filtro.UsaVentaEsperada && await ExisteAsync(cn, "dbo.PROD_EVENTO", token))
@@ -114,7 +118,8 @@ public sealed class ProduccionPlanService(
                         SELECT LTRIM(RTRIM(CODIGO)) AS TC FROM dbo.V_TA_CPTE WHERE UPPER(LTRIM(RTRIM(ISNULL(SISTEMA, '')))) = 'VENTAS'
                         UNION SELECT '{StockComprobanteReglas.TcInsumos}'
                     ), h AS (
-                        SELECT LTRIM(RTRIM(c.TC)) AS TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComp, MIN(c.FechaHora_Grabacion) AS Hora
+                        SELECT LTRIM(RTRIM(c.TC)) AS TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComp, MIN(c.FechaHora_Grabacion) AS Hora,
+                               MAX(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(c.TCORIGEN, '')))) = 'NP' THEN 1 ELSE 0 END) AS Enc
                         FROM dbo.V_MV_CPTE c WHERE c.FECHA >= @Desde AND c.FECHA < @Hasta
                         GROUP BY LTRIM(RTRIM(c.TC)), LTRIM(RTRIM(c.IDCOMPROBANTE))
                     )
@@ -122,9 +127,11 @@ public sealed class ProduccionPlanService(
                            CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END
                     FROM dbo.V_MV_STOCK m JOIN t ON t.TC = LTRIM(RTRIM(m.TC))
                     LEFT JOIN h ON h.TC = LTRIM(RTRIM(m.TC)) AND h.IdComp = LTRIM(RTRIM(m.IDCOMPROBANTE))
+                    LEFT JOIN h h2 ON h2.TC = LTRIM(RTRIM(ISNULL(m.TC_Origen, ''))) AND h2.IdComp = LTRIM(RTRIM(ISNULL(m.IdComprobante_Origen, '')))
                     WHERE ISNULL(m.Anulado, 0) = 0 AND LTRIM(RTRIM(m.IDArticulo)) IN @Ids
                       AND m.FECHA >= @Desde AND m.FECHA < @Hasta
                       {(evento is null ? "AND DATEDIFF(day, CONVERT(date, m.FECHA), @Fecha) % 7 = 0" : "")}
+                      {(evento is null && sinEncargos ? "AND ISNULL(h.Enc, 0) = 0 AND ISNULL(h2.Enc, 0) = 0" : "")}
                     GROUP BY LTRIM(RTRIM(m.IDArticulo)), CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END;
                     """, new { Ids = ids, Fecha = fecha, Semanas = semanas, Corte = corte, Desde = evento is { } e0 ? e0.Referencia.Date : fecha.AddDays(-7 * semanas), Hasta = evento is { } e1 ? e1.Referencia.Date.AddDays(1) : fecha }, commandTimeout: 120, cancellationToken: token))).AsList();
             }

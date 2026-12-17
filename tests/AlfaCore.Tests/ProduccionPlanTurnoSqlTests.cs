@@ -61,6 +61,24 @@ public sealed class ProduccionPlanTurnoSqlTests(ITestOutputHelper salida)
         Assert.DoesNotContain(await servicio.ListarEventosAsync(), x => x.IdEvento == id);
     }
 
+    [Fact]
+    public async Task Promedio_de_mostrador_sin_encargos_no_supera_al_promedio_total()
+    {
+        if (string.IsNullOrWhiteSpace(Conexion) || !Conexion.Contains("PRUEBA", StringComparison.OrdinalIgnoreCase)) return;
+        var sesion = new SessionDto { Id = Guid.NewGuid() };
+        var sessions = PedidoSectorSqlTests_Crear<ISessionService>(m => { m["GetConnectionString"] = _ => Conexion!; m["GetActiveSession"] = _ => sesion; });
+        var user = PedidoSectorSqlTests_Crear<IAppUserSessionService>(m => { m["get_IsAuthenticated"] = _ => true; m["IsAuthorizedForSession"] = _ => true; m["GetCurrentUserName"] = _ => "prueba"; });
+        var permisos = PedidoSectorSqlTests_Crear<IPermissionService>(m => m["HasAccessAsync"] = _ => Task.FromResult(true));
+        var servicio = new ProduccionPlanService(sessions, user, permisos, PedidoSectorSqlTests_Crear<IAppEventService>(_ => { }));
+        var fecha = new DateTime(2026, 12, 17);
+        var con = await servicio.GetPlanAsync(new ProduccionPlanFiltro { Fecha = fecha, UsaVentaEsperada = true, MostradorSinEncargos = false });
+        var sin = await servicio.GetPlanAsync(new ProduccionPlanFiltro { Fecha = fecha, UsaVentaEsperada = true, MostradorSinEncargos = true });
+        salida.WriteLine($"con encargos {con.Lineas.Sum(x => x.VentaEsperada):0.##} | sin encargos {sin.Lineas.Sum(x => x.VentaEsperada):0.##}");
+        foreach (var l in sin.Lineas)
+            Assert.True(l.VentaEsperada <= (con.Lineas.FirstOrDefault(x => x.Articulo == l.Articulo)?.VentaEsperada ?? 0m) + 0.001m, l.Descripcion);
+        Assert.True(sin.Lineas.Sum(x => x.VentaEsperada) <= con.Lineas.Sum(x => x.VentaEsperada));
+    }
+
     private static T PedidoSectorSqlTests_Crear<T>(Action<Dictionary<string, Func<object?[], object?>>> config) where T : class
     {
         var d = System.Reflection.DispatchProxy.Create<T, PedidoSectorSqlTests.Doble>();

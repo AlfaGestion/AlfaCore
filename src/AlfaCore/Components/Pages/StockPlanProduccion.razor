@@ -21,6 +21,7 @@
         <label>Fecha de producción <input type="date" value="@_filtro.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="CambiarFecha" /></label>
         <label>Pedidos de los próximos <input type="number" min="0" max="30" class="planprod-n" @bind="_filtro.DiasAnticipo" /> días</label>
         <label class="planprod-check"><input type="checkbox" @bind="_filtro.UsaVentaEsperada" /> Sumar venta esperada</label>
+        <label class="planprod-check" title="El promedio no cuenta las ventas que salieron de un pedido: esas ya están en los pedidos del plan."><input type="checkbox" @bind="_filtro.MostradorSinEncargos" /> Mostrador sin encargos</label>
         <label>últimas <input type="number" min="1" max="52" class="planprod-n" @bind="_filtro.SemanasVentaEsperada" /> semanas</label>
         <select class="planprod-sector" @bind="_filtro.Turno" @bind:after="CalcularAsync" title="Mañana: pedidos antes de la hora de corte. Tarde: el resto, partiendo de lo que sobra de la mañana.">
             <option value="">Todo el día</option>

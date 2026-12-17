@@ -7,6 +7,8 @@ public sealed class ProduccionPlanFiltro
     public int DiasAnticipo { get; set; }
     public bool UsaVentaEsperada { get; set; } = true;
     public int SemanasVentaEsperada { get; set; } = 4;
+    /// <summary>El promedio de semanas deja afuera las ventas que salieron de un pedido, para no contar dos veces los encargos.</summary>
+    public bool MostradorSinEncargos { get; set; } = true;
     public string Sector { get; set; } = "";
     /// <summary>"" = el día entero; "Mañana" o "Tarde" (la tarde parte de lo que sobra de la mañana).</summary>
     public string Turno { get; set; } = "";
