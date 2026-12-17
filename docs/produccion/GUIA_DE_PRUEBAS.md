@@ -209,3 +209,63 @@ Requiere una plantilla de solo texto aprobada por Meta ({{1}} cliente, {{2}} ped
 `PROD_WA_LISTO_PLANTILLA` = id, `PROD_WA_LISTO_PRUEBA` = tu celular y `PROD_AVISO_LISTO_WHATSAPP` = `SI`.
 
 - [ ] Al pasar un pedido a Listo llega el mensaje al celular de prueba con los tres datos.
+
+## 9. Comandas y cierre por sector (17/12/2026)
+
+Datos de prueba (solo `LANUEVA_PRUEBAS`, ya cargados el 17/12): `DATOS_PRUEBA_LA_NUEVA.sql` (sectores, fórmulas, marcas de
+producción, tandas y stock inicial inventado) y `PEDIDOS_PRUEBA_24_12.sql` (10 pedidos del 24/12, números `999800000101X` a `110X`).
+Ambos se ensayan con `-v Modo=ROLLBACK` y se deshacen con las sentencias DELETE del encabezado.
+
+Ventas > Comandas (`/ventas/pedidos/sectores`), fecha **24/12/2026**:
+
+- [ ] Comandas: aparecen los 10 pedidos; el filtro Turno separa 6 de mañana y 4 de tarde.
+- [ ] Filtrar Sector = Sandwichería e **Imprimir comandas**: un ticket por pedido con triples, cliente, retiro y QR.
+- [ ] Un pedido con box (101): salen comandas de *Armado de boxes* y de *Confitería* (chips y saladitos), cada una con su QR.
+- [ ] Cierre por sector: escribir `101` (o el texto del QR) abre el pedido; completar operario, bultos y ubicación y **Marcar terminado**.
+  Sin ubicación o con 0 bultos avisa y no graba.
+- [ ] Al cerrar el primer sector el pedido pasa a *En preparación* en Preparación de pedidos; al cerrar todos, a *Listo*.
+- [ ] **Reabrir** deja el sector pendiente y el pedido vuelve a *En preparación*.
+- [ ] Reunión de bultos (F9): el pedido figura con bultos y ubicación por sector; **Reunir bultos** de cada uno; con todos reunidos
+  muestra el aviso para pasar por Caja. **Imprimir hoja F9** imprime la hoja con casillas.
+- [ ] Un sector con bultos reunidos ya no se puede cerrar de nuevo ni reabrir.
+
+## 10. Pedidos internos entre sectores (17/12/2026)
+
+Misma pantalla, pestaña **Pedidos internos**, fecha 24/12/2026 (con los 10 pedidos de prueba):
+
+- [ ] Rutas esperadas: Sandwichería → Cafetería (pedidos 106 y 108: 20 y 32 triples), Sandwichería / Confitería / Cocina → Armado de boxes (pedidos con box).
+- [ ] **Imprimir pedido interno** de Sandwichería → Cafetería: total por producto y el detalle por pedido, con espacio para firmas.
+- [ ] Intentar **Recibido** sin haber marcado **Enviado**: avisa que todavía no fue enviado.
+- [ ] En Cierre por sector, pedido 106, sector Cafetería: no deja cerrar y dice qué falta recibir. Con `PROD_INTERNOS_BLOQUEAN_CIERRE` = `NO` sí deja.
+- [ ] Marcar enviado y luego recibido: ahora Cafetería puede cerrar el pedido 106.
+- [ ] La comanda de Cafetería lista «Recibís de otros sectores» y la de Sandwichería, «Preparás para otros sectores».
+- [ ] El filtro de Sector muestra las rutas que ese sector prepara y las que recibe; el de Turno separa mañana y tarde.
+
+## 11. Turno en el plan y las órdenes (17/12/2026)
+
+Stock > Plan de producción, fecha 24/12/2026 (con los 10 pedidos de prueba):
+
+- [ ] «Todo el día»: pide lo de los 10 pedidos. «Turno mañana» y «Turno tarde»: los pedidos se reparten (6 y 4) y suman lo del día.
+- [ ] En «Turno tarde», lo que sobra del stock de la mañana baja lo que hay que producir; con la OP de la mañana ya generada no se duplica.
+- [ ] **Generar órdenes** en turno Mañana y luego en Tarde: en Stock > Órdenes aparece la columna Turno y se puede filtrar.
+- [ ] El Obrador muestra el turno de cada orden.
+
+## 12. Previsión por evento (17/12/2026)
+
+Stock > Plan de producción, panel «Eventos»:
+
+- [ ] Agregar «Navidad» del 24/12/2026 al 24/12/2026, año anterior desde 24/12/2025, +10 %. Guardar.
+- [ ] Calcular el plan del 24/12 con «Sumar venta esperada»: aparece el aviso «Evento «Navidad»…» y la venta esperada (mostrador) es la del 24/12/2025 más 10 % menos los encargos de ese artículo; producido total = objetivo, no objetivo + encargos.
+- [ ] Desmarcar «Activo» y volver a calcular: vuelve el promedio de semanas, sin aviso de evento.
+- [ ] Un evento con «desde» igual o anterior al del año pasado, o sin nombre, no se deja guardar y explica por qué.
+
+## 13. Lectura de QR con cámara (17/12/2026)
+
+Ventas > Comandas > Cierre por sector, en un celular o notebook con cámara y en https:
+
+- [ ] «Leer QR con cámara»: pide permiso, muestra la imagen y, al apuntar al QR de una comanda impresa, abre solo el pedido con el sector de esa comanda.
+- [ ] Probar con el QR de una comanda de 80 mm real (papel térmico) y con luz baja.
+- [ ] «Cerrar cámara» apaga la cámara (se apaga la luz del equipo); al salir de la pantalla también.
+- [ ] Negar el permiso: avisa que no se dio permiso y se puede seguir escribiendo el número.
+- [ ] «Leer QR de una foto»: sacar una foto al QR y abre el pedido; con una foto sin QR avisa.
+- [ ] Probar en Chrome de Android y en Chrome/Edge de Windows (usan distinto lector).

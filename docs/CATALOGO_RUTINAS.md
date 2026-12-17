@@ -1051,13 +1051,21 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`).
 - Observaciones: update `2026-12-11-005`; un pack (artículo con fórmula y sin marca de producción) se reconoce por su fórmula, no por el rubro.
 
+### ProduccionEventoCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionEventoCalculo.cs`
+- Propósito: previsión por evento: elige el evento activo de una fecha y su día de referencia del año anterior, aplica el % y valida el evento.
+- Datos que usa: ninguno (sin acceso a datos; los eventos están en `PROD_EVENTO`, update `2026-12-17-103`).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionEventoCalculoTests.cs`; lo usa `ProduccionPlanService`.
+
 ### ProduccionPlanCalculo
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionPlanCalculo.cs`
 - Propósito: necesidad, redondeo a tanda, venta esperada, conversión de unidades (`Convertir`) y materias primas abriendo fórmulas de varios niveles (`AbrirFormulas`). `ExplotarDemanda` baja la demanda de pack a receta y de receta a receta (pack → pizza → prepizza) descontando stock y OP en cada nivel.
 - Datos que usa: ninguno (sin acceso a datos).
-- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs` y `ProduccionPackRecetasTests.cs`.
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionPlanCalculoTests.cs` y `ProduccionPackRecetasTests.cs`. `ExplotarTurno` calcula Mañana/Tarde (la tarde parte de lo que sobra de la mañana); tests en `ProduccionPlanTurnoTests.cs`.
 
 ### StockOrdenesProduccion
 
@@ -1675,3 +1683,43 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: lee los archivos de Mis Retenciones (IVA) y percepciones de ARBA (IIBB) y reparte los Otros tributos de cada comprobante de Mis Comprobantes.
 - Datos que usa: los archivos subidos, guardados por CUIT y mes en la carpeta ARCA de la base; no consulta ni graba la base.
 - Observaciones: `Cruzar` completa solo cuando lo informado cierra con el total; cada agente rellena distinto punto de venta y número, se reconocen con cualquier relleno de ceros.
+
+### PedidoSectorService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoSectorService.cs`
+- Propósito: comandas por sector y cierre de cada sector de una nota de pedido con bultos y ubicación; reunión de bultos (F9). Cuando todos los sectores terminan, el pedido pasa a Listo.
+- Datos que usa: `IPedidosTableroService` (pedidos, líneas, sectores y estado), `PROD_PEDIDO_SECTOR`, `TA_CONFIGURACION` (`PROD_HORA_CORTE_TURNO`).
+- Observaciones: update `2026-12-17-100`; menú web `D60-PEDSECTOR`; la regla de acceso se comparte con el tablero (`PedidosTableroService.TieneAccesoMenuAsync`).
+
+### PedidoSectorCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoSectorCalculo.cs`
+- Propósito: reglas puras de comandas y cierre: texto del QR y su lectura, turno por hora de entrega, validación del cierre y agrupación de líneas por sector.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/PedidoSectorCalculoTests.cs`.
+
+### PedidoComandaHtml
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoComandaHtml.cs`
+- Propósito: tickets de 80 mm de la comanda por sector (con QR) y de la hoja de reunión de bultos (F9); se imprimen con `alfaPosSalon.printHtml`.
+- Datos que usa: ninguno (recibe los datos ya cargados).
+- Observaciones: el QR trae `ALFACORE|NP|<pedido>|<sector>` (ver `PedidoSectorCalculo.TextoQr`).
+
+### VentasPedidosSectores
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/VentasPedidosSectores.razor`
+- Propósito: pestañas Comandas, Cierre por sector y Reunión de bultos (F9), con filtros de fecha, turno y sector.
+- Datos que usa: `IPedidoSectorService`.
+- Observaciones: ruta `/ventas/pedidos/sectores`; el QR se lee con lector tipo teclado, con la cámara (`wwwroot/js/qr-camara.js`, BarcodeDetector o jsQR) o desde una foto; también se puede tipear el número. La cámara exige https.
+
+### PedidoInternoCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidoInternoCalculo.cs`
+- Propósito: calcula los pedidos internos entre sectores de una nota de pedido (qué sector le prepara qué a otro según las fórmulas, con packs y unidades), agrupa por ruta y arma el motivo por el que un sector no puede cerrar.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: el estado (enviado/recibido) se guarda desde `PedidoSectorService` en `PROD_PEDIDO_INTERNO` (update `2026-12-17-101`); probado en `tests/AlfaCore.Tests/PedidoInternoCalculoTests.cs`.
