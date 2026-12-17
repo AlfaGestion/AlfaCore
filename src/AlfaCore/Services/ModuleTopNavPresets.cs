@@ -72,6 +72,7 @@ public static class ModuleTopNavPresets
             ("clientes", "Clientes", "/ventas/clientes"),
             ("comprobantes", "Comprobantes", "/ventas/comprobantes"),
             ("pedidos", "Preparación", "/ventas/pedidos"),
+            ("pedidos-sectores", "Comandas", "/ventas/pedidos/sectores"),
             ("rubros", "Rubros", "/ventas/rubros"),
             ("familias", "Familias", "/ventas/familias"),
             ("articulos", "Artículos", "/ventas/articulos"),

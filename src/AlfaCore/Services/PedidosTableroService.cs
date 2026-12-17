@@ -154,7 +154,11 @@ public sealed class PedidosTableroService(
     }
 
     /// <summary>Tiene la tarea, o es un usuario sin ninguna restricción cargada (ve todo).</summary>
-    private async Task<bool> TieneAccesoAsync(SqlConnection cn, string clave, CancellationToken ct)
+    private Task<bool> TieneAccesoAsync(SqlConnection cn, string clave, CancellationToken ct)
+        => TieneAccesoMenuAsync(permissions, appUserSession, cn, clave, ct);
+
+    /// <summary>Lo usan también las pantallas de producción por sector, para no repetir la regla.</summary>
+    internal static async Task<bool> TieneAccesoMenuAsync(IPermissionService permissions, IAppUserSessionService appUserSession, SqlConnection cn, string clave, CancellationToken ct)
     {
         if (await permissions.HasAccessAsync(clave, ct)) return true;
         var user = appUserSession.GetCurrentUserName().Trim();

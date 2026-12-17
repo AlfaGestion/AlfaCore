@@ -1,0 +1,41 @@
+.pedsec-page { display: flex; flex-direction: column; gap: .85rem; padding: 1rem 1.25rem; height: 100%; min-height: 0; overflow: auto; color: var(--alfa-text-primary); }
+.pedsec-cabecera { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: space-between; align-items: flex-end; }
+.pedsec-cabecera small { color: var(--alfa-text-secondary); }
+.pedsec-cabecera h1 { font-size: 1.5rem; font-weight: 700; margin: 0; }
+.pedsec-controles { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.pedsec-campo { padding: .4rem .7rem; border: 1px solid var(--alfa-border-default); border-radius: 8px; background: var(--alfa-bg-input); color: var(--alfa-text-primary); }
+.pedsec-campo--grande { font-size: 1.1rem; min-width: 22rem; }
+.pedsec-btn { padding: .4rem .85rem; border: 1px solid var(--alfa-border-default); border-radius: 8px; background: var(--alfa-bg-surface); color: var(--alfa-text-primary); cursor: pointer; }
+.pedsec-btn--fuerte { background: var(--alfa-text-primary); color: var(--alfa-bg-surface); border-color: transparent; font-weight: 600; }
+.pedsec-btn:disabled { opacity: .55; cursor: default; }
+.pedsec-aviso { background: color-mix(in srgb, var(--alfa-warning) 20%, var(--alfa-bg-surface)); padding: .4rem .7rem; border-radius: 6px; margin: 0; font-size: .85rem; }
+.pedsec-ok { background: color-mix(in srgb, var(--alfa-success) 18%, var(--alfa-bg-surface)); padding: .4rem .7rem; border-radius: 6px; margin: .5rem 0 0; font-size: .85rem; }
+.pedsec-tabs { display: flex; gap: .35rem; border-bottom: 1px solid var(--alfa-border-default); }
+.pedsec-tab { padding: .5rem 1rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--alfa-text-secondary); cursor: pointer; font-weight: 600; }
+.pedsec-tab.is-on { color: var(--alfa-text-primary); border-bottom-color: var(--alfa-accent); }
+.pedsec-bloque { display: flex; flex-direction: column; gap: .75rem; }
+.pedsec-barra { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; font-size: .9rem; color: var(--alfa-text-secondary); }
+.pedsec-tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.pedsec-tabla th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--alfa-text-secondary); padding: .4rem .6rem; }
+.pedsec-tabla td { padding: .5rem .6rem; border-top: 1px solid var(--alfa-border-default); vertical-align: top; }
+.pedsec-tabla td small { display: block; color: var(--alfa-text-secondary); }
+.pedsec-acc { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: wrap; }
+.pedsec-chip { display: inline-block; margin: 0 .25rem .25rem 0; padding: .1rem .6rem; border-radius: 999px; border: 1px solid var(--alfa-border-default); font-size: .8rem; background: var(--alfa-bg-surface); }
+.pedsec-chip.is-ok { background: color-mix(in srgb, var(--alfa-warning) 25%, var(--alfa-bg-surface)); }
+.pedsec-chip.is-reunido { background: color-mix(in srgb, var(--alfa-success) 25%, var(--alfa-bg-surface)); }
+.pedsec-buscar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+.pedsec-buscar label, .pedsec-form label, .pedsec-pedido > label { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; color: var(--alfa-text-secondary); }
+.pedsec-pedido { background: var(--alfa-bg-surface); border: 1px solid var(--alfa-border-default); border-radius: 10px; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .6rem; }
+.pedsec-pedido.is-completo { border-color: var(--alfa-success); }
+.pedsec-pedido > header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.pedsec-pedido > header small { color: var(--alfa-text-secondary); }
+.pedsec-pedido > header .pedsec-btn { margin-left: auto; }
+.pedsec-obs { margin: 0; font-style: italic; }
+.pedsec-lineas { margin: 0; padding-left: 1.1rem; }
+.pedsec-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; }
+.pedsec-acciones { display: flex; gap: .5rem; }
+.pedsec-nota { margin: 0; font-size: .85rem; color: var(--alfa-text-secondary); }
+.pedsec-foto { cursor: pointer; }
+.pedsec-camara { display: flex; flex-direction: column; gap: .3rem; margin-top: .6rem; max-width: 26rem; }
+.pedsec-camara video { width: 100%; border-radius: 8px; background: #000; max-height: 20rem; object-fit: cover; }
+.pedsec-camara small { color: var(--alfa-text-secondary); }

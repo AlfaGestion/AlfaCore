@@ -1,0 +1,469 @@
+@page "/ventas/pedidos/sectores"
+@page "/{idweb}/{idbase:int}/ventas/pedidos/sectores"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IPedidoSectorService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject IAppUserSessionService UserSession
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@implements IDisposable
+
+<PageTitle>Comandas por sector | AlfaCore</PageTitle>
+<div class="gd-page gd pedsec-page">
+    <AlfaNotification Message="@_feedback" />
+    @if (_aviso.Length > 0) { <p class="pedsec-aviso">@_aviso</p> }
+
+    <div class="pedsec-cabecera">
+        <div>
+            <small>Ventas › Comandas por sector</small>
+            <h1>Comandas por sector</h1>
+        </div>
+        <div class="pedsec-controles">
+            <input type="date" class="pedsec-campo" aria-label="Fecha de entrega" value="@_fecha.ToString("yyyy-MM-dd")" @onchange="CambiarFechaAsync" />
+            <select class="pedsec-campo" aria-label="Turno" @bind="_turno">
+                <option value="">Todos los turnos</option>
+                <option value="@PedidoSectorCalculo.TurnoManana">Mañana</option>
+                <option value="@PedidoSectorCalculo.TurnoTarde">Tarde</option>
+            </select>
+            <select class="pedsec-campo" aria-label="Sector" @bind="_sector">
+                <option value="">Todos los sectores</option>
+                @foreach (var s in Sectores) { <option value="@s">@s</option> }
+            </select>
+        </div>
+    </div>
+
+    <div class="pedsec-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="@(_tab == Tab.Comandas)" class="pedsec-tab @(_tab == Tab.Comandas ? "is-on" : "")" @onclick="() => _tab = Tab.Comandas">Comandas</button>
+        <button type="button" role="tab" aria-selected="@(_tab == Tab.Cierre)" class="pedsec-tab @(_tab == Tab.Cierre ? "is-on" : "")" @onclick="() => _tab = Tab.Cierre">Cierre por sector</button>
+        <button type="button" role="tab" aria-selected="@(_tab == Tab.Internos)" class="pedsec-tab @(_tab == Tab.Internos ? "is-on" : "")" @onclick="() => _tab = Tab.Internos">Pedidos internos@(PendientesInternos > 0 ? $" ({PendientesInternos})" : "")</button>
+        <button type="button" role="tab" aria-selected="@(_tab == Tab.Reunion)" class="pedsec-tab @(_tab == Tab.Reunion ? "is-on" : "")" @onclick="() => _tab = Tab.Reunion">Reunión de bultos (F9)</button>
+    </div>
+
+    @if (_busy && _pedidos is null) { <AlfaEmptyState Loading="true" Title="Cargando pedidos…" /> }
+    else if (_tab == Tab.Comandas) { @ComandasTab() }
+    else if (_tab == Tab.Cierre) { @CierreTab() }
+    else if (_tab == Tab.Internos) { @InternosTab() }
+    else { @ReunionTab() }
+</div>
+
+@code {
+    private enum Tab { Comandas, Cierre, Internos, Reunion }
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private readonly CancellationTokenSource _lifetime = new();
+    private ElementReference _video, _archivo;
+    private DotNetObjectReference<VentasPedidosSectores>? _ref;
+    private bool _camara, _arrancarCamara;
+    private Tab _tab = Tab.Comandas;
+    private DateTime _fecha = DateTime.Today;
+    private string _turno = "", _sector = "", _aviso = "", _empresa = "";
+    private IReadOnlyList<PedidoSectorPedido>? _pedidos;
+    private IReadOnlyList<PedidoInternoRuta> _rutas = [];
+    private AppUiMessage? _feedback;
+    private bool _busy, _disposed;
+    private int? _baseInicial;
+
+    // Cierre
+    private string _entrada = "";
+    private PedidoSectorPedido? _abierto;
+    private string _sectorCierre = "", _operario = "", _ubicacion = "";
+    private int _bultos = 1;
+    private readonly Dictionary<string, string> _ultimaUbicacion = new(StringComparer.CurrentCultureIgnoreCase);
+
+    private List<string> Sectores => (_pedidos ?? []).SelectMany(p => p.Partes.Select(x => x.Sector)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x).ToList();
+
+    /// <summary>Pedidos del turno elegido; con un sector elegido, solo los que tienen algo para preparar ahí.</summary>
+    private IEnumerable<PedidoSectorPedido> Visibles => (_pedidos ?? [])
+        .Where(p => _turno.Length == 0 || p.Turno == _turno)
+        .Where(p => _sector.Length == 0 || p.Partes.Any(x => string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)));
+
+    private IEnumerable<PedidoSectorParte> PartesVisibles(PedidoSectorPedido p)
+        => p.Partes.Where(x => _sector.Length == 0 || string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        _operario = UserSession.GetCurrentUserName().Trim();
+        UpdateHeader();
+    }
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(CargarAsync);
+    }
+
+    private async Task CambiarFechaAsync(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)) { _fecha = f.Date; await CargarAsync(); }
+    }
+
+    private async Task CargarAsync()
+    {
+        if (_disposed) return;
+        _busy = true; UpdateHeader(); StateHasChanged();
+        var r = await UiOps.RunAsync(async () =>
+        {
+            if (_empresa.Length == 0) _empresa = await Service.GetEmpresaAsync(_lifetime.Token);
+            _rutas = await Service.ListarInternosAsync(_fecha, _lifetime.Token);
+            return await Service.ListarAsync(_fecha, _lifetime.Token);
+        }, "Comandas por sector", _lifetime.Token);
+        if (r.Success) { _pedidos = r.Value; _feedback = null; if (_abierto is not null) await RefrescarAbiertoAsync(); }
+        else { _feedback = r.Feedback; _pedidos ??= []; }
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    // ── Pedidos internos ───────────────────────────────────────────────────────────────────────────────────────────
+    private int PendientesInternos => RutasVisibles.Sum(r => r.Lineas.Count(x => x.Estado != PedidoInternoEstado.Recibido));
+
+    /// <summary>Rutas del turno y sector elegidos; un sector ve las que prepara y las que recibe.</summary>
+    private IEnumerable<PedidoInternoRuta> RutasVisibles => _rutas
+        .Where(r => _sector.Length == 0 || string.Equals(r.Origen, _sector, StringComparison.CurrentCultureIgnoreCase) || string.Equals(r.Destino, _sector, StringComparison.CurrentCultureIgnoreCase))
+        .Select(r => new PedidoInternoRuta { Origen = r.Origen, Destino = r.Destino, Lineas = r.Lineas.Where(x => _turno.Length == 0 || x.Turno == _turno).ToList() })
+        .Where(r => r.Lineas.Count > 0);
+
+    private RenderFragment InternosTab() => @<div class="pedsec-bloque">
+        <p class="pedsec-nota">Lo que un sector le prepara a otro para los pedidos del día. <b>Quien lo prepara</b> marca «Enviado»; <b>quien lo necesita</b> confirma la recepción, y recién ahí puede cerrar su parte del pedido.</p>
+        @if (!RutasVisibles.Any()) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos internos" Message="Ningún pedido de ese día, turno o sector necesita que un sector le prepare algo a otro." /> }
+        @foreach (var ruta in RutasVisibles)
+        {
+            var pendientesEnviar = ruta.Lineas.Where(x => x.Estado == PedidoInternoEstado.Pendiente).ToList();
+            var pendientesRecibir = ruta.Lineas.Where(x => x.Estado == PedidoInternoEstado.Enviado).ToList();
+            <article class="pedsec-pedido @(ruta.Completa ? "is-completo" : "")">
+                <header>
+                    <b>@ruta.Origen → @ruta.Destino</b>
+                    <small>@ruta.Lineas.Count(x => x.Estado == PedidoInternoEstado.Recibido) de @ruta.Lineas.Count recibidos</small>
+                    <span class="pedsec-acc">
+                        <button type="button" class="pedsec-btn" @onclick="() => ImprimirAsync([PedidoComandaHtml.PedidoInterno(ruta, _empresa)])">Imprimir pedido interno</button>
+                        @if (pendientesEnviar.Count > 0) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="() => AvanzarInternosAsync(pendientesEnviar, PedidoInternoAccion.Enviar)">Marcar todo enviado (@pendientesEnviar.Count)</button> }
+                        @if (pendientesRecibir.Count > 0) { <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@_busy" @onclick="() => AvanzarInternosAsync(pendientesRecibir, PedidoInternoAccion.Recibir)">Confirmar recepción de todo (@pendientesRecibir.Count)</button> }
+                    </span>
+                </header>
+                <table class="pedsec-tabla">
+                    <thead><tr><th>Retiro</th><th>Pedido</th><th>Cliente</th><th>Producto</th><th>Cantidad</th><th>Estado</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var l in ruta.Lineas)
+                    {
+                        <tr>
+                            <td>@(l.FechaEntrega?.ToString("HH:mm") ?? "—")<small>@l.Turno</small></td>
+                            <td><b>@l.IdComprobante</b></td>
+                            <td>@l.Cliente</td>
+                            <td>@l.Descripcion</td>
+                            <td><b>@Num(l.Cantidad) @Unidad(l.Unidad)</b></td>
+                            <td><span class="pedsec-chip @(l.Estado == PedidoInternoEstado.Recibido ? "is-reunido" : l.Estado == PedidoInternoEstado.Enviado ? "is-ok" : "")">@l.Estado</span>
+                                @if (l.Estado == PedidoInternoEstado.Enviado) { <small>@l.UsuarioEnvio · @l.FechaEnvio?.ToString("HH:mm")</small> }
+                                @if (l.Estado == PedidoInternoEstado.Recibido) { <small>@l.UsuarioRecepcion · @l.FechaRecepcion?.ToString("HH:mm")</small> }</td>
+                            <td class="pedsec-acc">
+                                @if (l.Estado == PedidoInternoEstado.Pendiente) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="() => AvanzarInternosAsync([l], PedidoInternoAccion.Enviar)">Enviado</button> }
+                                @if (l.Estado == PedidoInternoEstado.Enviado) { <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@_busy" @onclick="() => AvanzarInternosAsync([l], PedidoInternoAccion.Recibir)">Recibido</button> }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </article>
+        }
+    </div>;
+
+    private async Task AvanzarInternosAsync(IReadOnlyList<PedidoInternoLinea> lineas, PedidoInternoAccion accion)
+    {
+        _busy = true; StateHasChanged();
+        var claves = lineas.Select(l => new PedidoInternoClave(l.IdComprobante, l.Origen, l.Destino, l.Articulo)).ToList();
+        var r = await UiOps.RunAsync(() => Service.AvanzarInternosAsync(claves, accion, _lifetime.Token), accion == PedidoInternoAccion.Enviar ? "Marcar enviado" : "Confirmar recepción", _lifetime.Token);
+        _busy = false;
+        _feedback = r.Success ? null : r.Feedback;
+        if (r.Success) await CargarAsync();
+    }
+
+    // ── Comandas ───────────────────────────────────────────────────────────────────────────────────────────────────
+    private RenderFragment ComandasTab() => @<div class="pedsec-bloque">
+        <div class="pedsec-barra">
+            <span><strong>@Visibles.Count()</strong> pedidos · @_fecha.ToString("dddd dd/MM", Cultura)</span>
+            <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@(_busy || !Visibles.Any())" @onclick="ImprimirTodasAsync">
+                Imprimir comandas @(_sector.Length > 0 ? $"de {_sector}" : "de todos los sectores")
+            </button>
+        </div>
+        @if (!Visibles.Any()) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos para preparar" Message="Probá con otra fecha, turno o sector." /> }
+        else
+        {
+            <table class="pedsec-tabla">
+                <thead><tr><th>Retiro</th><th>Pedido</th><th>Cliente</th><th>Sectores</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in Visibles)
+                {
+                    <tr>
+                        <td>@(p.FechaEntrega?.ToString("HH:mm") ?? "—")<small>@p.Turno</small></td>
+                        <td><b>@p.IdComprobante</b></td>
+                        <td>@p.Cliente</td>
+                        <td>
+                            @foreach (var s in PartesVisibles(p))
+                            {
+                                <span class="pedsec-chip @(s.Reunido ? "is-reunido" : s.Terminado ? "is-ok" : "")" title="@(s.Terminado ? $"{s.Cierre!.Bultos} bulto(s) · {s.Cierre.Ubicacion}" : "Pendiente")">@s.Sector</span>
+                            }
+                            @if (p.Partes.Count == 0) { <small>Sin sector: nada para preparar</small> }
+                        </td>
+                        <td class="pedsec-acc">
+                            @if (p.Partes.Count > 0) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="() => ImprimirPedidoAsync(p)">Imprimir</button> }
+                            @if (p.Partes.Count > 0) { <button type="button" class="pedsec-btn" @onclick="() => AbrirCierre(p.IdComprobante)">Cerrar sector</button> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>;
+
+    private async Task ImprimirPedidoAsync(PedidoSectorPedido p)
+    {
+        var tickets = PartesVisibles(p).Select(x => PedidoComandaHtml.Comanda(p, x, _empresa)).ToList();
+        await ImprimirAsync(tickets);
+    }
+
+    private async Task ImprimirTodasAsync()
+    {
+        var tickets = Visibles.SelectMany(p => PartesVisibles(p).Select(x => PedidoComandaHtml.Comanda(p, x, _empresa))).ToList();
+        await ImprimirAsync(tickets);
+    }
+
+    private async Task ImprimirAsync(IReadOnlyList<string> tickets)
+    {
+        if (tickets.Count == 0) { _aviso = "No hay nada para imprimir con ese filtro."; return; }
+        _aviso = "";
+        try { await Js.InvokeAsync<bool>("alfaPosSalon.printHtml", PedidoComandaHtml.Documento(tickets)); }
+        catch (JSException) { _aviso = "No se pudo abrir la impresión en este navegador."; }
+    }
+
+    // ── Cierre por sector ──────────────────────────────────────────────────────────────────────────────────────────
+    private RenderFragment CierreTab() => @<div class="pedsec-bloque">
+        <form class="pedsec-buscar" @onsubmit="BuscarAsync" @onsubmit:preventDefault>
+            <label>Número de pedido o QR de la comanda
+                <input class="pedsec-campo pedsec-campo--grande" @bind="_entrada" @bind:event="oninput" placeholder="Escaneá el QR o escribí el número" autocomplete="off" autofocus />
+            </label>
+            <button type="submit" class="pedsec-btn pedsec-btn--fuerte" disabled="@(_busy || _entrada.Trim().Length == 0)">Abrir pedido</button>
+            <button type="button" class="pedsec-btn" @onclick="AlternarCamaraAsync">@(_camara ? "Cerrar cámara" : "Leer QR con cámara")</button>
+            <label class="pedsec-btn pedsec-foto">Leer QR de una foto
+                <input type="file" accept="image/*" capture="environment" @ref="_archivo" @onchange="LeerFotoAsync" hidden />
+            </label>
+        </form>
+        @if (_camara)
+        {
+            <div class="pedsec-camara">
+                <video @ref="_video" playsinline muted></video>
+                <small>Apuntá al QR de la comanda: se abre solo el pedido y el sector.</small>
+            </div>
+        }
+        @if (_abierto is { } p)
+        {
+            var parte = ParteElegida(p);
+            <div class="pedsec-pedido">
+                <header><b>@p.IdComprobante</b> · @p.Cliente <small>Retiro @(p.FechaEntrega?.ToString("dd/MM HH:mm") ?? "—")</small></header>
+                @if (p.Observaciones.Length > 0) { <p class="pedsec-obs">@p.Observaciones</p> }
+                <label>Sector que prepara
+                    <select class="pedsec-campo" value="@_sectorCierre" @onchange="e => ElegirSector(e.Value?.ToString() ?? string.Empty)">
+                        @foreach (var s in p.Partes) { <option value="@s.Sector">@s.Sector @(s.Reunido ? "· reunido" : s.Terminado ? "· terminado" : "")</option> }
+                    </select>
+                </label>
+                @if (parte is not null)
+                {
+                    <ul class="pedsec-lineas">
+                        @foreach (var l in parte.Lineas) { <li><b>@Num(l.Cantidad) @Unidad(l.Unidad)</b> · @l.Descripcion</li> }
+                    </ul>
+                    @if (parte.Reunido) { <p class="pedsec-aviso">Los bultos de @parte.Sector ya fueron reunidos.</p> }
+                    else
+                    {
+                        <div class="pedsec-form">
+                            <label>Operario<input class="pedsec-campo" @bind="_operario" maxlength="80" /></label>
+                            <label>Cantidad de bultos<input type="number" min="1" step="1" class="pedsec-campo" @bind="_bultos" /></label>
+                            <label>Ubicación exacta<input class="pedsec-campo" @bind="_ubicacion" maxlength="120" placeholder="Heladera H1, estante P1…" /></label>
+                        </div>
+                        <div class="pedsec-acciones">
+                            <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@_busy" @onclick="CerrarAsync">@(parte.Terminado ? "Actualizar bultos" : "Marcar terminado")</button>
+                            @if (parte.Terminado) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="ReabrirAsync">Reabrir</button> }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>;
+
+    private PedidoSectorParte? ParteElegida(PedidoSectorPedido p)
+        => p.Partes.FirstOrDefault(x => string.Equals(x.Sector, _sectorCierre, StringComparison.CurrentCultureIgnoreCase)) ?? p.Partes.FirstOrDefault();
+
+    private void AbrirCierre(string comprobante) { _entrada = comprobante; _tab = Tab.Cierre; _ = BuscarAsync(); }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_arrancarCamara) return;
+        _arrancarCamara = false;
+        _ref ??= DotNetObjectReference.Create(this);
+        string motivo;
+        try { motivo = await Js.InvokeAsync<string>("alfaQrCamara.iniciar", _video, _ref); }
+        catch (JSException) { motivo = "No se pudo iniciar la cámara en este navegador."; }
+        if (motivo.Length > 0) { _camara = false; _aviso = motivo; StateHasChanged(); }
+    }
+
+    private async Task AlternarCamaraAsync()
+    {
+        if (_camara) { await DetenerCamaraAsync(); return; }
+        _aviso = ""; _camara = true; _arrancarCamara = true;
+    }
+
+    private async Task DetenerCamaraAsync()
+    {
+        _camara = false;
+        try { await Js.InvokeVoidAsync("alfaQrCamara.detener"); } catch (JSException) { } catch (InvalidOperationException) { }
+    }
+
+    /// <summary>La llama el JavaScript cuando lee un QR: abre el pedido como si se hubiera escrito.</summary>
+    [JSInvokable]
+    public async Task AlLeerQr(string texto)
+    {
+        await InvokeAsync(async () =>
+        {
+            _camara = false; _entrada = texto ?? ""; StateHasChanged();
+            await BuscarAsync();
+        });
+    }
+
+    private async Task LeerFotoAsync()
+    {
+        string texto;
+        try { texto = await Js.InvokeAsync<string>("alfaQrCamara.leerArchivo", _archivo); }
+        catch (JSException) { texto = ""; }
+        if (texto.Length == 0) { _aviso = "No se encontró un QR en la foto. Probá con una imagen más clara o escribí el número."; return; }
+        _entrada = texto; await BuscarAsync();
+    }
+
+    private async Task BuscarAsync()
+    {
+        _aviso = ""; _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.BuscarAsync(_entrada, _lifetime.Token), "Buscar pedido", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = null;
+        var b = r.Value!;
+        _abierto = b.Pedido; _aviso = b.Aviso;
+        if (b.Pedido is null) return;
+        // Con QR viene el sector; sin QR se propone el sector filtrado o el primero que falta.
+        var pendiente = b.Pedido.Partes.FirstOrDefault(x => !x.Terminado)?.Sector ?? b.Pedido.Partes.FirstOrDefault()?.Sector ?? "";
+        _sectorCierre = b.Sector.Length > 0 ? b.Sector : b.Pedido.Partes.Any(x => string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)) ? _sector : pendiente;
+        PrepararFormulario();
+    }
+
+    private void ElegirSector(string sector) { _sectorCierre = sector; PrepararFormulario(); }
+
+    /// <summary>Si el sector ya cerró se muestran sus datos; si no, la última ubicación que usó ese sector.</summary>
+    private void PrepararFormulario()
+    {
+        var parte = _abierto is null ? null : ParteElegida(_abierto);
+        if (parte is null) return;
+        _bultos = parte.Cierre?.Bultos ?? 1;
+        _ubicacion = parte.Cierre?.Ubicacion ?? _ultimaUbicacion.GetValueOrDefault(parte.Sector, "");
+        if (parte.Cierre is not null) _operario = parte.Cierre.Operario;
+        else if (_operario.Length == 0) _operario = UserSession.GetCurrentUserName().Trim();
+    }
+
+    private async Task RefrescarAbiertoAsync()
+    {
+        if (_abierto is null) return;
+        var r = await UiOps.RunAsync(() => Service.BuscarAsync(_abierto.IdComprobante, _lifetime.Token), "Buscar pedido", _lifetime.Token);
+        _abierto = r.Success ? r.Value?.Pedido : null;
+    }
+
+    private async Task CerrarAsync()
+    {
+        if (_abierto is not { } p || ParteElegida(p) is not { } parte) return;
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.CerrarAsync(p.IdComprobante, parte.Sector, _bultos, _ubicacion, _operario, _lifetime.Token), "Cerrar sector", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = null; _ultimaUbicacion[parte.Sector] = _ubicacion.Trim();
+        _aviso = $"Listo: {parte.Sector} terminó con {_bultos} bulto(s) en {_ubicacion.Trim()}." + (string.IsNullOrWhiteSpace(r.Value) ? "" : " " + r.Value);
+        await CargarAsync();
+    }
+
+    private async Task ReabrirAsync()
+    {
+        if (_abierto is not { } p || ParteElegida(p) is not { } parte) return;
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(async () => { await Service.ReabrirAsync(p.IdComprobante, parte.Sector, _lifetime.Token); return true; }, "Reabrir sector", _lifetime.Token);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = null; _aviso = $"{parte.Sector} quedó pendiente otra vez.";
+        await CargarAsync();
+    }
+
+    // ── Reunión de bultos (F9) ─────────────────────────────────────────────────────────────────────────────────────
+    private RenderFragment ReunionTab() => @<div class="pedsec-bloque">
+        @{ var listos = Visibles.Where(p => p.Partes.Count > 0).ToList(); }
+        <div class="pedsec-barra"><span><strong>@listos.Count(x => x.TodosTerminados && !x.TodosReunidos)</strong> pedidos listos para reunir · @listos.Count(x => x.TodosReunidos) con todos los bultos reunidos</span></div>
+        @if (listos.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos para reunir" /> }
+        @foreach (var p in listos.OrderByDescending(x => x.TodosTerminados).ThenBy(x => x.FechaEntrega))
+        {
+            <article class="pedsec-pedido @(p.TodosReunidos ? "is-completo" : "")">
+                <header>
+                    <b>@p.IdComprobante</b> · @p.Cliente <small>Retiro @(p.FechaEntrega?.ToString("HH:mm") ?? "—") · @p.Bultos bulto(s)</small>
+                    <button type="button" class="pedsec-btn" @onclick="() => ImprimirAsync([PedidoComandaHtml.ReunionBultos(p, _empresa)])">Imprimir hoja F9</button>
+                </header>
+                <table class="pedsec-tabla">
+                    <tbody>
+                    @foreach (var s in p.Partes)
+                    {
+                        <tr>
+                            <td><b>@s.Sector</b></td>
+                            <td>@(s.Cierre is null ? "Todavía no terminó" : $"{s.Cierre.Bultos} bulto(s) · {s.Cierre.Ubicacion}")</td>
+                            <td><small>@(s.Cierre is null ? "" : $"{s.Cierre.Operario} · {s.Cierre.FechaHora:HH:mm}")</small></td>
+                            <td class="pedsec-acc">
+                                @if (s.Reunido) { <span class="pedsec-chip is-reunido">Reunido</span> }
+                                else if (s.Terminado) { <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@_busy" @onclick="() => ReunirAsync(p, s)">Reunir bultos</button> }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                @if (p.TodosReunidos) { <p class="pedsec-ok">Todos los bultos están reunidos: pasá por Caja para facturar, cobrar el saldo y entregar.</p> }
+            </article>
+        }
+    </div>;
+
+    private async Task ReunirAsync(PedidoSectorPedido p, PedidoSectorParte s)
+    {
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(async () => { await Service.ReunirAsync(p.IdComprobante, s.Sector, _lifetime.Token); return true; }, "Reunir bultos", _lifetime.Token);
+        _busy = false;
+        _feedback = r.Success ? null : r.Feedback;
+        if (r.Success) await CargarAsync();
+    }
+
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+    private static string Unidad(string u) => u.Trim() is "" or "1" ? "un." : u.Trim().ToLowerInvariant();
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Comandas por sector",
+            Breadcrumb = ["Ventas", "Comandas por sector"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos-sectores"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        if (_camara) _ = DetenerCamaraAsync();
+        _ref?.Dispose();
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

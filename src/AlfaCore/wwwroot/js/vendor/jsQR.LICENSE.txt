@@ -1,0 +1,2 @@
+jsQR 1.4.0 (https://github.com/cozmo/jsQR), Apache License 2.0.
+Se usa para leer el QR de las comandas con la cámara cuando el navegador no trae BarcodeDetector.
