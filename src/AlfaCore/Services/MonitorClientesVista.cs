@@ -1,0 +1,70 @@
+using AlfaCore.Models;
+
+namespace AlfaCore.Services;
+
+/// <summary>
+/// Reglas de la vista "Por cliente y base" del Monitor de Clientes (2026-12-17). Sin base de datos:
+/// agrupa las filas ya evaluadas del tablero por sistema (origen = cliente + servidor + base).
+/// </summary>
+public static class MonitorClientesVista
+{
+    public const string TipoBackup = "BACKUP";
+    public const string TipoBackupNube = "BACKUP_NUBE";
+
+    /// <summary>
+    /// Un resumen por origen, ordenado por peor estado, prioridad (P1 primero, sin prioridad al final),
+    /// razón social y base.
+    /// </summary>
+    public static IReadOnlyList<MonitorBaseResumenDto> AgruparPorBase(IEnumerable<MonitorFilaDto> filas)
+    {
+        ArgumentNullException.ThrowIfNull(filas);
+
+        return filas
+            .GroupBy(f => f.IdOrigen)
+            .Select(Resumir)
+            .OrderBy(b => b.Estado)
+            .ThenBy(b => int.TryParse(b.PrioridadCodigo, out var n) ? n : int.MaxValue)
+            .ThenBy(b => b.RazonSocial, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(b => b.DbNombre, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static MonitorBaseResumenDto Resumir(IGrouping<int, MonitorFilaDto> g)
+    {
+        var filas = g.OrderBy(f => f.Estado).ThenBy(f => f.TipoOrden).ThenBy(f => f.Destino, StringComparer.OrdinalIgnoreCase).ToList();
+        var primera = filas[0];
+        var backup = Control(filas, TipoBackup);
+        var nube = Control(filas, TipoBackupNube);
+
+        return new MonitorBaseResumenDto
+        {
+            IdOrigen = g.Key,
+            ClienteCodigo = primera.ClienteCodigo,
+            RazonSocial = primera.RazonSocial,
+            PrioridadCodigo = primera.PrioridadCodigo,
+            PrioridadDescripcion = primera.PrioridadDescripcion,
+            DbServidor = primera.DbServidor,
+            DbNombre = primera.DbNombre,
+            HostCliente = filas.Select(f => f.HostCliente).FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)),
+            UltimoReporte = filas.Max(f => f.UltimoReporte),
+            Estado = filas.Min(f => f.Estado),
+            Criticos = filas.Count(f => f.Estado == MonitorEstado.Critico),
+            Avisos = filas.Count(f => f.Estado == MonitorEstado.Aviso),
+            SinDatos = filas.Count(f => f.Estado == MonitorEstado.SinDatos),
+            UltimoBackupOk = backup?.UltimoOk,
+            EstadoBackup = backup?.Estado,
+            UltimoBackupNubeOk = nube?.UltimoOk,
+            EstadoBackupNube = nube?.Estado,
+            TienePendientesSinTomar = filas.Any(f => f.Estado is MonitorEstado.Critico or MonitorEstado.Aviso && !f.Tomado && !f.Silenciado),
+            Filas = filas
+        };
+    }
+
+    // Un origen tiene una sola fila de cada tipo de backup; si hubiera más (destinos distintos), vale la peor.
+    private static MonitorFilaDto? Control(IReadOnlyList<MonitorFilaDto> filas, string tipo)
+        => filas
+            .Where(f => string.Equals(f.TipoCodigo, tipo, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f.Estado)
+            .ThenBy(f => f.UltimoOk ?? DateTime.MinValue)
+            .FirstOrDefault();
+}

@@ -73,6 +73,7 @@
 
             <section class="mon__card">
                 <div class="mon__filtros">
+                    <AlfaSelect Id="mon-vista" Label="Vista" Options="VistaOptions" Value="@_vista" ValueChanged="@((string? v) => { _vista = v == "base" ? "base" : "control"; _baseAbierta = null; })" />
                     <AlfaSelect Id="mon-estado" Label="Estado" Options="EstadoOptions" Value="@_filtroEstado" ValueChanged="@((string? v) => _filtroEstado = v ?? "problemas")" />
                     <AlfaSelect Id="mon-prioridad" Label="Prioridad" Options="PrioridadOptions" Value="@_filtroPrioridad" ValueChanged="@((string? v) => _filtroPrioridad = v ?? string.Empty)" />
                     <AlfaSelect Id="mon-control" Label="Control" Options="ControlOptions" Value="@_filtroControl" ValueChanged="@((string? v) => _filtroControl = v ?? string.Empty)" />
@@ -87,6 +88,135 @@
                 @if (_tablero.Filas.Count == 0)
                 {
                     <AlfaEmptyState Title="Todavía no reporta ningún sistema" Message="Los datos aparecen cuando el Timer de un cliente manda su primer reporte a AlfaCore." />
+                }
+                else if (_vista == "base")
+                {
+                    var bases = BasesFiltradas;
+                    if (bases.Count == 0)
+                    {
+                        <AlfaEmptyState Title="@(_filtroEstado == "problemas" ? "Sin problemas" : "Sin resultados")"
+                                        Message="@(_filtroEstado == "problemas" ? "Ninguna base tiene controles en aviso, crítico o sin datos con estos filtros." : "Probá con otros filtros.")" />
+                    }
+                    else
+                    {
+                        <div class="mon__table-wrap">
+                            <table class="mon__table mon__table--bases">
+                                <thead>
+                                    <tr>
+                                        <th>Estado</th>
+                                        <th>Cliente</th>
+                                        <th>Base</th>
+                                        <th aria-sort="@(_ordenUltimoOk switch { "desc" => "descending", "asc" => "ascending", _ => "none" })">
+                                            <button type="button" class="mon__sort @(_ordenUltimoOk is null ? null : "is-active")" @onclick="AlternarOrdenUltimoOk"
+                                                    title="@(_ordenUltimoOk switch { null => "Ordenar: backup más reciente primero", "desc" => "Ordenar: backup más antiguo primero", _ => "Quitar orden" })">
+                                                Último backup OK <span aria-hidden="true">@(_ordenUltimoOk switch { "desc" => "↓", "asc" => "↑", _ => "↕" })</span>
+                                            </button>
+                                        </th>
+                                        <th>En la nube</th>
+                                        <th>Problemas</th>
+                                        <th>Último reporte</th>
+                                        <th><span class="visually-hidden">Detalle</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var b in bases)
+                                    {
+                                        var abierta = _baseAbierta == b.IdOrigen;
+                                        <tr class="mon__row mon__row--@EstadoClase(b.Estado) mon__row--clic @(abierta ? "is-open" : null)" @onclick="() => AlternarBase(b.IdOrigen)">
+                                            <td class="is-nowrap"><AlfaTag Tone="@EstadoTone(b.Estado)">@EstadoTexto(b.Estado)</AlfaTag></td>
+                                            <td>
+                                                <div class="mon__cliente">
+                                                    @if (!string.IsNullOrEmpty(b.PrioridadCodigo))
+                                                    {
+                                                        <span class="mon__prio mon__prio--@PrioridadClase(b.PrioridadCodigo)" title="@($"Prioridad P{b.PrioridadCodigo} · {b.PrioridadDescripcion}")">P@(b.PrioridadCodigo)</span>
+                                                    }
+                                                    <span>
+                                                        <strong>@b.RazonSocial</strong>
+                                                        <small>@b.ClienteCodigo</small>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span>@b.DbNombre</span>
+                                                <small>@b.DbServidor@(string.IsNullOrWhiteSpace(b.HostCliente) ? string.Empty : $" · {b.HostCliente}")</small>
+                                            </td>
+                                            <td class="is-nowrap">@BackupCelda(b.EstadoBackup, b.UltimoBackupOk)</td>
+                                            <td class="is-nowrap">@BackupCelda(b.EstadoBackupNube, b.UltimoBackupNubeOk)</td>
+                                            <td>
+                                                @if (b.Criticos + b.Avisos + b.SinDatos == 0)
+                                                {
+                                                    <span class="mon__muted">Todo OK</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>@ProblemasTexto(b)</span>
+                                                    <small>@string.Join(" · ", b.Filas.Where(f => f.Estado != MonitorEstado.Ok).Select(f => f.TipoNombre).Distinct().Take(4))</small>
+                                                }
+                                            </td>
+                                            <td class="is-nowrap">@FechaCorta(b.UltimoReporte)</td>
+                                            <td class="is-nowrap">
+                                                <button type="button" class="mon__expandir" aria-expanded="@abierta.ToString().ToLowerInvariant()"
+                                                        aria-label="@(abierta ? "Ocultar controles" : "Ver controles")" @onclick:stopPropagation="true" @onclick="() => AlternarBase(b.IdOrigen)">
+                                                    <i class="bi @(abierta ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        @if (abierta)
+                                        {
+                                            <tr class="mon__detalle-base">
+                                                <td colspan="8">
+                                                    <table class="mon__subtabla">
+                                                        <tbody>
+                                                            @foreach (var f in b.Filas)
+                                                            {
+                                                                <tr>
+                                                                    <td class="is-nowrap"><AlfaTag Tone="@EstadoTone(f.Estado)">@EstadoTexto(f.Estado)</AlfaTag></td>
+                                                                    <td>
+                                                                        <span>@f.TipoNombre</span>
+                                                                        @if (!string.IsNullOrWhiteSpace(f.Destino))
+                                                                        {
+                                                                            <small>@f.Destino</small>
+                                                                        }
+                                                                    </td>
+                                                                    <td class="is-nowrap">@UltimoOkTexto(f)</td>
+                                                                    <td>
+                                                                        <span>@f.Motivo</span>
+                                                                        @if (!string.IsNullOrWhiteSpace(f.Mensaje))
+                                                                        {
+                                                                            <small>@f.Mensaje</small>
+                                                                        }
+                                                                    </td>
+                                                                    <td class="is-nowrap">
+                                                                        @if (f.Tomado)
+                                                                        {
+                                                                            <AlfaTag Tone="AlfaTagTone.Accent">Tomado: @f.TomadoPor</AlfaTag>
+                                                                        }
+                                                                        @if (f.Silenciado && f.SilenciadoHasta is { } hastaSub)
+                                                                        {
+                                                                            <AlfaTag Tone="AlfaTagTone.Neutral">Silenciado hasta @hastaSub.ToString("dd/MM HH:mm", Es)</AlfaTag>
+                                                                        }
+                                                                    </td>
+                                                                    <td class="is-nowrap">
+                                                                        @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || !string.IsNullOrWhiteSpace(f.Nota))
+                                                                        {
+                                                                            <AlfaActionMenu Items="@MenuFila(f)" TriggerLabel="Seguimiento" MenuLabel="Seguimiento de la alerta" Disabled="@_guardando" />
+                                                                        }
+                                                                    </td>
+                                                                </tr>
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <footer class="alfa-data-view-footer">
+                            <span class="alfa-data-view-footer__summary">@(bases.Count == 1 ? "1 base" : $"{bases.Count} bases") · @ClientesDe(bases)</span>
+                        </footer>
+                    }
                 }
                 else if (FilasFiltradas.Count == 0)
                 {
@@ -640,7 +770,7 @@
     {
         get
         {
-            IEnumerable<MonitorFilaDto> q = _tablero?.Filas ?? [];
+            var q = FilasSinFiltroEstado();
             q = _filtroEstado switch
             {
                 "sintomar" => q.Where(f => f.Estado is MonitorEstado.Critico or MonitorEstado.Aviso && !f.Tomado && !f.Silenciado),
@@ -651,19 +781,6 @@
                 "todos" => q,
                 _ => q.Where(f => f.Estado != MonitorEstado.Ok)
             };
-            if (!string.IsNullOrEmpty(_filtroPrioridad))
-            {
-                var prioridades = _filtroPrioridad.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                q = q.Where(f => prioridades.Contains(f.PrioridadCodigo, StringComparer.OrdinalIgnoreCase));
-            }
-            if (!string.IsNullOrEmpty(_filtroControl))
-                q = q.Where(f => string.Equals(f.TipoCodigo, _filtroControl, StringComparison.OrdinalIgnoreCase));
-            if (!string.IsNullOrWhiteSpace(_buscar))
-            {
-                var t = _buscar.Trim();
-                q = q.Where(f => Contiene(f.RazonSocial, t) || Contiene(f.ClienteCodigo, t) || Contiene(f.DbNombre, t)
-                    || Contiene(f.DbServidor, t) || Contiene(f.HostCliente, t) || Contiene(f.Destino, t));
-            }
             // Orden opcional por "Último OK" (clic en el encabezado). Sin fecha van siempre al final.
             q = _ordenUltimoOk switch
             {
@@ -674,6 +791,104 @@
             return q.ToList();
         }
     }
+
+    // Prioridad, control y búsqueda: los comparten las dos vistas. El estado se filtra aparte en cada una.
+    private IEnumerable<MonitorFilaDto> FilasSinFiltroEstado()
+    {
+        IEnumerable<MonitorFilaDto> q = _tablero?.Filas ?? [];
+        if (!string.IsNullOrEmpty(_filtroPrioridad))
+        {
+            var prioridades = _filtroPrioridad.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            q = q.Where(f => prioridades.Contains(f.PrioridadCodigo, StringComparer.OrdinalIgnoreCase));
+        }
+        if (!string.IsNullOrEmpty(_filtroControl))
+            q = q.Where(f => string.Equals(f.TipoCodigo, _filtroControl, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(_buscar))
+        {
+            var t = _buscar.Trim();
+            q = q.Where(f => Contiene(f.RazonSocial, t) || Contiene(f.ClienteCodigo, t) || Contiene(f.DbNombre, t)
+                || Contiene(f.DbServidor, t) || Contiene(f.HostCliente, t) || Contiene(f.Destino, t));
+        }
+        return q;
+    }
+
+    // Vista "Por cliente y base" (2026-12-17): un renglón por sistema con su peor estado y el último backup bueno.
+    private string _vista = "control";
+    private int? _baseAbierta;
+
+    private static readonly IReadOnlyList<AlfaSelectOption> VistaOptions =
+    [
+        new("control", "Por control"),
+        new("base", "Por cliente")
+    ];
+
+    private IReadOnlyList<MonitorBaseResumenDto> BasesFiltradas
+    {
+        get
+        {
+            IEnumerable<MonitorBaseResumenDto> q = MonitorClientesVista.AgruparPorBase(FilasSinFiltroEstado());
+            q = _filtroEstado switch
+            {
+                "sintomar" => q.Where(b => b.TienePendientesSinTomar),
+                "critico" => q.Where(b => b.Estado == MonitorEstado.Critico),
+                "aviso" => q.Where(b => b.Estado == MonitorEstado.Aviso),
+                "sindatos" => q.Where(b => b.Estado == MonitorEstado.SinDatos),
+                "ok" => q.Where(b => b.Estado == MonitorEstado.Ok),
+                "todos" => q,
+                _ => q.Where(b => b.Estado != MonitorEstado.Ok)
+            };
+            // En esta vista el encabezado ordena por el último backup correcto. Sin fecha van al final.
+            q = _ordenUltimoOk switch
+            {
+                "desc" => q.OrderBy(b => b.UltimoBackupOk is null).ThenByDescending(b => b.UltimoBackupOk),
+                "asc" => q.OrderBy(b => b.UltimoBackupOk is null).ThenBy(b => b.UltimoBackupOk),
+                _ => q
+            };
+            return q.ToList();
+        }
+    }
+
+    private void AlternarBase(int idOrigen) => _baseAbierta = _baseAbierta == idOrigen ? null : idOrigen;
+
+    private static string ClientesDe(IReadOnlyList<MonitorBaseResumenDto> bases)
+    {
+        var n = bases.Select(b => b.ClienteCodigo).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        return n == 1 ? "1 cliente" : $"{n} clientes";
+    }
+
+    private static string ProblemasTexto(MonitorBaseResumenDto b)
+    {
+        var partes = new List<string>();
+        if (b.Criticos > 0) partes.Add(b.Criticos == 1 ? "1 crítico" : $"{b.Criticos} críticos");
+        if (b.Avisos > 0) partes.Add(b.Avisos == 1 ? "1 aviso" : $"{b.Avisos} avisos");
+        if (b.SinDatos > 0) partes.Add($"{b.SinDatos} sin datos");
+        return string.Join(" · ", partes);
+    }
+
+    private static string UltimoOkTexto(MonitorFilaDto f)
+        => f.EsVencimiento && f.UltimoOk is { } vence ? $"Vence {vence.ToString("dd/MM/yyyy", Es)}"
+            : f.UltimoOk is { } ok ? FechaCorta(ok)
+            : "—";
+
+    // Día y hora; si es de otro año se muestra el año (un backup de abril del año pasado no puede parecer reciente).
+    private static string FechaCorta(DateTime fecha)
+        => fecha.Year == DateTime.Now.Year ? fecha.ToString("dd/MM HH:mm", Es) : fecha.ToString("dd/MM/yyyy", Es);
+
+    private static RenderFragment BackupCelda(MonitorEstado? estado, DateTime? ultimoOk) => __builder =>
+    {
+        if (estado is null)
+        {
+            <span class="mon__muted" title="Esta base no informa este control">—</span>
+        }
+        else
+        {
+            <span class="mon__backup">
+                <span class="mon__punto mon__punto--@EstadoClase(estado.Value)" title="@EstadoTexto(estado.Value)" aria-hidden="true"></span>
+                <span>@(ultimoOk is { } ok ? FechaCorta(ok) : "Nunca")</span>
+                <span class="visually-hidden">(@EstadoTexto(estado.Value))</span>
+            </span>
+        }
+    };
 
     // null = orden original del tablero; "desc" = más reciente primero; "asc" = más antiguo primero.
     private string? _ordenUltimoOk;

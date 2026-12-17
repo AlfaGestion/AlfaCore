@@ -16,6 +16,28 @@ backup y tareas automáticas. Creado el 28/10/2026 (fase 1: tablero; fase 2: seg
 Si un sistema deja de reportar, su fila **Reporte del sistema** pasa a aviso o crítico y el resto de
 sus controles quedan como **Sin datos**: así se detecta también un servidor apagado o un Timer cerrado.
 
+### Vista "Por cliente" (17/12/2026)
+
+El selector **Vista** cambia entre **Por control** (un renglón por control, la de siempre) y **Por cliente**
+(un renglón por sistema = cliente + servidor + base). En la vista por cliente cada renglón muestra el peor
+estado de sus controles, el **último backup correcto** (control `BACKUP`) y la **última subida a la nube**
+(`BACKUP_NUBE`), cada uno con un punto de color por su estado, cuántos críticos/avisos/sin datos tiene y el
+último reporte. Al tocar el renglón se despliegan sus controles con el menú de seguimiento.
+
+- Prioridad, Control y Buscar filtran los controles antes de agrupar; Estado filtra por el peor estado de la
+  base ("Críticos y avisos sin tomar" = tiene alguno sin tomar ni silenciar).
+- El encabezado "Último backup OK" ordena por esa fecha. Las fechas de otro año muestran el año.
+- La agrupación está en `MonitorClientesVista.AgruparPorBase` (sin base de datos, probada en
+  `MonitorClientesVistaTests`).
+
+### Doble barra de desplazamiento (arreglado 17/12/2026)
+
+Con muchas alertas la ventana entera se desplazaba además del contenido y no se llegaba a las últimas filas.
+Causa: los textos ocultos para lectores de pantalla (`visually-hidden`, `position: absolute`) de los
+encabezados se ubicaban respecto de la ventana, a la altura de su tabla (más de 10.000 px), y la estiraban.
+`.mon-page` ahora tiene `position: relative`. Si otra pantalla con desplazamiento propio muestra dos barras,
+revisar lo mismo.
+
 ### Clientes que todavía no reportaron
 
 La acción **Clientes sin reporte** abre una consulta independiente para superadmin. Consulta en la

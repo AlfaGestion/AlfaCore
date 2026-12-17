@@ -270,3 +270,39 @@ public sealed class MonitorActualizacionPendienteDto
     public string Sha256 { get; init; } = string.Empty;
     public long TamanioBytes { get; init; }
 }
+
+/// <summary>Vista "Por cliente y base" del monitor (2026-12-17): un renglón por sistema que reporta, con su
+/// peor estado y el último backup correcto. Lo arma <c>MonitorClientesVista.AgruparPorBase</c>.</summary>
+public sealed class MonitorBaseResumenDto
+{
+    public int IdOrigen { get; init; }
+    public string ClienteCodigo { get; init; } = string.Empty;
+    public string RazonSocial { get; init; } = string.Empty;
+    public string PrioridadCodigo { get; init; } = string.Empty;
+    public string PrioridadDescripcion { get; init; } = string.Empty;
+    public string DbServidor { get; init; } = string.Empty;
+    public string DbNombre { get; init; } = string.Empty;
+    public string? HostCliente { get; init; }
+    public DateTime UltimoReporte { get; init; }
+
+    /// <summary>El peor estado entre sus controles.</summary>
+    public MonitorEstado Estado { get; init; }
+
+    public int Criticos { get; init; }
+    public int Avisos { get; init; }
+    public int SinDatos { get; init; }
+
+    /// <summary>Último backup SQL correcto (control BACKUP). Null si no tiene el control o nunca hubo uno.</summary>
+    public DateTime? UltimoBackupOk { get; init; }
+    public MonitorEstado? EstadoBackup { get; init; }
+
+    /// <summary>Última subida correcta a la nube (control BACKUP_NUBE).</summary>
+    public DateTime? UltimoBackupNubeOk { get; init; }
+    public MonitorEstado? EstadoBackupNube { get; init; }
+
+    /// <summary>Hay alguna fila en crítico o aviso que nadie tomó ni silenció.</summary>
+    public bool TienePendientesSinTomar { get; init; }
+
+    /// <summary>Sus controles, de peor a mejor.</summary>
+    public IReadOnlyList<MonitorFilaDto> Filas { get; init; } = [];
+}
