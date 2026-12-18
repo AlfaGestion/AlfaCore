@@ -55,7 +55,7 @@ public sealed class TablasReferenciaService(
         var sql = $"""
             SELECT ISNULL(LTRIM(RTRIM(t.[{registro.ColumnaCodigo}])), ''), ISNULL(t.[{registro.ColumnaDescripcion}], ''), {colorSelect}
             FROM dbo.[{registro.TablaFisica}] t
-            ORDER BY t.[{registro.ColumnaDescripcion}], t.[{registro.ColumnaCodigo}]
+            ORDER BY {(EsFamilias(registro) ? "" : $"t.[{registro.ColumnaDescripcion}], ")}t.[{registro.ColumnaCodigo}]
             """;
 
         await using var cmd = new SqlCommand(sql, cn);
@@ -123,7 +123,12 @@ public sealed class TablasReferenciaService(
             // Al dar de alta, el código-PK se graba con el formato estándar del sistema
             // (numérico a la derecha, alfanumérico a la izquierda), al ancho real del campo.
             var ancho = await GetColumnCharLengthAsync(cn, registro.TablaFisica, registro.ColumnaCodigo, ct);
-            codigo = CodigoPk.Format(codigo, ancho);
+            // Familias: el código es jerárquico (cada 2 caracteres un nivel) y el legacy lo corta desde la
+            // izquierda, así que se graba sin alinear.
+            if (!EsFamilias(registro))
+                codigo = CodigoPk.Format(codigo, ancho);
+            else if (ancho > 0 && codigo.Length > ancho)
+                throw new AppUserFacingException($"El código admite hasta {ancho} caracteres.", "TABLAS_REF_CODIGO");
 
             var colorColumn = registro.ColumnaColor is null ? string.Empty : $", [{registro.ColumnaColor}]";
             var colorParam = registro.ColumnaColor is null ? string.Empty : ", @Color";
@@ -142,6 +147,20 @@ public sealed class TablasReferenciaService(
             cmd.Parameters.AddWithValue("@Color", colorValue.HasValue ? colorValue.Value : DBNull.Value);
 
         await cmd.ExecuteNonQueryAsync(ct);
+
+        // Alfa Gestión habilita las familias por grupo de usuarios: la nueva queda visible para todos.
+        if (!esEdicion && EsFamilias(registro))
+        {
+            await using var grupos = new SqlCommand("""
+                IF OBJECT_ID(N'dbo.V_TA_FAMILIAS_USUARIOS', N'U') IS NOT NULL
+                    INSERT INTO dbo.V_TA_FAMILIAS_USUARIOS (IdFamilia, GrupoUser)
+                    SELECT @Codigo, u.NOMBRE FROM dbo.TA_USUARIOS u
+                    WHERE u.ESGRUPO = 1
+                      AND NOT EXISTS (SELECT 1 FROM dbo.V_TA_FAMILIAS_USUARIOS x WHERE x.IdFamilia = @Codigo AND x.GrupoUser = u.NOMBRE);
+                """, cn);
+            grupos.Parameters.AddWithValue("@Codigo", codigo);
+            await grupos.ExecuteNonQueryAsync(ct);
+        }
 
         await appEvents.LogAuditAsync(
             "TablasReferencia",
@@ -163,6 +182,25 @@ public sealed class TablasReferenciaService(
         await cn.OpenAsync(ct);
         var registro = await LoadRegistroAsync(cn, clave, ct);
 
+        // Familias no tiene claves foráneas: se controla acá que no quede nada colgando.
+        if (EsFamilias(registro))
+        {
+            await using var uso = new SqlCommand("""
+                SELECT CASE
+                    WHEN EXISTS (SELECT 1 FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IdFamilia)) = @Codigo) THEN 1
+                    WHEN EXISTS (SELECT 1 FROM dbo.V_TA_FAMILIAS
+                                 WHERE LEN(LTRIM(RTRIM(IdFamilia))) > LEN(@Codigo)
+                                   AND LEFT(LTRIM(RTRIM(IdFamilia)), LEN(@Codigo)) = @Codigo) THEN 2
+                    ELSE 0 END;
+                """, cn);
+            uso.Parameters.AddWithValue("@Codigo", codigoNormalizado);
+            var motivo = Convert.ToInt32(await uso.ExecuteScalarAsync(ct));
+            if (motivo != 0)
+                throw new AppUserFacingException(
+                    motivo == 1 ? "No se puede borrar: hay artículos en esa familia." : "No se puede borrar: la familia tiene subfamilias.",
+                    "TABLAS_REF_EN_USO");
+        }
+
         var sql = $"DELETE t FROM dbo.[{registro.TablaFisica}] t WHERE LTRIM(RTRIM(t.[{registro.ColumnaCodigo}])) = @Codigo;";
 
         await using var cmd = new SqlCommand(sql, cn);
@@ -179,6 +217,16 @@ public sealed class TablasReferenciaService(
                 "TABLAS_REF_EN_USO");
         }
 
+        if (EsFamilias(registro))
+        {
+            await using var grupos = new SqlCommand("""
+                IF OBJECT_ID(N'dbo.V_TA_FAMILIAS_USUARIOS', N'U') IS NOT NULL
+                    DELETE FROM dbo.V_TA_FAMILIAS_USUARIOS WHERE LTRIM(RTRIM(IdFamilia)) = @Codigo;
+                """, cn);
+            grupos.Parameters.AddWithValue("@Codigo", codigoNormalizado);
+            await grupos.ExecuteNonQueryAsync(ct);
+        }
+
         await appEvents.LogAuditAsync(
             "TablasReferencia",
             "EliminarFila",
@@ -188,6 +236,9 @@ public sealed class TablasReferenciaService(
             new { clave, codigo = codigoNormalizado },
             ct);
     }
+
+    private static bool EsFamilias(RegistroTablaReferencia registro)
+        => string.Equals(registro.TablaFisica, "V_TA_FAMILIAS", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<RegistroTablaReferencia> LoadRegistroAsync(SqlConnection cn, string clave, CancellationToken ct)
     {

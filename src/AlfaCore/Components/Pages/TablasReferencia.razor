@@ -287,6 +287,15 @@
 
     private string ProponerCodigo()
     {
+        // Familias: el código es jerárquico de a 2 caracteres (01, 0101). Se propone la siguiente principal;
+        // una subfamilia se escribe a mano empezando con el código de la principal.
+        if (_selectedClave == "FAMILIAS")
+        {
+            var ultima = _filas.Select(f => f.Codigo.Trim()).Where(c => c.Length == 2)
+                .Select(c => int.TryParse(c, out var v) ? v : 0).DefaultIfEmpty(0).Max();
+            return ultima < 99 ? (ultima + 1).ToString("00") : string.Empty;
+        }
+
         var max = 0;
         var hayNumericos = false;
         foreach (var f in _filas)
