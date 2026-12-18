@@ -31,7 +31,7 @@ Borra el asiento. Bloqueado si es de otro proceso (Tc/Cpte origen), está concil
 
 ## Pendiente (fase 2)
 
-Impresión de cheques y comprobante, transferencias entre cajas (CyBTrans), escaneo de cheques.
+Impresión del comprobante, transferencias entre cajas (CyBTrans), escaneo de cheques. La impresión de cheques no se porta: ya no se usa.
 
 ## Pruebas
 

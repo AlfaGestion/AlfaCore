@@ -678,7 +678,8 @@
         _plan = null; _planError = null; _detalle = null; _feedback = null; _operacion = Guid.NewGuid(); _cotizaciones.Clear();
         _modo = Modo.Edicion;
         UpdateHeader();
-        return Task.CompletedTask;
+        // Lo dispara la barra superior (otro componente): sin esto la página no se vuelve a dibujar.
+        return InvokeAsync(StateHasChanged);
     }
     private void LimpiarNuevo()
     {
@@ -701,7 +702,7 @@
     private Task CancelarAsync()
     {
         if (_busy) return Task.CompletedTask;
-        if (_draft.Renglones.Count > 0) { _confirmarCancelar = true; StateHasChanged(); return Task.CompletedTask; }
+        if (_draft.Renglones.Count > 0) { _confirmarCancelar = true; return InvokeAsync(StateHasChanged); }
         return DescartarAsync();
     }
     private Task DescartarAsync()
