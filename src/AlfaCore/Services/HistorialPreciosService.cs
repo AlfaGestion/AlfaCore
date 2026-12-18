@@ -11,7 +11,7 @@ public interface IHistorialPreciosService
     Task<HistorialPrecioContextoDto> GetContextoAsync(CancellationToken ct = default);
     Task<HistorialPrecioResumenDto> GetResumenAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default);
     Task<HistorialPrecioPagina<HistorialPrecioCambioDto>> GetCambiosAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default);
-    Task<HistorialPrecioPagina<HistorialPrecioArticuloDto>> GetArticulosAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default);
+    Task<HistorialPrecioArticulosPagina> GetArticulosAsync(HistorialPrecioFiltro filtro, bool porLista = false, CancellationToken ct = default);
     Task<HistorialPrecioPagina<HistorialPrecioAlertaDto>> GetAlertasAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default);
     Task<HistorialPrecioFichaDto> GetFichaAsync(string idArticulo, HistorialPrecioFiltro filtro, CancellationToken ct = default);
     Task<HistorialMaestroDto> GetMaestroAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default);
@@ -41,8 +41,8 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
         => EjecutarAsync("Resumen", cn => LeerResumenAsync(cn, filtro, ct), ct);
     public Task<HistorialPrecioPagina<HistorialPrecioCambioDto>> GetCambiosAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default)
         => EjecutarAsync("Cambios", cn => LeerCambiosAsync(cn, filtro, ct), ct);
-    public Task<HistorialPrecioPagina<HistorialPrecioArticuloDto>> GetArticulosAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default)
-        => EjecutarAsync("Articulos", cn => LeerArticulosAsync(cn, filtro, ct), ct);
+    public Task<HistorialPrecioArticulosPagina> GetArticulosAsync(HistorialPrecioFiltro filtro, bool porLista = false, CancellationToken ct = default)
+        => EjecutarAsync("Articulos", cn => LeerArticulosAsync(cn, filtro, porLista, ct), ct);
     public Task<HistorialPrecioPagina<HistorialPrecioAlertaDto>> GetAlertasAsync(HistorialPrecioFiltro filtro, CancellationToken ct = default)
         => EjecutarAsync("Alertas", cn => LeerAlertasAsync(cn, filtro, ct), ct);
     public Task<HistorialPrecioFichaDto> GetFichaAsync(string idArticulo, HistorialPrecioFiltro filtro, CancellationToken ct = default)
@@ -60,7 +60,7 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
         var cfg = await CargaComprobantesConfigPrecios.LeerAsync(cn, ct);
         var campo = NombreCampo(cfg, Columna(f.Campo));
         using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add(solapa switch { "articulos" => "Por artículo", "alertas" => "Alertas", "resumen" => "Resumen", "maestro" => "Cambios del maestro", _ => "Cambios" });
+        var ws = wb.Worksheets.Add(solapa switch { "articulos" => "Por artículo", "listas" => "Listas de precios", "alertas" => "Alertas", "resumen" => "Resumen", "maestro" => "Cambios del maestro", _ => "Cambios" });
         switch (solapa)
         {
             case "maestro":
@@ -74,8 +74,17 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
                     }));
                 break;
             case "articulos":
-                Hoja(ws, ["Código", "Descripción", "Rubro", "Proveedor", "Valor inicial", "Valor final", "Variación %", "Cambios", "Último cambio"],
-                    (await LeerArticulosAsync(cn, f, ct)).Filas.Select(x => new object?[] { x.Codigo, x.Descripcion, x.Rubro, x.Proveedor, x.ValorInicial, x.ValorFinal, x.Pct, x.Cambios, x.UltimoCambio }));
+            case "listas":
+                var a = await LeerArticulosAsync(cn, f, solapa == "listas", ct);
+                var listas = (await LeerContextoAsync(cn, ct)).Listas;
+                string Titulo(HistorialPrecioColumnaDto c) => NombreCampo(cfg, c.Campo) + (c.Lista.Length == 0 ? "" : " · " + (listas.FirstOrDefault(x => x.Codigo == c.Lista)?.Nombre ?? c.Lista));
+                Hoja(ws, ["Código", "Descripción", "Rubro", "Proveedor", .. a.Columnas.SelectMany(c => new[] { Titulo(c) + " anterior", Titulo(c) + " nuevo", Titulo(c) + " var. %" }), "Último cambio", "Usuario"],
+                    a.Filas.Select(x => (object?[])
+                    [
+                        x.Codigo, x.Descripcion, x.Rubro, x.Proveedor,
+                        .. a.Columnas.SelectMany(c => x.Celda(c.Lista, c.Campo) is { } v ? new object?[] { v.Antes, v.Despues, v.Pct } : new object?[] { null, null, null }),
+                        x.UltimoCambio, x.Usuario
+                    ]));
                 break;
             case "alertas":
                 Hoja(ws, ["Alerta", "Código", "Descripción", "Fecha", "Valor A", "Valor B", "Variación A %", "Variación B %", "Usuario"],
@@ -195,6 +204,14 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
     private static string CondicionLista(HistorialPrecioFiltro f)
         => string.IsNullOrWhiteSpace(f.Origen) ? "h.IdLista IS NULL" : "LTRIM(RTRIM(h.IdLista)) = @Lista";
 
+    private const string FiltroArticulos = """
+        (@TextoLike = '' OR ISNULL(a.DESCRIPCION, '') COLLATE Latin1_General_CI_AI LIKE @TextoLike OR ISNULL(a.IDARTICULO, '') LIKE @TextoLike OR ISNULL(a.CODIGOBARRA, '') LIKE @TextoLike)
+          AND (@Rubro = '' OR LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = @Rubro)
+          AND (@Marca = '' OR LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = @Marca)
+          AND (@Proveedor = '' OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = @Proveedor)
+          AND (@SoloActivos = 0 OR ISNULL(a.SUSPENDIDO, 0) = 0)
+        """;
+
     /// <summary>
     /// Arma #u (artículos del alcance), #h (fotos del período más la última anterior) y #c (cambios reales del campo elegido).
     /// Las listas pueden tener un precio por unidad, por eso la secuencia se arma por artículo y unidad.
@@ -219,11 +236,7 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
             SELECT a.IDARTICULO, LTRIM(RTRIM(a.IDARTICULO)), ISNULL(a.DESCRIPCION, ''), LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))),
                    LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))), {Actual(columna)}, {(comparado is null ? "NULL" : Actual(comparado))}, a.COSTO, {Actual(columnaControl)}
             FROM dbo.V_MA_ARTICULOS a
-            WHERE (@TextoLike = '' OR ISNULL(a.DESCRIPCION, '') COLLATE Latin1_General_CI_AI LIKE @TextoLike OR ISNULL(a.IDARTICULO, '') LIKE @TextoLike OR ISNULL(a.CODIGOBARRA, '') LIKE @TextoLike)
-              AND (@Rubro = '' OR LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = @Rubro)
-              AND (@Marca = '' OR LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = @Marca)
-              AND (@Proveedor = '' OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = @Proveedor)
-              AND (@SoloActivos = 0 OR ISNULL(a.SUSPENDIDO, 0) = 0)
+            WHERE {FiltroArticulos}
               {existeLista};
             CREATE CLUSTERED INDEX IX_u ON #u (IdArticulo);
 
@@ -407,10 +420,15 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
         return new() { Filas = filas, Total = await multi.ReadSingleAsync<int>(), Pagina = Math.Max(f.Pagina, 1), TamanoPagina = f.TamanoPagina };
     }
 
-    internal static async Task<HistorialPrecioPagina<HistorialPrecioArticuloDto>> LeerArticulosAsync(SqlConnection cn, HistorialPrecioFiltro f, CancellationToken ct)
+    /// <summary>
+    /// Variación neta por artículo en el período, de todos los costos y precios a la vez: compara la última foto del período con la
+    /// última anterior (o con la primera del período si es un artículo nuevo). Con <paramref name="porLista"/> mira una sola lista;
+    /// si no, deja solo el costo del maestro y el precio de venta (@CampoVenta), sin las celdas de lista que repiten al maestro.
+    /// </summary>
+    internal static string SqlArticulos(HistorialPrecioFiltro f, bool porLista, string paginar)
     {
-        Validar(f);
-        var columna = Columna(f.Campo);
+        const string lista = "LTRIM(RTRIM(ISNULL(h.IdLista, N'')))";
+        const string unidad = "CASE WHEN h.IdLista IS NULL THEN N'' ELSE LTRIM(RTRIM(ISNULL(h.IdUnidad, N''))) END";
         var orden = f.Orden switch
         {
             HistorialPrecioOrden.VariacionAsc => "CASE WHEN Pct IS NULL THEN 1 ELSE 0 END, Pct, Descripcion",
@@ -418,23 +436,124 @@ public sealed class HistorialPreciosService(ISessionService sessions, IAppUserSe
             HistorialPrecioOrden.FechaAsc => "UltimoCambio DESC, Descripcion",
             _ => "CASE WHEN Pct IS NULL THEN 1 ELSE 0 END, Pct DESC, Descripcion"
         };
-        var sql = SqlBase(f, columna, await ColumnaControlAsync(cn, columna, ct)) + $"""
-            ;WITH o AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY IdArticulo ORDER BY FechaHora, Id) AS N1,
-                               ROW_NUMBER() OVER (PARTITION BY IdArticulo ORDER BY FechaHora DESC, Id DESC) AS N2,
-                               COUNT(*) OVER (PARTITION BY IdArticulo) AS Cant FROM #c)
-            SELECT p.IdArticulo, p.Codigo, p.Descripcion, p.Rubro, p.Proveedor, p.Anterior AS ValorInicial, u.Nuevo AS ValorFinal, p.Cant AS Cambios, u.FechaHora AS UltimoCambio,
-                   CASE WHEN p.Anterior > 0 THEN (CAST(u.Nuevo AS float) / CAST(p.Anterior AS float) - 1) * 100 END AS Pct
-            INTO #r FROM o p INNER JOIN o u ON u.IdArticulo = p.IdArticulo AND u.N2 = 1 WHERE p.N1 = 1;
+        var columnas = string.Join(" UNION ALL ", new[] { "COSTO", "PRECIO1", "PRECIO2", "PRECIO3", "PRECIO4", "PRECIO5", "PRECIO6", "PRECIO7", "PRECIO8" }
+            .Select(c => $"SELECT '{c}', a.{c}, d.{c}"));
+        var sinRepetidos = porLista ? "" : """
+            DELETE l FROM #d l INNER JOIN #d m ON m.IdArticulo = l.IdArticulo AND m.Lista = N'' AND m.Campo = l.Campo
+                AND ABS(m.Antes - l.Antes) < 0.005 AND ABS(m.Despues - l.Despues) < 0.005
+            WHERE l.Lista <> N'';
+            DELETE FROM #d WHERE Campo <> @CampoVenta AND NOT (Campo = 'COSTO' AND Lista = N'');
+            """;
+        var unaLista = porLista ? """
+            SELECT TOP (1) @Elegida = Lista FROM #l ORDER BY CASE WHEN Lista = @ListaElegida THEN 0 ELSE 1 END, Articulos DESC, Lista;
+            DELETE FROM #d WHERE Lista <> @Elegida;
+            """ : "";
+        return $"""
+            SET NOCOUNT ON;
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+            CREATE TABLE #u (IdArticulo nvarchar(25) COLLATE DATABASE_DEFAULT NOT NULL, Codigo nvarchar(25) COLLATE DATABASE_DEFAULT NOT NULL,
+                Descripcion nvarchar(250) COLLATE DATABASE_DEFAULT NOT NULL, Rubro nvarchar(50) COLLATE DATABASE_DEFAULT NOT NULL,
+                Proveedor nvarchar(50) COLLATE DATABASE_DEFAULT NOT NULL);
+            INSERT INTO #u (IdArticulo, Codigo, Descripcion, Rubro, Proveedor)
+            SELECT a.IDARTICULO, LTRIM(RTRIM(a.IDARTICULO)), ISNULL(a.DESCRIPCION, ''), LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))), LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, '')))
+            FROM dbo.V_MA_ARTICULOS a
+            WHERE {FiltroArticulos};
+            CREATE CLUSTERED INDEX IX_u ON #u (IdArticulo);
+
+            SELECT h.Id, h.IdArticulo, {lista} AS Lista, {unidad} AS Unidad,
+                   ROW_NUMBER() OVER (PARTITION BY h.IdArticulo, {lista}, {unidad} ORDER BY h.FechaHora, h.Id) AS N1,
+                   ROW_NUMBER() OVER (PARTITION BY h.IdArticulo, {lista}, {unidad} ORDER BY h.FechaHora DESC, h.Id DESC) AS N2
+            INTO #p
+            FROM dbo.V_MV_PreciosHis h
+            INNER JOIN #u u ON u.IdArticulo = h.IdArticulo
+            WHERE h.FechaHora >= @Desde AND h.FechaHora < @HastaExcl{(porLista ? " AND h.IdLista IS NOT NULL" : "")};
+
+            SELECT p.IdArticulo, p.Lista, p.Unidad, p.Id AS IdIni, u.Id AS IdFin INTO #k
+            FROM #p p INNER JOIN #p u ON u.IdArticulo = p.IdArticulo AND u.Lista = p.Lista AND u.Unidad = p.Unidad AND u.N2 = 1
+            WHERE p.N1 = 1;
+
+            SELECT h.IdArticulo, {lista} AS Lista, {unidad} AS Unidad, MAX(h.FechaHora) AS FechaHora INTO #f
+            FROM dbo.V_MV_PreciosHis h
+            WHERE h.FechaHora < @Desde AND h.IdArticulo IN (SELECT IdArticulo FROM #p)
+            GROUP BY h.IdArticulo, {lista}, {unidad};
+            SELECT f.IdArticulo, f.Lista, f.Unidad, MAX(h.Id) AS Id INTO #b
+            FROM #f f
+            INNER JOIN dbo.V_MV_PreciosHis h ON h.IdArticulo = f.IdArticulo AND h.FechaHora = f.FechaHora AND {lista} = f.Lista AND {unidad} = f.Unidad
+            GROUP BY f.IdArticulo, f.Lista, f.Unidad;
+            UPDATE k SET IdIni = b.Id FROM #k k INNER JOIN #b b ON b.IdArticulo = k.IdArticulo AND b.Lista = k.Lista AND b.Unidad = k.Unidad;
+
+            SELECT k.IdArticulo, k.Lista, k.Unidad, v.Campo, ISNULL(v.Antes, 0) AS Antes, ISNULL(v.Despues, 0) AS Despues,
+                   CASE WHEN v.Antes > 0 AND LTRIM(RTRIM(ISNULL(a.Moneda, ''))) = LTRIM(RTRIM(ISNULL(d.Moneda, '')))
+                        THEN (CAST(ISNULL(v.Despues, 0) AS float) / CAST(v.Antes AS float) - 1) * 100 END AS Pct,
+                   d.FechaHora, LTRIM(RTRIM(ISNULL(d.Usuario, N''))) AS Usuario
+            INTO #d
+            FROM #k k
+            INNER JOIN dbo.V_MV_PreciosHis a ON a.Id = k.IdIni
+            INNER JOIN dbo.V_MV_PreciosHis d ON d.Id = k.IdFin
+            CROSS APPLY ({columnas}) v (Campo, Antes, Despues)
+            WHERE ABS(ISNULL(v.Despues, 0) - ISNULL(v.Antes, 0)) >= 0.005;
+            CREATE CLUSTERED INDEX IX_d ON #d (IdArticulo, Lista, Campo);
+
+            -- Con precios por unidad queda la unidad del cambio más reciente.
+            DELETE d FROM #d d WHERE EXISTS (SELECT 1 FROM #d x WHERE x.IdArticulo = d.IdArticulo AND x.Lista = d.Lista AND x.Campo = d.Campo AND x.Unidad <> d.Unidad
+                AND (x.FechaHora > d.FechaHora OR (x.FechaHora = d.FechaHora AND x.Unidad < d.Unidad)));
+            {sinRepetidos}
+            DELETE FROM #d
+            WHERE (@UsuarioLike <> '' AND Usuario NOT LIKE @UsuarioLike)
+               OR (@Sentido = 'SUBE' AND Despues <= Antes)
+               OR (@Sentido = 'BAJA' AND Despues >= Antes)
+               OR (@VarMin > 0 AND (Pct IS NULL OR ABS(Pct) < @VarMin));
+
+            SELECT Lista, COUNT(DISTINCT IdArticulo) AS Articulos,
+                   COUNT(DISTINCT CASE WHEN Despues > Antes THEN IdArticulo END) AS Aumentos,
+                   COUNT(DISTINCT CASE WHEN Despues < Antes THEN IdArticulo END) AS Bajas
+            INTO #l FROM #d GROUP BY Lista;
+            DECLARE @Elegida nvarchar(50);
+            SET @Elegida = N'';
+            {unaLista}
+            SELECT Lista, Articulos, Aumentos, Bajas FROM #l ORDER BY Lista;
+            SELECT @Elegida;
+            SELECT DISTINCT Lista, Campo FROM #d;
+
+            SELECT u.IdArticulo, u.Codigo, u.Descripcion, u.Rubro, u.Proveedor, g.UltimoCambio, g.Usuario, ISNULL(g.PctCosto, g.PctMax) AS Pct
+            INTO #r
+            FROM (SELECT IdArticulo, MAX(FechaHora) AS UltimoCambio, MAX(Usuario) AS Usuario,
+                         MAX(CASE WHEN Campo = 'COSTO' THEN Pct END) AS PctCosto, MAX(Pct) AS PctMax
+                  FROM #d GROUP BY IdArticulo) g
+            INNER JOIN #u u ON u.IdArticulo = g.IdArticulo;
             ;WITH Pagina AS (SELECT r.*, ROW_NUMBER() OVER (ORDER BY {orden}) AS Fila FROM #r r)
-            SELECT p.IdArticulo, p.Codigo, p.Descripcion, p.ValorInicial, p.ValorFinal, p.Cambios, p.UltimoCambio, p.Pct,
-                   ISNULL((SELECT TOP (1) x.Descripcion FROM dbo.v_ta_rubros x WHERE LTRIM(RTRIM(x.IdRubro)) = p.Rubro), p.Rubro) AS Rubro,
-                   ISNULL((SELECT TOP (1) x.RAZON_SOCIAL FROM dbo.vt_proveedores x WHERE LTRIM(RTRIM(x.CODIGO)) = p.Proveedor), p.Proveedor) AS Proveedor
-            FROM Pagina p {SqlServerCompatibilidad.Paginar(cn.ServerVersion, "p.Fila")};
+            SELECT IdArticulo, Fila INTO #q FROM Pagina {paginar};
+
+            SELECT r.IdArticulo, r.Codigo, r.Descripcion, r.UltimoCambio, r.Usuario,
+                   ISNULL((SELECT TOP (1) x.Descripcion FROM dbo.v_ta_rubros x WHERE LTRIM(RTRIM(x.IdRubro)) = r.Rubro), r.Rubro) AS Rubro,
+                   ISNULL((SELECT TOP (1) x.RAZON_SOCIAL FROM dbo.vt_proveedores x WHERE LTRIM(RTRIM(x.CODIGO)) = r.Proveedor), r.Proveedor) AS Proveedor
+            FROM #q q INNER JOIN #r r ON r.IdArticulo = q.IdArticulo ORDER BY q.Fila;
+            SELECT d.IdArticulo, d.Lista, d.Campo, d.Antes, d.Despues, d.Pct FROM #d d INNER JOIN #q q ON q.IdArticulo = d.IdArticulo;
             SELECT COUNT(*) FROM #r;
             """;
-        await using var multi = await cn.QueryMultipleAsync(new CommandDefinition(sql, Parametros(f), commandTimeout: Timeout, cancellationToken: ct));
+    }
+
+    internal static async Task<HistorialPrecioArticulosPagina> LeerArticulosAsync(SqlConnection cn, HistorialPrecioFiltro f, bool porLista, CancellationToken ct)
+    {
+        Validar(f);
+        var p = Parametros(f);
+        p.Add("ListaElegida", (f.ListaElegida ?? string.Empty).Trim());
+        p.Add("CampoVenta", $"PRECIO{(await CargaComprobantesConfigPrecios.LeerAsync(cn, ct)).ClaseVenta}");
+        var sql = SqlArticulos(f, porLista, SqlServerCompatibilidad.Paginar(cn.ServerVersion, "Fila"));
+        await using var multi = await cn.QueryMultipleAsync(new CommandDefinition(sql, p, commandTimeout: Timeout, cancellationToken: ct));
+        var listas = (await multi.ReadAsync<HistorialPrecioListaDto>()).ToList();
+        var elegida = await multi.ReadSingleAsync<string>();
+        var columnas = (await multi.ReadAsync<HistorialPrecioColumnaDto>())
+            .OrderBy(x => x.Campo != "COSTO").ThenBy(x => x.Lista.Length > 0).ThenBy(x => x.Campo, StringComparer.Ordinal).ThenBy(x => x.Lista, StringComparer.Ordinal).ToList();
         var filas = (await multi.ReadAsync<HistorialPrecioArticuloDto>()).ToList();
-        return new() { Filas = filas, Total = await multi.ReadSingleAsync<int>(), Pagina = Math.Max(f.Pagina, 1), TamanoPagina = f.TamanoPagina };
+        var porArticulo = filas.ToDictionary(x => x.IdArticulo);
+        foreach (var celda in await multi.ReadAsync<HistorialPrecioCeldaDto>())
+            if (porArticulo.TryGetValue(celda.IdArticulo, out var fila)) fila.Celdas.Add(celda);
+        return new()
+        {
+            Filas = filas, Columnas = columnas, Listas = porLista ? listas : [], ListaElegida = elegida,
+            Total = await multi.ReadSingleAsync<int>(), Pagina = Math.Max(f.Pagina, 1), TamanoPagina = f.TamanoPagina
+        };
     }
 
     internal static async Task<HistorialPrecioPagina<HistorialPrecioAlertaDto>> LeerAlertasAsync(SqlConnection cn, HistorialPrecioFiltro f, CancellationToken ct)
