@@ -155,8 +155,27 @@ public sealed class CajaMovimientoFiltro
     public string Texto { get; set; } = "";
     public string Caja { get; set; } = "";
     public string Unidad { get; set; } = "";
+    /// <summary>Grupo de medio de pago (<see cref="CajaMedioGrupo"/>); vacío = todos.</summary>
+    public string Medio { get; set; } = "";
+    /// <summary>true = solo lo cargado en Movimientos de caja y bancos (EQU_CYB_*); false = todos los comprobantes con medios de pago.</summary>
+    public bool SoloCajaYBancos { get; set; }
     public int Pagina { get; set; } = 1;
     public int TamanoPagina { get; set; } = 50;
+}
+
+/// <summary>Agrupación de las cuentas de medios de pago para el listado y las tarjetas (por MEDIODEPAGO / TipoVista de MA_CUENTAS).</summary>
+public sealed record CajaMedioGrupo(string Clave, string Nombre, string Icono);
+
+/// <summary>Ingresos (debe) y egresos (haber) de un grupo de medios en el período filtrado.</summary>
+public sealed class CajaMedioResumen
+{
+    public string Clave { get; set; } = "";
+    public string Nombre { get; set; } = "";
+    public string Icono { get; set; } = "";
+    public decimal Ingresos { get; set; }
+    public decimal Egresos { get; set; }
+    public int Comprobantes { get; set; }
+    public decimal Neto => Ingresos - Egresos;
 }
 
 public sealed class CajaMovimientoResumen
@@ -172,6 +191,12 @@ public sealed class CajaMovimientoResumen
     public string Letra { get; set; } = "";
     public string Detalle { get; set; } = "";
     public decimal Total { get; set; }
+    /// <summary>Entradas a cuentas de medios de pago (del medio filtrado, si hay filtro).</summary>
+    public decimal Ingresos { get; set; }
+    /// <summary>Salidas de cuentas de medios de pago (del medio filtrado, si hay filtro).</summary>
+    public decimal Egresos { get; set; }
+    /// <summary>Claves de los grupos de medios que mueve el comprobante, separadas por espacio.</summary>
+    public string MediosClaves { get; set; } = "";
     public string Caja { get; set; } = "";
     public string Unidad { get; set; } = "";
     public string Usuario { get; set; } = "";
@@ -182,6 +207,8 @@ public sealed class CajaMovimientoResumen
 public sealed class CajaMovimientoPagina
 {
     public IReadOnlyList<CajaMovimientoResumen> Filas { get; set; } = [];
+    /// <summary>Totales por grupo de medio del período (con los filtros de período, unidad, caja y origen; sin el de medio ni el texto).</summary>
+    public IReadOnlyList<CajaMedioResumen> Medios { get; set; } = [];
     public int Total { get; set; }
     public int Pagina { get; set; } = 1;
     public int TamanoPagina { get; set; } = 50;

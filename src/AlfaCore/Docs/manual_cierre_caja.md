@@ -8,7 +8,7 @@ Resumen del período elegido en el buscador de la barra superior: el **Flujo dia
 
 ## Movimientos de caja y bancos
 
-En **Caja y Bancos > Movimientos** se cargan los movimientos que no salen de una factura, cobranza u orden de pago: es la misma opción que **Movimientos de Caja y Banco** del Alfa Gestión y graba igual, así que lo cargado acá se ve en los informes y consultas de siempre. La lista muestra los movimientos del período elegido en el buscador de la barra superior (también se filtra por caja, unidad de negocio, número, concepto, cuenta, cheque o importe); tocá uno para verlo con su asiento.
+En **Caja y Bancos > Movimientos** se cargan los movimientos que no salen de una factura, cobranza u orden de pago: es la misma opción que **Movimientos de Caja y Banco** del Alfa Gestión y graba igual, así que lo cargado acá se ve en los informes y consultas de siempre. La lista muestra todos los comprobantes del período que movieron medios de pago (cobranzas, pagos, ventas de contado y los cargados acá), con los medios que usó cada uno y lo que entró y salió. Arriba hay una tarjeta por medio de pago (efectivo, bancos, cheques de terceros, tarjetas y, si hubo, documentos, retenciones y otros) con lo que entró, lo que salió y el neto del período: tocá una para ver solo ese medio y otra vez para volver a todos. En el buscador de la barra superior se filtra por período, medio de pago, caja, unidad de negocio, número, concepto, cuenta, cheque o importe, y en **Comprobantes** se elige ver solo los cargados en Caja y Bancos. Tocá un movimiento para verlo con su asiento; solo los cargados acá se pueden anular.
 
 ### Cargar un movimiento
 

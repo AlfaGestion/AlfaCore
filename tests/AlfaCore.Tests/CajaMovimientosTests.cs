@@ -118,6 +118,25 @@ public sealed class CajaMovimientosCalculoTests
         Assert.False(CajaMovimientosCalculo.UsaCartera(CajaOperacion.EgresoCaja, Efectivo));
     }
 
+    [Theory]
+    [InlineData("EF", "", "EF")]
+    [InlineData("ch", "", "CH")]
+    [InlineData("CH", "BC", "BC")]      // cheques propios diferidos: cuenta bancaria
+    [InlineData("DB", "BC", "BC")]
+    [InlineData("", "BC", "BC")]
+    [InlineData("TJ", "", "TJ")]
+    [InlineData("DC", "", "DC")]
+    [InlineData("RB", "", "RT")]
+    [InlineData("RI", "", "RT")]
+    [InlineData("MP", "", "OT")]
+    [InlineData("", "", "")]
+    [InlineData(null, null, "")]
+    public void GrupoDeMedioDePago(string? medio, string? vista, string esperado)
+    {
+        Assert.Equal(esperado, CajaMovimientosCalculo.GrupoMedio(medio, vista));
+        Assert.True(esperado.Length == 0 || CajaMovimientosCalculo.GruposMedio.Any(g => g.Clave == esperado));
+    }
+
     [Fact]
     public void ProximoChequeDeLaChequera()
     {
@@ -208,7 +227,14 @@ public sealed class CajaMovimientosSqlTests
             Assert.Equal([("D", efectivo.Codigo), ("H", gasto.Codigo)], vista.Lineas.Select(l => (l.Dh, l.Cuenta)));
             Assert.Equal(123.45m, vista.Total);
             Assert.Equal(ctx.Operaciones.Single(o => o.Operacion == CajaOperacion.IngresoCaja).Tc, ing.Tc);
-            Assert.Contains((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45" })).Filas, f => f.Comprobante == ing.Comprobante);
+            var porImporte = await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45" });
+            var fila = Assert.Single(porImporte.Filas, f => f.Comprobante == ing.Comprobante);
+            Assert.Equal((123.45m, 0m, "EF"), (fila.Ingresos, fila.Egresos, fila.MediosClaves));
+            Assert.Contains(porImporte.Medios, t => t.Clave == "EF" && t.Ingresos >= 123.45m);
+            Assert.Contains((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medio = "EF", SoloCajaYBancos = true })).Filas,
+                f => f.Comprobante == ing.Comprobante);
+            Assert.DoesNotContain((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medio = "BC" })).Filas,
+                f => f.Comprobante == ing.Comprobante);
 
             // 2. Entra un cheque de terceros: queda en la cartera.
             var numero = (DateTime.Now.Ticks % 90000000 + 10000000).ToString();
@@ -250,6 +276,8 @@ public sealed class CajaMovimientosSqlTests
             // 5. Egreso de banco.
             var egr = await Grabar(Borrador(CajaOperacion.EgresoBanco, new CajaMovimientoRenglon { Medio = banco.Codigo, Imputacion = gasto.Codigo, Importe = 9.99m }));
             Assert.Equal([("D", gasto.Codigo), ("H", banco.Codigo)], (await service.VerAsync(egr.Clave!)).Lineas.Select(l => (l.Dh, l.Cuenta)));
+            var bancos = await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Medio = "BC" });
+            Assert.Equal((0m, 9.99m), bancos.Filas.Where(f => f.Comprobante == egr.Comprobante).Select(f => (f.Ingresos, f.Egresos)).Single());
 
             // Anular en orden inverso: el depósito devuelve el cheque a la cartera y después se puede anular su ingreso.
             await Anular(egr); await Anular(emi); await Anular(dep);

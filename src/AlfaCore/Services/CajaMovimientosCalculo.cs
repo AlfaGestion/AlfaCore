@@ -15,6 +15,35 @@ internal static class CajaMovimientosCalculo
 
     internal static IReadOnlyList<CajaOperacion> Operaciones { get; } = Enum.GetValues<CajaOperacion>();
 
+    /// <summary>Grupos de medios de pago del listado, en el orden de las tarjetas.</summary>
+    internal static IReadOnlyList<CajaMedioGrupo> GruposMedio { get; } =
+    [
+        new("EF", "Efectivo", "bi-cash-stack"),
+        new("BC", "Bancos", "bi-bank"),
+        new("CH", "Cheques de terceros", "bi-wallet2"),
+        new("TJ", "Tarjetas", "bi-credit-card"),
+        new("DC", "Documentos", "bi-file-earmark-text"),
+        new("RT", "Retenciones", "bi-percent"),
+        new("OT", "Otros medios", "bi-three-dots")
+    ];
+
+    /// <summary>Grupo de una cuenta: las de TipoVista BC son bancos; retenciones = medios que empiezan con R; vacío = no es medio de pago.</summary>
+    internal static string GrupoMedio(string? medioDePago, string? tipoVista)
+    {
+        var medio = (medioDePago ?? "").Trim().ToUpperInvariant();
+        if ((tipoVista ?? "").Trim().Equals("BC", StringComparison.OrdinalIgnoreCase)) return "BC";
+        if (medio is "EF" or "CH" or "TJ" or "DC") return medio;
+        if (medio.StartsWith('R')) return "RT";
+        return medio.Length > 0 ? "OT" : "";
+    }
+
+    /// <summary>La misma regla que <see cref="GrupoMedio"/>, en SQL, para el alias de MA_CUENTAS indicado.</summary>
+    internal static string GrupoMedioSql(string m) =>
+        $"(CASE WHEN LTRIM(RTRIM(ISNULL({m}.TipoVista,''))) = 'BC' THEN 'BC' " +
+        $"WHEN UPPER(LTRIM(RTRIM(ISNULL({m}.MedioDePago,'')))) IN ('EF','CH','TJ','DC') THEN UPPER(LTRIM(RTRIM({m}.MedioDePago))) " +
+        $"WHEN UPPER(LTRIM(RTRIM(ISNULL({m}.MedioDePago,'')))) LIKE 'R%' THEN 'RT' " +
+        $"WHEN LTRIM(RTRIM(ISNULL({m}.MedioDePago,''))) <> '' THEN 'OT' ELSE '' END)";
+
     internal static string ClaveConfiguracion(CajaOperacion op) => op switch
     {
         CajaOperacion.IngresoCaja => "EQU_CYB_DebitoCaja",

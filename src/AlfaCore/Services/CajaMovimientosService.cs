@@ -506,30 +506,42 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
         var c = await LeerContextoAsync(cn, null, ct);
         var tcs = c.TcsCyb;
         var tam = Math.Clamp(f.TamanoPagina, 10, 200);
-        if (tcs.Count == 0) return new CajaMovimientoPagina { TamanoPagina = tam };
+        if (f.SoloCajaYBancos && tcs.Count == 0) return new CajaMovimientoPagina { TamanoPagina = tam };
         var desde = (f.Desde ?? new DateTime(1900, 1, 1)).Date; var hasta = (f.Hasta ?? new DateTime(2100, 12, 31)).Date;
         if (hasta < desde) throw Regla("La fecha hasta es anterior a la fecha desde.");
+        var medio = (f.Medio ?? "").Trim().ToUpperInvariant();
+        if (medio.Length > 0 && CajaMovimientosCalculo.GruposMedio.All(g => g.Clave != medio)) throw Regla("El medio de pago elegido no existe.");
         var texto = (f.Texto ?? "").Trim();
         var like = texto.Length == 0 ? "" : "%" + texto.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
         decimal? importe = decimal.TryParse(texto.Replace(".", "").Replace(',', '.'), NumberStyles.Number, Inv, out var imp) && texto.Any(char.IsDigit) ? imp : null;
         var args = new
         {
-            Tcs = tcs, Desde = desde, Hasta = hasta, Like = like, Importe = importe, Caja = (f.Caja ?? "").Trim(), Unidad = (f.Unidad ?? "").Trim(),
-            Desplazar = (Math.Max(f.Pagina, 1) - 1) * tam, Tam = tam
+            Tcs = tcs, SoloCyb = f.SoloCajaYBancos, Desde = desde, Hasta = hasta, Like = like, Importe = importe, Caja = (f.Caja ?? "").Trim(),
+            Unidad = (f.Unidad ?? "").Trim(), Medio = medio, Desplazar = (Math.Max(f.Pagina, 1) - 1) * tam, Tam = tam
         };
-        const string Base = """
+        var g = CajaMovimientosCalculo.GrupoMedioSql("m");
+        // Renglones de medios de pago (del medio filtrado, si hay filtro). Sin asientos de cierre ni de apertura de ejercicio.
+        var esMedio = $"{g} <> '' AND (@Medio = '' OR {g} = @Medio)";
+        var donde = """
+            WHERE a.FECHA >= @Desde AND a.FECHA < DATEADD(day, 1, @Hasta)
+              AND ISNULL(a.EsCierre, 0) = 0 AND ISNULL(a.ES_SALDO_APERTURA, 0) = 0
+              AND (@SoloCyb = 0 OR (LTRIM(RTRIM(a.TC)) IN @Tcs AND LTRIM(RTRIM(a.LETRA)) = 'X'))
+              AND (@Unidad = '' OR LTRIM(RTRIM(ISNULL(a.UNEGOCIO,''))) = @Unidad)
+            """;
+        var baseSql = $"""
             FROM dbo.MV_ASIENTOS a
             LEFT JOIN dbo.MA_CUENTAS m ON m.CODIGO = a.CUENTA
-            WHERE a.FECHA >= @Desde AND a.FECHA < DATEADD(day, 1, @Hasta) AND LTRIM(RTRIM(a.TC)) IN @Tcs AND LTRIM(RTRIM(a.LETRA)) = 'X'
-              AND (@Unidad = '' OR LTRIM(RTRIM(ISNULL(a.UNEGOCIO,''))) = @Unidad)
+            {donde}
             GROUP BY a.PERIODO, a.MES_OPERATIVO, a.[NUMERO ASIENTO], a.TIPO_REG, LTRIM(RTRIM(a.TC)), LTRIM(RTRIM(a.SUCURSAL)), LTRIM(RTRIM(a.NUMERO)), LTRIM(RTRIM(a.LETRA))
-            HAVING (@Caja = '' OR MAX(CASE WHEN LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja THEN 1 ELSE 0 END) = 1)
+            HAVING SUM(CASE WHEN {esMedio} THEN 1 ELSE 0 END) > 0
+               AND (@Caja = '' OR MAX(CASE WHEN LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja THEN 1 ELSE 0 END) = 1)
                AND (@Like = '' OR MAX(CASE WHEN CONVERT(nvarchar(200), a.DETALLE) LIKE @Like OR a.CUENTA LIKE @Like OR CONVERT(nvarchar(200), m.DESCRIPCION) LIKE @Like
                         OR a.USUARIO_LOGEADO LIKE @Like OR a.NroComprobanteBancario LIKE @Like OR a.NUMERO LIKE @Like
                         OR LTRIM(RTRIM(a.TC)) + ' ' + LTRIM(RTRIM(a.SUCURSAL)) + '-' + LTRIM(RTRIM(a.NUMERO)) LIKE @Like
                         OR (@Importe IS NOT NULL AND a.IMPORTE = @Importe) THEN 1 ELSE 0 END) = 1)
             """;
-        var total = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) FROM (SELECT 1 x {Base}) q;", args, commandTimeout: 120, cancellationToken: ct));
+        var medios = string.Join(" + ", CajaMovimientosCalculo.GruposMedio.Select(x => $"CASE WHEN MAX(CASE WHEN {g} = '{x.Clave}' THEN 1 ELSE 0 END) = 1 THEN '{x.Clave} ' ELSE '' END"));
+        var total = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) FROM (SELECT 1 x {baseSql}) q;", args, commandTimeout: 120, cancellationToken: ct));
         var filas = (await cn.QueryAsync<CajaMovimientoResumen>(new CommandDefinition($"""
             SELECT * FROM (
                 SELECT ROW_NUMBER() OVER (ORDER BY MIN(a.FECHA) DESC, MAX(a.FechaHora_Grabacion) DESC, a.[NUMERO ASIENTO] DESC) Fila,
@@ -538,12 +550,35 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
                        ISNULL(MAX(CASE WHEN RIGHT(RTRIM(CONVERT(nvarchar(200), a.DETALLE)), 1) <> '.' THEN LEFT(LTRIM(RTRIM(CONVERT(nvarchar(200), a.DETALLE))), 120) END),
                               MAX(LEFT(LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(200), a.DETALLE),''))), 120))) Detalle,
                        SUM(CASE WHEN a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Total,
+                       SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Ingresos,
+                       SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'H' THEN a.IMPORTE ELSE 0 END) Egresos,
+                       {medios} MediosClaves,
                        MAX(LTRIM(RTRIM(ISNULL(a.IdCajas,'')))) Caja, MAX(LTRIM(RTRIM(ISNULL(a.UNEGOCIO,'')))) Unidad, MAX(LTRIM(RTRIM(ISNULL(a.USUARIO_LOGEADO,'')))) Usuario
-                {Base}
+                {baseSql}
             ) q WHERE q.Fila > @Desplazar AND q.Fila <= @Desplazar + @Tam ORDER BY q.Fila;
             """, args, commandTimeout: 120, cancellationToken: ct))).ToList();
-        foreach (var x in filas) x.Detalle = x.Detalle.TrimEnd('.');
-        return new CajaMovimientoPagina { Filas = filas, Total = total, Pagina = Math.Max(f.Pagina, 1), TamanoPagina = tam };
+        foreach (var x in filas) { x.Detalle = x.Detalle.TrimEnd('.'); x.MediosClaves = x.MediosClaves.Trim(); }
+
+        // Tarjetas: totales por grupo de medio, a nivel renglón (la caja filtra el renglón del medio).
+        var resumen = (await cn.QueryAsync<CajaMedioResumen>(new CommandDefinition($"""
+            SELECT {g} Clave,
+                   SUM(CASE WHEN a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Ingresos,
+                   SUM(CASE WHEN a.[DEBE-HABER] = 'H' THEN a.IMPORTE ELSE 0 END) Egresos,
+                   COUNT(DISTINCT LTRIM(RTRIM(a.TC)) + '|' + LTRIM(RTRIM(a.SUCURSAL)) + '|' + LTRIM(RTRIM(a.NUMERO)) + '|' + LTRIM(RTRIM(a.LETRA))) Comprobantes
+            FROM dbo.MV_ASIENTOS a
+            LEFT JOIN dbo.MA_CUENTAS m ON m.CODIGO = a.CUENTA
+            {donde}
+              AND {g} <> '' AND (@Caja = '' OR LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja)
+            GROUP BY {g};
+            """, args, commandTimeout: 120, cancellationToken: ct))).ToDictionary(x => x.Clave);
+        var tarjetas = CajaMovimientosCalculo.GruposMedio
+            .Select(x => resumen.TryGetValue(x.Clave, out var r)
+                ? new CajaMedioResumen { Clave = x.Clave, Nombre = x.Nombre, Icono = x.Icono, Ingresos = r.Ingresos, Egresos = r.Egresos, Comprobantes = r.Comprobantes }
+                : new CajaMedioResumen { Clave = x.Clave, Nombre = x.Nombre, Icono = x.Icono })
+            // Siempre las principales; las demás solo si tuvieron movimiento.
+            .Where(x => x.Comprobantes > 0 || x.Clave is "EF" or "BC" or "CH" or "TJ")
+            .ToList();
+        return new CajaMovimientoPagina { Filas = filas, Medios = tarjetas, Total = total, Pagina = Math.Max(f.Pagina, 1), TamanoPagina = tam };
     }, ct);
 
     private sealed class LineaSql

@@ -21,30 +21,53 @@
     }
     else if (_modo == Modo.Lista)
     {
-        @* Browse: movimientos de caja y bancos (asientos de los comprobantes EQU_CYB_*). Filtros en el Smart Search, paginador en el Context Toolbar. *@
+        @* Browse: comprobantes que mueven cuentas de medios de pago (o solo los cargados acá). Tarjetas por medio arriba;
+           filtros en el Smart Search, paginador en el Context Toolbar. *@
         @if (_lista is null) { <AlfaEmptyState Loading="true" Title="Buscando movimientos…" /> }
-        else if (_lista.Filas.Count == 0)
-        {
-            <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay movimientos de caja y bancos con esos filtros"
-                Message="Cambiá el período o los filtros, o cargá uno con «Nuevo movimiento»." />
-        }
         else
         {
+            @if (_lista.Medios.Count > 0)
+            {
+                <section class="cajamov-medios" aria-label="Totales por medio de pago">
+                    @foreach (var t in _lista.Medios)
+                    {
+                        <button type="button" class="cajamov-medio @(_filtroAplicado.Medio == t.Clave ? "is-active" : null)" disabled="@_busy"
+                                aria-pressed="@(_filtroAplicado.Medio == t.Clave)" title="@(_filtroAplicado.Medio == t.Clave ? "Ver todos los medios" : $"Ver solo {t.Nombre.ToLowerInvariant()}")"
+                                @onclick="() => ElegirMedioAsync(t.Clave)">
+                            <span class="cajamov-medio__titulo"><i class="bi @t.Icono" aria-hidden="true"></i> @t.Nombre</span>
+                            <strong class="cajamov-medio__neto @(t.Neto < 0 ? "is-negativo" : null)">@Money(t.Neto)</strong>
+                            <span class="cajamov-medio__detalle">
+                                <span><i class="bi bi-arrow-down-short" aria-hidden="true"></i> @Money(t.Ingresos)</span>
+                                <span><i class="bi bi-arrow-up-short" aria-hidden="true"></i> @Money(t.Egresos)</span>
+                            </span>
+                            <small>@(t.Comprobantes == 1 ? "1 comprobante" : $"{t.Comprobantes} comprobantes")</small>
+                        </button>
+                    }
+                </section>
+            }
+            @if (_lista.Filas.Count == 0)
+            {
+                <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay movimientos de medios de pago con esos filtros"
+                    Message="Cambiá el período o los filtros, o cargá uno con «Nuevo movimiento»." />
+            }
+            else
+            {
             <div class="table-wrap cajamov-lista">
                 <table class="data-table" data-sticky-list-header>
                     <thead>
-                        <tr><th>Fecha</th><th>Comprobante</th><th>Asiento</th><th>Concepto</th><th>Caja</th><th class="num">Importe</th><th>Usuario</th></tr>
+                        <tr><th>Fecha</th><th>Comprobante</th><th>Concepto</th><th>Medios</th><th>Caja</th><th class="num">Ingresos</th><th class="num">Egresos</th><th>Usuario</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var m in _lista.Filas)
                         {
                             <tr class="is-clickable" tabindex="0" title="Ver el movimiento" @onclick="() => VerAsync(m.Clave)" @onkeydown="e => FilaKeyDown(e, m)">
                                 <td>@m.Fecha.ToString("dd/MM/yyyy")</td>
-                                <td class="cajamov-nro">@m.Tc @m.Comprobante</td>
-                                <td class="cajamov-nro">@m.Clave.Texto</td>
+                                <td class="cajamov-nro" title="@($"Asiento {m.Clave.Texto}")">@m.Tc @m.Comprobante</td>
                                 <td class="cajamov-obs" title="@m.Detalle">@m.Detalle</td>
+                                <td class="cajamov-chips">@foreach (var g in GruposDe(m)) { <span class="cajamov-chip" title="@g.Nombre"><i class="bi @g.Icono" aria-hidden="true"></i> @g.Nombre</span> }</td>
                                 <td>@NombreCaja(m.Caja)</td>
-                                <td class="num">@Money(m.Total)</td>
+                                <td class="num">@(m.Ingresos != 0 ? Money(m.Ingresos) : "")</td>
+                                <td class="num">@(m.Egresos != 0 ? Money(m.Egresos) : "")</td>
                                 <td>@m.Usuario</td>
                             </tr>
                         }
@@ -52,6 +75,7 @@
                 </table>
             </div>
             <div class="cajamov-lista-pie">@_lista.Total movimientos · página @_lista.Pagina de @_lista.TotalPaginas</div>
+            }
         }
     }
     else if (_modo == Modo.Ver && _detalle is { } d)
@@ -307,8 +331,16 @@
     }
     private static CajaMovimientoFiltro Copiar(CajaMovimientoFiltro f) => new()
     {
-        Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Pagina = f.Pagina, TamanoPagina = f.TamanoPagina
+        Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Medio = f.Medio, SoloCajaYBancos = f.SoloCajaYBancos,
+        Pagina = f.Pagina, TamanoPagina = f.TamanoPagina
     };
+    private string OrigenValor => _filtro.SoloCajaYBancos ? "cyb" : "";
+    private void OrigenChanged(string? v) => CambiarFiltro(() => _filtro.SoloCajaYBancos = v == "cyb");
+    private static readonly IReadOnlyList<AlfaSelectOption> OrigenOpciones =
+    [
+        new("", "Todos (cobranzas, pagos, ventas…)"),
+        new("cyb", "Solo cargados en Caja y Bancos")
+    ];
 
     // ---------------------------------------------------------------- Lista
 
@@ -335,6 +367,8 @@
             case "caja": _filtro.Caja = ""; break;
             case "unidad": _filtro.Unidad = ""; break;
             case "texto": _filtro.Texto = ""; break;
+            case "medio": _filtro.Medio = ""; break;
+            case "origen": _filtro.SoloCajaYBancos = false; break;
         }
         return BuscarAsync();
     }
@@ -344,8 +378,24 @@
         var chips = new List<(string, string)> { ("periodo", GestionRangosFecha.Etiqueta(f.Desde, f.Hasta)) };
         if (f.Caja.Length > 0) chips.Add(("caja", $"Caja: {NombreCaja(f.Caja)}"));
         if (f.Unidad.Length > 0) chips.Add(("unidad", $"Unidad: {f.Unidad}"));
+        if (f.Medio.Length > 0) chips.Add(("medio", NombreGrupo(f.Medio)));
+        if (f.SoloCajaYBancos) chips.Add(("origen", "Solo cargados en Caja y Bancos"));
         if (f.Texto.Length > 0) chips.Add(("texto", $"«{f.Texto}»"));
         return chips;
+    }
+    private static string NombreGrupo(string clave) => CajaMovimientosCalculo.GruposMedio.FirstOrDefault(g => g.Clave == clave)?.Nombre ?? clave;
+    private static IEnumerable<CajaMedioGrupo> GruposDe(CajaMovimientoResumen m)
+    {
+        var claves = m.MediosClaves.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return CajaMovimientosCalculo.GruposMedio.Where(g => claves.Contains(g.Clave));
+    }
+    // Tarjeta: filtra por ese medio; tocarla de nuevo vuelve a todos.
+    private Task ElegirMedioAsync(string clave)
+    {
+        if (_busy) return Task.CompletedTask;
+        _filtro = Copiar(_filtroAplicado);
+        _filtro.Medio = _filtroAplicado.Medio == clave ? "" : clave;
+        return BuscarAsync();
     }
     private void AlternarFiltros() { _filtrosAbiertos = !_filtrosAbiertos; UpdateHeader(); }
     private void CerrarFiltros() { _filtrosAbiertos = false; UpdateHeader(); }
@@ -388,6 +438,13 @@
             <div class="smart-search__panel" @onclick:stopPropagation @onkeydown="TeclaBusquedaAsync" @onkeydown:stopPropagation>
                 <FiltroPeriodo Desde="@_filtro.Desde" Hasta="@_filtro.Hasta" IncluirTodo="true" Disabled="@_busy"
                                PeriodoChanged="p => CambiarFiltro(() => (_filtro.Desde, _filtro.Hasta) = p)" />
+                <div class="smart-search__column">
+                    <h4><i class="bi bi-wallet2"></i> Medio de pago</h4>
+                    <AlfaSelect Label="Medio de pago" Value="@_filtro.Medio" ValueChanged="v => CambiarFiltro(() => _filtro.Medio = v ?? string.Empty)"
+                        Options="@CajaMovimientosCalculo.GruposMedio.Select(g => new AlfaSelectOption(g.Clave, g.Nombre)).ToList()" Placeholder="Todos" Disabled="@_busy" />
+                    <AlfaSelect Label="Comprobantes" Value="@OrigenValor" ValueChanged="OrigenChanged"
+                        Options="@OrigenOpciones" Disabled="@_busy" />
+                </div>
                 <div class="smart-search__column">
                     <h4><i class="bi bi-cash-stack"></i> Caja</h4>
                     <AlfaSelect Label="Caja" Value="@_filtro.Caja" ValueChanged="v => CambiarFiltro(() => _filtro.Caja = v ?? string.Empty)"

@@ -201,6 +201,14 @@ public sealed class CajaMovimientosUiTests
             var filas = Campo<CajaMovimientoPagina>("_lista").Filas.Where(f => f.Detalle.Contains(marca)).ToList();
             Assert.Equal(7, filas.Count);
             Captura("09-lista-filtrada");
+            Assert.Contains("cajamov-medios", Html());
+            // Tocar la tarjeta de efectivo filtra por ese medio; tocarla otra vez vuelve a todos.
+            await LlamarAsync("ElegirMedioAsync", "EF");
+            Assert.Equal("EF", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medio);
+            Assert.All(Campo<CajaMovimientoPagina>("_lista").Filas, f => Assert.Contains("EF", f.MediosClaves));
+            Captura("09b-lista-efectivo");
+            await LlamarAsync("ElegirMedioAsync", "EF");
+            Assert.Equal("", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medio);
 
             // Anular en orden inverso (el depósito antes que el ingreso del cheque), desde la ficha y el header
             foreach (var f in filas.OrderByDescending(f => f.Comprobante))
