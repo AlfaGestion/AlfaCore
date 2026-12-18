@@ -228,3 +228,7 @@ Port de la solapa *Configuración* de `FrmPersonalizarCompra.frm` y de `Actualiz
   - Borrador: la escritura va dentro de `ArticulosService.RetenerPreciosArticulosAsync`; después `ArticulosService.PropagarCostosAsync` (fórmulas). Historial en `V_MV_PRECIOSHIS`; `FhUltimoCosto` de todo lo comprado.
   - Diferencias con el legacy: renglones con cantidad ≤ 0 no definen costo; artículo repetido = último renglón; el descuento general (importe) se traslada al costo en proporción; sin seguro de cabecera (AlfaCore no lo tiene) ni equivalencias de unidad/moneda (esos artículos son "especiales" y no entran por esta pantalla); no se usa `ClasePr` de cabecera (no existe en AlfaCore).
 - Tests: `CompraProveedorConfiguracionTests`, `CompraCostosTests`.
+
+## Ventana de consulta y teclas (18/12/2026)
+
+Artículos y proveedores se buscan con la ventana de consulta configurable de Alfa Gestión ([ventana-consulta.md](ventana-consulta.md)): **F4** en Proveedor abre proveedores y en el resto artículos (F5 también, para que no recargue la página); un código no exacto + Tab abre la consulta con ese texto. **F2** hace lo mismo que "Registrar compra (F2)". Tab desde Costo agrega la línea, como Enter.

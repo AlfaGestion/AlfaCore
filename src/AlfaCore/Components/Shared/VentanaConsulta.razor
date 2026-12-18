@@ -1,0 +1,585 @@
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IVentanaConsultaService Consultas
+@inject IJSRuntime Js
+@implements IDisposable
+
+@* Ventana de consulta de artículos, clientes y proveedores (2026-12-18), como Lib_FrmCons3 de Alfa Gestión:
+   columnas configurables, un buscador arriba de cada columna (escribir ubica la fila; F4 o Enter agrega el filtro
+   sobre lo que ya se ve; también F5, la tecla de Alfa), filtros que se suman y se sacan de a uno, Enter o doble clic
+   elige. F4 en vez de F2 porque F2 es Grabar en Alfa (y editar en Windows). *@
+@if (Open)
+{
+    <AlfaDialog Open="true" Title="@Titulo" Size="AlfaDialogSize.Xl" OnClose="CancelarAsync" ErrorMessage="@_error" Class="vc-dialogo">
+        <ChildContent>
+            @if (_configurando)
+            {
+                <div class="vc-config">
+                    <p class="vc-ayuda">Elegí qué columnas se ven en la consulta de @VentanaConsultaTipo.Titulo(Tipo), en qué orden y con qué ancho (en píxeles; vacío = automático). Vale para todos los usuarios de esta base.</p>
+                    <div class="vc-config__agregar">
+                        <AlfaSelect Label="Agregar columna" Placeholder="Elegí un campo" Value="@_campoAgregar" ValueChanged="v => _campoAgregar = v" Options="@CamposParaAgregar" />
+                        <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-plus-lg" Disabled="@string.IsNullOrEmpty(_campoAgregar)" OnClick="AgregarColumna">Agregar</AlfaButton>
+                    </div>
+                    <table class="vc-config__tabla">
+                        <thead><tr><th>#</th><th>Campo</th><th>Ancho</th><th><span class="visually-hidden">Acciones</span></th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < _edicion.Count; i++)
+                            {
+                                var col = _edicion[i]; var idx = i;
+                                <tr @key="col">
+                                    <td>@(idx + 1)</td>
+                                    <td>@col.Campo</td>
+                                    <td><input class="vc-config__ancho" type="number" min="0" max="1200" aria-label="@($"Ancho de {col.Campo}")"
+                                               value="@(col.Ancho > 0 ? col.Ancho.ToString(CultureInfo.InvariantCulture) : "")"
+                                               @onchange="e => col.Ancho = int.TryParse(e.Value?.ToString(), out var a) ? Math.Clamp(a, 0, 1200) : 0" /></td>
+                                    <td class="vc-config__acciones">
+                                        <AlfaIconButton Icon="bi-arrow-up" Label="Subir" Disabled="@(idx == 0)" OnClick="() => Mover(idx, -1)" />
+                                        <AlfaIconButton Icon="bi-arrow-down" Label="Bajar" Disabled="@(idx == _edicion.Count - 1)" OnClick="() => Mover(idx, 1)" />
+                                        <AlfaIconButton Icon="bi-x-lg" Label="Quitar" Disabled="@(_edicion.Count == 1)" OnClick="() => _edicion.RemoveAt(idx)" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="vc">
+                    <div class="vc-barra">
+                        <div class="vc-filtros" aria-label="Filtros aplicados">
+                            @if (_filtros.Count == 0)
+                            {
+                                <span class="vc-ayuda">Sin filtros: se muestran los primeros @(_resultado?.Tope ?? 0).</span>
+                            }
+                            @foreach (var f in _filtros.ToList())
+                            {
+                                <AlfaTag Tone="AlfaTagTone.Accent" Removable="true" RemoveLabel="@($"Quitar filtro {f.Texto}")" OnRemove="() => QuitarFiltroAsync(f)">
+                                    @(string.IsNullOrEmpty(f.Campo) ? "Búsqueda" : f.Campo): @f.Texto
+                                </AlfaTag>
+                            }
+                        </div>
+                        <div class="vc-barra__acciones">
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi-arrow-counterclockwise" OnClick="NuevaBusquedaAsync">Nueva búsqueda</AlfaButton>
+                            @if (_puedeConfigurar)
+                            {
+                                <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi-sliders" OnClick="AbrirConfigAsync">Configurar</AlfaButton>
+                            }
+                        </div>
+                    </div>
+                    <p class="vc-ayuda">Escribí arriba de una columna para ubicarte · <strong>F4</strong> o <strong>Enter</strong> agrega el filtro sobre lo que ves · ↑ ↓ para moverte · <strong>Enter</strong> o doble clic elige · @(_resultado?.Contiene == false ? "busca lo que empieza con el texto (* es comodín)" : "busca lo que contiene el texto")</p>
+
+                    <div class="vc-grilla" id="@_grillaId" tabindex="0" role="grid" aria-label="@Titulo" @ref="_grilla" @onkeydown="GrillaKeyDownAsync">
+                        <table class="vc-tabla" id="@_tablaId">
+                            @* Anchos fijos por columna (como la grilla de Alfa): el script mide el ancho natural la primera vez y
+                               después cada borde se arrastra; título, buscador y celdas cambian juntos. *@
+                            <colgroup>
+                                @foreach (var col in Columnas)
+                                {
+                                    <col class="vc-col" data-config="@col.Ancho" style="@(col.Ancho > 0 ? $"width:{col.Ancho}px" : null)" />
+                                }
+                                @if (MostrarStock) { <col class="vc-col-stock" /> }
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    @for (var i = 0; i < Columnas.Count; i++)
+                                    {
+                                        var idx = i; var col = Columnas[i];
+                                        <th class="vc-th-dato" aria-sort="@(_ordenColumna == idx ? (_ordenAsc ? "ascending" : "descending") : "none")">
+                                            <div class="vc-th__contenido">
+                                                <button type="button" class="vc-th__boton" title="Ordenar por @col.Campo" @onclick="() => Ordenar(idx)">
+                                                    @col.Campo
+                                                    @if (_ordenColumna == idx)
+                                                    {
+                                                        <i class="bi @(_ordenAsc ? "bi-caret-up-fill" : "bi-caret-down-fill")" aria-hidden="true"></i>
+                                                    }
+                                                </button>
+                                            </div>
+                                            <span class="vc-resize" title="Arrastrá para cambiar el ancho" aria-hidden="true"></span>
+                                        </th>
+                                    }
+                                    @if (MostrarStock) { <th class="vc-num">@StockTitulo</th> }
+                                </tr>
+                                <tr class="vc-cajas">
+                                    @for (var i = 0; i < Columnas.Count; i++)
+                                    {
+                                        var idx = i; var col = Columnas[i];
+                                        <th>
+                                            <input id="@CajaId(idx)" class="vc-caja" autocomplete="off" aria-label="@($"Buscar en {col.Campo}")"
+                                                   value="@_cajas.GetValueOrDefault(idx)" @onfocus="() => _ultimaCaja = idx"
+                                                   @oninput="e => CajaInput(idx, e)" @onkeydown="e => CajaKeyDownAsync(idx, e)" @onkeydown:stopPropagation="true" />
+                                        </th>
+                                    }
+                                    @if (MostrarStock) { <th></th> }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (_cargando)
+                                {
+                                    <tr><td colspan="@ColSpan" class="vc-estado" role="status">Buscando…</td></tr>
+                                }
+                                else if (Filas.Count == 0)
+                                {
+                                    <tr><td colspan="@ColSpan" class="vc-estado">No hay @VentanaConsultaTipo.Titulo(Tipo) con estos filtros.</td></tr>
+                                }
+                                else
+                                {
+                                    @for (var r = 0; r < Filas.Count; r++)
+                                    {
+                                        var fila = Filas[r]; var idx = r;
+                                        <tr @key="fila" id="@FilaId(idx)" class="@ClaseFila(fila, idx)" aria-selected="@(idx == _activa)"
+                                            @onclick="() => _activa = idx" @ondblclick="() => ElegirAsync(fila)">
+                                            @for (var c = 0; c < fila.Valores.Count; c++)
+                                            {
+                                                <td>
+                                                    @fila.Valores[c]
+                                                    @if (c == 0 && fila.Bloqueado)
+                                                    {
+                                                        <AlfaTag Tone="AlfaTagTone.Danger" Class="vc-bloqueado">Bloqueado</AlfaTag>
+                                                    }
+                                                </td>
+                                            }
+                                            @if (MostrarStock)
+                                            {
+                                                <td class="vc-num">@(StockDe(fila) is { } st ? st.ToString("#,##0.##", Ar) : "—")</td>
+                                            }
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </ChildContent>
+        <Footer>
+            @if (_configurando)
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="RestablecerConfigAsync" Disabled="@_guardando">Volver a las de Alfa Gestión</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="() => _configurando = false" Disabled="@_guardando">Cancelar</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check2" Loading="@_guardando" OnClick="GuardarConfigAsync">Guardar columnas</AlfaButton>
+            }
+            else
+            {
+                <span class="vc-ayuda vc-pie">@Resumen</span>
+                <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="CancelarAsync">Cancelar</AlfaButton>
+                <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check2" Disabled="@(_activa < 0 || _activa >= Filas.Count)" OnClick="ElegirActivaAsync">Elegir</AlfaButton>
+            }
+        </Footer>
+    </AlfaDialog>
+}
+
+@code {
+    private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
+
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary><see cref="VentanaConsultaTipo"/>: ARTICULOS, CLIENTES o PROVEEDORES.</summary>
+    [Parameter, EditorRequired] public string Tipo { get; set; } = VentanaConsultaTipo.Articulos;
+
+    /// <summary>Lo escrito en el campo antes de abrir (como la clave que Alfa pasa a la consulta): primer filtro.</summary>
+    [Parameter] public string? TextoInicial { get; set; }
+
+    /// <summary>Muestra el stock de los artículos (del depósito indicado o de todos) y colorea las filas como en Alfa.</summary>
+    [Parameter] public bool MostrarStock { get; set; }
+    [Parameter] public string? Deposito { get; set; }
+    [Parameter] public string StockTitulo { get; set; } = "Stock";
+
+    [Parameter] public EventCallback<VentanaConsultaFila> OnElegir { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private readonly string _grillaId = $"vc-grilla-{Guid.NewGuid():N}";
+    private readonly string _tablaId = $"vc-tabla-{Guid.NewGuid():N}";
+    private ElementReference _grilla;
+    private bool _abierta;
+    private VentanaConsultaResultado? _resultado;
+    private List<VentanaConsultaFila> _filasOrdenadas = [];
+    private readonly List<VentanaConsultaFiltro> _filtros = [];
+    private List<VentanaConsultaFiltro> _filtrosIniciales = [];
+    private readonly Dictionary<int, string> _cajas = [];
+    private Dictionary<string, decimal> _stock = new(StringComparer.OrdinalIgnoreCase);
+    private bool _stockCargado;
+    private string? _firmaAnchos;
+    private int _activa = -1, _ultimaCaja, _ordenColumna = -1;
+    private bool _ordenAsc = true, _cargando, _puedeConfigurar, _configurando, _guardando;
+    private string? _error;
+    private CancellationTokenSource? _cts;
+
+    // Configuración
+    private List<VentanaConsultaColumna> _edicion = [];
+    private IReadOnlyList<string> _disponibles = [];
+    private string? _campoAgregar;
+
+    private string Titulo => _configurando ? $"Configurar consulta de {VentanaConsultaTipo.Titulo(Tipo)}" : $"Consulta de {VentanaConsultaTipo.Titulo(Tipo)}";
+    private IReadOnlyList<VentanaConsultaColumna> Columnas => _resultado?.Columnas ?? [];
+    private IReadOnlyList<VentanaConsultaFila> Filas => _filasOrdenadas;
+    private int ColSpan => Math.Max(1, Columnas.Count + (!MostrarStock ? 0 : 1));
+    private string CajaId(int i) => $"{_grillaId}-caja-{i}";
+    private string FilaId(int i) => $"{_grillaId}-fila-{i}";
+    private IReadOnlyList<AlfaSelectOption> CamposParaAgregar => _disponibles
+        .Where(c => !_edicion.Any(e => e.Campo.Equals(c, StringComparison.OrdinalIgnoreCase)))
+        .Select(c => new AlfaSelectOption(c, c)).ToList();
+
+    private string Resumen => _resultado is null ? string.Empty
+        : _resultado.Truncado ? $"Se muestran los primeros {_resultado.Tope}: agregá un filtro para achicar la lista."
+        : _resultado.Filas.Count == 1 ? $"1 {Singular}" : $"{_resultado.Filas.Count} {VentanaConsultaTipo.Titulo(Tipo)}";
+    private string Singular => Tipo switch { VentanaConsultaTipo.Clientes => "cliente", VentanaConsultaTipo.Proveedores => "proveedor", _ => "artículo" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Open && !_abierta)
+        {
+            _abierta = true;
+            _error = null; _configurando = false; _resultado = null; _filasOrdenadas = [];
+            _filtros.Clear(); _cajas.Clear(); _stock.Clear(); _activa = -1; _ordenColumna = -1; _ultimaCaja = 0; _firmaAnchos = null;
+            var inicial = (TextoInicial ?? string.Empty).Trim();
+            if (inicial.Length > 0) _filtros.Add(new VentanaConsultaFiltro { Texto = inicial });
+            _filtrosIniciales = _filtros.Select(Copia).ToList();
+            try { _puedeConfigurar = await Consultas.PuedeConfigurarAsync(); } catch { _puedeConfigurar = false; }
+            await BuscarAsync();
+        }
+        else if (!Open && _abierta)
+        {
+            _abierta = false;
+            _cts?.Cancel();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Open || _configurando) return;
+        try
+        {
+            await Js.InvokeVoidAsync("ventanaConsulta.init", _grilla);
+            // Columnas nuevas (primera carga o después de configurar) o primeras filas: medir el ancho natural y fijarlo.
+            var firma = string.Join("|", Columnas.Select(c => $"{c.Campo}:{c.Ancho}")) + (Filas.Count > 0 ? "|con-filas" : "|vacia");
+            if (Columnas.Count > 0 && !_cargando && firma != _firmaAnchos)
+            {
+                _firmaAnchos = firma;
+                await Js.InvokeVoidAsync("ventanaConsulta.fijarAnchos", _tablaId);
+            }
+        }
+        catch { }
+    }
+
+    private async Task BuscarAsync()
+    {
+        _cts?.Cancel();
+        var cts = _cts = new CancellationTokenSource();
+        _cargando = true; _error = null;
+        StateHasChanged();
+        try
+        {
+            var resultado = await Consultas.BuscarAsync(new VentanaConsultaPedido { Tipo = Tipo, Filtros = _filtros.Select(Copia).ToList() }, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _resultado = resultado;
+            Reordenar();
+            _activa = _filasOrdenadas.Count > 0 ? 0 : -1;
+            _cargando = false;
+            StateHasChanged();
+            await EnfocarCajaAsync(_ultimaCaja);
+            await CargarStockAsync(cts.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested) _error = ex is AppUserFacingException u ? u.UserMessage : "No se pudo completar la consulta. Volvé a intentar.";
+        }
+        finally
+        {
+            if (!cts.IsCancellationRequested) { _cargando = false; StateHasChanged(); }
+        }
+    }
+
+    private async Task CargarStockAsync(CancellationToken ct)
+    {
+        _stockCargado = false;
+        if (!MostrarStock || _resultado is null || _resultado.Filas.Count == 0) return;
+        try
+        {
+            // De a 100 (lo que acepta la consulta de stock). Un artículo sin movimientos no vuelve: tiene stock 0,
+            // como lo muestra Alfa (en rojo).
+            var stock = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tanda in _resultado.Filas.Select(f => f.Clave).Distinct().Chunk(100))
+            {
+                foreach (var (clave, valor) in await Consultas.GetStockAsync(tanda, Deposito, ct))
+                    stock[clave] = valor;
+                if (ct.IsCancellationRequested) return;
+            }
+            _stock = stock; _stockCargado = true;
+            StateHasChanged();
+        }
+        catch { /* El stock es informativo: si falla, la consulta sigue sirviendo. */ }
+    }
+
+    // ---- Buscadores por columna ----
+
+    private void CajaInput(int idx, ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString() ?? string.Empty;
+        _cajas[idx] = texto;
+        // Como Alfa (CmbSearch_Change): escribir ubica la primera fila que empieza con el texto, sin filtrar.
+        var t = texto.Trim();
+        if (t.Length == 0) return;
+        var i = _filasOrdenadas.FindIndex(f => idx < f.Valores.Count && f.Valores[idx].StartsWith(t, StringComparison.CurrentCultureIgnoreCase));
+        if (i >= 0) { _activa = i; _ = VerFilaAsync(); }
+    }
+
+    private async Task CajaKeyDownAsync(int idx, KeyboardEventArgs e)
+    {
+        // F5 también, por costumbre de Alfa (el script evita que recargue la página).
+        if (e.Key is "F4" or "F5" or "Enter")
+        {
+            var texto = _cajas.GetValueOrDefault(idx)?.Trim() ?? string.Empty;
+            if (texto.Length > 0)
+            {
+                // Como F5 en Alfa (acá F4, o F5 por costumbre): el filtro se suma a los anteriores y la caja queda vacía.
+                _filtros.Add(new VentanaConsultaFiltro { Campo = Columnas[idx].Campo, Texto = texto });
+                _cajas[idx] = string.Empty;
+                await BuscarAsync();
+            }
+            else if (e.Key == "Enter")
+            {
+                await ElegirActivaAsync();
+            }
+        }
+        else if (e.Key is "ArrowDown" or "ArrowUp" or "PageDown" or "PageUp")
+        {
+            MoverActiva(e.Key);
+            await Js.InvokeVoidAsync("ventanaConsulta.focus", _grillaId);
+            await VerFilaAsync();
+        }
+    }
+
+    // ---- Grilla ----
+
+    private async Task GrillaKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key is "ArrowDown" or "ArrowUp" or "PageDown" or "PageUp" or "Home" or "End")
+        {
+            MoverActiva(e.Key);
+            await VerFilaAsync();
+        }
+        else if (e.Key == "Enter")
+        {
+            await ElegirActivaAsync();
+        }
+        else if (e.Key is "F4" or "F5")
+        {
+            await EnfocarCajaAsync(_ultimaCaja);
+        }
+        else if (e.Key.Length == 1 && !e.CtrlKey && !e.AltKey && !e.MetaKey && Columnas.Count > 0)
+        {
+            // Como Alfa: escribir sobre la grilla sigue en el último buscador usado.
+            var idx = Math.Clamp(_ultimaCaja, 0, Columnas.Count - 1);
+            CajaInput(idx, new ChangeEventArgs { Value = (_cajas.GetValueOrDefault(idx) ?? string.Empty) + e.Key });
+            await EnfocarCajaAsync(idx, seleccionar: false);
+        }
+    }
+
+    private void MoverActiva(string tecla)
+    {
+        if (_filasOrdenadas.Count == 0) return;
+        var pagina = 10;
+        _activa = tecla switch
+        {
+            "ArrowDown" => Math.Min(_activa + 1, _filasOrdenadas.Count - 1),
+            "ArrowUp" => Math.Max(_activa - 1, 0),
+            "PageDown" => Math.Min(_activa + pagina, _filasOrdenadas.Count - 1),
+            "PageUp" => Math.Max(_activa - pagina, 0),
+            "Home" => 0,
+            "End" => _filasOrdenadas.Count - 1,
+            _ => _activa
+        };
+    }
+
+    private async Task VerFilaAsync()
+    {
+        if (_activa < 0) return;
+        try { await Js.InvokeVoidAsync("ventanaConsulta.verFila", FilaId(_activa)); } catch { }
+    }
+
+    private async Task EnfocarCajaAsync(int idx, bool seleccionar = true)
+    {
+        if (Columnas.Count == 0) return;
+        idx = Math.Clamp(idx, 0, Columnas.Count - 1);
+        _ultimaCaja = idx;
+        try { await Js.InvokeVoidAsync("ventanaConsulta.focus", CajaId(idx)); } catch { }
+    }
+
+    private void Ordenar(int idx)
+    {
+        if (_ordenColumna == idx) _ordenAsc = !_ordenAsc; else { _ordenColumna = idx; _ordenAsc = true; }
+        var clave = _activa >= 0 && _activa < _filasOrdenadas.Count ? _filasOrdenadas[_activa] : null;
+        Reordenar();
+        _activa = clave is null ? (_filasOrdenadas.Count > 0 ? 0 : -1) : _filasOrdenadas.IndexOf(clave);
+    }
+
+    private void Reordenar()
+    {
+        var filas = _resultado?.Filas ?? [];
+        if (_ordenColumna < 0) { _filasOrdenadas = filas.ToList(); return; }
+        var c = _ordenColumna;
+        var ordenadas = filas.OrderBy(f => ClaveOrden(c < f.Valores.Count ? f.Valores[c] : string.Empty), Comparer<object>.Create(Comparar));
+        _filasOrdenadas = (_ordenAsc ? ordenadas : ordenadas.Reverse()).ToList();
+    }
+
+    // Fechas como fechas y números como números (como OrdenarPorFecha de Alfa); el resto como texto.
+    private static object ClaveOrden(string valor)
+    {
+        if (DateTime.TryParseExact(valor, ["dd/MM/yyyy", "dd/MM/yyyy HH:mm"], Ar, DateTimeStyles.None, out var d)) return d;
+        if (decimal.TryParse(valor, NumberStyles.Number, Ar, out var n)) return n;
+        return valor;
+    }
+
+    private static int Comparar(object? a, object? b) => (a, b) switch
+    {
+        (DateTime x, DateTime y) => x.CompareTo(y),
+        (decimal x, decimal y) => x.CompareTo(y),
+        (DateTime, _) or (decimal, _) => -1,
+        (_, DateTime) or (_, decimal) => 1,
+        _ => string.Compare(a?.ToString(), b?.ToString(), StringComparison.CurrentCultureIgnoreCase)
+    };
+
+    private decimal? StockDe(VentanaConsultaFila fila)
+        => _stock.TryGetValue(fila.Clave, out var s) ? s : _stockCargado ? 0 : null;
+
+    private string ClaseFila(VentanaConsultaFila fila, int idx)
+    {
+        var clases = new List<string> { "vc-fila" };
+        if (idx == _activa) clases.Add("is-activa");
+        if (fila.Bloqueado) clases.Add("is-bloqueado");
+        if (MostrarStock && StockDe(fila) is { } stock)
+        {
+            // Niveles de Alfa (DeterminaNivel): sin stock, debajo del punto de pedido, o con stock.
+            var minimo = fila.PuntoPedido ?? 0;
+            clases.Add(stock <= 0 ? "is-sin-stock" : minimo > 0 && stock < minimo ? "is-stock-bajo" : "is-con-stock");
+        }
+        return string.Join(" ", clases);
+    }
+
+    // ---- Filtros ----
+
+    private Task QuitarFiltroAsync(VentanaConsultaFiltro filtro)
+    {
+        _filtros.Remove(filtro);
+        return BuscarAsync();
+    }
+
+    // Como "Nueva búsqueda" de Alfa: vuelve a la consulta con la que se abrió la ventana.
+    private Task NuevaBusquedaAsync()
+    {
+        _filtros.Clear();
+        _filtros.AddRange(_filtrosIniciales.Select(Copia));
+        _cajas.Clear();
+        return BuscarAsync();
+    }
+
+    private static VentanaConsultaFiltro Copia(VentanaConsultaFiltro f) => new() { Campo = f.Campo, Texto = f.Texto };
+
+    // ---- Elegir / cerrar ----
+
+    private Task ElegirActivaAsync()
+        => _activa >= 0 && _activa < _filasOrdenadas.Count ? ElegirAsync(_filasOrdenadas[_activa]) : Task.CompletedTask;
+
+    private async Task ElegirAsync(VentanaConsultaFila fila)
+    {
+        if (fila.Bloqueado)
+        {
+            // Como CampoValida de V_mv_vta: la cuenta bloqueada se ve, pero no se puede usar.
+            _error = $"La cuenta {fila.Clave} se encuentra BLOQUEADA.";
+            return;
+        }
+        await GuardarAnchosSiCambiaronAsync();
+        _abierta = false; _cts?.Cancel();
+        await OnElegir.InvokeAsync(fila);
+    }
+
+    private async Task CancelarAsync()
+    {
+        if (_configurando) { _configurando = false; return; }
+        await GuardarAnchosSiCambiaronAsync();
+        _abierta = false; _cts?.Cancel();
+        await OnCerrar.InvokeAsync();
+    }
+
+    // Como CONSULTASLEN.NTW de Alfa: los anchos que se ajustan arrastrando el borde del encabezado se recuerdan.
+    // Solo los graba un administrador, porque valen para todos los usuarios de la base.
+    private async Task<List<int>> LeerAnchosAsync()
+    {
+        try { return (await Js.InvokeAsync<int[]>("ventanaConsulta.anchos", _tablaId)).ToList(); }
+        catch { return []; }
+    }
+
+    private async Task GuardarAnchosSiCambiaronAsync()
+    {
+        if (!_puedeConfigurar || _resultado is null || Columnas.Count == 0) return;
+        // Solo lo que el usuario arrastró: el ancho fijado distinto del configurado (0 = automático).
+        var fijados = await LeerAnchosAsync();
+        if (fijados.Count != Columnas.Count) return;
+        if (!fijados.Where((a, i) => a > 0 && Math.Abs(a - Columnas[i].Ancho) > 4).Any()) return;
+        try
+        {
+            await Consultas.GuardarColumnasAsync(Tipo, Columnas.Select((c, i) =>
+                new VentanaConsultaColumna { Campo = c.Campo, Ancho = fijados[i] > 0 ? fijados[i] : c.Ancho }).ToList());
+        }
+        catch { /* Los anchos son una comodidad: si no se pueden grabar, no se interrumpe la carga. */ }
+    }
+
+    // ---- Configuración ----
+
+    private async Task AbrirConfigAsync()
+    {
+        _error = null;
+        try
+        {
+            _disponibles = await Consultas.GetCamposDisponiblesAsync(Tipo);
+            var config = await Consultas.GetConfigAsync(Tipo);
+            _edicion = config.Columnas.Select(c => new VentanaConsultaColumna { Campo = c.Campo, Ancho = c.Ancho }).ToList();
+            _campoAgregar = null;
+            _configurando = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AppUserFacingException u ? u.UserMessage : "No se pudo abrir la configuración.";
+        }
+    }
+
+    private void AgregarColumna()
+    {
+        if (string.IsNullOrEmpty(_campoAgregar)) return;
+        _edicion.Add(new VentanaConsultaColumna { Campo = _campoAgregar });
+        _campoAgregar = null;
+    }
+
+    private void Mover(int idx, int delta)
+    {
+        var destino = idx + delta;
+        if (destino < 0 || destino >= _edicion.Count) return;
+        (_edicion[idx], _edicion[destino]) = (_edicion[destino], _edicion[idx]);
+    }
+
+    private Task GuardarConfigAsync() => GrabarConfigAsync(_edicion);
+
+    private Task RestablecerConfigAsync() => GrabarConfigAsync([]);
+
+    private async Task GrabarConfigAsync(IReadOnlyList<VentanaConsultaColumna> columnas)
+    {
+        _guardando = true; _error = null;
+        try
+        {
+            await Consultas.GuardarColumnasAsync(Tipo, columnas);
+            _configurando = false;
+            _ordenColumna = -1; _cajas.Clear();
+            await BuscarAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex is AppUserFacingException u ? u.UserMessage : "No se pudo guardar la configuración.";
+        }
+        finally { _guardando = false; }
+    }
+
+    public void Dispose() => _cts?.Cancel();
+}

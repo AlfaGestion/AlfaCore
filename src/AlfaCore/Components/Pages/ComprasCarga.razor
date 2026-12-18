@@ -46,7 +46,7 @@
                 <section class="panel-card compra-bloque" aria-label="Encabezado del comprobante de compra">
                     <h2 class="compra-bloque-titulo"><span>1</span> Encabezado</h2>
                     <div class="compra-carga-campos">
-                        <AlfaLookup TItem="CompraCargaProveedor" Label="Proveedor" Placeholder="Escribí código, nombre o CUIT" MinimumCharacters="0"
+                        <AlfaLookup TItem="CompraCargaProveedor" Label="Proveedor" Placeholder="Escribí código, nombre o CUIT · F4 consulta" MinimumCharacters="0" Class="compra-proveedor"
                             @bind-SearchText="_buscarProveedor" DebounceMilliseconds="100" SelectedItem="_proveedor" SelectedItemChanged="ProveedorChanged"
                             SearchFunc="BuscarProveedores" ItemKey="p=>p.Codigo" Disabled="EdicionBloqueada">
                             <ItemTemplate Context="p">@p.Codigo · @p.Nombre · @p.Documento</ItemTemplate>
@@ -127,7 +127,7 @@
                 <section class="panel-card compra-bloque" aria-label="Detalle del comprobante">
                     <h2 class="compra-bloque-titulo"><span>2</span> Detalle</h2>
                     <div class="compra-articulos">
-                    <div class="compra-grilla-titulo"><h3>Artículos</h3><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-search" Disabled="NuevaLineaBloqueada" OnClick="AbrirArticulos">Buscar artículo · F5</AlfaButton></div>
+                    <div class="compra-grilla-titulo"><h3>Artículos</h3><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-search" Disabled="NuevaLineaBloqueada" OnClick="AbrirArticulos">Consultar artículos · F4</AlfaButton></div>
                     @if(_borrador.CompraOrigenId is not null){<p>Se cargaron las cantidades pendientes del origen. Podés reducirlas o quitar artículos para facturar una parte. El saldo queda pendiente para otra factura.</p>
                         @if(_borrador.CompraOrigenTipo=="OC"){<label class="compra-cerrar-saldo"><input type="checkbox" checked="@_borrador.CerrarSaldoOrigen" disabled="@(EdicionBloqueada)" @onchange="e=>Cambiar(()=>_borrador.CerrarSaldoOrigen=(bool)(e.Value??false))" /> Dar por finalizada la orden de compra aunque queden artículos pendientes</label>}}
                     <div class="compra-carga-scroll"><table><thead><tr><th>Código</th><th>Descripción · cód. proveedor</th><th>Unidad</th><th title="Unidades por bulto: la cantidad y el costo quedan en la unidad del artículo">U/bulto</th><th title="Negativa para devoluciones o descuentos">Cantidad</th><th>Costo unitario neto</th><th>IVA %</th><th>IVA informado</th><th>Neto</th><th>Imputación</th><th></th></tr></thead><tbody>
@@ -146,7 +146,7 @@
                     @if(_borrador.CompraOrigenId is null)
                     {
                         <tr class="compra-articulo-nuevo"><td><input id="@(_editorId+"-codigo")" class="compra-celda" aria-label="Código del artículo" placeholder="Código, cód. proveedor o cantidad*código + Enter" value="@_nuevoCodigo" @oninput="e=>{_nuevoCodigo=e.Value?.ToString()??string.Empty;_nuevoArticulo=null;}" @onkeydown="CodigoArticuloKeyDown" disabled="@NuevaLineaBloqueada" /></td>
-                            <td>@(_nuevoArticulo?.Descripcion??(_proveedor is null?"Elegí el proveedor para cargar artículos":"Código → Enter → cantidad → costo → Enter"))</td><td>@_nuevoArticulo?.Unidad</td><td></td>
+                            <td>@(_nuevoArticulo?.Descripcion??(_proveedor is null?"Elegí el proveedor para cargar artículos":"Código → Tab → cantidad → costo → Enter · F4 consulta · F2 registra"))</td><td>@_nuevoArticulo?.Unidad</td><td></td>
                             <td><input id="@(_editorId+"-cantidad")" class="compra-celda" aria-label="Cantidad nueva" inputmode="decimal" value="@_nuevaCantidad" @oninput="e=>_nuevaCantidad=e.Value?.ToString()??string.Empty" @onkeydown="CantidadArticuloKeyDown" disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" /></td>
                             <td><input id="@(_editorId+"-costo")" class="compra-celda" aria-label="Costo unitario nuevo" inputmode="decimal" value="@_nuevoCosto" @oninput="e=>_nuevoCosto=e.Value?.ToString()??string.Empty" @onkeydown="CostoArticuloKeyDown" disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" /></td><td colspan="4">@(_nuevoArticulo is {} art?$"IVA {art.Tasa:N2} % · Stock {art.Stock:N4}":"")</td>
                             <td><AlfaIconButton Icon="bi-plus-lg" Label="Agregar artículo" Disabled="@(NuevaLineaBloqueada||_nuevoArticulo is null)" OnClick="AgregarArticulo" /></td></tr>
@@ -351,13 +351,9 @@
     <Footer><AlfaButton Disabled="_busy" OnClick="()=>_mostrarBorradores=false">Cerrar</AlfaButton></Footer>
 </AlfaDialog>
 
-<AlfaDialog Open="_mostrarProveedores" Title="Buscar proveedor" Size="AlfaDialogSize.Lg" CloseOnBackdrop="false" Loading="_busy" OnClose="()=>_mostrarProveedores=false">
-    <ChildContent><AlfaFeedbackPanel Message="_feedback" Dismissible="false" /><div class="compra-grilla-titulo" @onkeydown="ProveedorModalKeyDown"><AlfaInput Id="@(_editorId+"-proveedor-busqueda")" Label="Código, nombre o CUIT" @bind-Value="_textoProveedores" /><AlfaButton Disabled="_busy" OnClick="BuscarProveedoresModal">Buscar</AlfaButton></div>
-        <div class="compra-carga-scroll"><table><thead><tr><th>Código</th><th>Proveedor</th><th>CUIT</th><th></th></tr></thead><tbody>
-        @foreach(var p in _proveedoresEncontrados){<tr><td>@p.Codigo</td><td>@p.Nombre</td><td>@p.Documento</td><td><AlfaButton Disabled="_busy" OnClick="()=>ElegirProveedorModal(p)">Seleccionar</AlfaButton></td></tr>}
-        </tbody></table></div>@if(!_busy&&_proveedoresEncontrados.Count==0){<p>No se encontraron proveedores activos. Probá por nombre, código o CUIT.</p>}
-    </ChildContent><Footer><AlfaButton Disabled="_busy" OnClick="()=>_mostrarProveedores=false">Cerrar</AlfaButton></Footer>
-</AlfaDialog>
+@* Ventana de consulta de proveedores (F4 en Proveedor), como la de Alfa Gestión (2026-12-18). *@
+<VentanaConsulta Open="_mostrarProveedores" Tipo="@VentanaConsultaTipo.Proveedores" TextoInicial="@_textoProveedores"
+    OnElegir="ElegirProveedorDeConsulta" OnCerrar="()=>_mostrarProveedores=false" />
 <AlfaDialog Open="_mostrarAlta" Title="Alta de artículo" Size="AlfaDialogSize.Lg" CloseOnBackdrop="false" Loading="_busy" OnClose="CerrarAlta">
     <ChildContent>
         <AlfaFeedbackPanel Message="_feedback" Dismissible="false" />
@@ -426,11 +422,8 @@
     </ChildContent>
     <Footer><AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="_busy" OnClick="CancelarTipoDocumento">Cancelar</AlfaButton></Footer>
 </AlfaDialog>
-<AlfaDialog Open="_mostrarArticulos" Title="Buscar artículo de compra" Size="AlfaDialogSize.Xl" CloseOnBackdrop="false" OnClose="CerrarArticulos">
-    <ChildContent><AlfaFeedbackPanel Message="_feedback" Dismissible="false" /><input class="compra-celda" id="@(_editorId+"-buscar-articulo")" data-compra-articulos="@_editorId" @onkeydown="ArticuloModalKeyDown" type="search" placeholder="Código, descripción o código de barras · flechas y Enter" aria-label="Buscar artículo" value="@_textoArticulos" @oninput="BuscarArticulosInput" />
-        @if(_buscandoArticulos){<p role="status">Buscando artículos…</p>}
-        <div class="compra-carga-scroll"><table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th>Costo</th><th>IVA %</th><th>Stock del depósito</th><th></th></tr></thead><tbody>
-        @foreach(var par in _articulosEncontrados.Select((a,i)=>(a,i))){var a=par.a;<tr id="@(_editorId+"-resultado-"+par.i)" class="@(par.i==_articuloActivo?"compra-resultado-activo":string.Empty)"><td>@a.Codigo</td><td>@a.Descripcion @(a.Especial?"· Requiere tratamiento especial":"")</td><td>@a.Unidad</td><td>@a.Costo.ToString("N4")</td><td>@a.Tasa</td><td>@(a.NoStock?"No controla stock":a.Stock.ToString("N4"))</td><td><AlfaButton Disabled="@(_busy||a.Especial)" OnClick="()=>ElegirArticulo(a)">Seleccionar</AlfaButton></td></tr>}
-        </tbody></table></div>@if(!_buscandoArticulos&&_articulosEncontrados.Count==0){<p>No se encontraron artículos activos para esa búsqueda.</p>}
-    </ChildContent><Footer><AlfaButton OnClick="CerrarArticulos">Cerrar</AlfaButton></Footer>
-</AlfaDialog>
+@* Ventana de consulta de artículos (F4), como la de Alfa Gestión (2026-12-18). Desde un renglón leído por la IA, lo elegido
+   se asigna a ese renglón. *@
+<VentanaConsulta Open="_mostrarArticulos" Tipo="@VentanaConsultaTipo.Articulos" TextoInicial="@_textoArticulos"
+    MostrarStock="true" Deposito="@_borrador.Deposito" StockTitulo="@(string.IsNullOrEmpty(_borrador.Deposito) ? "Stock" : $"Stock dep. {_borrador.Deposito}")"
+    OnElegir="ElegirArticuloDeConsulta" OnCerrar="CerrarArticulos" />

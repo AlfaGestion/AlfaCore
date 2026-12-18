@@ -21,6 +21,7 @@ public sealed class CargaComprobantesUiTests
     {
         var services = new ServiceCollection(); services.AddLogging();services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();
         var fake = new FakeService(); services.AddSingleton<ICargaComprobantesService>(fake);
+        services.AddSingleton<IVentanaConsultaService>(DispatchProxy.Create<IVentanaConsultaService, EventOnlyProxy>());
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<ISessionService>(DispatchProxy.Create<ISessionService, EventOnlyProxy>());
         services.AddSingleton<IAppUserSessionService>(DispatchProxy.Create<IAppUserSessionService, EventOnlyProxy>());
@@ -173,6 +174,7 @@ public sealed class CargaComprobantesUiTests
             }
         };
         services.AddSingleton<ICargaComprobantesService>(fake);
+        services.AddSingleton<IVentanaConsultaService>(DispatchProxy.Create<IVentanaConsultaService, EventOnlyProxy>());
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<ISessionService>(DispatchProxy.Create<ISessionService, EventOnlyProxy>());
         services.AddSingleton<IAppUserSessionService>(DispatchProxy.Create<IAppUserSessionService, EventOnlyProxy>());

@@ -1266,7 +1266,15 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/ConfiguracionSql.cs`
 - Propósito: lectura por clave y grabación clave por clave de TA_CONFIGURACION (actualiza conservando el GRUPO o inserta con el grupo indicado).
 - Datos que usa: `TA_CONFIGURACION`.
-- Observaciones: la usan PlanCuentasAbmService y ConfiguracionContableService; nunca hace cambios masivos.
+- Observaciones: la usan PlanCuentasAbmService, ConfiguracionContableService y VentanaConsultaService; nunca hace cambios masivos. `LeerLargoAsync`/`GrabarLargoAsync` (2026-12-18) manejan valores de más de 150 caracteres en la columna auxiliar (ValorAux o Valor_Aux según la base) con VALOR en blanco.
+
+### VentanaConsultaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/VentanaConsultaService.cs`, `src/AlfaCore/Services/VentanaConsultaSql.cs`, `src/AlfaCore/Components/Shared/VentanaConsulta.razor`
+- Propósito: ventana de consulta configurable de artículos, clientes y proveedores, como Lib_FrmCons3 de Alfa Gestión: columnas por base, filtros que se suman, contiene/empieza con, tope, colores por stock, clientes del vendedor y bloqueados (se ven pero no se eligen). Se abre con F4 (F2 es Grabar, como en Alfa); también da el stock por depósito (`GetStockAsync`). La usan Ventas y Compras → Carga de comprobantes.
+- Datos que usa: `V_MA_ARTICULOS`, `VT_CLIENTES`, `VT_PROVEEDORES`, `TA_USUARIOS` (IdVendedor, AdminCentral), `TA_CONFIGURACION` (`CONSULTA-<TIPO>-COLUMNAS`, `TopConsArt`, `UsaConsultaLIKE`).
+- Observaciones: el armado del SQL (`VentanaConsultaSql`) es sin base de datos y usa lista blanca de columnas; probado en `VentanaConsultaSqlTests`. `VendedorDelUsuarioAsync` también lo usa la búsqueda rápida de clientes de la carga de comprobantes. No es el Diseñador de Consultas (`ConsultasService`). Ver `docs/modulos/ventana-consulta.md`.
 
 ### ContabilidadIvaPosicion
 

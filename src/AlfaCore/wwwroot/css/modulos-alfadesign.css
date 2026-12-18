@@ -1974,3 +1974,7 @@ html body .drawer.drawer--alfa {
     box-shadow: var(--alfa-shadow-flotante);
 }
 /* === fin sombras === */
+
+/* Ventana de consulta (VentanaConsulta, 2026-12-18): más ancha que el Xl común para que entren las columnas
+   configuradas y el stock, como la grilla de Alfa. Solo esta ventana. */
+section.alfa-dialog--xl.vc-dialogo { width: min(1320px, 100%); }

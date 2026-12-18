@@ -19,9 +19,6 @@ public interface ICargaComprobantesService
         return resultados.FirstOrDefault(x => string.Equals(x.IdArticulo, codigo.Trim(), StringComparison.OrdinalIgnoreCase)
             || string.Equals(x.Codigo, codigo.Trim(), StringComparison.OrdinalIgnoreCase));
     }
-    /// <summary>Stock actual (V_MV_STOCK, sin anulados) por artículo; del depósito indicado o de todos.</summary>
-    Task<IReadOnlyDictionary<string, decimal>> GetStockArticulosAsync(IReadOnlyList<string> articulos, string? deposito, CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyDictionary<string, decimal>>(new Dictionary<string, decimal>());
     /// <summary>Filas de la lista de precios del comprobante para los artículos indicados (ofertas, tramos y detalle de clases).</summary>
     Task<CargaComprobantesPreciosInfo?> GetPreciosListaDirectaAsync(CargaComprobantesDirecta directa, IReadOnlyList<string> articulos, CancellationToken ct = default)
         => Task.FromResult<CargaComprobantesPreciosInfo?>(null);

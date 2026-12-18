@@ -213,11 +213,13 @@ public sealed class ConsultasIaPresupuestoService(IMenuService menu, ICargaCompr
     private async Task<(CargaComprobantesOpcionFiltro? Cliente, string Mensaje)> ResolverClienteAsync(string texto, CancellationToken ct)
     {
         var palabras = Palabras(texto);
-        var encontrados = (await cargas.BuscarClientesDirectaAsync(texto, ct)).ToList();
+        // La búsqueda trae también las cuentas bloqueadas (marcadas, como Alfa): para un presupuesto no sirven.
+        static bool Usable(CargaComprobantesOpcionFiltro c) => c.Grupo != CargaComprobantesService.ClienteBloqueadoMarca;
+        var encontrados = (await cargas.BuscarClientesDirectaAsync(texto, ct)).Where(Usable).ToList();
         if (encontrados.Count == 0 && palabras.Count > 1)
             // "Fernando López" contra "LOPEZ FERNANDO": se busca por la palabra más larga y se exige que estén todas.
             encontrados = (await cargas.BuscarClientesDirectaAsync(palabras.OrderByDescending(p => p.Length).First(), ct))
-                .Where(c => TieneTodas(c.Codigo + " " + c.Descripcion, palabras)).ToList();
+                .Where(c => Usable(c) && TieneTodas(c.Codigo + " " + c.Descripcion, palabras)).ToList();
         if (encontrados.Count == 0)
             return (null, $"No encontré ningún cliente que coincida con «{texto}». Preguntale al usuario el nombre como está cargado, el código o el CUIT/DNI.");
         if (encontrados.Count == 1) return (encontrados[0], "");
