@@ -323,7 +323,7 @@
 .asis-guia__error { color: var(--alfa-danger, #d93025); font-weight: 600; }
 
 /* Asistente IA dentro de la burbuja (2026-12-15): tarea preparada, tablas chicas y planilla adjunta. */
-.asis-tarea { margin-top: 8px; padding: 10px; border: 1px solid var(--alfa-border-default, #d0d7de); border-left: 3px solid var(--alfa-accent, #2563eb); border-radius: 8px; background: var(--alfa-surface-raised, #fff); }
+.asis-tarea { margin-top: 8px; padding: 10px; border: 1px solid var(--alfa-border-default, #d0d7de); border-left: 3px solid var(--alfa-accent, #2563eb); border-radius: 8px; background: var(--alfa-bg-surface-raised, #fff); color: var(--alfa-text-primary, #111827); }
 .asis-tarea.is-cerrada { border-left-color: var(--alfa-border-default, #d0d7de); }
 .asis-tarea strong { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .asis-tarea p { margin: 4px 0; }
@@ -397,3 +397,8 @@ button.asis-ia-tarjeta:hover { background: color-mix(in srgb, var(--asis-violeta
 .asis-ia-tarjeta small { font-size: 12px; }
 .asis-hola h2 { font-size: 17px; }
 .asis-tip-item { padding: 8px 10px; font-size: 13px; }
+
+/* Respuesta escribiéndose (2026-12-17): un cursor al final mientras llega el texto. */
+.asis-msg--en-vivo > :last-child::after { content: "▍"; margin-left: 1px; opacity: .6; animation: asis-cursor 1s steps(2) infinite; }
+@keyframes asis-cursor { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .asis-msg--en-vivo > :last-child::after { animation: none; } }

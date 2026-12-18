@@ -9,7 +9,13 @@ namespace AlfaCore.Services.ConsultasIa;
 /// Recordatorios personales con Alfi (2026-12-17): "recordame mañana a las 9 mandarle un mensaje a Carlos". Son de cada
 /// usuario, así que no dependen de una pantalla (ruta vacía). Graban con <see cref="IRecordatoriosService"/>.
 /// </summary>
-public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorios)
+/// <summary>La charla de Alfi en curso (la fija <see cref="ConsultasIaService"/> antes de llamar a la IA), para que las acciones sepan dónde anotar.</summary>
+public sealed class ConsultasIaCharlaActual
+{
+    public int? IdConversacion { get; set; }
+}
+
+public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorios, ConsultasIaCharlaActual? charla = null)
 {
     private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-AR");
 
@@ -45,7 +51,7 @@ public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorio
         });
     }
 
-    [AccionAlfi("crear_recordatorio", "Crear un recordatorio", "")]
+    [AccionAlfi("crear_recordatorio", "Crear un recordatorio", "", SinConfirmar = true)]
     [Description("Crea un recordatorio PERSONAL para el usuario que pregunta ('recordame mañana a las 9 llamar a Carlos'). A esa hora le llega " +
                  "una notificación al celular o la PC (si las activó) y Alfi se lo avisa en pantalla. Recuerda: no hace la tarea ni le escribe a nadie.")]
     public Task<AccionPreparada> Crear(
@@ -66,7 +72,7 @@ public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorio
             Datos = datos,
             Hacer = async c =>
             {
-                await recordatorios.CrearAsync(t, cuando, c);
+                await recordatorios.CrearAsync(t, cuando, charla?.IdConversacion, c);
                 return $"Listo: te lo recuerdo el {Texto(cuando)}.";
             }
         });

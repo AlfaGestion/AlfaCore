@@ -23,6 +23,9 @@ public sealed class AccionAlfiAttribute(string nombre, string titulo, string rut
     public string Titulo { get; } = titulo;
     /// <summary>Pantalla que da permiso: la acción se ofrece solo a quien la ve en su menú. Vacía: es personal, la tiene cualquiera.</summary>
     public string Ruta { get; } = ruta;
+    /// <summary>Se hace en el momento, sin el paso de «Confirmar» (2026-12-17: crear un recordatorio tiene que ser rápido).
+    /// Solo para acciones personales y sin riesgo; queda igual en la charla como hecha.</summary>
+    public bool SinConfirmar { get; set; }
 }
 
 /// <summary>Lo que va a hacer una acción: el resumen y los datos que ve el usuario antes de confirmar, y la ejecución.</summary>
@@ -38,7 +41,7 @@ public sealed class AccionPreparada
 
 /// <summary>Una acción leída de su atributo y de la firma del método.</summary>
 public sealed record DefinicionAccion(string Nombre, string Titulo, string Descripcion, string Ruta, Type Tipo, MethodInfo Metodo,
-    IReadOnlyList<(string Nombre, Type Tipo, string? Descripcion, bool Requerido)> Parametros)
+    IReadOnlyList<(string Nombre, Type Tipo, string? Descripcion, bool Requerido)> Parametros, bool SinConfirmar = false)
 {
     public JsonObject ParaOpenAi()
     {
@@ -55,7 +58,9 @@ public sealed record DefinicionAccion(string Nombre, string Titulo, string Descr
             ["function"] = new JsonObject
             {
                 ["name"] = Nombre,
-                ["description"] = Descripcion + " NO lo hace: queda preparado y se hace cuando el usuario toca 'Confirmar'. " +
+                ["description"] = Descripcion + (SinConfirmar
+                                      ? " Se hace en el momento, sin confirmar. "
+                                      : " NO lo hace: queda preparado y se hace cuando el usuario toca 'Confirmar'. ") +
                                   "Llamarla SOLO si el último mensaje del usuario pide hacer exactamente esto; nunca para mostrar o listar.",
                 ["parameters"] = new JsonObject
                 {
@@ -98,7 +103,7 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
                     x.Metodo.GetCustomAttribute<DescriptionAttribute>()?.Description ?? x.Attr.Titulo, x.Attr.Ruta, t, x.Metodo,
                     x.Metodo.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken))
                         .Select(p => (p.Name!, p.ParameterType, p.GetCustomAttribute<DescriptionAttribute>()?.Description, !p.HasDefaultValue))
-                        .ToList())))
+                        .ToList(), x.Attr.SinConfirmar)))
             .OrderBy(d => d.Nombre, StringComparer.Ordinal)
             .ToList();
 
@@ -178,6 +183,22 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
             {
                 Tipo = ConsultasIaTareaDto.TipoAccion, Resumen = a.Resumen, Accion = def.Nombre, ArgumentosAccion = args.GetRawText()
             };
+            if (def.SinConfirmar)
+            {
+                // Se hace ya; en la charla queda como tarea hecha, igual que una confirmada.
+                var hecho = await a.Hacer(ct);
+                llamada.Tarea.Estado = ConsultasIaTareaDto.Hecha;
+                llamada.Tarea.Resultado = hecho;
+                llamada.Tarea.FechaHecha = DateTime.Now;
+                return (JsonSerializer.Serialize(new
+                {
+                    resultado = "hecho",
+                    hecho = true,
+                    resumen = a.Resumen,
+                    detalle = hecho,
+                    indicacion = "Ya quedó hecho (no necesita confirmación). Decíselo en una frase corta."
+                }), llamada);
+            }
             return (JsonSerializer.Serialize(new
             {
                 resultado = "preparado",
@@ -220,11 +241,11 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
         "- Acciones (cambiar estado, asignar, agregar notas, crear, cancelar, etc.): usalas SOLO cuando el usuario te pide explícitamente HACER " +
         "eso. Nunca prepares una acción por iniciativa propia: si pide ver o listar algo, solo mostralo (podés ofrecer, con una pregunta, " +
         "hacer algo más). " +
-        "La herramienta NO lo hace: deja la acción preparada y el usuario la ve y toca 'Confirmar'. Decile qué va a pasar y que lo confirme; " +
-        "nunca digas que ya está hecho. Si te falta un dato indispensable (por ejemplo, de qué ticket se trata), buscalo con las consultas o preguntalo. " +
+        "Salvo las que dicen 'Se hace en el momento', la herramienta NO lo hace: deja la acción preparada y el usuario la ve y toca 'Confirmar'. " +
+        "Decile qué va a pasar y que lo confirme; nunca digas que ya está hecho. Si te falta un dato indispensable (por ejemplo, de qué ticket se trata), buscalo con las consultas o preguntalo. " +
         "Para varias cosas iguales (ej. cerrar 3 tickets), prepará una acción por cada una. Prepará SOLO lo que pide el último mensaje: " +
         "lo de mensajes anteriores ya está hecho, descartado o esperando su confirmación (lo dice el estado al final de cada respuesta).\n" +
         "- Recordatorios: si el usuario dice 'recordame...', 'avisame...' o 'no me dejes olvidar...', usá crear_recordatorio con la fecha y hora " +
-        "calculadas desde ahora (si no dice la hora, preguntala). Vos le RECORDÁS a él: no mandás el mensaje ni hacés la tarea; si pide que le " +
+        "calculadas desde ahora (si no dice la hora, preguntala); se crea en el momento, sin confirmar. Vos le RECORDÁS a él: no mandás el mensaje ni hacés la tarea; si pide que le " +
         "escribas a alguien a esa hora, aclaráselo con amabilidad. Para ver o cancelar los suyos usá la lista de recordatorios pendientes.";
 }

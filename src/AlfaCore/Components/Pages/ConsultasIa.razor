@@ -275,7 +275,10 @@
                         @foreach (var m in _mensajes)
                         {
                             <article class="cia-mensaje">
-                                <div class="cia-pregunta">@m.Pregunta</div>
+                                @if (!string.IsNullOrWhiteSpace(m.Pregunta))
+                                {
+                                    <div class="cia-pregunta">@m.Pregunta</div>
+                                }
                                 <div class="cia-respuesta">
                                     <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" /></span>
                                     <div class="cia-respuesta__cuerpo">
@@ -336,7 +339,15 @@
                                 <div class="cia-pregunta">@_pendiente</div>
                                 <div class="cia-respuesta">
                                     <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" Estado="pensando" /></span>
-                                    <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Consultando tus datos…</span></div>
+                                    @if (!string.IsNullOrEmpty(_enVivo))
+                                    {
+                                        @* La respuesta mientras la IA la escribe (2026-12-17). *@
+                                        <div class="cia-respuesta__cuerpo" aria-live="polite"><div class="cia-texto cia-texto--en-vivo">@Markdown(ConsultasIaFuenteAyuda.SinMarca(_enVivo))</div></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="cia-respuesta__cuerpo"><span class="cia-pensando"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Consultando tus datos…</span></div>
+                                    }
                                 </div>
                             </article>
                         }
@@ -798,7 +809,9 @@
         try
         {
             int? proyecto = int.TryParse(_proyectoNueva, out var p) ? p : null;
-            var r = await UiOps.RunAsync(() => Service.PreguntarAsync(_actual?.IdConversacion, _actual is null ? proyecto : null, texto, planilla), "No se pudo hacer la consulta");
+            _enVivo = null;
+            var r = await UiOps.RunAsync(() => Service.PreguntarAsync(_actual?.IdConversacion, _actual is null ? proyecto : null, texto, planilla, default, AlEscribir),
+                "No se pudo hacer la consulta");
             if (!r.Success) { _feedback = r.Feedback; _pregunta = texto; return; }
             if (planilla is not null) _planilla = null;
             var res = r.Value!;
@@ -808,7 +821,20 @@
             _proyectos = (await Service.GetProyectosAsync()).ToList();
             if (_ctx?.Permisos.VeCreditos == true) await RecargarContextoAsync();
         }
-        finally { _pendiente = null; _ocupado = false; UpdateHeader(); }
+        finally { _pendiente = null; _enVivo = null; _ocupado = false; UpdateHeader(); }
+    }
+
+    // Texto de la respuesta mientras llega; se redibuja cada tanto, no en cada pedacito.
+    private string? _enVivo;
+    private long _ultimoDibujo;
+
+    private void AlEscribir(string texto)
+    {
+        _enVivo = texto;
+        var ahora = Environment.TickCount64;
+        if (ahora - _ultimoDibujo < 80) return;
+        _ultimoDibujo = ahora;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     // ---- pregunta por audio --------------------------------------------------------------------------------------
@@ -1105,6 +1131,14 @@
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAProveedores">Ver proveedores</AlfaButton>
                     }
+                    else if (t.Tipo == ConsultasIaTareaDto.TipoAccion)
+                    {
+                        // Acciones de Alfi: el botón lleva a la pantalla de la acción; las personales (recordatorios) no tienen.
+                        @if (AlfiAcciones.Buscar(t.Accion) is { Ruta.Length: > 0 } accion)
+                        {
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="() => IrA(accion.Ruta)">Abrir @accion.Ruta.Trim('/').Replace('-', ' ')</AlfaButton>
+                        }
+                    }
                     else
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAArticulos">Ver artículos</AlfaButton>
@@ -1152,6 +1186,7 @@
     private void IrAClientes() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaClientes));
     private void IrAProveedores() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaClientesTareas.RutaProveedores));
     private void IrACrm() => Nav.NavigateTo(RouteContext.BuildRoute(ConsultasIaCrmTareas.Ruta));
+    private void IrA(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
 
     // ---- diálogos ------------------------------------------------------------------------------------------------
     private string TituloDialogo => _dialogo switch

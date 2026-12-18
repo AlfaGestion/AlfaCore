@@ -161,7 +161,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAcciones.cs`
 - Propósito: mecanismo único para que Alfi HAGA cosas (etapa 2). Una acción es un método marcado con `[AccionAlfi(nombre, título, ruta)]` en una clase de acciones del módulo, con parámetros simples y `[Description]`; devuelve `AccionPreparada` (resumen, datos de la vista previa y `Hacer`).
 - Datos que usa: nada propio; cada acción llama a la rutina de la pantalla (ej. `TicketsAccionesAlfi` → `ITicketsService`).
-- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). También recordatorios personales (`RecordatoriosAccionesAlfi`, ruta vacía: los puede usar cualquiera con "Hace tareas"). Pruebas: `AlfiAccionesTests`.
+- Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. `SinConfirmar = true` hace la acción en el momento (solo personales y sin riesgo, como crear un recordatorio); queda igual en la charla como tarea hecha. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). También recordatorios personales (`RecordatoriosAccionesAlfi`, ruta vacía: los puede usar cualquiera con "Hace tareas"). Pruebas: `AlfiAccionesTests`.
 
 ### RecordatoriosService
 
@@ -169,7 +169,15 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/RecordatoriosService.cs` (job: `RecordatoriosHostedService.cs`; con Alfi: `ConsultasIa/RecordatoriosAccionesAlfi.cs`)
 - Propósito: recordatorios personales con día y hora ("recordame mañana a las 9 mandarle un mensaje a Carlos"). Crear, listar los pendientes, los que ya sonaron, Listo, posponer y cancelar, siempre solo los del usuario actual.
 - Datos que usa: `ALFACORE_RECORDATORIOS` (script `2026-12-17-090__alfi_recordatorios.sql`); claves `ALFI_RECORDATORIOS_SONIDO` y `ALFI_RECORDATORIOS_REVISAR_SEG` (grupo AYUDA).
-- Observaciones: el job revisa cada minuto (todas las bases habilitadas en SaaS), marca AVISADO y manda notificación al celular o la PC con `INotificacionesPushService` si el usuario las activó. Aunque no las tenga, la burbuja de Alfi revisa cada `REVISAR_SEG`, se sacude, suena y muestra el aviso con Listo / En 10 min / En 1 hora; queda a la vista hasta que toque Listo. Alfi los crea y cancela como acción con confirmación y los lee con `ver_mis_recordatorios` (solo lectura). Recuerda: nunca le escribe a nadie.
+- Observaciones: el job revisa cada minuto (todas las bases habilitadas en SaaS), marca AVISADO y manda notificación al celular o la PC con `INotificacionesPushService` si el usuario las activó. Aunque no las tenga, la burbuja de Alfi revisa cada `REVISAR_SEG`, se sacude, suena y muestra el aviso con Listo / En 10 min / En 1 hora; queda a la vista hasta que toque Listo. Alfi los crea en el momento (sin confirmar), los cancela con confirmación y los lee con `ver_mis_recordatorios` (solo lectura). Si se pidieron en una charla de Alfi (`IdConversacionIa`, script `2026-12-17-091`), el aviso ("Te recuerdo: ...", una vez por cada vez que suena, `AvisoEnCharla`) y lo que marca el usuario (Listo, posponer) quedan como mensajes de esa charla. Recuerda: nunca le escribe a nadie.
+
+### ConsultasIaService (respuesta en vivo y tiempos)
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaService.EnVivo.cs` y `ConsultasIaEtapas.cs`
+- Propósito: `PreguntarAsync(..., alEscribir)` pide la respuesta en vivo (stream) y pasa el texto a medida que llega, para que la burbuja y la pantalla completa lo muestren escribiéndose; `ArmarDesdeFlujoAsync` junta los pedazos con la misma forma que la respuesta normal (texto, herramientas, consumo). `ConsultasIaEtapas` mide cada paso de una respuesta: va al log y, si tarda más de 15 s, a AUX_ERR como aviso (acción `RespuestaLenta`) con el detalle.
+- Datos que usa: la API de OpenAI (chat completions con `stream`); nada propio en la base.
+- Observaciones: el texto se muestra solo si la IA no pide herramientas en esa vuelta. Pruebas: `AlfiAccionesTests.LaRespuestaEnVivoSeArmaIgualQueLaNormal`.
 
 ### ConsultasIaCrmTareas
 

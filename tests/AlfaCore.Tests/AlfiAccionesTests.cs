@@ -26,7 +26,9 @@ public sealed class AlfiAccionesTests
             Assert.Equal(typeof(Task<AccionPreparada>), d.Metodo.ReturnType);
             Assert.All(d.Parametros, p => Assert.False(string.IsNullOrWhiteSpace(p.Descripcion), $"{d.Nombre}.{p.Nombre} sin descripción"));
             var f = d.ParaOpenAi()["function"]!;
-            Assert.Contains("Confirmar", f["description"]!.GetValue<string>());
+            // Todas avisan si esperan «Confirmar» o se hacen en el momento (solo las personales sin riesgo, como crear un recordatorio).
+            Assert.Contains(d.SinConfirmar ? "Se hace en el momento" : "Confirmar", f["description"]!.GetValue<string>());
+            if (d.SinConfirmar) Assert.Equal("", d.Ruta);
         });
         var estado = AlfiAcciones.Buscar("cambiar_estado_ticket")!.ParaOpenAi()["function"]!["parameters"]!;
         Assert.Equal("integer", estado["properties"]!["numero"]!["type"]!.GetValue<string>());
@@ -183,30 +185,31 @@ public sealed class AlfiAccionesTests
     // ---- recordatorios -------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task RecordatorioSePreparaSinGrabarYAlConfirmarSeCrea()
+    public async Task RecordatorioSeCreaEnElMomentoSinConfirmar()
     {
-        var creados = new List<(string Texto, DateTime Cuando)>();
+        var creados = new List<(string Texto, DateTime Cuando, int? Charla)>();
         var svc = DispatchProxy.Create<IRecordatoriosService, CargaComprobantesUiTests.EventOnlyProxy>();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)svc).Handler = (m, a) => m.Name switch
         {
-            "CrearAsync" => Crear(creados, (string)a![0]!, (DateTime)a[1]!),
+            "CrearAsync" => Crear(creados, (string)a![0]!, (DateTime)a[1]!, (int?)a[2]),
             _ => throw new NotSupportedException(m.Name)
         };
-        var sp = new ServiceCollection().AddSingleton(svc).AddScoped<RecordatoriosAccionesAlfi>().AddScoped<AlfiAcciones>().BuildServiceProvider();
+        var sp = new ServiceCollection().AddSingleton(svc).AddScoped<ConsultasIaCharlaActual>().AddScoped<RecordatoriosAccionesAlfi>().AddScoped<AlfiAcciones>().BuildServiceProvider();
         var acciones = sp.GetRequiredService<AlfiAcciones>();
+        sp.GetRequiredService<ConsultasIaCharlaActual>().IdConversacion = 77;
         var manana = DateTime.Today.AddDays(1);
         var nadie = ConsultasIaAccesos.DesdeRutas([]);
 
         var (paraModelo, l) = await acciones.PrepararAsync("crear_recordatorio",
             $$"""{"texto":"Mandarle un mensaje a Carlos","fecha":"{{manana:yyyy-MM-dd}}","hora":"9:00"}""", nadie, true, default);
         Assert.Null(l.Error);
-        Assert.Empty(creados);
-        Assert.Contains("\"hecho\":false", paraModelo);
-        Assert.Contains("Mandarle un mensaje a Carlos", l.Tarea!.Resumen);
+        // Crear un recordatorio es rápido: se crea ya, en la charla donde se pidió, y queda como tarea hecha.
+        Assert.Equal(("Mandarle un mensaje a Carlos", manana.AddHours(9), (int?)77), creados.Single());
+        Assert.Contains("\"hecho\":true", paraModelo);
+        Assert.Equal(ConsultasIaTareaDto.Hecha, l.Tarea!.Estado);
+        Assert.StartsWith("Listo", l.Tarea.Resultado);
+        Assert.Contains("Mandarle un mensaje a Carlos", l.Tarea.Resumen);
         Assert.Contains(l.Filas, f => (string)f[0]! == "Cuándo" && ((string)f[1]!).Contains("a las 09:00"));
-
-        Assert.StartsWith("Listo", await acciones.EjecutarAsync(l.Tarea, nadie, default));
-        Assert.Equal(("Mandarle un mensaje a Carlos", manana.AddHours(9)), creados.Single());
 
         // Hora pasada o mal escrita: no queda tarea.
         var ayer = DateTime.Today.AddDays(-1);
@@ -218,9 +221,9 @@ public sealed class AlfiAccionesTests
         Assert.Equal(new DateTime(2026, 12, 18, 15, 30, 0), RecordatoriosAccionesAlfi.FechaHora("2026-12-18", "15:30"));
     }
 
-    private static Task<long> Crear(List<(string, DateTime)> creados, string texto, DateTime cuando)
+    private static Task<long> Crear(List<(string, DateTime, int?)> creados, string texto, DateTime cuando, int? charla)
     {
-        creados.Add((texto, cuando));
+        creados.Add((texto, cuando, charla));
         return Task.FromResult((long)creados.Count);
     }
 
@@ -240,5 +243,35 @@ public sealed class AlfiAccionesTests
         // Sin tareas, la respuesta queda igual.
         Assert.Equal("Hola", ConsultasIaService.ConEstadoDeTareas("Hola", JsonSerializer.Serialize(new[] { llamadas[2] })));
         Assert.Equal("Hola", ConsultasIaService.ConEstadoDeTareas("Hola", null));
+    }
+
+    [Fact]
+    public async Task LaRespuestaEnVivoSeArmaIgualQueLaNormal()
+    {
+        // Texto en pedacitos: se avisa a medida que llega y queda igual que una respuesta completa (con el consumo).
+        var flujo = string.Join("\n", [
+            """data: {"model":"gpt-x","choices":[{"index":0,"delta":{"role":"assistant","content":"¡Ho"}}]}""",
+            """data: {"model":"gpt-x","choices":[{"index":0,"delta":{"content":"la!"},"finish_reason":"stop"}]}""",
+            """data: {"model":"gpt-x","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":80}}}""",
+            "data: [DONE]"]);
+        var vistos = new List<string>();
+        var cuerpo = await ConsultasIaService.ArmarDesdeFlujoAsync(new StringReader(flujo), vistos.Add, default);
+        Assert.Equal(["¡Ho", "¡Hola!"], vistos);
+        using var doc = System.Text.Json.JsonDocument.Parse(cuerpo);
+        Assert.Equal("¡Hola!", doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString());
+        Assert.Equal(100, doc.RootElement.GetProperty("usage").GetProperty("prompt_tokens").GetInt32());
+
+        // Pedido de herramientas en pedacitos: se arma entero y no se muestra como respuesta.
+        var conHerramienta = string.Join("\n", [
+            """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"ver_mis_recordatorios","arguments":"{\"a"}}]}}]}""",
+            """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\":1}"}}]},"finish_reason":"tool_calls"}]}""",
+            "data: [DONE]"]);
+        vistos.Clear();
+        using var doc2 = System.Text.Json.JsonDocument.Parse(await ConsultasIaService.ArmarDesdeFlujoAsync(new StringReader(conHerramienta), vistos.Add, default));
+        Assert.Empty(vistos);
+        var llamada = doc2.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("tool_calls")[0];
+        Assert.Equal("c1", llamada.GetProperty("id").GetString());
+        Assert.Equal("ver_mis_recordatorios", llamada.GetProperty("function").GetProperty("name").GetString());
+        Assert.Equal("{\"a\":1}", llamada.GetProperty("function").GetProperty("arguments").GetString());
     }
 }

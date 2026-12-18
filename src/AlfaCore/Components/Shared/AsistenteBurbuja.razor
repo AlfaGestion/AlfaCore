@@ -369,7 +369,12 @@
                                 </div>
                             }
                         }
-                        @if (_pensando)
+                        @if (_pensando && !string.IsNullOrEmpty(_enVivo))
+                        {
+                            @* La respuesta mientras la IA la escribe (2026-12-17). *@
+                            <div class="asis-msg asis-msg--asistente asis-msg--en-vivo" aria-live="polite">@((MarkupString)AyudaManuales.Html(_enVivo))</div>
+                        }
+                        else if (_pensando)
                         {
                             <div class="asis-msg asis-msg--asistente asis-pensando" role="status" aria-label="Buscando en los manuales"><span></span><span></span><span></span></div>
                         }
@@ -660,6 +665,19 @@
     // trae datos, prepara tareas (que se confirman acá) y acepta una planilla. Sin el módulo, la burbuja es solo ayuda.
     private AlfaCore.Models.ConsultasIaContextoDto? _ia;
     private int? _idConversacionIa;
+    // Texto de la respuesta mientras llega; se redibuja cada tanto, no en cada pedacito.
+    private string? _enVivo;
+    private long _ultimoDibujo;
+
+    private void AlEscribir(string texto)
+    {
+        _enVivo = AlfaCore.Services.ConsultasIa.ConsultasIaFuenteAyuda.SinMarca(texto);
+        var ahora = Environment.TickCount64;
+        if (ahora - _ultimoDibujo < 80) return;
+        _ultimoDibujo = ahora;
+        _bajarAlFinal = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
     private bool _ofrecerModuloIa;
     private AlfaCore.Services.ConsultasIa.ConsultasIaPlanilla? _planilla;
     private string? _errorPlanilla;
@@ -697,7 +715,8 @@
         _cts = new CancellationTokenSource();
         try
         {
-            var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token);
+            _enVivo = null;
+            var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token, AlEscribir);
             _idConversacionIa = r.IdConversacion;
             var m = r.Mensaje;
             if (m.Error is { } error)
@@ -724,6 +743,7 @@
         }
         finally
         {
+            _enVivo = null;
             _pensando = false;
             _bajarAlFinal = true;
         }

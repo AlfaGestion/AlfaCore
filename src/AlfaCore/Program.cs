@@ -640,6 +640,7 @@ public class Program
         // Etapa 2 (2026-12-17): acciones de Alfi, un solo mecanismo; cada módulo es una clase con métodos [AccionAlfi].
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiAcciones>();
         builder.Services.AddScoped<IRecordatoriosService, RecordatoriosService>();
+        builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCharlaActual>();
         foreach (var tipo in AlfaCore.Services.ConsultasIa.AlfiAcciones.Modulos)
             builder.Services.AddScoped(tipo);
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();

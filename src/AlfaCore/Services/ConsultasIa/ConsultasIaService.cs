@@ -33,7 +33,9 @@ public interface IConsultasIaService
     Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default);
 
     /// <summary>Pregunta con una planilla adjunta ("dame de alta estos artículos"). La planilla no se guarda: queda la tarea con su vista previa.</summary>
-    Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default)
+    /// <param name="alEscribir">Si viene, recibe el texto de la respuesta a medida que la IA lo escribe (para mostrarlo de a poco).</param>
+    Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default,
+        Action<string>? alEscribir = null)
         => planilla is null ? PreguntarAsync(idConversacion, idProyecto, pregunta, ct) : throw new NotSupportedException();
 
     /// <summary>
@@ -315,20 +317,27 @@ public sealed partial class ConsultasIaService(
     public Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, CancellationToken ct = default)
         => PreguntarAsync(idConversacion, idProyecto, pregunta, null, ct);
 
-    public async Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default)
+    public async Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default,
+        Action<string>? alEscribir = null)
     {
         var texto = (pregunta ?? string.Empty).Trim();
         if (texto.Length == 0 && planilla is not null) texto = "¿Qué puedo hacer con esta planilla?";
         if (texto.Length == 0) throw new InvalidOperationException("Escribí tu consulta.");
         if (texto.Length > MaxLargoPregunta) throw new InvalidOperationException($"La consulta es muy larga (máximo {MaxLargoPregunta} caracteres).");
 
+        // Cuánto tarda cada paso (2026-12-17: un "Hola" tardó casi un minuto en producción y la IA había contestado en 1-2 s).
+        var etapas = new ConsultasIaEtapas();
         await ControlarModuloAsync(ct);
+        etapas.Marca("modulo");
         var permisos = await config.GetPermisosAsync(ct);
+        etapas.Marca("permisos");
         if (!permisos.PuedeUsar)
             throw new InvalidOperationException("Tu usuario no tiene habilitado el Asistente IA.");
         if ((await conexionDatos.ResolverAsync(ct)).Error is { } errorBase)
             throw new InvalidOperationException(errorBase);
+        etapas.Marca("conexion");
         await ControlarTopesAsync(permisos, ct);
+        etapas.Marca("topes");
         var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Este servidor no tiene configurada la conexión con la IA. Consultá con ALFA NET.");
@@ -367,32 +376,45 @@ public sealed partial class ConsultasIaService(
             }
         }
 
+        etapas.Marca("historial");
         var modelo = await config.GetModeloAsync(ct);
         var email = EmailParaLaIa(await config.GetEmailModoAsync(ct), permisos.EnviaEmails);
         if (email == EmailEnPrompt.Ia)
             await using (var cn = await AbrirAsync(ct))
                 if (!await ConsultasIaConfigService.TieneEmailAsync(cn, ct)) email = EmailEnPrompt.SoloBoton;
+        etapas.Marca("config");
         var sw = Stopwatch.StartNew();
         var negocio = await rubros.GetContextoIaAsync(session.GetActiveSession()?.BaseId ?? 0, ct);
+        etapas.Marca("rubros");
         var presupuestos = servicios.GetService<IConsultasIaPresupuestoService>();
         var conPresupuesto = presupuestos is not null && await presupuestos.DisponibleAsync(ct);
+        etapas.Marca("presupuestos");
         // Artículos: el resumen lo ve quien entra a Artículos; las tareas, además, con el permiso "Hace tareas".
         var tareas = servicios.GetService<IConsultasIaTareasService>();
         var conArticulos = tareas is not null && await tareas.DisponibleAsync(ct);
+        etapas.Marca("articulos");
         // Altas de clientes / proveedores (planilla o chat): con "Hace tareas" y acceso a la pantalla de cada uno.
         var clientes = servicios.GetService<ConsultasIaClientesTareas>();
         var cuentas = clientes is not null && permisos.HaceTareas ? await clientes.PermitidosAsync(ct) : new ConsultasIaClientesTareas.Permitidos(false, false);
+        etapas.Marca("clientes");
         // Oportunidades del CRM (2026-12-16): con "Hace tareas" y acceso al CRM.
         var crm = servicios.GetService<ConsultasIaCrmTareas>();
         var conCrm = crm is not null && permisos.HaceTareas && await crm.DisponibleAsync(ct);
+        etapas.Marca("crm");
         // Qué datos puede consultar Alfi para este usuario: las áreas de las pantallas que ve (2026-12-17).
         var accesos = await AccesosAsync(ct);
+        etapas.Marca("accesos");
         var quien = await QuienPreguntaAsync(usuarioActual, ct);
+        etapas.Marca("quien");
+        // Las acciones (recordatorios) anotan en esta charla lo que pase después.
+        if (servicios.GetService<ConsultasIaCharlaActual>() is { } charla) charla.IdConversacion = idConv;
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
             conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas, planilla,
-            cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null, accesos, quien, permisos.HaceTareas);
+            cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null, accesos, quien, permisos.HaceTareas, alEscribir);
         sw.Stop();
+        etapas.Marca("ia");
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
+        etapas.Marca("creditos");
 
         var mensaje = new ConsultasIaMensajeDto
         {
@@ -423,7 +445,23 @@ public sealed partial class ConsultasIaService(
                 EmailJson = conEmail ? JsonSerializer.Serialize(mensaje.Email, Json) : null
             }, cancellationToken: ct));
         }
+        etapas.Marca("grabar");
+        await AvisarSiTardoAsync(etapas, mensaje.IdMensaje);
         return new ConsultasIaRespuestaDto(idConv, mensaje);
+    }
+
+    /// <summary>Lo que tarda cada paso queda en el log; si la respuesta tardó mucho, también en AUX_ERR (como aviso).</summary>
+    private async Task AvisarSiTardoAsync(ConsultasIaEtapas etapas, int idMensaje)
+    {
+        var detalle = etapas.Detalle();
+        servicios.GetService<ILogger<ConsultasIaService>>()?.LogInformation("Asistente IA: respuesta {IdMensaje} en {Total} ms ({Detalle}).", idMensaje, etapas.TotalMs, detalle);
+        if (etapas.TotalMs < ConsultasIaEtapas.LentoMs) return;
+        try
+        {
+            await events.LogErrorAsync(Modulo, "RespuestaLenta", new TimeoutException($"La respuesta tardó {etapas.TotalMs / 1000} s: {detalle}"),
+                "El Asistente IA tardó en responder.", new { idMensaje, totalMs = etapas.TotalMs, detalle }, AppEventSeverity.Warning, CancellationToken.None);
+        }
+        catch (Exception) { /* el aviso no frena la respuesta */ }
     }
 
     // ---- módulo (contrato / prueba sin cargo) -----------------------------------------------------------------------
@@ -686,7 +724,7 @@ public sealed partial class ConsultasIaService(
         bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
         IConsultasIaTareasService? tareas = null, bool conTareas = false, ConsultasIaPlanilla? planilla = null, ConsultasIaClientesTareas? clientes = null,
         ConsultasIaClientesTareas.Permitidos? cuentas = null, ConsultasIaCrmTareas? crm = null, ConsultasIaAccesos? accesos = null, string? quien = null,
-        bool conAcciones = false)
+        bool conAcciones = false, Action<string>? alEscribir = null)
     {
         var acciones = conAcciones ? servicios.GetService<AlfiAcciones>() : null;
         cuentas = clientes is null ? new ConsultasIaClientesTareas.Permitidos(false, false) : cuentas ?? new ConsultasIaClientesTareas.Permitidos(true, false);
@@ -698,7 +736,8 @@ public sealed partial class ConsultasIaService(
         ResultadoChat Fin(ResultadoChat r) { r.Email = preparado; return r; }
         foreach (var (p, r) in historial)
         {
-            mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
+            // Sin pregunta: lo dijo Alfi solo (el aviso de un recordatorio).
+            if (!string.IsNullOrWhiteSpace(p)) mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
             if (!string.IsNullOrWhiteSpace(r)) mensajes.Add(new JsonObject { ["role"] = "assistant", ["content"] = r });
         }
         mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = ContenidoUsuario(pregunta, planilla) });
@@ -725,13 +764,11 @@ public sealed partial class ConsultasIaService(
                 if (ConversacionAsistenteService.SupportsCustomTemperature(modelo)) payload["temperature"] = 0.2;
                 if (ConversacionAsistenteService.EsfuerzoRazonamiento(modelo) is { } esfuerzo) payload["reasoning_effort"] = esfuerzo;
 
-                using var contenido = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
-                using var resp = await http.PostAsync("https://api.openai.com/v1/chat/completions", contenido, ct);
-                var cuerpo = await resp.Content.ReadAsStringAsync(ct);
-                if (!resp.IsSuccessStatusCode)
+                var (ok, status, cuerpo) = await LlamarIaAsync(http, payload, alEscribir, ct);
+                if (!ok)
                 {
-                    var codigo = await events.LogErrorAsync(Modulo, "OpenAI", new HttpRequestException($"OpenAI {(int)resp.StatusCode}"),
-                        "La IA no respondió.", new { modelo, ronda, status = (int)resp.StatusCode, cuerpo = Recortar(cuerpo, 1500) }, ct: CancellationToken.None);
+                    var codigo = await events.LogErrorAsync(Modulo, "OpenAI", new HttpRequestException($"OpenAI {status}"),
+                        "La IA no respondió.", new { modelo, ronda, status, cuerpo = Recortar(cuerpo, 1500) }, ct: CancellationToken.None);
                     return new ResultadoChat(null, llamadas, entrada, cacheada, salida, modeloUsado,
                         $"La IA no respondió (código {codigo}). Probá de nuevo en unos minutos.");
                 }

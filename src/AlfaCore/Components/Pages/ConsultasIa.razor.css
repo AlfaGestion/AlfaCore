@@ -482,3 +482,8 @@
 .cia-tarea--cerrada { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; color: var(--alfa-text-secondary); }
 .cia-tarea--cerrada > span { flex: 1 1 240px; }
 .cia-tarea--fallida { border-color: var(--alfa-danger); }
+
+/* Respuesta escribiéndose (2026-12-17): un cursor al final mientras llega el texto. */
+.cia-texto--en-vivo ::deep > :last-child::after { content: "▍"; margin-left: 1px; opacity: .6; animation: cia-cursor 1s steps(2) infinite; }
+@keyframes cia-cursor { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cia-texto--en-vivo ::deep > :last-child::after { animation: none; } }
