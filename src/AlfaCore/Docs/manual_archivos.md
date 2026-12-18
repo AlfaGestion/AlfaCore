@@ -289,6 +289,12 @@ Marcá los contactos en el listado y tocá [[bi:lightning-charge]] **Enviar plan
 
 En **Archivos → Tablas → Tablas de referencia** se mantienen las tablas simples del sistema (código y descripción). Elegí la tabla, cargá **Código** y **Descripción** y tocá [[bi:floppy]] para grabar. En cada fila, [[bi:pencil]] **Editar** la modifica y [[bi:trash]] **Eliminar** la borra. [[bi:eraser]] **Limpiar** vacía el formulario para cargar otra.
 
+## Sectores de producción
+
+En **Archivos → Tablas → Sectores de producción** se dan de alta los sectores (Panadería, Confitería…): código, descripción, orden y si está activo. Si cambiás la descripción, se cambia también en los artículos, rubros, órdenes y comandas que ya la usan. Un sector en uso no se puede borrar: se desactiva.
+
+Cada artículo toma su sector en la ficha, solapa **Fórmula**.
+
 ## Chequeras
 
 En **Archivos → Tablas → Chequeras** se cargan las chequeras de cheques propios: el número de cada cheque emitido tiene que estar dentro de una chequera.
