@@ -147,3 +147,7 @@ El relevamiento original de DISTRIWALTERP fue de lectura; los incrementos poster
 Se ejecutaron pruebas de consulta/simulación, grabación transaccional, recuperación e interfaz, además de emisiones comerciales reales en homologación desde origen y por carga directa, incluyendo NC/ND y FP; ver la evidencia y los límites de cada incremento. No hay aún comparación de grabación VB6/web, equivalencia general certificada ni mediciones comparativas de velocidad. Los perfiles por rubro siguen siendo un diseño propuesto, sujeto al relevamiento comercial. Los pendientes y el resultado de cada pasada se mantienen en el registro de avances enlazado arriba. No se porta automáticamente ninguna especialización por cliente que cambie resultados sin definir antes su contrato.
 
 - [Configuración de ventas y búsqueda/alta de clientes por CUIT](configuracion-y-clientes.md).
+
+## Ventana de consulta F2 (18/12/2026)
+
+La búsqueda de artículos y de clientes de la carga directa usa la ventana de consulta configurable, como Lib_FrmCons3 de Alfa Gestión (F2 en lugar de F5, filtros que se suman, columnas configurables, vendedor y bloqueados). Ver [ventana-consulta.md](../ventana-consulta.md).

@@ -50,6 +50,11 @@ public sealed partial class CargaComprobantesService(
             .Select(x => new CargaComprobantesDirectaLinea { Concepto = x.Detalle.Length > 250 ? x.Detalle[..250] : x.Detalle,
                 Cantidad = 1, PrecioUnitarioNeto = decimal.Round(x.Importe, 4) }).ToList(), ct);
 
+    /// <summary>Grupo con que <see cref="BuscarClientesDirectaAsync"/> marca una cuenta bloqueada.</summary>
+    public const string ClienteBloqueadoMarca = "BLOQUEADO";
+
+    // Reglas de ConsultaLike de Alfa (2026-12-18): las cuentas bloqueadas se muestran marcadas (no se pueden elegir; la
+    // grabación igual las rechaza) y un usuario con vendedor asociado (TA_USUARIOS.IdVendedor) solo ve sus clientes.
     public Task<IReadOnlyList<CargaComprobantesOpcionFiltro>> BuscarClientesDirectaAsync(string texto, CancellationToken ct = default)
         => ExecuteAsync<IReadOnlyList<CargaComprobantesOpcionFiltro>>("ClientesDirecta", async (cn, ctx, token) =>
         {
@@ -57,9 +62,14 @@ public sealed partial class CargaComprobantesService(
             if (busqueda.Length < 1) return []; // como en Alfa, con una letra ya busca (2026-10-22)
             static string Literal(string s) => s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[");
             var documento = new string(busqueda.Where(char.IsAsciiDigit).ToArray());
-            return (await cn.QueryAsync<CargaComprobantesOpcionFiltro>(new CommandDefinition("""
-                SELECT TOP(30) LTRIM(RTRIM(CODIGO)) Codigo,RAZON_SOCIAL Descripcion FROM dbo.VT_CLIENTES
-                WHERE ISNULL(BLOQUEO,0)=0 AND ISNULL(Dada_De_Baja,0)=0 AND
+            var vendedor = catalogosClienteSession?.CurrentClient is not null ? null
+                : await VentanaConsultaService.VendedorDelUsuarioAsync(cn, appUserSession.GetCurrentUserName(), token);
+            var filtroVendedor = vendedor is null ? string.Empty : "AND LTRIM(RTRIM(IDVENDEDOR))=@Vendedor";
+            return (await cn.QueryAsync<CargaComprobantesOpcionFiltro>(new CommandDefinition($"""
+                SELECT TOP(30) LTRIM(RTRIM(CODIGO)) Codigo,RAZON_SOCIAL Descripcion,
+                    CASE WHEN ISNULL(BLOQUEO,0)<>0 THEN @Bloqueado ELSE '' END Grupo
+                FROM dbo.VT_CLIENTES
+                WHERE ISNULL(Dada_De_Baja,0)=0 {filtroVendedor} AND
                     (LTRIM(RTRIM(CODIGO)) LIKE @Texto ESCAPE '\' OR RAZON_SOCIAL LIKE @Texto ESCAPE '\'
                      OR NUMERO_DOCUMENTO LIKE @Texto ESCAPE '\'
                      OR (@EsDocumento=1 AND REPLACE(REPLACE(REPLACE(NUMERO_DOCUMENTO,'-',''),'.',''),' ','') LIKE @Documento))
@@ -68,6 +78,7 @@ public sealed partial class CargaComprobantesService(
                     WHEN RAZON_SOCIAL LIKE @Inicio ESCAPE '\' OR LTRIM(RTRIM(CODIGO)) LIKE @Inicio ESCAPE '\' THEN 1 ELSE 2 END,
                     RAZON_SOCIAL,CODIGO;
                 """, new { Texto = "%" + Literal(busqueda) + "%", Inicio = Literal(busqueda) + "%", Exacto = busqueda,
+                    Bloqueado = ClienteBloqueadoMarca, Vendedor = vendedor,
                     EsDocumento = documento.Length >= 2 && busqueda.All(c => char.IsAsciiDigit(c) || c is '-' or '.' or ' '),
                     Documento = "%" + documento + "%", DocumentoExacto = documento }, cancellationToken: token))).ToList();
         }, ct);

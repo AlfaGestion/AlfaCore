@@ -1,15 +1,20 @@
-// Carga directa de comprobantes (Ventas): F5 abre la búsqueda de artículos como en Alfa Gestión, en vez de
-// recargar la página y perder la carga (2026-10-22). Además mueve el foco entre los campos de la grilla.
+// Carga directa de comprobantes (Ventas): F2 abre la ventana de consulta como F5 en Alfa Gestión (F5 en el navegador
+// recarga la página y se pierde la carga). Como en Alfa, consulta lo del campo donde está el cursor: en Cliente, la de
+// clientes; en el resto, la de artículos (2026-12-18). Además mueve el foco entre los campos de la grilla.
 window.cargaDirecta = (function () {
     let handler = null;
 
     function init(dotNetRef) {
         dispose();
         handler = function (event) {
-            if (event.key !== 'F5' || event.ctrlKey || event.altKey || event.metaKey) return;
+            if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.metaKey) return;
+            const target = event.target instanceof Element ? event.target : null;
+            // Dentro de la ventana de consulta (u otra ventana) F2 es de esa ventana: agrega el filtro.
+            if (target && target.closest('.vc-dialogo, [role="dialog"]')) return;
             event.preventDefault();
             event.stopPropagation();
-            dotNetRef.invokeMethodAsync('AbrirBusquedaDesdeTeclado').catch(() => { });
+            const enCliente = target && target.closest('.directa-cliente');
+            dotNetRef.invokeMethodAsync(enCliente ? 'AbrirConsultaClientesDesdeTeclado' : 'AbrirBusquedaDesdeTeclado').catch(() => { });
         };
         document.addEventListener('keydown', handler, true);
     }
