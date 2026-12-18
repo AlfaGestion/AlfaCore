@@ -1,57 +1,74 @@
 # Guía de prueba: Producción (LANUEVA_PRUEBAS)
 
-Ruta web: `LANUEVA/4290`. Fórmulas relevadas el 03/12/2026. Marcá cada casilla si sale bien; si falla, anotá qué pasó
-(con captura y código de incidente) y seguí con el caso siguiente.
+Reescrita el 18/12/2026. Ruta web: `LANUEVA/4290`. Marcá cada casilla si sale bien; si falla, anotá qué pasó (con captura y
+código de incidente) y seguí con el caso siguiente.
 
-Se prueba el circuito **pedido → plan → orden → confirmación → stock**. Hacé los bloques en orden y todos el
-mismo día, porque las fechas de la prueba son «hoy».
-
-## Artículos
-
-| Código | Artículo | Fórmula (por unidad) |
-|---|---|---|
-| 224 | Triples Jamón y Queso | 0,5 ft pan inglés · 13,85 gr mayonesa · 30,31 gr queso · 22,29 gr jamón |
-| 68 | Chipá Queso x kg | 0,652 kg premezcla · 0,034 kg queso · 2,7 huevos |
-| 1 | Pan Francés x kg | 4,28 gr levadura · 0,86 kg harina · 11,21 gr sal |
-| 32 | Pan de Viena x u | 0,16 kg masa de Viena (la masa tiene fórmula propia) |
+Circuito: **sectores y artículos → pedido → plan → orden → obrador → stock**. Los bloques 1 a 8 van en orden y el mismo día,
+porque usan la fecha de «hoy». Los bloques 11 a 17 son independientes y usan los 10 pedidos de prueba del 24/12.
 
 ## 0. Preparación
 
-- [ ] **Versión:** el servidor de prueba tiene la última versión y la aplicación arrancó sin errores de actualización
-  (scripts `2026-12-11-004` a `007` y `2026-12-12-001` a `003`).
-- [ ] **Permisos del usuario:** Pedidos (`D60-PEDIDOS`), Plan (`D80-PRODPLAN`), Órdenes (`D80-PRODOP`),
-  **Movimientos de stock** (`D80-MOVSTOCK`, sin él no se puede confirmar) y Artículos.
-- [ ] **Marcar los 4 artículos:** Artículos → ficha → Fórmula → tildar **«Artículo de producción»** → guardar.
-  Anotá cuáles ya estaban tildados, para dejar todo como estaba (bloque 8).
+- [ ] **Versión:** AlfaCore con la última versión, conectado a LANUEVA_PRUEBAS, arrancó sin errores de actualización (scripts hasta `2026-12-17-105`).
+- [ ] **Permisos del usuario:** Pedidos (`D60-PEDIDOS`), Comandas (`D60-PEDSECTOR`), Plan (`D80-PRODPLAN`), Órdenes (`D80-PRODOP`),
+  Sectores (`D80-PRODSECTOR`), **Movimientos de stock** (`D80-MOVSTOCK`, sin él no se puede confirmar) y Artículos.
+
+## 1. Sectores
+
+**Stock › Sectores de producción** (`/stock/sectores-produccion`).
+
+- [ ] Aparecen los 7 sectores (Panaderia, Confiteria, Sandwicheria, Cocina, Cafeteria, Armado de boxes, Varios), con el código alineado a la derecha.
+- [ ] Alta con el código vacío: toma el siguiente número. Alta con un código de letras (por ejemplo `TOST`): queda alineado a la izquierda.
+- [ ] No deja repetir código ni descripción, ni una descripción vacía o de más de 40 caracteres.
+- [ ] Un sector en uso no se puede eliminar; uno de prueba sin uso, sí.
+- [ ] Cambiar la descripción de un sector en uso: los artículos, el plan y las comandas muestran el nombre nuevo. Volver a dejarla como estaba.
+- [ ] Desactivar un sector: deja de ofrecerse en el artículo, pero lo que ya lo tenía sigue andando. Volver a activarlo.
+- [ ] En **Plan de producción**, abrir «Sectores de producción»: muestra el sector de cada rubro y deja cambiarlo y guardar.
+
+## 2. Artículos
+
+| Código | Artículo | Fórmula (por unidad, al 03/12) | Sector | Tanda cargada |
+|---|---|---|---|---|
+| 224 | Triples Jamón y Queso | 0,5 ft pan inglés · 13,85 gr mayonesa · 30,31 gr queso · 22,29 gr jamón | Sandwicheria | 24 |
+| 68 | Chipá Queso x kg | 0,652 kg premezcla · 0,034 kg queso · 2,7 huevos | Panaderia | 5 |
+| 1 | Pan Francés x kg | 4,28 gr levadura · 0,86 kg harina · 11,21 gr sal | Panaderia | 5 |
+| 32 | Pan de Viena x u | 0,16 kg masa de Viena (la masa tiene fórmula propia) | Panaderia | 24 |
+
+- [ ] En la ficha de cada uno, solapa **Fórmula**: tildar **«Artículo de producción»** si no lo está. Anotá cuáles cambiaste.
   *Mientras estén marcados, al venderlos no se descuentan sus insumos.*
-- [ ] **Stock inicial:** anotá el stock actual de los 4 (Stock → reportes, o la columna Stock del plan).
-  Se espera que sea negativo; el plan lo toma como 0. Si alguno es positivo, restalo de lo esperado.
+- [ ] «Sector de producción» ofrece los sectores activos; dejar el de la tabla (o vacío, si el del rubro ya es ese).
+- [ ] La casilla **«Es combo»** y «Artículo de producción» no quedan tildadas a la vez: al tildar una se destilda la otra.
+- [ ] Guardar un combo sin fórmula, o con la fórmula vacía, da un mensaje claro.
 
-| Artículo | Stock antes | Stock después (bloque 4) |
-|---|---|---|
-| 224 | | |
-| 68 | | |
-| 1 | | |
-| 32 | | |
+## 3. Combos
 
-## 0 bis. Sectores
+Tienen que estar tildados «Es combo» solo los combos (al 18/12, los 7: `1281414`, `1282218`, `1281792`, `1281790`,
+`1281789`, `1281791`, `1281168`). La marca no se carga sola: se tilda a mano.
 
-En **Stock → Plan de producción**, abrí «Sectores de producción».
+Caso: **Promo Café con leche + 2 medialunas** (`1281414`).
 
-- [ ] Cargar la lista (por ejemplo `Panadería; Sándwiches`), asignar un sector a los rubros de 224, 68, 1 y 32 y guardar.
-- [ ] El plan muestra el sector de cada artículo como «(rubro)» y el filtro de arriba funciona.
-- [ ] Cambiar el sector de un artículo en su solapa **Fórmula**: el plan lo respeta.
-- [ ] En Preparación de pedidos, elegir un sector: quedan solo sus pedidos y renglones. En el Obrador aparecen los botones de sector.
+- [ ] En la promo, solapa Fórmula: «Es combo» tildado y las 2 medialunas como componente.
+- [ ] En esa medialuna: «Artículo de producción» tildado, con sector.
+- [ ] En el plan (fecha 22/12/2026, «Pedidos de los próximos» 0, sin venta esperada) anotar los **Pedidos** de la medialuna (si no aparece, 0).
+- [ ] Cargar una NP con **10 promos** para el 22/12 y calcular de nuevo: la medialuna suma **20**, la promo no tiene línea propia y la nota de pedido sigue con la promo sola.
+- [ ] Destildar «Es combo» y calcular: las 20 desaparecen. Volver a tildarlo.
+- [ ] Anular la NP de prueba.
 
-## 1. Pedidos
+Receta dentro de receta (opcional, con artículos de prueba): combo PACK = 1 gaseosa + 1 PIZZA; PIZZA (producción) = 1 PREPIZZA;
+PREPIZZA (producción) = harina. Con 10 PACK: PIZZA muestra 10 en Pedidos y PREPIZZA «+ 10 para otras recetas»; la harina
+alcanza para toda la prepizza, y con stock de prepizza la propuesta baja en esa cantidad.
 
-Cargá tres **notas de pedido (NP)** en el punto de venta, **todas con entrega hoy**:
+## 4. Pedidos
+
+Antes de cargarlos, abrí el plan con fecha de hoy y sin venta esperada, y anotá los **Pedidos** que ya tengan 224, 68, 1 y 32
+(quedan pedidos atrasados de otras pruebas): a lo esperado de abajo sumale eso.
+
+Cargá tres notas de pedido, **todas con entrega hoy**:
 
 | Pedido | Entrega | Artículos |
 |---|---|---|
-| A | hoy 23:00 | 10 × 224 |
-| B | hoy 23:30 | 2,5 kg × 68 · 3 kg × 1 · 10 × 32 |
-| C | hoy, una hora que ya pasó | 4 × 224 |
+| A | hoy 23:00 | 60 × 224 |
+| B | hoy 23:30 | 20 kg × 68 · 50 kg × 1 · 130 × 32 |
+| C | hoy, una hora que ya pasó | 40 × 224 |
 
 En **Ventas → Preparación de pedidos** (`/ventas/pedidos`):
 
@@ -61,100 +78,73 @@ En **Ventas → Preparación de pedidos** (`/ventas/pedidos`):
 - [ ] Pasar A a **Planificado** con una nota: cambia de columna y queda en el historial con usuario y hora.
 - [ ] El pedido sigue igual en el punto de venta (el estado no modifica el comprobante).
 
-## 2. Plan de producción
+## 5. Plan de producción
 
-**Stock → Plan de producción** (`/stock/plan-produccion`). Poné **Fecha = hoy** (viene mañana), **destildá «Sumar venta
-esperada»** y tocá **Calcular**. Así la cuenta es exacta.
+**Stock → Plan de producción** (`/stock/plan-produccion`). Fecha = hoy (viene mañana), «Pedidos de los próximos» 0, turno
+«Todo el día», todos los sectores, **sin «Sumar venta esperada»**. Tocá **Calcular**.
 
-- [ ] Aparece el aviso de stock negativo y el de que no hay mínimos cargados.
+La cuenta de cada renglón es: **Pedidos + Mínimo − Stock (si es negativo cuenta 0) − OP pendientes**, redondeado hacia arriba a la tanda.
 
-| Artículo | Pedidos | A producir (sin tanda) | OK |
-|---|---|---|---|
-| 224 | 14 | 14 | ☐ |
-| 68 | 2,5 | 3 (redondea a entero) | ☐ |
-| 1 | 3 | 3 | ☐ |
-| 32 | 10 | 10 | ☐ |
+Ejemplo con el stock cargado el 17/12. **Si la columna Stock muestra otra cosa, hacé la cuenta con lo que muestra.**
 
-Cargá **tanda** 6 en 224 y 0,5 en 68, **sector** `Sandwicheria` en 224 y `Panaderia` en los otros tres. Tocá
-**Guardar tandas y sectores** y **Recalcular propuesta con las tandas**.
+| Artículo | Pedidos | Stock | Falta | Tanda | A producir | OK |
+|---|---|---|---|---|---|---|
+| 224 | 100 | 60 | 40 | 24 | 48 | ☐ |
+| 68 | 20 | 15 | 5 | 5 | 5 | ☐ |
+| 1 | 50 | 40 | 10 | 5 | 10 | ☐ |
+| 32 | 130 | 100 | 30 | 24 | 48 | ☐ |
 
-- [ ] A producir: **224 = 18**, **68 = 2,5**, 1 = 3, 32 = 10.
-- [ ] Materias primas:
+Anotá el stock de cada uno antes de producir: 224 ____ · 68 ____ · 1 ____ · 32 ____
+
+- [ ] Cambiar la tanda de 224 a 6 y tocar **Recalcular propuesta con las tandas**: propone 42. Volver a 24 y recalcular (48). No guardar la de 6.
+- [ ] Cambiar el sector de un artículo en la columna Sector, **Guardar tandas y sectores**, salir y volver: se conserva. Dejar el original.
+- [ ] El filtro de sector muestra solo ese sector.
+- [ ] Materias primas, para las cantidades del ejemplo (la pantalla redondea a dos decimales):
 
 | Insumo | Necesario |
 |---|---|
-| Pan inglés | 9 ft |
-| Mayonesa | 249,3 gr |
-| Queso barra | 545,58 gr |
-| Jamón cocido | 401,22 gr |
-| Premezcla pan de queso | 1,63 kg |
-| Queso dambo | 0,085 kg |
-| Huevos | 6,75 |
-| Levadura | 12,84 gr |
-| Harina | 2,58 kg |
-| Sal | 33,63 gr |
-| **Masa de Viena** (no la harina) | 1,6 kg |
+| Pan inglés | 24 ft |
+| Mayonesa | 664,8 gr |
+| Queso barra | 1.454,88 gr |
+| Jamón cocido | 1.069,92 gr |
+| Premezcla pan de queso | 3,26 kg |
+| Queso dambo | 0,17 kg |
+| Huevos | 13,5 |
+| Levadura | 42,8 gr |
+| Harina | 8,6 kg |
+| Sal | 112,1 gr |
+| **Masa de Viena** | 7,68 kg |
 
-La pantalla redondea a dos decimales.
-
-La masa de Viena figura como **«se elabora»** y sus ingredientes se suman a la lista: por eso harina, sal y levadura
-(y los que la masa agregue) dan **más** que los valores de arriba. Para comprobarlo, multiplicá la fórmula de la masa
-por 1,6 y sumalo.
+La masa de Viena figura como **«se elabora»** y sus ingredientes se suman a la lista: harina, sal y levadura dan **más** que
+arriba. Para comprobarlo, multiplicá la fórmula de la masa por 7,68 y sumalo. Si otros artículos tienen demanda, también suman.
 
 - [ ] La masa de Viena está marcada «se elabora» y **Copiar faltantes para Compras** no la incluye.
+- [ ] **Generar órdenes**: lleva a Órdenes con una orden por sector (Sandwicheria y Panaderia).
+- [ ] Volver al plan y calcular: **OP pendientes** muestra lo generado y A producir queda en 0.
+- [ ] En Preparación de pedidos, A, B y C pasaron a **Planificado**.
 
-- [ ] Al salir y volver a entrar (con Fecha = hoy), las tandas y sectores se conservan.
-- [ ] Tocar **Generar órdenes**: lleva a Órdenes de producción con **dos** órdenes, una por sector.
-- [ ] Volver al plan y calcular: la columna **OP pendientes** muestra lo generado y A producir queda en **0**.
-- [ ] En Preparación de pedidos, A, B y C pasaron solos a **Planificado** y la tarjeta muestra el número de orden.
-
-## 2 bis. Packs y recetas dentro de recetas
-
-Prueba que un pack se desglosa en el plan sin tocar el pedido del cliente. Armá estos artículos de prueba (los tres
-con unidad «u» y tanda 0, y la receta del pack sin la marca de producción):
-
-| Artículo | Marca de producción | Fórmula |
-|---|---|---|
-| PACK CENA | **No** | 1 gaseosa (cualquier artículo comprado) · 1 PIZZA J Y Q |
-| PIZZA J Y Q | Sí | 1 PREPIZZA · 200 gr jamón |
-| PREPIZZA | Sí | 0,3 kg harina |
-
-Cargá una nota de pedido con **10 PACK CENA** (entrega en la fecha del plan) y, si querés el caso completo, dejá a
-PREPIZZA una venta esperada o un pedido suelto de 10.
-
-- [ ] En el plan aparece **PIZZA J Y Q con 10 en Pedidos** y **PREPIZZA con «+ 10 para otras recetas»**. El pack no tiene línea propia y la gaseosa no aparece.
-- [ ] PREPIZZA propone **10** (o **20** si además tenía 10 sueltos): lo suyo más lo que lleva la pizza.
-- [ ] La lista de materias primas pide harina para **toda** la prepizza a producir (3 kg con 10; 6 kg con 20) y jamón para 10 pizzas (2 kg).
-- [ ] Filtrando por el sector de la pizza, la prepizza deja de verse pero la pizza sigue proponiendo lo mismo; filtrando por el sector de la prepizza ve las 10 o 20.
-- [ ] Con stock de PREPIZZA (por ejemplo 4), la propuesta de PREPIZZA baja en 4.
-- [ ] La nota de pedido del cliente sigue con **1 renglón (PACK CENA)**: no se agregaron la pizza ni la prepizza.
-- [ ] No hace falta ninguna clave de configuración para que el pack se abra: se reconoce por tener fórmula y no tener la marca de producción.
-
-## 3. Órdenes de producción
+## 6. Órdenes de producción
 
 **Stock → Órdenes de producción** (`/stock/ordenes-produccion`).
 
-- [ ] Las dos órdenes están **Planificadas**, con sus artículos y materias primas.
+- [ ] Las órdenes están **Planificadas**, con sus artículos y materias primas.
 - [ ] **Imprimir hoja** imprime solo la orden elegida (mirá la vista previa).
-- [ ] La orden muestra **«Para qué se produce»**: en Sandwichería, C (4), A (10) y 4 para mostrador y reposición.
-- [ ] Cargar un pedido **D**: 4 × 224, entrega hoy 23:45. En el plan (Fecha = hoy), tocar **Calcular** y después
-  **Actualizar pedidos**: D pasa a **Planificado** con la orden de Sandwichería, sin generar otra.
+- [ ] La de Sandwicheria muestra **«Para qué se produce»**: la parte de A que no cubre el stock, y el resto para mostrador y reposición.
+- [ ] Cargar un pedido **D**: 4 × 224, hoy 23:45. En el plan tocar **Calcular** y **Actualizar pedidos**: D pasa a
+  **Planificado** con la orden que ya existe, sin generar otra.
 
-## 4. Obrador y confirmación
+## 7. Obrador y confirmación
 
-**Stock → Obrador** (`/stock/obrador`), en la tablet si es posible. Muestra las órdenes abiertas hasta mañana, en dos grupos.
+**Stock → Obrador** (`/stock/obrador`), en la tablet si es posible.
 
-- [ ] Se ven las dos órdenes bajo «Para hoy y atrasadas», con botones − y + cómodos para el dedo.
-- [ ] Generar en el plan una orden con fecha de mañana: aparece aparte, bajo «Para mañana». Ajustar una cantidad ahí
-  no cambia la de hoy. Anularla desde Órdenes.
-- [ ] En la de Sandwichería: **Empezar** → queda En producción, y A, C y D pasan a **En preparación**.
-- [ ] Bajar 224 de 18 a **17** y tocar **Terminé**: la orden desaparece del obrador.
-- [ ] En Órdenes (destildar «Solo abiertas») figura **Confirmada**, con un comprobante **IR** y **sin** salida VS.
-- [ ] A y C pasan a **Listo**. D queda **En preparación** al **75 %**: como se produjo 17 y no 18, el que pierde es
-  el de entrega más lejana.
-- [ ] La de Panadería confirmarla desde Órdenes con **Confirmar producción**, sin cambiar cantidades: B pasa a **Listo**.
-- [ ] Stock después = stock antes **+17** (224), **+2,5** (68), **+3** (1), **+10** (32). Anotalo en la tabla del bloque 0.
-- [ ] Alfa Gestión ve el movimiento IR en el stock de esos artículos.
+- [ ] Se ven las órdenes bajo «Para hoy y atrasadas», con botones − y + cómodos para el dedo.
+- [ ] Aparecen los botones de sector; en Preparación de pedidos, al elegir un sector quedan solo sus pedidos y renglones.
+- [ ] En la de Sandwicheria: **Empezar** → queda En producción y sus pedidos pasan a **En preparación**.
+- [ ] Bajar 224 de 48 a **39** (menos de lo que necesitan los pedidos) y tocar **Terminé**: la orden sale del obrador.
+- [ ] En Órdenes (destildar «Solo abiertas») figura **Confirmada**, con un comprobante **IR** y sin salida VS.
+- [ ] D (el de entrega más lejana) no llega a **Listo**, y A tampoco queda completo. Anotá en qué estado y porcentaje quedan A, C y D.
+- [ ] Confirmar la de Panaderia desde Órdenes con **Confirmar producción**, sin cambiar cantidades: B pasa a **Listo**.
+- [ ] Stock después = stock antes **+39** (224), **+5** (68), **+10** (1), **+48** (32).
 
 Consulta de control (solo lectura):
 
@@ -166,22 +156,21 @@ ORDER BY FECHA DESC;
 ```
 
 - [ ] Hay **una sola** fila IR por artículo (no se duplicó).
+- [ ] Alfa Gestión ve el movimiento IR en el stock de esos artículos.
 
-## 5. Pedido listo y anulación
+## 8. Pedido listo y anulación
 
-- [ ] En Preparación de pedidos, pasar D a **Listo** a mano. No se envía WhatsApp (el aviso viene apagado).
-- [ ] Cargar un pedido **E**: 4 × 224, entrega hoy. En el plan (Fecha = hoy), 224 muestra **4** pedidos (solo E): los
-  pedidos Listos no se vuelven a producir.
+- [ ] Pasar A, C y D a **Listo** a mano. No se envía WhatsApp (el aviso viene apagado).
+- [ ] Cargar un pedido **E**: 200 × 224, hoy. En el plan, 224 muestra en Pedidos solo E (más lo anotado en el bloque 4): los Listos no se vuelven a producir.
 - [ ] Generar órdenes: E pasa a **Planificado**.
-- [ ] **Anular** esa orden: E vuelve a **Nuevo**, no hay movimiento de stock y deja de contar como OP pendiente.
+- [ ] **Anular** esa orden: E vuelve a **Nuevo**, no hay movimiento de stock y deja de contar como OP pendiente. Anular E.
 
-## 6. Rendimiento y compras (fase 6)
+## 9. Rendimiento y compras
 
-- [ ] Órdenes → **Ver rendimiento y merma** (Desde y Hasta = hoy): 224 planificado 18, real 17, diferencia −1, −5,6 %.
-  Las órdenes anuladas no cuentan.
-- [ ] Plan → **Copiar faltantes para Compras** y pegar en una planilla: código, descripción, cantidad y unidad.
+- [ ] Órdenes → **Ver rendimiento y merma** (Desde y Hasta = hoy): 224 planificado 48, real 39, diferencia −9, −18,8 %. Las anuladas no cuentan.
+- [ ] Plan → **Copiar faltantes para Compras** (aparece solo si falta algún insumo) y pegar en una planilla: código, descripción, cantidad y unidad.
 
-## 7. Descuento de materias primas (opcional)
+## 10. Descuento de materias primas (opcional)
 
 ```sql
 UPDATE dbo.TA_CONFIGURACION SET VALOR = 'SI' WHERE CLAVE = 'PROD_DESCUENTA_INSUMOS';
@@ -189,28 +178,15 @@ UPDATE dbo.TA_CONFIGURACION SET VALOR = 'SI' WHERE CLAVE = 'PROD_DESCUENTA_INSUM
 
 Generá una orden solo con 68 (en el plan, A producir = 0 en el resto) y confirmala. Se espera **una** de estas dos:
 
-- [ ] Ingreso **IR** y salida **VS** con los insumos de la tabla del bloque 2 (proporcionales a la cantidad), o
+- [ ] Ingreso **IR** y salida **VS** con los insumos de la tabla del bloque 5 (proporcionales a la cantidad), o
 - [ ] No confirma y avisa que la unidad de la fórmula difiere de la del artículo. No es una falla: anotá qué insumos
   nombra, porque hay que corregirlos antes de usar el descuento.
 
 Volver a `'NO'` con la misma sentencia.
 
-## 8. Dejar todo como estaba
+## 11. Comandas y cierre por sector
 
-- [ ] Destildar «Artículo de producción» en los artículos que no lo tenían antes.
-- [ ] `PROD_DESCUENTA_INSUMOS` = `NO`.
-- [ ] Anular las órdenes abiertas y los pedidos de prueba (A a E).
-
-Los movimientos IR y VS de la prueba quedan en la base de prueba; si molestan, se anulan desde Movimientos de stock.
-
-## Aviso por WhatsApp (aparte)
-
-Requiere una plantilla de solo texto aprobada por Meta ({{1}} cliente, {{2}} pedido, {{3}} entrega). Con la plantilla:
-`PROD_WA_LISTO_PLANTILLA` = id, `PROD_WA_LISTO_PRUEBA` = tu celular y `PROD_AVISO_LISTO_WHATSAPP` = `SI`.
-
-- [ ] Al pasar un pedido a Listo llega el mensaje al celular de prueba con los tres datos.
-
-## 9. Comandas y cierre por sector (17/12/2026)
+Antes, pasar a Listo o anular los pedidos que hayan quedado pendientes de los bloques 3 a 8.
 
 Datos de prueba (solo `LANUEVA_PRUEBAS`, ya cargados el 17/12): `DATOS_PRUEBA_LA_NUEVA.sql` (sectores, fórmulas, marcas de
 producción, tandas y stock inicial inventado) y `PEDIDOS_PRUEBA_24_12.sql` (10 pedidos del 24/12, números `999800000101X` a `110X`).
@@ -229,7 +205,7 @@ Ventas > Comandas (`/ventas/pedidos/sectores`), fecha **24/12/2026**:
   muestra el aviso para pasar por Caja. **Imprimir hoja F9** imprime la hoja con casillas.
 - [ ] Un sector con bultos reunidos ya no se puede cerrar de nuevo ni reabrir.
 
-## 10. Pedidos internos entre sectores (17/12/2026)
+## 12. Pedidos internos entre sectores
 
 Misma pantalla, pestaña **Pedidos internos**, fecha 24/12/2026 (con los 10 pedidos de prueba):
 
@@ -241,7 +217,7 @@ Misma pantalla, pestaña **Pedidos internos**, fecha 24/12/2026 (con los 10 pedi
 - [ ] La comanda de Cafetería lista «Recibís de otros sectores» y la de Sandwichería, «Preparás para otros sectores».
 - [ ] El filtro de Sector muestra las rutas que ese sector prepara y las que recibe; el de Turno separa mañana y tarde.
 
-## 11. Turno en el plan y las órdenes (17/12/2026)
+## 13. Turno en el plan y las órdenes
 
 Stock > Plan de producción, fecha 24/12/2026 (con los 10 pedidos de prueba):
 
@@ -250,16 +226,16 @@ Stock > Plan de producción, fecha 24/12/2026 (con los 10 pedidos de prueba):
 - [ ] **Generar órdenes** en turno Mañana y luego en Tarde: en Stock > Órdenes aparece la columna Turno y se puede filtrar.
 - [ ] El Obrador muestra el turno de cada orden.
 
-## 12. Previsión por evento (17/12/2026)
+## 14. Previsión por evento
 
 Stock > Plan de producción, panel «Eventos»:
 
-- [ ] Agregar «Navidad» del 24/12/2026 al 24/12/2026, año anterior desde 24/12/2025, +10 %. Guardar.
-- [ ] Calcular el plan del 24/12 con «Sumar venta esperada»: aparece el aviso «Evento «Navidad»…» y la venta esperada (mostrador) es la del 24/12/2025 más 10 % menos los encargos de ese artículo; producido total = objetivo, no objetivo + encargos.
+- [ ] Agregar «Nochebuena» del 24/12/2026 al 24/12/2026, año anterior desde 24/12/2025, +10 %. Guardar.
+- [ ] Calcular el plan del 24/12 con «Sumar venta esperada»: aparece el aviso «Evento «Nochebuena»…» y la venta esperada (mostrador) es la del 24/12/2025 más 10 % menos los encargos de ese artículo; producido total = objetivo, no objetivo + encargos.
 - [ ] Desmarcar «Activo» y volver a calcular: vuelve el promedio de semanas, sin aviso de evento.
 - [ ] Un evento con «desde» igual o anterior al del año pasado, o sin nombre, no se deja guardar y explica por qué.
 
-## 13. Lectura de QR con cámara (17/12/2026)
+## 15. Lectura de QR con cámara
 
 Ventas > Comandas > Cierre por sector, en un celular o notebook con cámara y en https:
 
@@ -270,7 +246,7 @@ Ventas > Comandas > Cierre por sector, en un celular o notebook con cámara y en
 - [ ] «Leer QR de una foto»: sacar una foto al QR y abre el pedido; con una foto sin QR avisa.
 - [ ] Probar en Chrome de Android y en Chrome/Edge de Windows (usan distinto lector).
 
-## 14. Promedio de mostrador sin encargos (17/12/2026)
+## 16. Promedio de mostrador sin encargos
 
 Stock > Plan de producción, fecha de un día con ventas facturadas desde pedidos en las últimas semanas:
 
@@ -279,15 +255,30 @@ Stock > Plan de producción, fecha de un día con ventas facturadas desde pedido
 - [ ] Con un evento activo para esa fecha, la casilla no cambia nada (rige el objetivo menos encargos).
 - [ ] Poner `PROD_MOSTRADOR_SIN_ENCARGOS` = `NO` en la configuración: el plan abre con la casilla desmarcada.
 
-## 16. Maestro de sectores y «Es combo» (17/12/2026)
+## 17. Planificar mostrador
 
-- [ ] **Stock › Sectores de producción** abre la pantalla y muestra los sectores que ya había (Panadería, Confitería…) con código numérico alineado a la derecha.
-- [ ] Alta con el código vacío: toma el siguiente número. Alta con un código de letras (por ejemplo `TOST`): queda alineado a la izquierda.
-- [ ] No deja repetir código ni descripción, ni una descripción vacía o de más de 40 caracteres.
-- [ ] Cambiar la descripción de un sector que ya usa un artículo: el artículo, el plan y las comandas pasan a mostrar el nombre nuevo.
-- [ ] Desactivar un sector: deja de ofrecerse en el artículo y en el plan, pero lo que ya lo tenía sigue andando. Un sector en uso no se puede eliminar; uno sin uso sí.
-- [ ] **Maestro de artículos › Fórmula** de un artículo de producción: «Sector de producción» ofrece los sectores activos del maestro; sin sectores avisa dónde crearlos. También aparece al dar de alta un artículo nuevo.
-- [ ] Casilla **«Es combo»**: al tildarla se destilda «Artículo de producción» y al revés. Guardar un combo sin fórmula, o con la fórmula vacía, da un mensaje claro.
-- [ ] Con PACK CENA marcado «Es combo» el plan lo desglosa (bloque 2 bis). Con la casilla destildada, el pack deja de abrirse aunque tenga fórmula.
-- [ ] Al instalar la versión ningún artículo queda tildado «Es combo»: se marcan a mano desde el maestro de artículos.
+*Todavía no está en main: solo aparece corriendo el código local con esos cambios.*
 
+Stock > Plan de producción, fecha 24/12/2026, con el evento «Nochebuena» cargado (24/12/2025, +10 %):
+
+- [ ] Abrir «Planificar mostrador»: con «Mismo evento del año anterior» muestra la referencia 24/12/2025 y el nivel 110 %.
+- [ ] Cambiar a «Objetivo total del mismo evento»: el mostrador previsto es el total menos los encargos (nunca negativo).
+- [ ] «Promedio de los últimos días equivalentes» no necesita evento.
+- [ ] Corregir a mano encargos, referencia, stock o tanda: «Fabricar» y el total se recalculan en el momento.
+- [ ] Sin evento para la fecha, avisa y pasa al promedio.
+- [ ] «Generar órdenes» crea las órdenes por sector con lo que figura en «Fabricar», y «Imprimir» saca la hoja.
+
+## 18. Aviso por WhatsApp
+
+Requiere una plantilla de solo texto aprobada por Meta ({{1}} cliente, {{2}} pedido, {{3}} entrega). Con la plantilla:
+`PROD_WA_LISTO_PLANTILLA` = id, `PROD_WA_LISTO_PRUEBA` = tu celular y `PROD_AVISO_LISTO_WHATSAPP` = `SI`.
+
+- [ ] Al pasar un pedido a Listo llega el mensaje al celular de prueba con los tres datos.
+
+## 19. Dejar todo como estaba
+
+- [ ] Destildar «Artículo de producción» en los artículos que cambiaste en el bloque 2.
+- [ ] `PROD_DESCUENTA_INSUMOS` = `NO`.
+- [ ] Anular las órdenes abiertas y los pedidos de prueba (A a E).
+
+Los movimientos IR y VS de la prueba quedan en la base de prueba; si molestan, se anulan desde Movimientos de stock.
