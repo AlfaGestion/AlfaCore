@@ -172,6 +172,14 @@ public sealed class CajaMovimientosCalculoTests
 [Collection("StockSql")]
 public sealed class CajaMovimientosSqlTests
 {
+    /// <summary>Raíz del repo: subiendo desde la salida o, si se compiló en otra carpeta (--artifacts-path), desde este archivo.</summary>
+    internal static string Repo([System.Runtime.CompilerServices.CallerFilePath] string archivo = "")
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AlfaCore.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(archivo)!, "..", ".."));
+    }
+
     [CajaMovimientosSqlFact]
     public async Task GrabaYAnulaComoCyB()
     {
@@ -179,9 +187,7 @@ public sealed class CajaMovimientosSqlTests
         var usuario = Environment.GetEnvironmentVariable("CAJA_MOV_TEST_USER") is { Length: > 0 } u ? u : "Administrador";
         await using (var cn = new Microsoft.Data.SqlClient.SqlConnection(connection))
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AlfaCore.sln"))) dir = dir.Parent;
-            var sql = await File.ReadAllTextAsync(Path.Combine(dir!.FullName, "src/AlfaCore/App_Data/updates/2026-12-18-001__caja_movimientos_menu_web.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(Repo(), "src/AlfaCore/App_Data/updates/2026-12-18-001__caja_movimientos_menu_web.sql"));
             await Dapper.SqlMapper.ExecuteAsync(cn, sql); await Dapper.SqlMapper.ExecuteAsync(cn, sql);   // idempotente
             Assert.Equal("/caja-bancos/movimientos", await Dapper.SqlMapper.ExecuteScalarAsync<string>(cn, "SELECT RutaWeb FROM dbo.ALFACORE_MENU_WEB WHERE Menu='ALFA' AND Clave='D75-MOVCAJA'"));
         }
@@ -231,9 +237,9 @@ public sealed class CajaMovimientosSqlTests
             var fila = Assert.Single(porImporte.Filas, f => f.Comprobante == ing.Comprobante);
             Assert.Equal((123.45m, 0m, "EF"), (fila.Ingresos, fila.Egresos, fila.MediosClaves));
             Assert.Contains(porImporte.Medios, t => t.Clave == "EF" && t.Ingresos >= 123.45m);
-            Assert.Contains((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medio = "EF", SoloCajaYBancos = true })).Filas,
+            Assert.Contains((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medios = ["EF"], SoloCajaYBancos = true })).Filas,
                 f => f.Comprobante == ing.Comprobante);
-            Assert.DoesNotContain((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medio = "BC" })).Filas,
+            Assert.DoesNotContain((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "123,45", Medios = ["BC"] })).Filas,
                 f => f.Comprobante == ing.Comprobante);
 
             // 2. Entra un cheque de terceros: queda en la cartera.
@@ -276,8 +282,31 @@ public sealed class CajaMovimientosSqlTests
             // 5. Egreso de banco.
             var egr = await Grabar(Borrador(CajaOperacion.EgresoBanco, new CajaMovimientoRenglon { Medio = banco.Codigo, Imputacion = gasto.Codigo, Importe = 9.99m }));
             Assert.Equal([("D", gasto.Codigo), ("H", banco.Codigo)], (await service.VerAsync(egr.Clave!)).Lineas.Select(l => (l.Dh, l.Cuenta)));
-            var bancos = await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Medio = "BC" });
+            var bancos = await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Medios = ["BC"] });
             Assert.Equal((0m, 9.99m), bancos.Filas.Where(f => f.Comprobante == egr.Comprobante).Select(f => (f.Ingresos, f.Egresos)).Single());
+            Assert.True(bancos.TotalEgresos >= 9.99m);
+            // Por cuenta de medio, por imputación (también por su título = prefijo) y con la imputación a la vista.
+            var porCuenta = await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Cuentas = [banco.Codigo] });
+            Assert.Contains(porCuenta.Filas, f => f.Comprobante == egr.Comprobante);
+            Assert.DoesNotContain((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Cuentas = [efectivo.Codigo] })).Filas,
+                f => f.Comprobante == egr.Comprobante);
+            var porGasto = await service.ListarAsync(new CajaMovimientoFiltro
+            {
+                Desde = fecha, Hasta = fecha, Texto = "9,99", Imputaciones = [gasto.Codigo[..Math.Max(1, gasto.Codigo.Length - 1)]], MostrarImputacion = true
+            });
+            var conImp = porGasto.Filas.Single(f => f.Comprobante == egr.Comprobante);
+            Assert.Contains(conImp.Imputacion, l => l.Cuenta == gasto.Codigo && l.Debe == 9.99m && l.Haber == 0m);
+            Assert.DoesNotContain(conImp.Imputacion, l => l.Cuenta == banco.Codigo);
+            Assert.True(porGasto.TotalImputado >= 9.99m);
+            Assert.True(porGasto.Medios.Single(t => t.Clave == "BC").Egresos >= 9.99m);
+            Assert.DoesNotContain((await service.ListarAsync(new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", Imputaciones = [efectivo.Codigo] })).Filas,
+                f => f.Comprobante == egr.Comprobante);
+            var filtroExp = new CajaMovimientoFiltro { Desde = fecha, Hasta = fecha, Texto = "9,99", MostrarImputacion = true };
+            var xlsx = await service.ExportarAsync(filtroExp, false, "prueba");
+            Assert.EndsWith(".xlsx", xlsx.Nombre); Assert.True(xlsx.Contenido.Length > 1000);
+            QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;   // la app la fija al arrancar (Program.cs)
+            var pdf = await service.ExportarAsync(filtroExp, true, "prueba");
+            Assert.EndsWith(".pdf", pdf.Nombre); Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf.Contenido, 0, 4));
 
             // Anular en orden inverso: el depósito devuelve el cheque a la cartera y después se puede anular su ingreso.
             await Anular(egr); await Anular(emi); await Anular(dep);

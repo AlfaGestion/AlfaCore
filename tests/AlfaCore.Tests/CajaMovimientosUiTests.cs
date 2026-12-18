@@ -204,11 +204,20 @@ public sealed class CajaMovimientosUiTests
             Assert.Contains("cajamov-medios", Html());
             // Tocar la tarjeta de efectivo filtra por ese medio; tocarla otra vez vuelve a todos.
             await LlamarAsync("ElegirMedioAsync", "EF");
-            Assert.Equal("EF", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medio);
+            Assert.Equal("EF", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medios.FirstOrDefault() ?? "");
             Assert.All(Campo<CajaMovimientoPagina>("_lista").Filas, f => Assert.Contains("EF", f.MediosClaves));
             Captura("09b-lista-efectivo");
             await LlamarAsync("ElegirMedioAsync", "EF");
-            Assert.Equal("", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medio);
+            Assert.Equal("", Campo<CajaMovimientoFiltro>("_filtroAplicado").Medios.FirstOrDefault() ?? "");
+            // Mostrar la imputación: un renglón por cuenta de contrapartida debajo de cada comprobante; los filtros en el panel.
+            await LlamarAsync("AlternarImputacionAsync");
+            Assert.True(Campo<CajaMovimientoFiltro>("_filtroAplicado").MostrarImputacion);
+            Assert.All(Campo<CajaMovimientoPagina>("_lista").Filas.Where(f => f.Detalle.Contains(marca) && !f.Detalle.Contains("deposito")), f => Assert.NotEmpty(f.Imputacion));   // el depósito es cartera -> banco: sin imputación
+            Assert.Contains("cajamov-imputacion", Html());
+            Assert.Contains("cajamov-totales", Html());
+            Captura("09c-lista-imputacion");
+            await LlamarAsync("AlternarImputacionAsync");
+            Assert.DoesNotContain("cajamov-imputacion", Html());
 
             // Anular en orden inverso (el depósito antes que el ingreso del cheque), desde la ficha y el header
             foreach (var f in filas.OrderByDescending(f => f.Comprobante))
@@ -242,11 +251,13 @@ public sealed class CajaMovimientosUiTests
         if (shots is { Length: > 0 } && CargaComprobantesBrowserFactAttribute.BrowserPath is { } browserPath)
         {
             Directory.CreateDirectory(shots);
-            var repo = new DirectoryInfo(AppContext.BaseDirectory);
-            while (!File.Exists(Path.Combine(repo.FullName, "AlfaCore.sln"))) repo = repo.Parent!;
-            var css = string.Concat(new[] { "wwwroot/css/alfacore-design.css", "wwwroot/app.css", "wwwroot/css/gestion-alfadesign.css", "wwwroot/css/modulos-alfadesign.css",
-                    "obj/Debug/net8.0/scopedcss/projectbundle/AlfaCore.bundle.scp.css" }
-                .Select(f => Path.Combine(repo.FullName, "src/AlfaCore", f)).Where(File.Exists).Select(File.ReadAllText));
+            var repo = new DirectoryInfo(CajaMovimientosSqlTests.Repo());
+            // El bundle de estilos de los componentes: en obj del proyecto o, con --artifacts-path, en obj/AlfaCore/debug de los artefactos.
+            var bundle = new[] { Path.Combine(repo.FullName, "src/AlfaCore/obj/Debug/net8.0/scopedcss/projectbundle/AlfaCore.bundle.scp.css"),
+                    Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../obj/AlfaCore/debug/scopedcss/projectbundle/AlfaCore.bundle.scp.css")) }
+                .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).Take(1);
+            var css = string.Concat(new[] { "wwwroot/css/alfacore-design.css", "wwwroot/app.css", "wwwroot/css/gestion-alfadesign.css", "wwwroot/css/modulos-alfadesign.css" }
+                .Select(f => Path.Combine(repo.FullName, "src/AlfaCore", f)).Concat(bundle).Where(File.Exists).Select(File.ReadAllText));
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true, ExecutablePath = browserPath });
             var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1440, Height = 900 } });

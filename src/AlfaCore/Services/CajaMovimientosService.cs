@@ -18,6 +18,8 @@ public interface ICajaMovimientosService
     Task<CajaMovimientoPlan> CalcularAsync(CajaMovimientoBorrador borrador, CancellationToken ct = default);
     Task<CajaMovimientoResultado> GrabarAsync(CajaMovimientoBorrador borrador, Guid operacion, CancellationToken ct = default);
     Task<CajaMovimientoPagina> ListarAsync(CajaMovimientoFiltro filtro, CancellationToken ct = default);
+    /// <summary>El listado completo (todas las páginas, hasta <c>MaximoExportar</c>) en Excel o PDF; <paramref name="filtros"/> va en el encabezado.</summary>
+    Task<CajaMovimientosArchivo> ExportarAsync(CajaMovimientoFiltro filtro, bool pdf, string filtros, CancellationToken ct = default);
     Task<CajaMovimientoDetalle> VerAsync(AsientoClave clave, CancellationToken ct = default);
     Task<CajaMovimientoResultado> AnularAsync(AsientoClave clave, string huella, Guid operacion, CancellationToken ct = default);
 }
@@ -94,6 +96,10 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
             ORDER BY m.CODIGO;
             """, new { u.Grupo }, tx, commandTimeout: 60, cancellationToken: ct))).ToList();
         c.Cuentas = cuentas.GroupBy(x => x.Codigo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var titulos = (await cn.QueryAsync<(string Codigo, string Descripcion)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(CODIGO)), LTRIM(RTRIM(ISNULL(DESCRIPCION,''))) FROM dbo.MA_CUENTAS WHERE ISNULL(TITULO,0) <> 0 AND ISNULL(Dada_De_Baja,0) = 0 ORDER BY CODIGO;
+            """, transaction: tx, commandTimeout: 60, cancellationToken: ct)))
+            .Select(x => new AsientoCuenta(x.Codigo, x.Descripcion + " (título)", "", false)).ToList();
 
         var bancos = (await cn.QueryAsync<ChequeraBanco>(new CommandDefinition(
             "IF OBJECT_ID(N'dbo.V_TA_Bancos', N'U') IS NULL SELECT TOP 0 N'' IdBanco, N'' Descripcion ELSE SELECT LTRIM(RTRIM(IdBanco)) IdBanco, LTRIM(RTRIM(ISNULL(Descripcion,''))) Descripcion FROM dbo.V_TA_Bancos ORDER BY Descripcion;",
@@ -135,7 +141,8 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
             Imputaciones = cuentas.Select(x => new AsientoCuenta(x.Codigo, x.Descripcion, x.MedioDePago, false, x.Moneda, x.TipoVista)).ToList(),
             Centros = await AsientosService.CentrosAsync(cn, tx, ct), CentrosPorCuenta = await AsientosService.CentrosPorCuentaAsync(cn, tx, u.Unidad, ct),
             Unidad = u.Unidad, Caja = u.Caja.Length == 0 ? "1" : u.Caja, PuedeCambiarCaja = u.Admin, PuedeAnular = u.Anular,
-            ChequesPorUnidad = config.GetValueOrDefault("CHEQUESXUNEGOCIO", "").Equals("SI", StringComparison.OrdinalIgnoreCase)
+            ChequesPorUnidad = config.GetValueOrDefault("CHEQUESXUNEGOCIO", "").Equals("SI", StringComparison.OrdinalIgnoreCase),
+            Titulos = titulos
         };
         return c;
     }
@@ -501,65 +508,138 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
 
     // ── Lista y consulta ────────────────────────────────────────────────────────────────────────
 
-    public Task<CajaMovimientoPagina> ListarAsync(CajaMovimientoFiltro f, CancellationToken ct = default) => EjecutarAsync("Listar", async cn =>
+    public Task<CajaMovimientoPagina> ListarAsync(CajaMovimientoFiltro f, CancellationToken ct = default)
+        => EjecutarAsync("Listar", cn => ListarCoreAsync(cn, f, Math.Clamp(f.TamanoPagina, 10, 200), ct), ct);
+
+    /// <summary>Máximo de comprobantes de una exportación (Excel o PDF).</summary>
+    internal const int MaximoExportar = 5000;
+
+    public Task<CajaMovimientosArchivo> ExportarAsync(CajaMovimientoFiltro f, bool pdf, string filtros, CancellationToken ct = default)
+        => EjecutarAsync("Exportar", async cn =>
+        {
+            var copia = new CajaMovimientoFiltro
+            {
+                Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Medios = [.. f.Medios], Cuentas = [.. f.Cuentas],
+                Imputaciones = [.. f.Imputaciones], IncluirRetenciones = f.IncluirRetenciones, MostrarImputacion = f.MostrarImputacion,
+                SoloCajaYBancos = f.SoloCajaYBancos, Pagina = 1
+            };
+            var pagina = await ListarCoreAsync(cn, copia, MaximoExportar, ct);
+            if (pagina.Filas.Count == 0) throw Regla("No hay movimientos para exportar con esos filtros.");
+            var c = await LeerContextoAsync(cn, null, ct);
+            var cajas = c.Publico.Cajas.ToDictionary(x => x.Codigo, x => x.Descripcion, StringComparer.OrdinalIgnoreCase);
+            var datos = new CajaMovimientosExportacion(pagina, filtros, copia.MostrarImputacion, cajas, pagina.Total > pagina.Filas.Count);
+            var nombre = $"movimientos_caja_{(f.Desde ?? DateTime.Today):yyyyMMdd}_{(f.Hasta ?? DateTime.Today):yyyyMMdd}";
+            await events.LogAuditAsync(Modulo, "Exportar", "MV_ASIENTOS", pdf ? "PDF" : "Excel",
+                $"Exportó {pagina.Filas.Count} movimientos de caja y bancos a {(pdf ? "PDF" : "Excel")} ({filtros}).", null, CancellationToken.None);
+            return pdf
+                ? new CajaMovimientosArchivo(CajaMovimientosExportador.Pdf(datos), nombre + ".pdf", "application/pdf")
+                : new CajaMovimientosArchivo(CajaMovimientosExportador.Excel(datos), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }, ct);
+
+    private async Task<CajaMovimientoPagina> ListarCoreAsync(SqlConnection cn, CajaMovimientoFiltro f, int tam, CancellationToken ct)
     {
         var c = await LeerContextoAsync(cn, null, ct);
         var tcs = c.TcsCyb;
-        var tam = Math.Clamp(f.TamanoPagina, 10, 200);
         if (f.SoloCajaYBancos && tcs.Count == 0) return new CajaMovimientoPagina { TamanoPagina = tam };
         var desde = (f.Desde ?? new DateTime(1900, 1, 1)).Date; var hasta = (f.Hasta ?? new DateTime(2100, 12, 31)).Date;
         if (hasta < desde) throw Regla("La fecha hasta es anterior a la fecha desde.");
-        var medio = (f.Medio ?? "").Trim().ToUpperInvariant();
-        if (medio.Length > 0 && CajaMovimientosCalculo.GruposMedio.All(g => g.Clave != medio)) throw Regla("El medio de pago elegido no existe.");
+        var medios = (f.Medios ?? []).Select(x => (x ?? "").Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct().ToList();
+        if (medios.Any(m => CajaMovimientosCalculo.GruposMedio.All(g => g.Clave != m))) throw Regla("El medio de pago elegido no existe.");
+        if (!f.IncluirRetenciones) medios.Remove("RT");
+        var cuentas = (f.Cuentas ?? []).Select(x => (x ?? "").Trim()).Where(x => x.Length is > 0 and <= 30).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
+        var imputaciones = (f.Imputaciones ?? []).Select(x => (x ?? "").Trim()).Where(x => x.Length is > 0 and <= 30).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
         var texto = (f.Texto ?? "").Trim();
-        var like = texto.Length == 0 ? "" : "%" + texto.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
+        var like = texto.Length == 0 ? "" : "%" + Escapar(texto) + "%";
         decimal? importe = decimal.TryParse(texto.Replace(".", "").Replace(',', '.'), NumberStyles.Number, Inv, out var imp) && texto.Any(char.IsDigit) ? imp : null;
-        var args = new
+        var args = new DynamicParameters(new
         {
             Tcs = tcs, SoloCyb = f.SoloCajaYBancos, Desde = desde, Hasta = hasta, Like = like, Importe = importe, Caja = (f.Caja ?? "").Trim(),
-            Unidad = (f.Unidad ?? "").Trim(), Medio = medio, Desplazar = (Math.Max(f.Pagina, 1) - 1) * tam, Tam = tam
-        };
+            Unidad = (f.Unidad ?? "").Trim(), Medios = medios.Count == 0 ? ["-"] : medios, HayMedios = medios.Count > 0,
+            Cuentas = cuentas.Count == 0 ? ["-"] : cuentas, HayCuentas = cuentas.Count > 0, ConRet = f.IncluirRetenciones,
+            HayImp = imputaciones.Count > 0, Desplazar = (Math.Max(f.Pagina, 1) - 1) * tam, Tam = tam
+        });
+        for (var i = 0; i < imputaciones.Count; i++) args.Add($"Imp{i}", Escapar(imputaciones[i]) + "%");
+        string Imputada(string alias) => imputaciones.Count == 0 ? "1 = 0" : "(" + string.Join(" OR ", imputaciones.Select((_, i) => $"{alias}.CUENTA LIKE @Imp{i}")) + ")";
+
         var g = CajaMovimientosCalculo.GrupoMedioSql("m");
-        // Renglones de medios de pago (del medio filtrado, si hay filtro). Sin asientos de cierre ni de apertura de ejercicio.
-        var esMedio = $"{g} <> '' AND (@Medio = '' OR {g} = @Medio)";
+        // Medio de pago: cuentas con MEDIODEPAGO o TipoVista BC (las retenciones solo si se piden; si no, son imputación).
+        var esMedioBase = $"{g} <> '' AND (@ConRet = 1 OR {g} <> 'RT')";
+        // Renglón de medio que entra en el filtro de medios y de cuentas.
+        var esMedio = $"{esMedioBase} AND (@HayMedios = 0 OR {g} IN @Medios) AND (@HayCuentas = 0 OR LTRIM(RTRIM(a.CUENTA)) IN @Cuentas)";
+        // Renglón de imputación (contrapartida) de las cuentas filtradas.
+        var esImputada = $"CASE WHEN {esMedioBase} THEN 0 WHEN {Imputada("a")} THEN 1 ELSE 0 END";
+        // Sin asientos de cierre ni de apertura de ejercicio.
         var donde = """
             WHERE a.FECHA >= @Desde AND a.FECHA < DATEADD(day, 1, @Hasta)
               AND ISNULL(a.EsCierre, 0) = 0 AND ISNULL(a.ES_SALDO_APERTURA, 0) = 0
               AND (@SoloCyb = 0 OR (LTRIM(RTRIM(a.TC)) IN @Tcs AND LTRIM(RTRIM(a.LETRA)) = 'X'))
               AND (@Unidad = '' OR LTRIM(RTRIM(ISNULL(a.UNEGOCIO,''))) = @Unidad)
             """;
+        const string grupo = "a.PERIODO, a.MES_OPERATIVO, a.[NUMERO ASIENTO], a.TIPO_REG, LTRIM(RTRIM(a.TC)), LTRIM(RTRIM(a.SUCURSAL)), LTRIM(RTRIM(a.NUMERO)), LTRIM(RTRIM(a.LETRA))";
         var baseSql = $"""
             FROM dbo.MV_ASIENTOS a
             LEFT JOIN dbo.MA_CUENTAS m ON m.CODIGO = a.CUENTA
             {donde}
-            GROUP BY a.PERIODO, a.MES_OPERATIVO, a.[NUMERO ASIENTO], a.TIPO_REG, LTRIM(RTRIM(a.TC)), LTRIM(RTRIM(a.SUCURSAL)), LTRIM(RTRIM(a.NUMERO)), LTRIM(RTRIM(a.LETRA))
+            GROUP BY {grupo}
             HAVING SUM(CASE WHEN {esMedio} THEN 1 ELSE 0 END) > 0
+               AND (@HayImp = 0 OR MAX({esImputada}) = 1)
                AND (@Caja = '' OR MAX(CASE WHEN LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja THEN 1 ELSE 0 END) = 1)
                AND (@Like = '' OR MAX(CASE WHEN CONVERT(nvarchar(200), a.DETALLE) LIKE @Like OR a.CUENTA LIKE @Like OR CONVERT(nvarchar(200), m.DESCRIPCION) LIKE @Like
                         OR a.USUARIO_LOGEADO LIKE @Like OR a.NroComprobanteBancario LIKE @Like OR a.NUMERO LIKE @Like
                         OR LTRIM(RTRIM(a.TC)) + ' ' + LTRIM(RTRIM(a.SUCURSAL)) + '-' + LTRIM(RTRIM(a.NUMERO)) LIKE @Like
                         OR (@Importe IS NOT NULL AND a.IMPORTE = @Importe) THEN 1 ELSE 0 END) = 1)
             """;
-        var medios = string.Join(" + ", CajaMovimientosCalculo.GruposMedio.Select(x => $"CASE WHEN MAX(CASE WHEN {g} = '{x.Clave}' THEN 1 ELSE 0 END) = 1 THEN '{x.Clave} ' ELSE '' END"));
-        var total = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"SELECT COUNT(*) FROM (SELECT 1 x {baseSql}) q;", args, commandTimeout: 120, cancellationToken: ct));
-        var filas = (await cn.QueryAsync<CajaMovimientoResumen>(new CommandDefinition($"""
+        var ingresos = $"SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END)";
+        var egresos = $"SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'H' THEN a.IMPORTE ELSE 0 END)";
+        var totales = await cn.QuerySingleAsync<(int Total, decimal Ingresos, decimal Egresos, decimal Imputado)>(new CommandDefinition($"""
+            SELECT COUNT(*), ISNULL(SUM(q.Ing), 0), ISNULL(SUM(q.Egr), 0), ISNULL(SUM(q.Imp), 0) FROM (
+                SELECT {ingresos} Ing, {egresos} Egr,
+                       SUM(CASE WHEN {esImputada} = 1 THEN CASE WHEN a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE -a.IMPORTE END ELSE 0 END) Imp
+                {baseSql}) q;
+            """, args, commandTimeout: 120, cancellationToken: ct));
+        var mediosSql = string.Join(" + ", CajaMovimientosCalculo.GruposMedio.Select(x => $"CASE WHEN MAX(CASE WHEN {esMedioBase} AND {g} = '{x.Clave}' THEN 1 ELSE 0 END) = 1 THEN '{x.Clave} ' ELSE '' END"));
+        var paginaSql = $"""
             SELECT * FROM (
                 SELECT ROW_NUMBER() OVER (ORDER BY MIN(a.FECHA) DESC, MAX(a.FechaHora_Grabacion) DESC, a.[NUMERO ASIENTO] DESC) Fila,
+                       a.PERIODO kP, a.MES_OPERATIVO kM, a.[NUMERO ASIENTO] kN, a.TIPO_REG kT,
                        LTRIM(RTRIM(a.PERIODO)) Periodo, CONVERT(int, a.MES_OPERATIVO) Mes, CONVERT(int, a.[NUMERO ASIENTO]) Numero, LTRIM(RTRIM(ISNULL(a.TIPO_REG,''))) TipoReg,
                        MIN(a.FECHA) Fecha, LTRIM(RTRIM(a.TC)) Tc, LTRIM(RTRIM(a.SUCURSAL)) Sucursal, LTRIM(RTRIM(a.NUMERO)) NumeroCpte, LTRIM(RTRIM(a.LETRA)) Letra,
                        ISNULL(MAX(CASE WHEN RIGHT(RTRIM(CONVERT(nvarchar(200), a.DETALLE)), 1) <> '.' THEN LEFT(LTRIM(RTRIM(CONVERT(nvarchar(200), a.DETALLE))), 120) END),
                               MAX(LEFT(LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(200), a.DETALLE),''))), 120))) Detalle,
                        SUM(CASE WHEN a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Total,
-                       SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Ingresos,
-                       SUM(CASE WHEN {esMedio} AND a.[DEBE-HABER] = 'H' THEN a.IMPORTE ELSE 0 END) Egresos,
-                       {medios} MediosClaves,
+                       {ingresos} Ingresos, {egresos} Egresos, {mediosSql} MediosClaves,
                        MAX(LTRIM(RTRIM(ISNULL(a.IdCajas,'')))) Caja, MAX(LTRIM(RTRIM(ISNULL(a.UNEGOCIO,'')))) Unidad, MAX(LTRIM(RTRIM(ISNULL(a.USUARIO_LOGEADO,'')))) Usuario
                 {baseSql}
-            ) q WHERE q.Fila > @Desplazar AND q.Fila <= @Desplazar + @Tam ORDER BY q.Fila;
-            """, args, commandTimeout: 120, cancellationToken: ct))).ToList();
+            ) q WHERE q.Fila > @Desplazar AND q.Fila <= @Desplazar + @Tam
+            """;
+        var filas = (await cn.QueryAsync<CajaMovimientoResumen>(new CommandDefinition(paginaSql + " ORDER BY q.Fila;", args, commandTimeout: 120, cancellationToken: ct))).ToList();
         foreach (var x in filas) { x.Detalle = x.Detalle.TrimEnd('.'); x.MediosClaves = x.MediosClaves.Trim(); }
 
-        // Tarjetas: totales por grupo de medio, a nivel renglón (la caja filtra el renglón del medio).
+        if (f.MostrarImputacion && filas.Count > 0)
+        {
+            // Contrapartidas de los comprobantes de la página: los renglones que no son medio de pago, sumados por cuenta.
+            var gi = CajaMovimientosCalculo.GrupoMedioSql("mi");
+            var lineas = await cn.QueryAsync<ImputacionSql>(new CommandDefinition($"""
+                SELECT LTRIM(RTRIM(k.Periodo)) Periodo, k.Mes, k.Numero, k.TipoReg, k.Tc, k.Sucursal, k.NumeroCpte, k.Letra,
+                       LTRIM(RTRIM(i.CUENTA)) Cuenta, MAX(LTRIM(RTRIM(ISNULL(mi.DESCRIPCION,'')))) Nombre,
+                       SUM(CASE WHEN i.[DEBE-HABER] = 'D' THEN i.IMPORTE ELSE 0 END) Debe, SUM(CASE WHEN i.[DEBE-HABER] = 'H' THEN i.IMPORTE ELSE 0 END) Haber
+                FROM ({paginaSql}) k
+                JOIN dbo.MV_ASIENTOS i ON i.PERIODO = k.kP AND i.MES_OPERATIVO = k.kM AND i.[NUMERO ASIENTO] = k.kN AND ISNULL(i.TIPO_REG,'') = ISNULL(k.kT,'')
+                     AND LTRIM(RTRIM(i.TC)) = k.Tc AND LTRIM(RTRIM(i.SUCURSAL)) = k.Sucursal AND LTRIM(RTRIM(i.NUMERO)) = k.NumeroCpte AND LTRIM(RTRIM(i.LETRA)) = k.Letra
+                LEFT JOIN dbo.MA_CUENTAS mi ON mi.CODIGO = i.CUENTA
+                WHERE NOT ({gi} <> '' AND (@ConRet = 1 OR {gi} <> 'RT'))
+                GROUP BY k.Fila, k.Periodo, k.Mes, k.Numero, k.TipoReg, k.Tc, k.Sucursal, k.NumeroCpte, k.Letra, LTRIM(RTRIM(i.CUENTA))
+                ORDER BY k.Fila, MIN(i.SECUENCIA);
+                """, args, commandTimeout: 120, cancellationToken: ct));
+            var porClave = filas.ToDictionary(x => x.ClaveTexto);
+            foreach (var l in lineas)
+                if (porClave.TryGetValue($"{l.Periodo}|{l.Mes}|{l.Numero}|{l.TipoReg}|{l.Tc}|{l.Sucursal}|{l.NumeroCpte}|{l.Letra}", out var fila))
+                    fila.Imputacion.Add(new CajaImputacionLinea { Cuenta = l.Cuenta, Nombre = l.Nombre, Debe = l.Debe, Haber = l.Haber });
+        }
+
+        // Tarjetas: totales por grupo de medio a nivel renglón (la caja y las cuentas filtran el renglón del medio; el filtro de
+        // imputación, el comprobante). No aplican el filtro de medios: así se ve cada medio y se puede sumar o sacar tocándolo.
+        var gk = CajaMovimientosCalculo.GrupoMedioSql("mk");
         var resumen = (await cn.QueryAsync<CajaMedioResumen>(new CommandDefinition($"""
             SELECT {g} Clave,
                    SUM(CASE WHEN a.[DEBE-HABER] = 'D' THEN a.IMPORTE ELSE 0 END) Ingresos,
@@ -568,18 +648,38 @@ public sealed class CajaMovimientosService(ISessionService sessions, IAppUserSes
             FROM dbo.MV_ASIENTOS a
             LEFT JOIN dbo.MA_CUENTAS m ON m.CODIGO = a.CUENTA
             {donde}
-              AND {g} <> '' AND (@Caja = '' OR LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja)
+              AND {esMedioBase} AND (@HayCuentas = 0 OR LTRIM(RTRIM(a.CUENTA)) IN @Cuentas)
+              AND (@Caja = '' OR LTRIM(RTRIM(ISNULL(a.IdCajas,''))) = @Caja)
+              AND (@HayImp = 0 OR EXISTS (
+                    SELECT 1 FROM dbo.MV_ASIENTOS k LEFT JOIN dbo.MA_CUENTAS mk ON mk.CODIGO = k.CUENTA
+                    WHERE k.PERIODO = a.PERIODO AND k.MES_OPERATIVO = a.MES_OPERATIVO AND k.[NUMERO ASIENTO] = a.[NUMERO ASIENTO] AND ISNULL(k.TIPO_REG,'') = ISNULL(a.TIPO_REG,'')
+                      AND k.TC = a.TC AND k.SUCURSAL = a.SUCURSAL AND k.NUMERO = a.NUMERO AND k.LETRA = a.LETRA
+                      AND NOT ({gk} <> '' AND (@ConRet = 1 OR {gk} <> 'RT')) AND {Imputada("k")}))
             GROUP BY {g};
             """, args, commandTimeout: 120, cancellationToken: ct))).ToDictionary(x => x.Clave);
         var tarjetas = CajaMovimientosCalculo.GruposMedio
+            .Where(x => f.IncluirRetenciones || x.Clave != "RT")
             .Select(x => resumen.TryGetValue(x.Clave, out var r)
                 ? new CajaMedioResumen { Clave = x.Clave, Nombre = x.Nombre, Icono = x.Icono, Ingresos = r.Ingresos, Egresos = r.Egresos, Comprobantes = r.Comprobantes }
                 : new CajaMedioResumen { Clave = x.Clave, Nombre = x.Nombre, Icono = x.Icono })
             // Siempre las principales; las demás solo si tuvieron movimiento.
             .Where(x => x.Comprobantes > 0 || x.Clave is "EF" or "BC" or "CH" or "TJ")
             .ToList();
-        return new CajaMovimientoPagina { Filas = filas, Medios = tarjetas, Total = total, Pagina = Math.Max(f.Pagina, 1), TamanoPagina = tam };
-    }, ct);
+        return new CajaMovimientoPagina
+        {
+            Filas = filas, Medios = tarjetas, Total = totales.Total, TotalIngresos = totales.Ingresos, TotalEgresos = totales.Egresos,
+            TotalImputado = totales.Imputado, Pagina = Math.Max(f.Pagina, 1), TamanoPagina = tam
+        };
+    }
+
+    private static string Escapar(string texto) => texto.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
+
+    private sealed class ImputacionSql
+    {
+        public string Periodo { get; set; } = ""; public int Mes { get; set; } public int Numero { get; set; } public string TipoReg { get; set; } = "";
+        public string Tc { get; set; } = ""; public string Sucursal { get; set; } = ""; public string NumeroCpte { get; set; } = ""; public string Letra { get; set; } = "";
+        public string Cuenta { get; set; } = ""; public string Nombre { get; set; } = ""; public decimal Debe { get; set; } public decimal Haber { get; set; }
+    }
 
     private sealed class LineaSql
     {

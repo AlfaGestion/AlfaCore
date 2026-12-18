@@ -10,6 +10,7 @@
 @inject IAppUserSessionService Users
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 @implements IDisposable
 
 <PageTitle>Movimientos de caja y bancos | AlfaCore</PageTitle>
@@ -31,8 +32,9 @@
                 <section class="cajamov-medios" aria-label="Totales por medio de pago">
                     @foreach (var t in _lista.Medios)
                     {
-                        <button type="button" class="cajamov-medio @(_filtroAplicado.Medio == t.Clave ? "is-active" : null)" disabled="@_busy"
-                                aria-pressed="@(_filtroAplicado.Medio == t.Clave)" title="@(_filtroAplicado.Medio == t.Clave ? "Ver todos los medios" : $"Ver solo {t.Nombre.ToLowerInvariant()}")"
+                        var activa = _filtroAplicado.Medios.Contains(t.Clave);
+                        <button type="button" class="cajamov-medio @(activa ? "is-active" : null)" disabled="@_busy"
+                                aria-pressed="@activa" title="@(activa ? $"Sacar {t.Nombre.ToLowerInvariant()} del filtro" : $"Sumar {t.Nombre.ToLowerInvariant()} al filtro")"
                                 @onclick="() => ElegirMedioAsync(t.Clave)">
                             <span class="cajamov-medio__titulo"><i class="bi @t.Icono" aria-hidden="true"></i> @t.Nombre</span>
                             <strong class="cajamov-medio__neto @(t.Neto < 0 ? "is-negativo" : null)">@Money(t.Neto)</strong>
@@ -70,11 +72,32 @@
                                 <td class="num">@(m.Egresos != 0 ? Money(m.Egresos) : "")</td>
                                 <td>@m.Usuario</td>
                             </tr>
+                            @if (_filtroAplicado.MostrarImputacion)
+                            {
+                                @foreach (var l in m.Imputacion)
+                                {
+                                    <tr class="cajamov-imputacion" @onclick="() => VerAsync(m.Clave)">
+                                        <td></td><td></td>
+                                        <td colspan="3" title="Imputación"><i class="bi bi-arrow-return-right" aria-hidden="true"></i> @l.Cuenta · @l.Nombre</td>
+                                        <td class="num">@(l.Haber != 0 ? Money(l.Haber) : "")</td>
+                                        <td class="num">@(l.Debe != 0 ? Money(l.Debe) : "")</td>
+                                        <td></td>
+                                    </tr>
+                                }
+                            }
                         }
                     </tbody>
+                    <tfoot>
+                        <tr class="cajamov-totales">
+                            <td colspan="5">Totales de lo filtrado (@_lista.Total comprobantes)@(_filtroAplicado.Imputaciones.Count > 0 ? $" · imputado en las cuentas elegidas: {Money(_lista.TotalImputado)}" : "")</td>
+                            <td class="num">@Money(_lista.TotalIngresos)</td>
+                            <td class="num">@Money(_lista.TotalEgresos)</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
-            <div class="cajamov-lista-pie">@_lista.Total movimientos · página @_lista.Pagina de @_lista.TotalPaginas</div>
+            <div class="cajamov-lista-pie">@_lista.Total movimientos · página @_lista.Pagina de @_lista.TotalPaginas@(_filtroAplicado.MostrarImputacion ? " · en gris, la imputación de cada comprobante (el debe bajo Egresos, el haber bajo Ingresos)" : "")</div>
             }
         }
     }
@@ -331,8 +354,9 @@
     }
     private static CajaMovimientoFiltro Copiar(CajaMovimientoFiltro f) => new()
     {
-        Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Medio = f.Medio, SoloCajaYBancos = f.SoloCajaYBancos,
-        Pagina = f.Pagina, TamanoPagina = f.TamanoPagina
+        Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Medios = [.. f.Medios], Cuentas = [.. f.Cuentas],
+        Imputaciones = [.. f.Imputaciones], IncluirRetenciones = f.IncluirRetenciones, MostrarImputacion = f.MostrarImputacion,
+        SoloCajaYBancos = f.SoloCajaYBancos, Pagina = f.Pagina, TamanoPagina = f.TamanoPagina
     };
     private string OrigenValor => _filtro.SoloCajaYBancos ? "cyb" : "";
     private void OrigenChanged(string? v) => CambiarFiltro(() => _filtro.SoloCajaYBancos = v == "cyb");
@@ -367,7 +391,11 @@
             case "caja": _filtro.Caja = ""; break;
             case "unidad": _filtro.Unidad = ""; break;
             case "texto": _filtro.Texto = ""; break;
-            case "medio": _filtro.Medio = ""; break;
+            case "medio": _filtro.Medios.Clear(); break;
+            case "cuentas": _filtro.Cuentas.Clear(); break;
+            case "imputacion": _filtro.Imputaciones.Clear(); break;
+            case "retenciones": _filtro.IncluirRetenciones = false; _filtro.Medios.Remove("RT"); break;
+            case "verimputacion": _filtro.MostrarImputacion = false; break;
             case "origen": _filtro.SoloCajaYBancos = false; break;
         }
         return BuscarAsync();
@@ -378,7 +406,11 @@
         var chips = new List<(string, string)> { ("periodo", GestionRangosFecha.Etiqueta(f.Desde, f.Hasta)) };
         if (f.Caja.Length > 0) chips.Add(("caja", $"Caja: {NombreCaja(f.Caja)}"));
         if (f.Unidad.Length > 0) chips.Add(("unidad", $"Unidad: {f.Unidad}"));
-        if (f.Medio.Length > 0) chips.Add(("medio", NombreGrupo(f.Medio)));
+        if (f.Medios.Count > 0) chips.Add(("medio", string.Join(" + ", f.Medios.Select(NombreGrupo))));
+        if (f.Cuentas.Count > 0) chips.Add(("cuentas", f.Cuentas.Count == 1 ? $"Cuenta {NombreCuenta(f.Cuentas[0])}" : $"{f.Cuentas.Count} cuentas de medios"));
+        if (f.Imputaciones.Count > 0) chips.Add(("imputacion", f.Imputaciones.Count == 1 ? $"Imputación {NombreCuenta(f.Imputaciones[0])}" : $"{f.Imputaciones.Count} imputaciones"));
+        if (f.IncluirRetenciones) chips.Add(("retenciones", "Con retenciones"));
+        if (f.MostrarImputacion) chips.Add(("verimputacion", "Mostrando imputación"));
         if (f.SoloCajaYBancos) chips.Add(("origen", "Solo cargados en Caja y Bancos"));
         if (f.Texto.Length > 0) chips.Add(("texto", $"«{f.Texto}»"));
         return chips;
@@ -389,14 +421,55 @@
         var claves = m.MediosClaves.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return CajaMovimientosCalculo.GruposMedio.Where(g => claves.Contains(g.Clave));
     }
-    // Tarjeta: filtra por ese medio; tocarla de nuevo vuelve a todos.
+    // Tarjeta: suma ese medio al filtro o lo saca (sin ninguno elegido, se ven todos).
     private Task ElegirMedioAsync(string clave)
     {
         if (_busy) return Task.CompletedTask;
         _filtro = Copiar(_filtroAplicado);
-        _filtro.Medio = _filtroAplicado.Medio == clave ? "" : clave;
+        AlternarMedio(clave);
         return BuscarAsync();
     }
+    private void AlternarMedio(string clave) { if (!_filtro.Medios.Remove(clave)) _filtro.Medios.Add(clave); }
+    private IEnumerable<CajaMedioGrupo> GruposFiltro => CajaMovimientosCalculo.GruposMedio.Where(g => _filtro.IncluirRetenciones || g.Clave != "RT");
+    private void RetencionesChanged(bool? v) => CambiarFiltro(() => { _filtro.IncluirRetenciones = v == true; if (v != true) _filtro.Medios.Remove("RT"); });
+
+    // Cuentas de medios de pago y de imputación para los filtros (el buscador se vacía después de cada elección).
+    private int _buscadorFiltro;
+    private IReadOnlyList<AsientoCuenta>? _cuentasMedio, _cuentasImputacion;
+    private CajaMovimientosContexto? _cuentasDe;
+    private void RenovarCuentas() { if (ReferenceEquals(_cuentasDe, _contexto)) return; _cuentasDe = _contexto; _cuentasMedio = null; _cuentasImputacion = null; }
+    private IReadOnlyList<AsientoCuenta> CuentasMedio => RenovarYDevolver(() => _cuentasMedio ??= (_contexto?.Cuentas ?? [])
+        .Where(c => CajaMovimientosCalculo.GrupoMedio(c.MedioDePago, c.TipoVista) is var gr && gr.Length > 0)
+        .Select(c => new AsientoCuenta(c.Codigo, c.Descripcion, c.MedioDePago, false, c.Moneda, c.TipoVista)).ToList());
+    private IReadOnlyList<AsientoCuenta> CuentasImputacion => RenovarYDevolver(() => _cuentasImputacion ??= (_contexto?.Titulos ?? [])
+        .Concat(_contexto?.Imputaciones ?? []).OrderBy(c => c.Codigo, StringComparer.OrdinalIgnoreCase).ToList());
+    private IReadOnlyList<AsientoCuenta> RenovarYDevolver(Func<IReadOnlyList<AsientoCuenta>> f) { RenovarCuentas(); return f(); }
+    private string NombreCuenta(string codigo)
+        => CuentasImputacion.Concat(CuentasMedio).FirstOrDefault(c => c.Codigo.Equals(codigo, StringComparison.OrdinalIgnoreCase)) is { } c ? $"{c.Codigo} · {c.Descripcion}" : codigo;
+    private void AgregarCuentaFiltro(List<string> lista, string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo)) return;
+        CambiarFiltro(() => { if (!lista.Contains(codigo, StringComparer.OrdinalIgnoreCase)) lista.Add(codigo); _buscadorFiltro++; });
+    }
+    private void AgregarCuentaMedio(string? codigo) => AgregarCuentaFiltro(_filtro.Cuentas, codigo);
+    private void AgregarImputacion(string? codigo) => AgregarCuentaFiltro(_filtro.Imputaciones, codigo);
+    private void QuitarCuentaFiltro(List<string> lista, string codigo) => CambiarFiltro(() => lista.Remove(codigo));
+    private void MostrarImputacionChanged(bool? v) => CambiarFiltro(() => _filtro.MostrarImputacion = v == true);
+    private Task AlternarImputacionAsync()
+    {
+        if (_busy) return Task.CompletedTask;
+        _filtro = Copiar(_filtroAplicado);
+        _filtro.MostrarImputacion = !_filtroAplicado.MostrarImputacion;
+        return RunAsync(CargarListaAsync);
+    }
+
+    // Exportar todo lo filtrado (todas las páginas).
+    private Task ExportarAsync(bool pdf) => RunAsync(async () =>
+    {
+        var filtros = string.Join(" · ", FiltrosActivos().Select(c => c.Label));
+        var archivo = await Service.ExportarAsync(Copiar(_filtroAplicado), pdf, filtros, _lifetime.Token);
+        await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", _lifetime.Token, Convert.ToBase64String(archivo.Contenido), archivo.Tipo, archivo.Nombre);
+    }, () => AppUiMessage.Success(pdf ? "PDF descargado" : "Excel descargado", "Se exportó todo lo filtrado, con los totales."));
     private void AlternarFiltros() { _filtrosAbiertos = !_filtrosAbiertos; UpdateHeader(); }
     private void CerrarFiltros() { _filtrosAbiertos = false; UpdateHeader(); }
     private void CambiarFiltro(Action cambio) { cambio(); UpdateHeader(); }
@@ -439,11 +512,40 @@
                 <FiltroPeriodo Desde="@_filtro.Desde" Hasta="@_filtro.Hasta" IncluirTodo="true" Disabled="@_busy"
                                PeriodoChanged="p => CambiarFiltro(() => (_filtro.Desde, _filtro.Hasta) = p)" />
                 <div class="smart-search__column">
-                    <h4><i class="bi bi-wallet2"></i> Medio de pago</h4>
-                    <AlfaSelect Label="Medio de pago" Value="@_filtro.Medio" ValueChanged="v => CambiarFiltro(() => _filtro.Medio = v ?? string.Empty)"
-                        Options="@CajaMovimientosCalculo.GruposMedio.Select(g => new AlfaSelectOption(g.Clave, g.Nombre)).ToList()" Placeholder="Todos" Disabled="@_busy" />
+                    <h4><i class="bi bi-wallet2"></i> Medios de pago</h4>
+                    <div class="cajamov-checks" role="group" aria-label="Medios de pago (ninguno = todos)">
+                        @foreach (var gm in GruposFiltro)
+                        {
+                            <AlfaCheckbox Value="@_filtro.Medios.Contains(gm.Clave)" ValueChanged="_ => CambiarFiltro(() => AlternarMedio(gm.Clave))" Disabled="@_busy">@gm.Nombre</AlfaCheckbox>
+                        }
+                    </div>
+                    <AlfaCheckbox Value="@_filtro.IncluirRetenciones" ValueChanged="RetencionesChanged" Disabled="@_busy">Incluir retenciones como medio de pago</AlfaCheckbox>
+                    <AsientoCuentaLookup @key="@($"medio-{_buscadorFiltro}")" Label="Cuentas de medios de pago" Cuenta="" CuentaChanged="AgregarCuentaMedio" Cuentas="@CuentasMedio" Disabled="@_busy" />
+                    @if (_filtro.Cuentas.Count > 0)
+                    {
+                        <div class="cajamov-filtro-cuentas">
+                            @foreach (var cu in _filtro.Cuentas.ToList())
+                            {
+                                <span class="cajamov-chip">@NombreCuenta(cu) <button type="button" aria-label="@($"Quitar {cu}")" disabled="@_busy" @onclick="() => QuitarCuentaFiltro(_filtro.Cuentas, cu)"><i class="bi bi-x"></i></button></span>
+                            }
+                        </div>
+                    }
                     <AlfaSelect Label="Comprobantes" Value="@OrigenValor" ValueChanged="OrigenChanged"
                         Options="@OrigenOpciones" Disabled="@_busy" />
+                </div>
+                <div class="smart-search__column">
+                    <h4><i class="bi bi-diagram-3"></i> Imputación</h4>
+                    <AsientoCuentaLookup @key="@($"imp-{_buscadorFiltro}")" Label="Cuentas de imputación (un título incluye sus cuentas)" Cuenta="" CuentaChanged="AgregarImputacion" Cuentas="@CuentasImputacion" Disabled="@_busy" />
+                    @if (_filtro.Imputaciones.Count > 0)
+                    {
+                        <div class="cajamov-filtro-cuentas">
+                            @foreach (var cu in _filtro.Imputaciones.ToList())
+                            {
+                                <span class="cajamov-chip">@NombreCuenta(cu) <button type="button" aria-label="@($"Quitar {cu}")" disabled="@_busy" @onclick="() => QuitarCuentaFiltro(_filtro.Imputaciones, cu)"><i class="bi bi-x"></i></button></span>
+                            }
+                        </div>
+                    }
+                    <AlfaCheckbox Value="@_filtro.MostrarImputacion" ValueChanged="MostrarImputacionChanged" Disabled="@_busy">Mostrar la imputación de cada comprobante</AlfaCheckbox>
                 </div>
                 <div class="smart-search__column">
                     <h4><i class="bi bi-cash-stack"></i> Caja</h4>
@@ -943,6 +1045,12 @@
             case Modo.Lista:
                 acciones.Add(new() { Key = "nuevo", Label = "Nuevo movimiento", Icon = "bi-plus-circle", Style = PageHeaderActionStyle.Primary,
                     Priority = PageHeaderActionPriority.Essential, Disabled = _busy || _contexto.Operaciones.All(o => !o.Disponible), OnClick = NuevoAsync });
+                acciones.Add(new() { Key = "imputacion", Label = _filtroAplicado.MostrarImputacion ? "Ocultar imputación" : "Mostrar imputación", Icon = "bi-diagram-3",
+                    Style = PageHeaderActionStyle.Ghost, Disabled = _busy || _lista is null, OnClick = AlternarImputacionAsync });
+                acciones.Add(new() { Key = "excel", Label = "Excel", Icon = "bi-file-earmark-excel", Style = PageHeaderActionStyle.Ghost,
+                    Title = "Exporta todo lo filtrado (todas las páginas)", Disabled = _busy || _lista is not { Total: > 0 }, OnClick = () => ExportarAsync(false) });
+                acciones.Add(new() { Key = "pdf", Label = "PDF", Icon = "bi-file-earmark-pdf", Style = PageHeaderActionStyle.Ghost,
+                    Title = "Exporta todo lo filtrado (todas las páginas)", Disabled = _busy || _lista is not { Total: > 0 }, OnClick = () => ExportarAsync(true) });
                 acciones.Add(new() { Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost,
                     Disabled = _busy, OnClick = () => RunAsync(CargarListaAsync) });
                 break;

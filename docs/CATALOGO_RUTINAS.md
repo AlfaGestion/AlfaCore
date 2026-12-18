@@ -977,7 +977,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Components/Pages/CajaMovimientos.razor`
 - Propósito: movimientos de caja y bancos (port de CyB.exe, legacy D7501): ingreso/egreso de caja, depósito de cheques, ingreso/egreso de banco y emisión de cheques, con vista previa del asiento.
 - Datos que usa: `ICajaMovimientosService`, `AsientoCuentaLookup`, `FiltroPeriodo`.
-- Observaciones: menú web `D75-MOVCAJA`, pestaña «Movimientos» de Caja y Bancos. Esquema AlfaDesign Lista → Ver → Edición (Smart Search y paginador en el header, Grabar/Cancelar fijos). La lista trae todos los comprobantes con medios de pago (o solo los EQU_CYB_*), con tarjetas por grupo de medio (`CajaMovimientosCalculo.GruposMedio`) que filtran al tocarlas. Cheques de la cartera por diálogo de selección; sin modificar (anular y volver a cargar). Manual: sección «Movimientos de caja y bancos» de `src/AlfaCore/Docs/manual_cierre_caja.md`.
+- Observaciones: menú web `D75-MOVCAJA`, pestaña «Movimientos» de Caja y Bancos. Esquema AlfaDesign Lista → Ver → Edición (Smart Search y paginador en el header, Grabar/Cancelar fijos). La lista trae todos los comprobantes con medios de pago (o solo los EQU_CYB_*), con tarjetas por grupo de medio (`CajaMovimientosCalculo.GruposMedio`) que filtran al tocarlas (varios a la vez); filtros por cuentas de medio y por imputación (prefijo: títulos), retenciones opcionales, imputación por comprobante y exportación Excel/PDF (`CajaMovimientosExportador`). Cheques de la cartera por diálogo de selección; sin modificar (anular y volver a cargar). Manual: sección «Movimientos de caja y bancos» de `src/AlfaCore/Docs/manual_cierre_caja.md`.
 
 ### CajaMovimientosService
 

@@ -58,7 +58,12 @@ public sealed class CajaMovimientosContexto
     public bool PuedeCambiarCaja { get; set; }
     public bool PuedeAnular { get; set; }
     public bool ChequesPorUnidad { get; set; }
+    /// <summary>Cuentas título, para filtrar el listado por imputación (incluyen a sus cuentas hijas).</summary>
+    public IReadOnlyList<AsientoCuenta> Titulos { get; set; } = [];
 }
+
+/// <summary>Archivo exportado del listado.</summary>
+public sealed record CajaMovimientosArchivo(byte[] Contenido, string Nombre, string Tipo);
 
 /// <summary>Datos de un cheque en un renglón.</summary>
 public sealed class CajaCheque
@@ -155,8 +160,16 @@ public sealed class CajaMovimientoFiltro
     public string Texto { get; set; } = "";
     public string Caja { get; set; } = "";
     public string Unidad { get; set; } = "";
-    /// <summary>Grupo de medio de pago (<see cref="CajaMedioGrupo"/>); vacío = todos.</summary>
-    public string Medio { get; set; } = "";
+    /// <summary>Grupos de medio de pago (<see cref="CajaMedioGrupo"/>); vacía = todos.</summary>
+    public List<string> Medios { get; set; } = [];
+    /// <summary>Cuentas de medios de pago (caja, bancos, cartera…); vacía = todas.</summary>
+    public List<string> Cuentas { get; set; } = [];
+    /// <summary>Cuentas de imputación (contrapartida); una cuenta título incluye a todas las que empiezan con su código. Vacía = sin filtro.</summary>
+    public List<string> Imputaciones { get; set; } = [];
+    /// <summary>Las retenciones cuentan como medio de pago (si no, quedan como imputación).</summary>
+    public bool IncluirRetenciones { get; set; }
+    /// <summary>Trae, debajo de cada comprobante, las cuentas de imputación.</summary>
+    public bool MostrarImputacion { get; set; }
     /// <summary>true = solo lo cargado en Movimientos de caja y bancos (EQU_CYB_*); false = todos los comprobantes con medios de pago.</summary>
     public bool SoloCajaYBancos { get; set; }
     public int Pagina { get; set; } = 1;
@@ -200,13 +213,30 @@ public sealed class CajaMovimientoResumen
     public string Caja { get; set; } = "";
     public string Unidad { get; set; } = "";
     public string Usuario { get; set; } = "";
+    /// <summary>Cuentas de imputación del comprobante (solo con <see cref="CajaMovimientoFiltro.MostrarImputacion"/>).</summary>
+    public List<CajaImputacionLinea> Imputacion { get; set; } = [];
     public string Comprobante => $"{Sucursal}-{NumeroCpte} {Letra}".Trim();
+    internal string ClaveTexto => $"{Periodo}|{Mes}|{Numero}|{TipoReg}|{Tc}|{Sucursal}|{NumeroCpte}|{Letra}";
     public AsientoClave Clave => new(Periodo, Mes, Numero, TipoReg, Tc, Sucursal, NumeroCpte, Letra);
+}
+
+/// <summary>Cuenta de imputación (contrapartida) de un comprobante: lo que no es medio de pago.</summary>
+public sealed class CajaImputacionLinea
+{
+    public string Cuenta { get; set; } = "";
+    public string Nombre { get; set; } = "";
+    public decimal Debe { get; set; }
+    public decimal Haber { get; set; }
 }
 
 public sealed class CajaMovimientoPagina
 {
     public IReadOnlyList<CajaMovimientoResumen> Filas { get; set; } = [];
+    /// <summary>Totales de todo lo filtrado (todas las páginas).</summary>
+    public decimal TotalIngresos { get; set; }
+    public decimal TotalEgresos { get; set; }
+    /// <summary>Con filtro de imputación: debe menos haber de las cuentas de imputación filtradas.</summary>
+    public decimal TotalImputado { get; set; }
     /// <summary>Totales por grupo de medio del período (con los filtros de período, unidad, caja y origen; sin el de medio ni el texto).</summary>
     public IReadOnlyList<CajaMedioResumen> Medios { get; set; } = [];
     public int Total { get; set; }
