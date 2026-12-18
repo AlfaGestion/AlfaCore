@@ -7,6 +7,8 @@
 IF OBJECT_ID(N'dbo.MV_Asientos_ValidaFechas', N'TR') IS NULL
     RETURN;
 
+-- Se usa siempre CONVERT estilo 103 y no TRY_CONVERT: hay bases que informan compatibilidad 130 y aun así
+-- no reconocen TRY_CONVERT (ESQUEL, 2026-12-18), además de las de SQL 2008.
 DECLARE @Definicion nvarchar(max) = OBJECT_DEFINITION(OBJECT_ID(N'dbo.MV_Asientos_ValidaFechas', N'TR'));
 IF @Definicion IS NULL
     RETURN;
@@ -14,21 +16,12 @@ IF @Definicion IS NULL
 SET @Definicion = REPLACE(
     @Definicion,
     N'CAST(VALOR AS DATETIME)',
-    N'TRY_CONVERT(datetime, NULLIF(LTRIM(RTRIM(VALOR)), ''''), 103)');
+    N'CONVERT(datetime, NULLIF(LTRIM(RTRIM(VALOR)), ''''), 103)');
 SET @Definicion = REPLACE(
     @Definicion,
     N'CAST(VALOR AS datetime)',
-    N'TRY_CONVERT(datetime, NULLIF(LTRIM(RTRIM(VALOR)), ''''), 103)');
+    N'CONVERT(datetime, NULLIF(LTRIM(RTRIM(VALOR)), ''''), 103)');
 SET @Definicion = REPLACE(@Definicion, N'CREATE TRIGGER', N'ALTER TRIGGER');
 SET @Definicion = REPLACE(@Definicion, N'CREATE  TRIGGER', N'ALTER TRIGGER');
-
--- Bases en compatibilidad SQL 2008 (nivel 100) no reconocen TRY_CONVERT: CONVERT con estilo 103
--- interpreta igual dd/MM/yyyy sin depender del DATEFORMAT de la conexión (2026-10-06).
--- Tambien se chequea la version del motor: SQL 2008 no tiene TRY_CONVERT aunque la base tenga otro nivel.
-IF (SELECT compatibility_level FROM sys.databases WHERE database_id = DB_ID()) < 110
-   OR CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) < N'11'
-   OR CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) LIKE N'9.%'
-   OR CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) LIKE N'10.%'
-    SET @Definicion = REPLACE(@Definicion, N'TRY_CONVERT(', N'CONVERT(');
 
 EXEC sys.sp_executesql @Definicion;
