@@ -1059,6 +1059,14 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS` (`PROCEDENCIA`, `PUNTOPEDIDO`), `V_MV_CPTE`/`V_MV_CPTEINSUMOS` (NP y OP), `V_MV_STOCK`, `V_MA_INSUMOS`, `V_TA_CPTE`, `PROD_ARTICULO`, `PROD_PEDIDO_ESTADO`, `TA_CONFIGURACION` (`PROD_*`).
 - Observaciones: update `2026-12-11-005`; un pack (artículo con fórmula y sin marca de producción) se reconoce por su fórmula, no por el rubro.
 
+### ProduccionMostradorCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionMostradorCalculo.cs`
+- Propósito: reglas de «Planificar mostrador»: referencia según el método (evento, promedio u objetivo total), mostrador previsto por el nivel de venta y cantidad a fabricar redondeada a la tanda.
+- Datos que usa: ninguno (sin acceso a datos; los datos los trae `ProduccionPlanService.GetMostradorAsync`).
+- Observaciones: probado en `tests/AlfaCore.Tests/ProduccionMostradorCalculoTests.cs`; la pantalla es el panel `ProduccionMostradorPanel` del Plan de producción.
+
 ### ProduccionEventoCalculo
 
 - Tipo: Service

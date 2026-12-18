@@ -13,6 +13,13 @@ public static class ProduccionEventoCalculo
         return e is null ? null : (e, e.RefDesde.Date.AddDays((f - e.Desde.Date).Days));
     }
 
+    /// <summary>Día del año anterior que corresponde a la fecha: el mismo lugar dentro del evento, sin salirse de él.</summary>
+    public static DateTime DiaDeReferencia(ProduccionEvento e, DateTime fecha)
+    {
+        var largo = Math.Max((e.Hasta.Date - e.Desde.Date).Days, 0);
+        return e.RefDesde.Date.AddDays(Math.Clamp((fecha.Date - e.Desde.Date).Days, 0, largo));
+    }
+
     /// <summary>Unidades vendidas el día de referencia más el porcentaje del evento (negativo = se espera menos).</summary>
     public static decimal Ajustar(decimal unidadesReferencia, decimal porcentaje)
         => Math.Round(Math.Max(unidadesReferencia, 0m) * Math.Max(1m + porcentaje / 100m, 0m), 2);

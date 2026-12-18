@@ -9,6 +9,8 @@ public sealed class ProduccionPlanFiltro
     public int SemanasVentaEsperada { get; set; } = 4;
     /// <summary>El promedio de semanas deja afuera las ventas que salieron de un pedido, para no contar dos veces los encargos.</summary>
     public bool MostradorSinEncargos { get; set; } = true;
+    /// <summary>Devuelve todos los artículos de producción aunque no tengan demanda (lo usa la planificación de mostrador).</summary>
+    public bool IncluirTodos { get; set; }
     public string Sector { get; set; } = "";
     /// <summary>"" = el día entero; "Mañana" o "Tarde" (la tarde parte de lo que sobra de la mañana).</summary>
     public string Turno { get; set; } = "";
@@ -24,6 +26,46 @@ public sealed class ProduccionEvento
     public DateTime RefDesde { get; set; } = DateTime.Today.AddYears(-1);
     public decimal Porcentaje { get; set; }
     public bool Activo { get; set; } = true;
+}
+
+public sealed class ProduccionMostradorFiltro
+{
+    public DateTime Fecha { get; set; } = DateTime.Today.AddDays(1);
+    public int DiasAnticipo { get; set; }
+    public int Semanas { get; set; } = 4;
+    /// <summary>0 = el evento que cubre la fecha, si hay.</summary>
+    public int IdEvento { get; set; }
+}
+
+public sealed class ProduccionMostradorFila
+{
+    public string Articulo { get; set; } = "";
+    public string Descripcion { get; set; } = "";
+    public string Unidad { get; set; } = "";
+    public string Sector { get; set; } = "";
+    /// <summary>Lo que piden los pedidos (y las recetas que se producen) para la fecha.</summary>
+    public decimal Encargos { get; set; }
+    /// <summary>Venta de mostrador (sin encargos) del mismo evento del año anterior.</summary>
+    public decimal BaseEvento { get; set; }
+    /// <summary>Venta total (con encargos) del mismo evento del año anterior.</summary>
+    public decimal BaseTotalEvento { get; set; }
+    /// <summary>Promedio de los últimos días equivalentes, sin encargos.</summary>
+    public decimal BasePromedio { get; set; }
+    /// <summary>Stock libre más órdenes ya generadas.</summary>
+    public decimal Stock { get; set; }
+    public decimal Tanda { get; set; }
+}
+
+public sealed class ProduccionMostrador
+{
+    public DateTime Fecha { get; set; }
+    public int IdEvento { get; set; }
+    public string Evento { get; set; } = "";
+    public decimal Porcentaje { get; set; }
+    public DateTime? Referencia { get; set; }
+    public List<ProduccionEvento> Eventos { get; set; } = [];
+    public List<ProduccionMostradorFila> Filas { get; set; } = [];
+    public List<string> Avisos { get; set; } = [];
 }
 
 public sealed class ProduccionPlanLinea

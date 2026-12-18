@@ -14,6 +14,8 @@ public interface IProduccionPlanService
     Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosAsync(IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default);
     /// <summary>Guarda la tanda y el sector de cada artículo (PROD_ARTICULO).</summary>
     Task<int> GuardarArticulosAsync(IReadOnlyList<ProduccionArticuloConfig> items, CancellationToken ct = default);
+    /// <summary>Planificación de mostrador: encargos, venta de referencia (evento o promedio), stock y tanda de cada artículo.</summary>
+    Task<ProduccionMostrador> GetMostradorAsync(ProduccionMostradorFiltro filtro, CancellationToken ct = default);
     Task<IReadOnlyList<ProduccionEvento>> ListarEventosAsync(CancellationToken ct = default);
     /// <summary>Alta o modificación de un evento; devuelve su id.</summary>
     Task<int> GuardarEventoAsync(ProduccionEvento evento, CancellationToken ct = default);
@@ -112,33 +114,13 @@ public sealed class ProduccionPlanService(
                 evento = ProduccionEventoCalculo.Buscar(await LeerEventosAsync(cn, token), fecha);
             if (evento is { } ev) plan.Evento = ev.Evento.Nombre;
             if (filtro.UsaVentaEsperada)
-            {
-                ventaFilas = (await cn.QueryAsync<(string Articulo, decimal Cantidad, int EsTarde)>(new CommandDefinition($"""
-                    WITH t AS (
-                        SELECT LTRIM(RTRIM(CODIGO)) AS TC FROM dbo.V_TA_CPTE WHERE UPPER(LTRIM(RTRIM(ISNULL(SISTEMA, '')))) = 'VENTAS'
-                        UNION SELECT '{StockComprobanteReglas.TcInsumos}'
-                    ), h AS (
-                        SELECT LTRIM(RTRIM(c.TC)) AS TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComp, MIN(c.FechaHora_Grabacion) AS Hora,
-                               MAX(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(c.TCORIGEN, '')))) = 'NP' THEN 1 ELSE 0 END) AS Enc
-                        FROM dbo.V_MV_CPTE c WHERE c.FECHA >= @Desde AND c.FECHA < @Hasta
-                        GROUP BY LTRIM(RTRIM(c.TC)), LTRIM(RTRIM(c.IDCOMPROBANTE))
-                    )
-                    SELECT LTRIM(RTRIM(m.IDArticulo)), SUM(-ISNULL(m.CantidadUD, 0)),
-                           CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END
-                    FROM dbo.V_MV_STOCK m JOIN t ON t.TC = LTRIM(RTRIM(m.TC))
-                    LEFT JOIN h ON h.TC = LTRIM(RTRIM(m.TC)) AND h.IdComp = LTRIM(RTRIM(m.IDCOMPROBANTE))
-                    LEFT JOIN h h2 ON h2.TC = LTRIM(RTRIM(ISNULL(m.TC_Origen, ''))) AND h2.IdComp = LTRIM(RTRIM(ISNULL(m.IdComprobante_Origen, '')))
-                    WHERE ISNULL(m.Anulado, 0) = 0 AND LTRIM(RTRIM(m.IDArticulo)) IN @Ids
-                      AND m.FECHA >= @Desde AND m.FECHA < @Hasta
-                      {(evento is null ? "AND DATEDIFF(day, CONVERT(date, m.FECHA), @Fecha) % 7 = 0" : "")}
-                      {(evento is null && sinEncargos ? "AND ISNULL(h.Enc, 0) = 0 AND ISNULL(h2.Enc, 0) = 0" : "")}
-                    GROUP BY LTRIM(RTRIM(m.IDArticulo)), CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END;
-                    """, new { Ids = ids, Fecha = fecha, Semanas = semanas, Corte = corte, Desde = evento is { } e0 ? e0.Referencia.Date : fecha.AddDays(-7 * semanas), Hasta = evento is { } e1 ? e1.Referencia.Date.AddDays(1) : fecha }, commandTimeout: 120, cancellationToken: token))).AsList();
-            }
+                ventaFilas = evento is { } e0
+                    ? await LeerVentaAsync(cn, ids, e0.Referencia.Date, e0.Referencia.Date.AddDays(1), null, false, corte, token)
+                    : await LeerVentaAsync(cn, ids, fecha.AddDays(-7 * semanas), fecha, fecha, sinEncargos, corte, token);
             Dictionary<string, decimal> VentaTurno(bool tarde) => PorTurno(ventaFilas, tarde)
                 .ToDictionary(x => x.Key, x => evento is { } e ? ProduccionEventoCalculo.Ajustar(x.Value, e.Evento.Porcentaje) : ProduccionPlanCalculo.VentaEsperada(x.Value, semanas), StringComparer.OrdinalIgnoreCase);
             if (evento is { } ee)
-                plan.Avisos.Add($"Evento «{ee.Evento.Nombre}»: la venta esperada son las ventas del {ee.Referencia:dd/MM/yyyy}{(ee.Evento.Porcentaje != 0 ? $" {ee.Evento.Porcentaje:+0.##;-0.##}%" : "")} es el objetivo del día; el mostrador es lo que falta para llegar a él después de descontar los encargos (no el promedio de las últimas semanas).");
+                plan.Avisos.Add($"Evento «{ee.Evento.Nombre}»: el objetivo del día son las ventas del {ee.Referencia:dd/MM/yyyy}{(ee.Evento.Porcentaje != 0 ? $" {ee.Evento.Porcentaje:+0.##;-0.##} %" : "")}; el mostrador es lo que falta para llegar a él después de descontar los encargos (no el promedio de las últimas semanas).");
 
             var stock = (await cn.QueryAsync<(string Articulo, decimal Saldo)>(new CommandDefinition("""
                 SELECT LTRIM(RTRIM(IDArticulo)), SUM(ISNULL(CantidadUD, 0)) FROM dbo.V_MV_STOCK
@@ -182,7 +164,7 @@ public sealed class ProduccionPlanService(
             var sectorFiltro = filtro.Sector.Trim();
             plan.Lineas = articulos
                 .Where(x => sectorFiltro.Length == 0 || string.Equals(x.Sector, sectorFiltro, StringComparison.OrdinalIgnoreCase))
-                .Where(x => x.Pedidos > 0 || x.ParaOtros > 0 || x.VentaEsperada > 0 || x.Minimo > 0 || x.OpPendientes > 0)
+                .Where(x => filtro.IncluirTodos || x.Pedidos > 0 || x.ParaOtros > 0 || x.VentaEsperada > 0 || x.Minimo > 0 || x.OpPendientes > 0)
                 .OrderByDescending(x => x.AProducir).ThenBy(x => x.Descripcion).ToList();
             var negativos = plan.Lineas.Count(x => x.StockNegativo);
             if (negativos > 0)
@@ -195,6 +177,83 @@ public sealed class ProduccionPlanService(
 
     public Task<IReadOnlyList<ProduccionPlanInsumo>> CalcularInsumosAsync(IReadOnlyList<ProduccionPlanLinea> lineas, CancellationToken ct = default)
         => EjecutarAsync("Insumos", async (cn, token) => await CalcularInsumosCoreAsync(cn, lineas, token), ct);
+
+    /// <summary>
+    /// Unidades vendidas por artículo entre dos fechas (ventas y movimiento de insumos), partidas en antes/después de la hora de corte.
+    /// mismoDiaQue: solo los días de la misma semana que esa fecha. sinEncargos: sin las ventas que salieron de un pedido (origen NP).
+    /// </summary>
+    private static async Task<List<(string Articulo, decimal Cantidad, int EsTarde)>> LeerVentaAsync(
+        SqlConnection cn, string[] ids, DateTime desde, DateTime hasta, DateTime? mismoDiaQue, bool sinEncargos, int corte, CancellationToken ct)
+        => (await cn.QueryAsync<(string Articulo, decimal Cantidad, int EsTarde)>(new CommandDefinition($"""
+            WITH t AS (
+                SELECT LTRIM(RTRIM(CODIGO)) AS TC FROM dbo.V_TA_CPTE WHERE UPPER(LTRIM(RTRIM(ISNULL(SISTEMA, '')))) = 'VENTAS'
+                UNION SELECT '{StockComprobanteReglas.TcInsumos}'
+            ), h AS (
+                SELECT LTRIM(RTRIM(c.TC)) AS TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComp, MIN(c.FechaHora_Grabacion) AS Hora,
+                       MAX(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(c.TCORIGEN, '')))) = 'NP' THEN 1 ELSE 0 END) AS Enc
+                FROM dbo.V_MV_CPTE c WHERE c.FECHA >= @Desde AND c.FECHA < @Hasta
+                GROUP BY LTRIM(RTRIM(c.TC)), LTRIM(RTRIM(c.IDCOMPROBANTE))
+            )
+            SELECT LTRIM(RTRIM(m.IDArticulo)), SUM(-ISNULL(m.CantidadUD, 0)),
+                   CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END
+            FROM dbo.V_MV_STOCK m JOIN t ON t.TC = LTRIM(RTRIM(m.TC))
+            LEFT JOIN h ON h.TC = LTRIM(RTRIM(m.TC)) AND h.IdComp = LTRIM(RTRIM(m.IDCOMPROBANTE))
+            LEFT JOIN h h2 ON h2.TC = LTRIM(RTRIM(ISNULL(m.TC_Origen, ''))) AND h2.IdComp = LTRIM(RTRIM(ISNULL(m.IdComprobante_Origen, '')))
+            WHERE ISNULL(m.Anulado, 0) = 0 AND LTRIM(RTRIM(m.IDArticulo)) IN @Ids
+              AND m.FECHA >= @Desde AND m.FECHA < @Hasta
+              {(mismoDiaQue is not null ? "AND DATEDIFF(day, CONVERT(date, m.FECHA), @Fecha) % 7 = 0" : "")}
+              {(sinEncargos ? "AND ISNULL(h.Enc, 0) = 0 AND ISNULL(h2.Enc, 0) = 0" : "")}
+            GROUP BY LTRIM(RTRIM(m.IDArticulo)), CASE WHEN h.Hora IS NOT NULL AND DATEPART(hour, h.Hora) >= @Corte THEN 1 ELSE 0 END;
+            """, new { Ids = ids, Fecha = mismoDiaQue ?? desde, Corte = corte, Desde = desde, Hasta = hasta }, commandTimeout: 120, cancellationToken: ct))).AsList();
+
+    public Task<ProduccionMostrador> GetMostradorAsync(ProduccionMostradorFiltro filtro, CancellationToken ct = default)
+        => EjecutarAsync("Mostrador", async (cn, token) =>
+        {
+            var fecha = filtro.Fecha.Date;
+            var semanas = Math.Clamp(filtro.Semanas, 1, 52);
+            var corte = EntOrDefault(await ConfigAsync(cn, PedidoSectorService.ClaveHoraCorte, token), PedidoSectorCalculo.HoraCorteTurnoPorDefecto, 1, 23);
+            var salida = new ProduccionMostrador { Fecha = fecha };
+            // Encargos a cubrir: lo que piden los pedidos (y lo que otras recetas necesitan), con todos los artículos de producción.
+            var plan = await GetPlanAsync(new ProduccionPlanFiltro
+            {
+                Fecha = fecha, DiasAnticipo = filtro.DiasAnticipo, UsaVentaEsperada = false, IncluirTodos = true, SemanasVentaEsperada = semanas
+            }, token);
+            salida.Avisos.AddRange(plan.Avisos);
+            var ids = plan.Lineas.Select(x => x.Articulo).ToArray();
+            if (ids.Length == 0) return salida;
+
+            var eventos = await ExisteAsync(cn, "dbo.PROD_EVENTO", token) ? await LeerEventosAsync(cn, token) : [];
+            salida.Eventos = eventos.Where(x => x.Activo).ToList();
+            var evento = filtro.IdEvento > 0 ? eventos.FirstOrDefault(x => x.IdEvento == filtro.IdEvento) : ProduccionEventoCalculo.Buscar(eventos, fecha)?.Evento;
+            if (evento is not null)
+            {
+                salida.IdEvento = evento.IdEvento; salida.Evento = evento.Nombre; salida.Porcentaje = evento.Porcentaje;
+                salida.Referencia = ProduccionEventoCalculo.DiaDeReferencia(evento, fecha);
+            }
+            var prom = (await LeerVentaAsync(cn, ids, fecha.AddDays(-7 * semanas), fecha, fecha, true, corte, token))
+                .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
+            async Task<Dictionary<string, decimal>> DiaAsync(bool sinEnc)
+            {
+                var vacio = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+                if (salida.Referencia is not { } r) return vacio;
+                return (await LeerVentaAsync(cn, ids, r.Date, r.Date.AddDays(1), null, sinEnc, corte, token))
+                    .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
+            }
+            var mostradorEvento = await DiaAsync(true);
+            var totalEvento = await DiaAsync(false);
+            foreach (var l in plan.Lineas)
+                salida.Filas.Add(new ProduccionMostradorFila
+                {
+                    Articulo = l.Articulo, Descripcion = l.Descripcion, Unidad = l.Unidad, Sector = l.Sector,
+                    Encargos = l.Pedidos + l.ParaOtros,
+                    BaseEvento = mostradorEvento.GetValueOrDefault(l.Articulo), BaseTotalEvento = totalEvento.GetValueOrDefault(l.Articulo),
+                    BasePromedio = ProduccionPlanCalculo.VentaEsperada(prom.GetValueOrDefault(l.Articulo), semanas),
+                    Stock = Math.Max(l.Stock, 0m) + l.OpPendientes, Tanda = l.Tanda
+                });
+            salida.Filas = salida.Filas.Where(x => x.Encargos > 0 || x.BaseEvento > 0 || x.BaseTotalEvento > 0 || x.BasePromedio > 0)
+                .OrderBy(x => x.Sector).ThenBy(x => x.Descripcion).ToList();
+            return salida;
+        }, ct);
 
     private static async Task<List<ProduccionEvento>> LeerEventosAsync(SqlConnection cn, CancellationToken ct)
         => (await cn.QueryAsync<ProduccionEvento>(new CommandDefinition("""

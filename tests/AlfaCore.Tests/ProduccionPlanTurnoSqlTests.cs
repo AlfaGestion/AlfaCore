@@ -79,6 +79,33 @@ public sealed class ProduccionPlanTurnoSqlTests(ITestOutputHelper salida)
         Assert.True(sin.Lineas.Sum(x => x.VentaEsperada) <= con.Lineas.Sum(x => x.VentaEsperada));
     }
 
+    [Fact]
+    public async Task Planificar_mostrador_trae_encargos_y_referencias_del_evento()
+    {
+        if (string.IsNullOrWhiteSpace(Conexion) || !Conexion.Contains("PRUEBA", StringComparison.OrdinalIgnoreCase)) return;
+        var sesion = new SessionDto { Id = Guid.NewGuid() };
+        var sessions = PedidoSectorSqlTests_Crear<ISessionService>(m => { m["GetConnectionString"] = _ => Conexion!; m["GetActiveSession"] = _ => sesion; });
+        var user = PedidoSectorSqlTests_Crear<IAppUserSessionService>(m => { m["get_IsAuthenticated"] = _ => true; m["IsAuthorizedForSession"] = _ => true; m["GetCurrentUserName"] = _ => "prueba"; });
+        var permisos = PedidoSectorSqlTests_Crear<IPermissionService>(m => m["HasAccessAsync"] = _ => Task.FromResult(true));
+        var servicio = new ProduccionPlanService(sessions, user, permisos, PedidoSectorSqlTests_Crear<IAppEventService>(_ => { }));
+        var fecha = new DateTime(2026, 12, 24);
+        var id = await servicio.GuardarEventoAsync(new ProduccionEvento { Nombre = "PRUEBA Mostrador", Desde = fecha, Hasta = fecha, RefDesde = new DateTime(2025, 12, 24), Porcentaje = 10 });
+        try
+        {
+            var m = await servicio.GetMostradorAsync(new ProduccionMostradorFiltro { Fecha = fecha, IdEvento = id });
+            salida.WriteLine($"{m.Evento} ref {m.Referencia:dd/MM/yyyy} filas {m.Filas.Count}");
+            foreach (var f in m.Filas.Take(12))
+                salida.WriteLine($"{f.Sector} | {f.Descripcion}: enc {f.Encargos:0.##} evento {f.BaseEvento:0.##} total {f.BaseTotalEvento:0.##} prom {f.BasePromedio:0.##} stock {f.Stock:0.##} tanda {f.Tanda:0.##} -> fabricar {ProduccionMostradorCalculo.Fabricar(f, MetodoMostrador.ObjetivoTotal, 100 + m.Porcentaje):0.##}");
+            Assert.Equal(new DateTime(2025, 12, 24), m.Referencia);
+            Assert.NotEmpty(m.Filas);
+            // Lo vendido sin encargos nunca supera a lo vendido en total ese día.
+            Assert.All(m.Filas, f => Assert.True(f.BaseEvento <= f.BaseTotalEvento + 0.001m, f.Descripcion));
+            // Los encargos del 24/12 de prueba aparecen.
+            Assert.Contains(m.Filas, f => f.Encargos > 0);
+        }
+        finally { await servicio.EliminarEventoAsync(id); }
+    }
+
     private static T PedidoSectorSqlTests_Crear<T>(Action<Dictionary<string, Func<object?[], object?>>> config) where T : class
     {
         var d = System.Reflection.DispatchProxy.Create<T, PedidoSectorSqlTests.Doble>();

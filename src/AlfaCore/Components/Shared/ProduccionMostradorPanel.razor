@@ -1,0 +1,155 @@
+@using AlfaCore.Models
+@using AlfaCore.Services
+@using System.Globalization
+@inject IProduccionPlanService Service
+@inject IProduccionOpService OpService
+@inject IAppUiOperationService UiOps
+@inject IJSRuntime Js
+@inject NavigationManager Nav
+@inject IRouteContextService RouteContext
+
+@* Planificar mostrador: fabricar = encargos + mostrador previsto − stock aplicable, redondeado a la tanda. Cada valor se puede corregir a mano. *@
+<details class="pmo" open="@_abierto">
+    <summary @onclick="AlternarAsync" @onclick:preventDefault="true">Planificar mostrador (evento, promedio y encargos)</summary>
+    <AlfaNotification Message="@_feedback" />
+    @if (_abierto)
+    {
+        <div class="pmo__filtros">
+            <label>Referencia
+                <select @bind="_metodo" @bind:after="CambioMetodo">
+                    <option value="@MetodoMostrador.EventoMostrador">Mismo evento del año anterior (mostrador)</option>
+                    <option value="@MetodoMostrador.Promedio">Promedio de los últimos días equivalentes</option>
+                    <option value="@MetodoMostrador.ObjetivoTotal">Objetivo total del mismo evento (menos encargos)</option>
+                </select>
+            </label>
+            @if (_metodo != MetodoMostrador.Promedio)
+            {
+                <label>Evento
+                    <select value="@_idEvento" @onchange="CambioEventoAsync">
+                        <option value="0">@(_datos?.IdEvento > 0 && _idEvento == 0 ? "El de la fecha" : "El de la fecha (si hay)")</option>
+                        @foreach (var e in _datos?.Eventos ?? []) { <option value="@e.IdEvento">@e.Nombre</option> }
+                    </select>
+                </label>
+            }
+            <label>Nivel de venta esperado (%) <input type="number" min="0" max="300" class="pmo__n" @bind="_nivel" /></label>
+            <button type="button" class="pmo__btn" @onclick="CargarAsync" disabled="@_busy">Calcular</button>
+        </div>
+        @if (_datos is not null)
+        {
+            <p class="pmo__ayuda">
+                @if (_metodo != MetodoMostrador.Promedio)
+                {
+                    @if (_datos.Referencia is { } r) { <span>Evento <b>@_datos.Evento</b> · referencia @r.ToString("dd/MM/yyyy") · </span> }
+                    else { <span class="pmo__aviso">No hay un evento para esa fecha: cargalo en «Eventos» o elegí el promedio. · </span> }
+                }
+                @(_metodo == MetodoMostrador.ObjetivoTotal
+                    ? "El histórico total incluye encargos: la previsión de mostrador es el saldo hasta alcanzar el objetivo."
+                    : "Ventas de mostrador del día completo, sin encargos.")
+                Fabricar = encargos + mostrador previsto − stock aplicable (mínimo cero), redondeado hacia arriba a la tanda. Ingresá solo stock libre para no contar dos veces lo reservado.
+            </p>
+            @foreach (var a in _datos.Avisos) { <p class="pmo__aviso">@a</p> }
+            <div class="pmo__scroll">
+                <table class="pmo__tabla">
+                    <thead><tr>
+                        <th>Sector</th><th>Producto</th><th class="num">Encargos a cubrir</th>
+                        <th class="num">@(_metodo == MetodoMostrador.ObjetivoTotal ? "Total mismo evento" : _metodo == MetodoMostrador.Promedio ? "Promedio de días" : "Mostrador mismo evento")</th>
+                        <th class="num">Mostrador previsto</th><th class="num">Stock aplicable</th><th class="num">Tanda</th><th class="num">Fabricar</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var f in _datos.Filas)
+                        {
+                            <tr>
+                                <td>@f.Sector</td><td>@f.Descripcion <small>@f.Unidad</small></td>
+                                <td class="num"><input type="number" min="0" step="any" @bind="f.Encargos" /></td>
+                                <td class="num">
+                                    @switch (_metodo)
+                                    {
+                                        case MetodoMostrador.Promedio: <input type="number" min="0" step="any" @bind="f.BasePromedio" /> break;
+                                        case MetodoMostrador.ObjetivoTotal: <input type="number" min="0" step="any" @bind="f.BaseTotalEvento" /> break;
+                                        default: <input type="number" min="0" step="any" @bind="f.BaseEvento" /> break;
+                                    }
+                                </td>
+                                <td class="num">@Num(ProduccionMostradorCalculo.Previsto(f, _metodo, _nivel))</td>
+                                <td class="num"><input type="number" min="0" step="any" @bind="f.Stock" /></td>
+                                <td class="num"><input type="number" min="0" step="any" @bind="f.Tanda" /></td>
+                                <td class="num"><b>@Num(ProduccionMostradorCalculo.Fabricar(f, _metodo, _nivel))</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><td colspan="7">Total a fabricar</td><td class="num">@Num(_datos.Filas.Sum(x => ProduccionMostradorCalculo.Fabricar(x, _metodo, _nivel)))</td></tr></tfoot>
+                </table>
+            </div>
+            @if (_datos.Filas.Count == 0) { <p class="pmo__ayuda">No hay artículos con encargos ni ventas de referencia para esa fecha.</p> }
+            <button type="button" class="pmo__btn" @onclick="ImprimirAsync">Imprimir</button>
+            <button type="button" class="pmo__btn" @onclick="GenerarAsync" disabled="@(_busy || !_datos.Filas.Any(x => ProduccionMostradorCalculo.Fabricar(x, _metodo, _nivel) > 0))">Generar órdenes</button>
+        }
+    }
+</details>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    [Parameter] public DateTime Fecha { get; set; } = DateTime.Today.AddDays(1);
+    [Parameter] public int Semanas { get; set; } = 4;
+    [Parameter] public int DiasAnticipo { get; set; }
+
+    private ProduccionMostrador? _datos;
+    private AppUiMessage? _feedback;
+    private MetodoMostrador _metodo = MetodoMostrador.EventoMostrador;
+    private int _idEvento;
+    private decimal _nivel = 100m;
+    private bool _abierto, _busy;
+
+    private async Task AlternarAsync()
+    {
+        _abierto = !_abierto;
+        if (_abierto && _datos is null) await CargarAsync();
+    }
+
+    private void CambioMetodo() { }
+
+    private async Task CambioEventoAsync(ChangeEventArgs e)
+    {
+        _idEvento = int.TryParse(e.Value?.ToString(), out var n) ? n : 0;
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(() => Service.GetMostradorAsync(new ProduccionMostradorFiltro
+        {
+            Fecha = Fecha, DiasAnticipo = DiasAnticipo, Semanas = Semanas, IdEvento = _idEvento
+        }), "Planificar mostrador", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = null; _datos = r.Value;
+        // El nivel arranca en 100 % más el porcentaje del evento (Navidad +20 % → 120).
+        if (_datos is { Referencia: not null }) _nivel = 100m + _datos.Porcentaje;
+        // Sin evento para la fecha, lo único que sirve es el promedio.
+        if (_datos is { Referencia: null } && _metodo != MetodoMostrador.Promedio) _metodo = MetodoMostrador.Promedio;
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await Js.InvokeVoidAsync("dashboardExport.printCurrentPage", "Planificación de mostrador"); } catch (JSException) { }
+    }
+
+    private async Task GenerarAsync()
+    {
+        if (_datos is null) return;
+        var lineas = _datos.Filas
+            .Select(f => new ProduccionPlanLinea
+            {
+                Articulo = f.Articulo, Descripcion = f.Descripcion, Unidad = f.Unidad, Sector = f.Sector,
+                AProducir = ProduccionMostradorCalculo.Fabricar(f, _metodo, _nivel)
+            })
+            .Where(l => l.AProducir > 0).ToList();
+        _busy = true; StateHasChanged();
+        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_datos.Fecha, lineas, DiasAnticipo), "Generar órdenes de mostrador", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));
+    }
+
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+}
