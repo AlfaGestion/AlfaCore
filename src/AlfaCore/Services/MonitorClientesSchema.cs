@@ -186,7 +186,11 @@ FROM (VALUES
     (N'AVISO_ID_HILO', N''),
     (N'AVISO_ULTIMO_ENVIO', N''),
     (N'AVISO_ULTIMA_FIRMA', N''),
-    (N'AVISO_FORZAR', N'0')
+    (N'AVISO_FORZAR', N'0'),
+    -- Revisión manual automática (2026-12-18): textos del mensaje del cliente (separados por |) y controles
+    -- (separados por coma) que, en crítico o aviso, no se arreglan solos. Vacío = regla apagada.
+    (N'REVISION_MANUAL_TEXTOS', N'no hay permiso|acceso denegado|access is denied|permission denied|espacio en disco|no hay espacio|not enough space|disk full|disco lleno'),
+    (N'REVISION_MANUAL_CONTROLES', N'DISCO,CERT_ARCA')
 ) AS v (Clave, Valor)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.MON_CONFIG c WHERE c.Clave = v.Clave);
 
@@ -230,6 +234,7 @@ COMMIT TRANSACTION;
                          AND OBJECT_ID(N'dbo.MON_CONTROL_ORIGEN', N'U') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_SEGUIMIENTO', N'U') IS NOT NULL
                          AND COL_LENGTH(N'dbo.MON_SEGUIMIENTO', N'RevisionManualPor') IS NOT NULL
+                         AND EXISTS (SELECT 1 FROM dbo.MON_CONFIG WHERE Clave = N'REVISION_MANUAL_TEXTOS')
                          AND OBJECT_ID(N'dbo.MON_CONFIG', N'U') IS NOT NULL
                          AND OBJECT_ID(N'dbo.MON_ACTUALIZACION', N'U') IS NOT NULL
                          AND EXISTS (SELECT 1 FROM dbo.MON_CONTROL_TIPO WHERE Codigo = N'ACTUALIZACION')

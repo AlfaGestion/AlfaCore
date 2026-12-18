@@ -97,7 +97,14 @@ public sealed class MonitorFilaDto
     public string? RevisionManualPor { get; set; }
     public DateTime? RevisionManualFecha { get; set; }
 
-    public bool RequiereRevisionManual => !string.IsNullOrWhiteSpace(RevisionManualPor);
+    /// <summary>Motivo cuando el sistema la detectó solo (ver <c>MonitorRevisionManual</c>); null = no detectada.</summary>
+    public string? RevisionManualAutomatica { get; set; }
+
+    /// <summary>Alguien la marcó a mano desde el menú.</summary>
+    public bool RevisionManualMarcada => !string.IsNullOrWhiteSpace(RevisionManualPor);
+
+    /// <summary>Requiere revisión manual: la detectó el sistema o la marcó alguien.</summary>
+    public bool RequiereRevisionManual => RevisionManualMarcada || !string.IsNullOrWhiteSpace(RevisionManualAutomatica);
 
     /// <summary>True si está silenciada en el momento en que se armó el tablero.</summary>
     public bool Silenciado { get; set; }

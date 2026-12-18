@@ -511,7 +511,7 @@
                     <li>Un cliente puede tener límites propios o un control desactivado en <code>MON_CONTROL_CLIENTE</code> (ALFANET2007).</li>
                     <li>La prioridad P1 a P4 es la clasificación del cliente (la misma de Conversaciones).</li>
                     <li>Con el menú de cada fila: <strong>Lo tomo</strong> la saca del aviso al chat; <strong>Silenciar</strong> la saca por un tiempo (por ejemplo, un PDV que se apaga de noche). Cuando el control vuelve a OK, la alerta queda libre sola y la nota se borra.</li>
-                    <li><strong>Requiere revisión manual</strong> marca las alertas que no se arreglan solas (por ejemplo, permisos de Windows sobre la carpeta del backup) y hay que conectarse al servidor. Sigue avisando al chat; la marca se borra sola cuando el control vuelve a OK.</li>
+                    <li><strong>Revisión manual</strong>: el sistema marca solo las alertas que no se arreglan solas y obligan a conectarse al servidor, por el mensaje de error (por ejemplo, «no hay permiso» o falta de espacio en disco) o por el tipo de control (espacio en disco, certificado ARCA). Lo que no detecte se puede marcar a mano desde el menú de la fila. Sigue avisando al chat; la etiqueta se va sola cuando el control vuelve a OK.</li>
                 </ol>
             </details>
         }
@@ -767,8 +767,10 @@
     ];
 
     private string RevisionManualTitulo(MonitorFilaDto f)
-        => $"Requiere revisión manual: hay que conectarse al servidor. Marcada por {f.RevisionManualPor}"
-           + (f.RevisionManualFecha is { } rf ? " el " + rf.ToString("dd/MM HH:mm", Es) : string.Empty);
+        => "Requiere revisión manual: hay que conectarse al servidor. "
+           + (!string.IsNullOrWhiteSpace(f.RevisionManualAutomatica)
+               ? $"Detectada por el sistema: {f.RevisionManualAutomatica}."
+               : $"Marcada por {f.RevisionManualPor}" + (f.RevisionManualFecha is { } rf ? " el " + rf.ToString("dd/MM HH:mm", Es) : string.Empty) + ".");
 
     private IReadOnlyList<AlfaSelectOption> PrioridadOptions
         => new[] { new AlfaSelectOption(string.Empty, "Todas"), new AlfaSelectOption("1,2", "P1 y P2") }
@@ -1116,9 +1118,10 @@
             items.Add(new AlfaActionMenuItem { Key = "tomar", Label = "Lo tomo", Icon = "bi bi-person-check", OnClick = () => SeguimientoAsync(f, tomar: true) });
 
         // No se arregla sola ni reintentando (ej. permisos de Windows en la carpeta del backup): hay que conectarse al servidor.
-        if (f.RequiereRevisionManual)
+        // Lo que el sistema ya detectó solo no se ofrece marcar (ya tiene la etiqueta); lo marcado a mano se puede quitar.
+        if (f.RevisionManualMarcada)
             items.Add(new AlfaActionMenuItem { Key = "norevision", Label = "Quitar revisión manual", Icon = "bi bi-x-circle", OnClick = () => SeguimientoAsync(f, revisionManual: false) });
-        else
+        else if (string.IsNullOrWhiteSpace(f.RevisionManualAutomatica))
             items.Add(new AlfaActionMenuItem { Key = "revision", Label = "Requiere revisión manual", Icon = "bi bi-tools", OnClick = () => SeguimientoAsync(f, revisionManual: true) });
 
         var ahora = DateTime.Now;

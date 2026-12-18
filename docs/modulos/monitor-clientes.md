@@ -164,15 +164,23 @@ Son los nombres de inicio de sesión de AlfaCore, compartidos con Conversaciones
 contactos externos. La entrega requiere una suscripción push activa y notificaciones habilitadas por
 el usuario en su navegador. No se envía ningún aviso al seleccionar o guardar destinatarios.
 
-## Revisión manual (17/12/2026)
+## Revisión manual (17-18/12/2026)
 
-- Menú de cada fila (en las dos vistas): **Requiere revisión manual** / **Quitar revisión manual**. Marca lo
-  que no se arregla solo ni reintentando (ej. permisos de Windows sobre la carpeta del backup) y hay que
-  conectarse al servidor. No silencia ni saca la alerta del chat.
-- Se guarda en `MON_SEGUIMIENTO.RevisionManualPor` / `RevisionManualFecha` (columnas que agrega el script del
-  esquema si faltan) y se borra sola cuando el control vuelve a OK, igual que el tomado y la nota.
-- Etiqueta "Revisión manual" en la fila (y en el resumen de la base en la vista Por cliente); filtro de
-  estado "Revisión manual".
+La etiqueta **Revisión manual** marca las alertas que no se arreglan solas ni reintentando y obligan a
+conectarse al servidor del cliente. No silencia ni saca la alerta del chat, y se va sola cuando el control
+vuelve a OK.
+
+- **Automática** (`MonitorRevisionManual.Detectar`, probada en `MonitorRevisionManualTests`): una fila en
+  crítico o aviso la recibe si el mensaje que manda el cliente contiene alguno de los textos de
+  `MON_CONFIG.REVISION_MANUAL_TEXTOS` (separados por `|`, sin distinguir mayúsculas ni acentos), o si su
+  control está en `MON_CONFIG.REVISION_MANUAL_CONTROLES` (separados por coma). Por defecto: textos de
+  permisos ("no hay permiso", "acceso denegado"...) y de disco lleno; controles `DISCO` y `CERT_ARCA`.
+  Una clave vacía apaga esa regla. Los errores genéricos o pasajeros ("Fallo la ejecucion del backup",
+  sin internet) no se marcan. El motivo se ve al pasar el mouse por la etiqueta.
+- **A mano**: para lo que el sistema no detecta, el menú de la fila ofrece **Requiere revisión manual** /
+  **Quitar revisión manual** (no aparece en las filas que ya detectó el sistema). Se guarda en
+  `MON_SEGUIMIENTO.RevisionManualPor` / `RevisionManualFecha`.
+- Etiqueta en la fila y en el resumen de la base (vista Por cliente); filtro de estado "Revisión manual".
 - No hay "reintentar backup" desde AlfaCore: `BACKUP_NUBE` depende de EM_Backup en el cliente y una orden por
   SQL no lo ejecuta. Si se quiere más adelante, el camino es una cola de órdenes que el Timer consulte (como
   `actualizacion-pendiente`), no conexión por VPN con credenciales del cliente.

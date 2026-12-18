@@ -235,6 +235,9 @@ public sealed class MonitorClientesService(
             FROM dbo.MON_SEGUIMIENTO;
 
             SELECT IdOrigen, LTRIM(RTRIM(TipoCodigo)) AS TipoCodigo FROM dbo.MON_CONTROL_ORIGEN;
+
+            SELECT LTRIM(RTRIM(Clave)) AS Clave, Valor FROM dbo.MON_CONFIG
+            WHERE Clave IN (N'REVISION_MANUAL_TEXTOS', N'REVISION_MANUAL_CONTROLES');
             """, cancellationToken: ct)).ConfigureAwait(false);
 
         var tipos = (await multi.ReadAsync<MonitorTipoControlDto>().ConfigureAwait(false)).ToList();
@@ -245,6 +248,8 @@ public sealed class MonitorClientesService(
         var apagados = (await multi.ReadAsync<(int IdOrigen, string TipoCodigo)>().ConfigureAwait(false))
             .Select(a => (a.IdOrigen, Tipo: a.TipoCodigo.ToUpperInvariant()))
             .ToHashSet();
+        var revision = (await multi.ReadAsync<(string Clave, string? Valor)>().ConfigureAwait(false))
+            .ToDictionary(x => x.Clave, x => x.Valor ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
         if (tipos.Any(t => t.Activo && (string.Equals(t.Codigo, TipoBackupNube, StringComparison.OrdinalIgnoreCase)
                                         || string.Equals(t.Codigo, TipoDisco, StringComparison.OrdinalIgnoreCase))))
@@ -253,6 +258,9 @@ public sealed class MonitorClientesService(
         var ahora = DateTime.Now;
         var filas = Evaluar(ahora, tipos, limites, origenes, estados, apagados);
         AplicarSeguimiento(filas, seguimientos, ahora);
+        MonitorRevisionManual.Detectar(filas,
+            MonitorRevisionManual.Textos(revision.TryGetValue(MonitorRevisionManual.ClaveTextos, out var textos) ? textos : MonitorRevisionManual.TextosPorDefecto),
+            MonitorRevisionManual.Controles(revision.TryGetValue(MonitorRevisionManual.ClaveControles, out var controles) ? controles : MonitorRevisionManual.ControlesPorDefecto));
         return new MonitorTableroDto
         {
             FechaHora = ahora,
