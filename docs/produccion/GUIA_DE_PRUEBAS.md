@@ -257,8 +257,6 @@ Stock > Plan de producción, fecha de un día con ventas facturadas desde pedido
 
 ## 17. Planificar mostrador
 
-*Todavía no está en main: solo aparece corriendo el código local con esos cambios.*
-
 Stock > Plan de producción, fecha 24/12/2026, con el evento «Nochebuena» cargado (24/12/2025, +10 %):
 
 - [ ] Abrir «Planificar mostrador»: con «Mismo evento del año anterior» muestra la referencia 24/12/2025 y el nivel 110 %.
