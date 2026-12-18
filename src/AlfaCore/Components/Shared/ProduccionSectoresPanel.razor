@@ -10,7 +10,7 @@
     <AlfaNotification Message="@_feedback" />
     @if (_abierto && _config is not null)
     {
-        <p class="psec__ayuda">Los sectores se dan de alta en <a href="@RouteContext.BuildRoute("/stock/sectores-produccion")">Stock › Sectores de producción</a>. Cada artículo toma el sector de su rubro; si alguno es distinto, se cambia en la columna Sector del plan o en la solapa Fórmula del artículo.</p>
+        <p class="psec__ayuda">Los sectores se dan de alta en <a href="@RouteContext.BuildRoute("/archivos/sectores-produccion")">Archivos › Tablas › Sectores de producción</a>. Cada artículo toma el sector de su rubro; si alguno es distinto, se cambia en la columna Sector del plan o en la solapa Fórmula del artículo.</p>
         <div class="psec__scroll">
             <table class="psec__tabla">
                 <thead><tr><th>Rubro</th><th class="num">Artículos</th><th class="num">De producción</th><th>Sector</th></tr></thead>

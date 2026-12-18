@@ -121,7 +121,7 @@ Si cargan pedidos después de generar las órdenes, tocá **Calcular** y **Actua
 
 ### Sectores de producción
 
-En la misma pantalla, abrí **Sectores de producción**. Escribí la lista separada por punto y coma (por ejemplo, Panadería; Confitería), asigná el sector de cada rubro y tocá **Guardar sectores**. Si un artículo va a otro sector que el de su rubro, se cambia en la columna **Sector** del plan o en la solapa **Fórmula** del artículo.
+Los sectores se dan de alta en **Archivos › Tablas › Sectores de producción**. Para elegir el sector de cada rubro, abrí **Sectores de producción** en la pantalla del plan, asignalos y tocá **Guardar sectores**. Si un artículo va a otro sector que el de su rubro, se cambia en la columna **Sector** del plan o en la solapa **Fórmula** del artículo.
 
 ### Órdenes de producción
 

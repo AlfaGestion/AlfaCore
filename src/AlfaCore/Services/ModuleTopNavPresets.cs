@@ -129,8 +129,7 @@ public static class ModuleTopNavPresets
             ("reportes", "Reportes", "/stock/reportes"),
             ("plan-produccion", "Plan de producción", "/stock/plan-produccion"),
             ("ordenes-produccion", "Órdenes de producción", "/stock/ordenes-produccion"),
-            ("obrador", "Obrador", "/stock/obrador"),
-            ("sectores-produccion", "Sectores de producción", "/stock/sectores-produccion")
+            ("obrador", "Obrador", "/stock/obrador")
         ]);
 
     public static IReadOnlyList<PageHeaderTopNavItem> BuildCotizaciones(IRouteContextService routeContext, NavigationManager nav, string activeKey)
@@ -234,7 +233,8 @@ public static class ModuleTopNavPresets
             ("vendedores", "Vendedores", "/archivos/vendedores"),
             ("chequeras", "Chequeras", "/archivos/chequeras"),
             ("comprobantes", "Comprobantes", "/archivos/comprobantes"),
-            ("bancos", "Bancos", "/archivos/bancos")
+            ("bancos", "Bancos", "/archivos/bancos"),
+            ("sectores-produccion", "Sectores de producción", "/archivos/sectores-produccion")
         ]);
 
     // Mismas entradas que el sidebar legacy de Seguridad.

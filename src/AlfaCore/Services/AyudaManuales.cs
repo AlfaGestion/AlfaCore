@@ -127,7 +127,7 @@ public static class AyudaManuales
         ("/stock/plan-produccion","stock","Plan de producción"),
         ("/stock/ordenes-produccion","stock","Órdenes de producción"),
         ("/stock/obrador","stock","Obrador"),
-        ("/stock/sectores-produccion","stock","Sectores de producción"),
+        ("/archivos/sectores-produccion","archivos","Sectores de producción"),
         ("/stock","stock","Tablero de stock"),
         ("/costos/perfiles","archivos","Perfiles de importación"),
         ("/costos/historial","archivos","Historial de actualizaciones"),

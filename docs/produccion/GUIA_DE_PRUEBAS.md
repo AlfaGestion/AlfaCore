@@ -14,7 +14,7 @@ porque usan la fecha de «hoy». Los bloques 11 a 17 son independientes y usan l
 
 ## 1. Sectores
 
-**Stock › Sectores de producción** (`/stock/sectores-produccion`).
+**Archivos › Tablas › Sectores de producción** (`/archivos/sectores-produccion`).
 
 - [ ] Aparecen los 7 sectores (Panaderia, Confiteria, Sandwicheria, Cocina, Cafeteria, Armado de boxes, Varios), con el código alineado a la derecha.
 - [ ] Alta con el código vacío: toma el siguiente número. Alta con un código de letras (por ejemplo `TOST`): queda alineado a la izquierda.

@@ -1160,7 +1160,7 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Shared/ProduccionSectoresPanel.razor`
-- Propósito: elegir el sector por defecto de cada rubro desde el Plan de producción (los sectores se dan de alta en `/stock/sectores-produccion`).
+- Propósito: elegir el sector por defecto de cada rubro desde el Plan de producción (los sectores se dan de alta en `/archivos/sectores-produccion`).
 - Datos que usa: `IProduccionSectorService`.
 - Observaciones: guardar requiere el permiso `D80-PRODPLAN`.
 
@@ -1168,9 +1168,9 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Pages/StockSectoresProduccion.razor`
-- Propósito: maestro de sectores de producción (código, descripción, orden, activo) de Stock › Sectores de producción.
+- Propósito: maestro de sectores de producción (código, descripción, orden, activo) de Archivos › Tablas › Sectores de producción.
 - Datos que usa: `IProduccionSectorService`.
-- Observaciones: `/stock/sectores-produccion`; menú `D80-PRODSECTOR`; update `2026-12-17-105`.
+- Observaciones: `/archivos/sectores-produccion`; menú `D80-PRODSECTOR`; updates `2026-12-17-105` y `2026-12-18-002`.
 
 ### ProduccionVinculoCalculo
 

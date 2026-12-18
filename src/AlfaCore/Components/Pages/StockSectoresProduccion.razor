@@ -1,3 +1,5 @@
+@page "/archivos/sectores-produccion"
+@page "/{idweb}/{idbase:int}/archivos/sectores-produccion"
 @page "/stock/sectores-produccion"
 @page "/{idweb}/{idbase:int}/stock/sectores-produccion"
 @using AlfaCore.Models
@@ -94,9 +96,9 @@
     {
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Sectores de producción",
-            Breadcrumb = ["Stock", "Sectores de producción"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "sectores-produccion"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "archivos", Title = "Sectores de producción",
+            Breadcrumb = ["Archivos", "Tablas", "Sectores de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildArchivos(RouteContext, Nav, "sectores-produccion"),
             State = PageHeaderState.List
         });
         await CargarAsync();
