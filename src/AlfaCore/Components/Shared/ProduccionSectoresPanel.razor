@@ -2,17 +2,15 @@
 @using AlfaCore.Services
 @inject IProduccionSectorService Service
 @inject IAppUiOperationService UiOps
+@inject IRouteContextService RouteContext
 
 @* Configuración de sectores de producción: la lista y el sector por defecto de cada rubro. *@
 <details class="psec" open="@_abierto">
-    <summary @onclick="AlternarAsync" @onclick:preventDefault="true">Sectores de producción: lista y sector de cada rubro</summary>
+    <summary @onclick="AlternarAsync" @onclick:preventDefault="true">Sector de producción de cada rubro</summary>
     <AlfaNotification Message="@_feedback" />
     @if (_abierto && _config is not null)
     {
-        <label class="psec__lista">Sectores (separados por punto y coma)
-            <input type="text" maxlength="600" placeholder="Panadería; Confitería; Sándwiches" @bind="_texto" />
-        </label>
-        <p class="psec__ayuda">Cada artículo toma el sector de su rubro. Si alguno es distinto, se cambia en la columna Sector del plan o en la solapa Fórmula del artículo.</p>
+        <p class="psec__ayuda">Los sectores se dan de alta en <a href="@RouteContext.BuildRoute("/stock/sectores-produccion")">Stock › Sectores de producción</a>. Cada artículo toma el sector de su rubro; si alguno es distinto, se cambia en la columna Sector del plan o en la solapa Fórmula del artículo.</p>
         <div class="psec__scroll">
             <table class="psec__tabla">
                 <thead><tr><th>Rubro</th><th class="num">Artículos</th><th class="num">De producción</th><th>Sector</th></tr></thead>
@@ -32,7 +30,7 @@
                 </tbody>
             </table>
         </div>
-        <button type="button" class="psec__btn" @onclick="GuardarAsync" disabled="@_busy">Guardar sectores</button>
+        <button type="button" class="psec__btn" @onclick="GuardarAsync" disabled="@_busy">Guardar</button>
     }
 </details>
 
@@ -42,7 +40,6 @@
 
     private ProduccionSectoresConfig? _config;
     private AppUiMessage? _feedback;
-    private string _texto = "";
     private bool _abierto;
     private bool _busy;
 
@@ -56,13 +53,13 @@
     {
         var r = await UiOps.RunAsync(() => Service.GetConfigAsync(), "Sectores de producción", default);
         if (!r.Success) { _feedback = r.Feedback; return; }
-        _config = r.Value; _texto = string.Join("; ", _config!.Sectores); _feedback = null;
+        _config = r.Value; _feedback = null;
     }
 
     /// <summary>Lo que se está escribiendo en la lista ya se puede elegir en los rubros.</summary>
     private IEnumerable<string> Opciones(string actual)
     {
-        var lista = ProduccionSectorCalculo.Parse(_texto);
+        var lista = (_config?.Sectores ?? []).ToList();
         if (actual.Length > 0 && !lista.Contains(actual, StringComparer.CurrentCultureIgnoreCase)) lista.Add(actual);
         return lista;
     }
@@ -71,11 +68,11 @@
     {
         if (_config is null) return;
         _busy = true;
-        var r = await UiOps.RunAsync(async () => { await Service.GuardarConfigAsync(ProduccionSectorCalculo.Parse(_texto), _config.Rubros); return true; }, "Guardar sectores", default);
+        var r = await UiOps.RunAsync(async () => { await Service.GuardarConfigAsync(_config.Sectores, _config.Rubros); return true; }, "Guardar sectores", default);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
         await CargarAsync();
-        _feedback = AppUiMessage.Success("Sectores guardados", "El plan y el tablero de pedidos ya los usan.");
+        _feedback = AppUiMessage.Success("Sectores por rubro guardados", "El plan y el tablero de pedidos ya los usan.");
         await AlGuardar.InvokeAsync();
     }
 }

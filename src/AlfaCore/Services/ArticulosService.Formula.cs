@@ -20,15 +20,22 @@ public sealed partial class ArticulosService
         => ExecuteLoggedAsync("GetFormula", async token =>
         {
             var normalizado = (codigo ?? string.Empty).Trim();
-            if (normalizado.Length == 0)
-                return new ArticuloFormulaDto();
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            if (normalizado.Length == 0)
+            {
+                // Artículo nuevo: sin fórmula, pero con los sectores y la marca de combo para poder cargarlos desde el alta.
+                var nueva = new ArticuloFormulaDto { SectorProduccion = string.Empty };
+                nueva.SectoresDisponibles = await ProduccionSectorService.LeerSectoresAsync(cn, null, token);
+                nueva.EsCombo = await ProduccionSectorService.LeerEsComboAsync(cn, "\u0001", token);
+                return nueva;
+            }
             var formula = await LeerFormulaAsync(cn, null, normalizado, token);
             var (propio, delRubro) = await ProduccionSectorService.LeerDeArticuloAsync(cn, normalizado, token);
             formula.SectorProduccion = propio;
             formula.SectorDelRubro = delRubro;
             formula.SectoresDisponibles = await ProduccionSectorService.LeerSectoresAsync(cn, null, token);
+            formula.EsCombo = await ProduccionSectorService.LeerEsComboAsync(cn, normalizado, token);
             return formula;
         }, "No se pudo cargar la fórmula del artículo.", ct);
 
@@ -292,6 +299,15 @@ public sealed partial class ArticulosService
             }
         }
 
+        // Combo y producción se excluyen: el combo se arma al vender con otros artículos; lo que se fabrica es de producción.
+        if (formula.EsCombo == true)
+        {
+            if (formula.DescuentaSoloPorProduccion)
+                errores.Add("Un artículo no puede ser combo y de producción a la vez: el combo se arma al vender con los artículos de su fórmula.");
+            if (!formula.Insumos.Any(i => !i.EsTextoLibre && i.Codigo.Trim().Length > 0))
+                errores.Add("Un combo necesita una fórmula con al menos un artículo componente.");
+        }
+
         // Ciclos: con la fórmula nueva, ningún insumo puede llevar (directa o indirectamente) al producto.
         var directos = formula.Insumos.Where(i => !i.EsTextoLibre && i.Codigo.Length > 0).Select(i => i.Codigo).ToList();
         if (directos.Count > 0 && errores.Count == 0)
@@ -347,6 +363,8 @@ public sealed partial class ArticulosService
 
         if (formula.SectorProduccion is { } sector)
             await ProduccionSectorService.GuardarDeArticuloAsync(cn, tx, codigoProducto, sector, ct);
+        if (formula.EsCombo is { } esCombo)
+            await ProduccionSectorService.GuardarEsComboAsync(cn, tx, codigoProducto, esCombo, ct);
 
         var costo = formula.CostoInsumos;
         var sets = new List<string>();

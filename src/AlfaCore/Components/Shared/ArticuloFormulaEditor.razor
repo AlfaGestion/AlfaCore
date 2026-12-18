@@ -15,9 +15,15 @@
         <AlfaCheckbox Value="@Formula.PorPorcentaje" ValueChanged="v => CambiarAsync(() => Formula.PorPorcentaje = v == true)">
             <i class="bi bi-percent"></i> Insumos por porcentaje
         </AlfaCheckbox>
-        <AlfaCheckbox Value="@Formula.DescuentaSoloPorProduccion" ValueChanged="v => Formula.DescuentaSoloPorProduccion = v == true">
+        <AlfaCheckbox Value="@Formula.DescuentaSoloPorProduccion" ValueChanged="v => CambiarProduccion(v == true)">
             <i class="bi bi-gear"></i> Artículo de producción: los insumos descuentan stock solo al producir
         </AlfaCheckbox>
+        @if (Formula.EsCombo is not null)
+        {
+            <AlfaCheckbox Value="@(Formula.EsCombo == true)" ValueChanged="v => CambiarCombo(v == true)">
+                <i class="bi bi-box2-heart"></i> Es combo: se arma al vender con los artículos de la fórmula
+            </AlfaCheckbox>
+        }
         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-files" Disabled="@_ocupado" OnClick="_ => AbrirBuscador(-2)">
             Copiar de…
         </AlfaButton>
@@ -32,7 +38,7 @@
     }
     @if (Formula.DescuentaSoloPorProduccion)
     {
-        @if (Formula.SectorProduccion is not null && (Formula.SectoresDisponibles.Count > 0 || Formula.SectorProduccion.Length > 0))
+        @if (Formula.SectorProduccion is not null)
         {
             <label class="formula__ayuda">Sector de producción
                 <select class="formula-cell" @bind="Formula.SectorProduccion">
@@ -40,16 +46,24 @@
                     @foreach (var s in Formula.SectoresDisponibles) { <option value="@s">@s</option> }
                     @if (Formula.SectorProduccion.Length > 0 && !Formula.SectoresDisponibles.Contains(Formula.SectorProduccion))
                     {
-                        <option value="@Formula.SectorProduccion">@Formula.SectorProduccion</option>
+                        <option value="@Formula.SectorProduccion">@Formula.SectorProduccion (inactivo)</option>
                     }
                 </select>
             </label>
+            @if (Formula.SectoresDisponibles.Count == 0)
+            {
+                <p class="formula__ayuda"><i class="bi bi-info-circle"></i> Todavía no hay sectores cargados: se dan de alta en Stock › Sectores de producción.</p>
+            }
         }
-        <p class="formula__ayuda"><i class="bi bi-exclamation-triangle"></i> <strong>Artículo de producción</strong> (ej. medialuna con harina, manteca y azúcar): tiene stock propio, que entra al producirlo. Al venderlo baja solo su stock; los insumos no se descuentan en la venta. Si es un combo o pack que se arma al vender (ej. 1 café + 2 medialunas), destildá esta opción.</p>
+        <p class="formula__ayuda"><i class="bi bi-exclamation-triangle"></i> <strong>Artículo de producción</strong> (ej. medialuna con harina, manteca y azúcar): tiene stock propio, que entra al producirlo. Al venderlo baja solo su stock; los insumos no se descuentan en la venta y entra al plan de producción. Si es un combo o pack que se arma al vender (ej. 1 café + 2 medialunas), destildá esta opción y tildá «Es combo».</p>
+    }
+    else if (Formula.EsCombo == true)
+    {
+        <p class="formula__ayuda"><i class="bi bi-box2-heart"></i> <strong>Combo</strong> (ej. pack cena: 1 gaseosa + 1 pizza): no se fabrica ni tiene sector propio. Cada venta descuenta del stock los artículos de la fórmula y el plan reparte lo pedido entre ellos: los que son de producción se preparan en su sector. Un componente puede ser de producción aunque el combo no lo sea.</p>
     }
     else if (Formula.Insumos.Count > 0)
     {
-        <p class="formula__ayuda"><i class="bi bi-info-circle"></i> <strong>Se arma al vender</strong> (ej. combo): cada venta descuenta del stock los insumos de esta fórmula y el artículo no lleva stock propio. Solo se abre un nivel: si un insumo tiene su propia fórmula, sus insumos no se descuentan. Si este artículo se fabrica antes de venderlo (ej. medialuna), tildá "Artículo de producción".</p>
+        <p class="formula__ayuda"><i class="bi bi-info-circle"></i> <strong>Se arma al vender:</strong> cada venta descuenta del stock los insumos de esta fórmula y el artículo no lleva stock propio. Solo se abre un nivel: si un insumo tiene su propia fórmula, sus insumos no se descuentan. @(Formula.EsCombo is null ? "" : "Para que el plan lo desglose en sus componentes marcalo «Es combo»; ") Si se fabrica antes de venderlo (ej. medialuna), tildá «Artículo de producción».</p>
     }
     @if (Formula.PorPorcentaje)
     {
@@ -241,6 +255,19 @@
 
     private string EtiquetaClase(int clase)
         => clase == 0 ? "Costo" : NombreClase?.Invoke(clase) ?? $"Precio {clase}";
+
+    /// <summary>Producción y combo se excluyen: tildar uno destilda el otro.</summary>
+    private void CambiarProduccion(bool valor)
+    {
+        Formula.DescuentaSoloPorProduccion = valor;
+        if (valor && Formula.EsCombo == true) Formula.EsCombo = false;
+    }
+
+    private void CambiarCombo(bool valor)
+    {
+        Formula.EsCombo = valor;
+        if (valor) Formula.DescuentaSoloPorProduccion = false;
+    }
 
     private async Task CambiarAsync(Action cambio)
     {

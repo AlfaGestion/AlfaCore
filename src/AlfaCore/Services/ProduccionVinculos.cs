@@ -167,8 +167,8 @@ internal static class ProduccionVinculos
         => DemandaAsync(cn, ids, null, null, ct);
 
     /// <summary>
-    /// Lo que piden las notas de pedido pendientes de artículos con marca de producción; un pack (artículo con fórmula
-    /// y sin marca de producción) se abre en sus componentes. Por IDs, o por rango de fecha de entrega.
+    /// Lo que piden las notas de pedido pendientes de artículos con marca de producción; un pack (artículo marcado «Es combo»
+    /// en el maestro) se abre en sus componentes. Por IDs, o por rango de fecha de entrega.
     /// </summary>
     private static async Task<List<PedidoDemanda>> DemandaAsync(SqlConnection cn, int[]? ids, DateTime? desde, DateTime? hasta, CancellationToken ct)
     {
@@ -188,7 +188,7 @@ internal static class ProduccionVinculos
                 FROM lin l
                 JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = l.Origen
                 JOIN dbo.V_MA_INSUMOS ins ON LTRIM(RTRIM(ins.IdArticulo)) = l.Origen
-                WHERE UPPER(LTRIM(RTRIM(ISNULL(a.PROCEDENCIA, '')))) <> 'PRODUCCION'
+                WHERE EXISTS (SELECT 1 FROM dbo.PROD_ARTICULO pc WHERE LTRIM(RTRIM(pc.Articulo)) = l.Origen AND pc.EsCombo = 1)
             )
             SELECT x.IdCpte, x.IdComprobante, x.Entrega, x.Articulo, CONVERT(decimal(18,4), SUM(x.Cantidad)),
                    CONVERT(int, ISNULL((SELECT TOP (1) e.Estado FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = x.IdCpte ORDER BY e.FechaHora DESC, e.IdEstado DESC), 0))

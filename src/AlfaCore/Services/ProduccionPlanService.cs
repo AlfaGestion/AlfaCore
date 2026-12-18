@@ -159,19 +159,22 @@ public sealed class ProduccionPlanService(
                     """, new { Ids = ids }, commandTimeout: 60, cancellationToken: token))).AsList();
 
             foreach (var a in articulos) a.Stock = stock.GetValueOrDefault(a.Articulo);
-            // Packs (fórmula sin marca de producción) y recetas: la demanda baja de pack a receta y de receta a receta.
+            // Packs (artículos marcados «Es combo») y recetas: la demanda baja de pack a receta y de receta a receta.
             var formulas = await LeerFormulasAsync(cn, ids, token);
-            var pendientes = pedidosFilas.Select(x => x.Articulo).Distinct(StringComparer.OrdinalIgnoreCase).Where(x => !ids.Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
+            // Solo los artículos marcados «Es combo» se abren como pack; el resto de lo pedido que no es de producción no se mira.
+            var combos = await ProduccionSectorService.LeerCombosAsync(cn, null, token);
+            var pendientes = pedidosFilas.Select(x => x.Articulo).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(x => combos.Contains(x) && !ids.Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
             var leidos = new HashSet<string>(ids.Concat(pendientes), StringComparer.OrdinalIgnoreCase);
             for (var nivel = 0; pendientes.Length > 0 && nivel < ProduccionPlanCalculo.MaxNivelesDemanda; nivel++)
             {
                 var filas = await LeerFormulasAsync(cn, pendientes, token);
                 formulas.AddRange(filas);
-                pendientes = filas.Select(x => x.Insumo).Where(leidos.Add).ToArray();
+                pendientes = filas.Select(x => x.Insumo).Where(combos.Contains).Where(leidos.Add).ToArray();
             }
             var entradaManana = new ProduccionPlanCalculo.TurnoEntrada(PorTurno(pedidosFilas, false), VentaTurno(false), PorTurno(opFilas, false));
             var entradaTarde = new ProduccionPlanCalculo.TurnoEntrada(PorTurno(pedidosFilas, true), VentaTurno(true), PorTurno(opFilas, true));
-            plan.Avisos.AddRange(ProduccionPlanCalculo.ExplotarTurno(articulos, turno, entradaManana, entradaTarde, formulas, await LeerEquivalenciasAsync(cn, ids, token), ventaEsObjetivo: evento is not null));
+            plan.Avisos.AddRange(ProduccionPlanCalculo.ExplotarTurno(articulos, turno, entradaManana, entradaTarde, formulas, await LeerEquivalenciasAsync(cn, ids, token), ventaEsObjetivo: evento is not null, combos: combos));
             if (turno.Length > 0) plan.Avisos.Add(turno == PedidoSectorCalculo.TurnoManana
                 ? $"Turno Mañana: pedidos con entrega antes de las {corte}:00 (más los atrasados), el stock mínimo y la venta esperada de la mañana."
                 : $"Turno Tarde: pedidos con entrega desde las {corte}:00 (y los de días siguientes). Parte de lo que sobra de la mañana, aunque su orden todavía no esté generada.");

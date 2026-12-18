@@ -1112,15 +1112,15 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionSectorService.cs`
-- Propósito: sectores de producción (lista, sector por rubro y excepción por artículo) para el plan, el tablero de pedidos y la fórmula.
-- Datos que usa: `TA_CONFIGURACION` (`PROD_SECTORES`, `COMBOS-RUBROS`), `PROD_RUBRO_SECTOR`, `PROD_ARTICULO`, `V_MA_ARTICULOS`, `V_MA_INSUMOS`, `v_ta_rubros`.
-- Observaciones: update `2026-12-12-001`; el sector del artículo manda sobre el del rubro.
+- Propósito: sectores de producción (maestro `PROD_SECTOR` con alta, cambio y baja; sector por rubro y excepción por artículo) y la marca «Es combo» del artículo, para el plan, el tablero de pedidos y la fórmula.
+- Datos que usa: `PROD_SECTOR`, `PROD_RUBRO_SECTOR`, `PROD_ARTICULO` (`Sector`, `EsCombo`), `PROD_OP`, `PROD_PEDIDO_SECTOR`, `PROD_PEDIDO_INTERNO`, `TA_CONFIGURACION` (`PROD_SECTORES`, solo como respaldo si falta el maestro), `V_MA_ARTICULOS`, `v_ta_rubros`.
+- Observaciones: updates `2026-12-12-001` y `2026-12-17-105`; el sector del artículo manda sobre el del rubro; permiso `D80-PRODSECTOR` o `D80-PRODPLAN`.
 
 ### ProduccionSectorCalculo
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ProduccionSectorCalculo.cs`
-- Propósito: lee la lista de sectores y resuelve el sector que vale para un artículo.
+- Propósito: lee la lista de sectores, resuelve el sector que vale para un artículo y valida el alta del maestro (descripción, código de hasta 4, siguiente código numérico).
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: probado en `tests/AlfaCore.Tests/ProduccionSectorCalculoTests.cs`.
 
@@ -1128,9 +1128,17 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Shared/ProduccionSectoresPanel.razor`
-- Propósito: configurar la lista de sectores y el sector de cada rubro desde el Plan de producción.
+- Propósito: elegir el sector por defecto de cada rubro desde el Plan de producción (los sectores se dan de alta en `/stock/sectores-produccion`).
 - Datos que usa: `IProduccionSectorService`.
 - Observaciones: guardar requiere el permiso `D80-PRODPLAN`.
+
+### StockSectoresProduccion
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/StockSectoresProduccion.razor`
+- Propósito: maestro de sectores de producción (código, descripción, orden, activo) de Stock › Sectores de producción.
+- Datos que usa: `IProduccionSectorService`.
+- Observaciones: `/stock/sectores-produccion`; menú `D80-PRODSECTOR`; update `2026-12-17-105`.
 
 ### ProduccionVinculoCalculo
 

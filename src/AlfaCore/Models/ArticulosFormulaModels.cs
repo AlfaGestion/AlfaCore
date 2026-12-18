@@ -26,6 +26,13 @@ public sealed class ArticuloFormulaDto
     public string SectorDelRubro { get; set; } = "";
     public List<string> SectoresDisponibles { get; set; } = [];
 
+    /// <summary>
+    /// PROD_ARTICULO.EsCombo: pack que se arma al vender con los artículos de su fórmula (café + medialunas, pack cena).
+    /// Es distinto de «de producción»: el combo no se fabrica, reparte lo pedido entre sus componentes. Un artículo no puede
+    /// ser las dos cosas a la vez. Null = la base no tiene la marca y no se graba.
+    /// </summary>
+    public bool? EsCombo { get; set; }
+
     public List<ArticuloFormulaInsumoDto> Insumos { get; set; } = [];
     public List<ArticuloFormulaTareaDto> Tareas { get; set; } = [];
 

@@ -1,0 +1,22 @@
+.secprod-page { display: flex; flex-direction: column; gap: 1rem; padding: 1rem; }
+.secprod-card { background: var(--alfa-bg-surface, #1b2230); border: 1px solid var(--alfa-border-default, #2c3547); border-radius: 10px; padding: 1rem; }
+.secprod-card h3 { margin: 0 0 .75rem; font-size: 1rem; color: var(--alfa-text-primary, #e8edf5); }
+.secprod-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+.secprod-form label { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; color: var(--alfa-text-secondary, #9aa4b2); }
+.secprod-form input[type="text"], .secprod-form input[type="number"] { background: var(--alfa-bg-input, #141a26); color: var(--alfa-text-primary, #e8edf5); border: 1px solid var(--alfa-border-strong, #3a4560); border-radius: 6px; padding: .4rem .55rem; }
+.secprod-cod { width: 5.5rem; }
+.secprod-cod.num { text-align: right; }
+.secprod-desc { flex: 1 1 16rem; }
+.secprod-orden { width: 6rem; text-align: right; }
+.secprod-check { flex-direction: row !important; align-items: center; gap: .4rem !important; padding-bottom: .45rem; }
+.secprod-btn { background: var(--alfa-bg-surface-raised, #232c3e); color: var(--alfa-text-primary, #e8edf5); border: 1px solid var(--alfa-border-strong, #3a4560); border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
+.secprod-btn:disabled { opacity: .55; cursor: default; }
+.secprod-btn.is-primary { background: var(--alfa-accent, #2563eb); border-color: var(--alfa-accent, #2563eb); color: var(--alfa-on-accent, #fff); }
+.secprod-btn.is-danger { background: var(--alfa-danger, #dc2626); border-color: var(--alfa-danger, #dc2626); color: #fff; }
+.secprod-scroll { overflow: auto; }
+.secprod-table { width: 100%; border-collapse: collapse; font-size: .9rem; color: var(--alfa-text-primary, #e8edf5); }
+.secprod-table th, .secprod-table td { padding: .45rem .6rem; border-bottom: 1px solid var(--alfa-border-default, #2c3547); text-align: left; }
+.secprod-table th.num, .secprod-table td.num { text-align: right; }
+.secprod-table tr.is-inactivo td { color: var(--alfa-text-secondary, #9aa4b2); }
+.secprod-acciones { display: flex; gap: .4rem; justify-content: flex-end; }
+.secprod-nota { margin: .6rem 0 0; font-size: .8rem; color: var(--alfa-text-secondary, #9aa4b2); }

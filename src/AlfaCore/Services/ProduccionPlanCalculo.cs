@@ -42,25 +42,27 @@ public static class ProduccionPlanCalculo
     /// <summary>
     /// Demanda de cada artículo de producción, de arriba hacia abajo: lo que piden las notas de pedido (directo o dentro
     /// de un pack) más lo que piden otras recetas que se van a producir (la prepizza que lleva la pizza). Pack = artículo
-    /// con fórmula y sin marca de producción: no se produce, solo reparte lo pedido entre sus componentes. En cada nivel
+    /// marcado «Es combo» en el maestro (PROD_ARTICULO.EsCombo) y con fórmula: no se produce, solo reparte lo pedido entre
+    /// sus componentes. Un artículo marcado combo que también es de producción se trata como producción. En cada nivel
     /// se descuentan stock y órdenes pendientes, así lo que se arrastra al nivel de abajo es lo que realmente se va a
     /// fabricar. Completa <see cref="ProduccionPlanLinea.Pedidos"/>, <c>ParaOtros</c>, <c>Necesidad</c> y <c>AProducir</c>.
     /// </summary>
     /// <returns>Avisos para mostrar (unidades sin equivalencia).</returns>
     public static List<string> ExplotarDemanda(
         IReadOnlyList<ProduccionPlanLinea> lineas, IReadOnlyDictionary<string, decimal> pedidos,
-        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false)
+        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false, IReadOnlySet<string>? combos = null)
     {
         var comparador = StringComparer.OrdinalIgnoreCase;
         var avisos = new List<string>();
+        combos ??= new HashSet<string>(comparador);
         var deProduccion = lineas.GroupBy(x => x.Articulo, comparador).ToDictionary(g => g.Key, g => g.First(), comparador);
         var formulas = renglones.Where(x => x.Cantidad != 0).ToLookup(x => x.Padre, comparador);
 
-        // Packs: artículos pedidos (o dentro de un pack) que tienen fórmula y no son de producción.
+        // Packs: artículos marcados como combo, pedidos (o dentro de otro pack), que tienen fórmula.
         var packs = new HashSet<string>(comparador);
         void Descubrir(string articulo, int nivel)
         {
-            if (nivel > MaxNivelesDemanda || deProduccion.ContainsKey(articulo) || !formulas[articulo].Any() || !packs.Add(articulo)) return;
+            if (nivel > MaxNivelesDemanda || deProduccion.ContainsKey(articulo) || !combos.Contains(articulo) || !formulas[articulo].Any() || !packs.Add(articulo)) return;
             foreach (var r in formulas[articulo]) Descubrir(r.Insumo, nivel + 1);
         }
         foreach (var articulo in pedidos.Keys) Descubrir(articulo, 0);
@@ -128,7 +130,7 @@ public static class ProduccionPlanCalculo
     /// </summary>
     public static List<string> ExplotarTurno(
         IReadOnlyList<ProduccionPlanLinea> lineas, string turno, TurnoEntrada manana, TurnoEntrada tarde,
-        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false)
+        IEnumerable<FormulaRenglon> renglones, IReadOnlyList<UnidadEquivalencia> equivalencias, bool ventaEsObjetivo = false, IReadOnlySet<string>? combos = null)
     {
         var formulas = renglones.ToList();
         void Pasada(TurnoEntrada e)
@@ -139,10 +141,10 @@ public static class ProduccionPlanCalculo
         {
             var venta = Unir(manana.Venta, tarde.Venta); var op = Unir(manana.Op, tarde.Op);
             Pasada(new TurnoEntrada(Unir(manana.Pedidos, tarde.Pedidos), venta, op));
-            return ExplotarDemanda(lineas, Unir(manana.Pedidos, tarde.Pedidos), formulas, equivalencias, ventaEsObjetivo);
+            return ExplotarDemanda(lineas, Unir(manana.Pedidos, tarde.Pedidos), formulas, equivalencias, ventaEsObjetivo, combos);
         }
         Pasada(manana);
-        var avisos = ExplotarDemanda(lineas, manana.Pedidos, formulas, equivalencias, ventaEsObjetivo);
+        var avisos = ExplotarDemanda(lineas, manana.Pedidos, formulas, equivalencias, ventaEsObjetivo, combos);
         if (!string.Equals(turno.Trim(), PedidoSectorCalculo.TurnoTarde, StringComparison.OrdinalIgnoreCase)) return avisos;
         foreach (var l in lineas)
         {
@@ -150,7 +152,7 @@ public static class ProduccionPlanCalculo
             l.Minimo = 0m;
         }
         Pasada(tarde);
-        return ExplotarDemanda(lineas, tarde.Pedidos, formulas, equivalencias, ventaEsObjetivo);
+        return ExplotarDemanda(lineas, tarde.Pedidos, formulas, equivalencias, ventaEsObjetivo, combos);
     }
 
     private static Dictionary<string, decimal> Unir(IReadOnlyDictionary<string, decimal> a, IReadOnlyDictionary<string, decimal> b)

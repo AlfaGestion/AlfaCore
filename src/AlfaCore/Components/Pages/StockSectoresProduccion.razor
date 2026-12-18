@@ -1,0 +1,145 @@
+@page "/stock/sectores-produccion"
+@page "/{idweb}/{idbase:int}/stock/sectores-produccion"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IProduccionSectorService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+
+<PageTitle>Sectores de producción | AlfaCore</PageTitle>
+
+@* Maestro de sectores de producción (PROD_SECTOR). Cada artículo de producción toma uno desde la solapa Fórmula del
+   maestro de artículos; el plan, las órdenes, el obrador y las comandas se arman por sector. *@
+<div class="gd-page gd secprod-page">
+    <AlfaNotification Message="@_feedback" />
+
+    <section class="secprod-card">
+        <h3>@(_esNuevo ? "Nuevo sector" : $"Sector {_form.Codigo}")</h3>
+        <div class="secprod-form">
+            <label>Código
+                <input type="text" maxlength="4" class="secprod-cod @(ProduccionSectorCalculo.EsNumerico(_form.Codigo) ? "num" : "")" @bind="_form.Codigo" disabled="@(!_esNuevo)"
+                       placeholder="@(_esNuevo ? "Automático" : "")" title="Hasta 4 letras o números. Vacío: el siguiente número." />
+            </label>
+            <label class="secprod-desc">Descripción
+                <input type="text" maxlength="40" @bind="_form.Descripcion" placeholder="Panadería, Confitería, Sándwiches…" />
+            </label>
+            <label>Orden
+                <input type="number" step="1" class="secprod-orden" @bind="_form.Orden" title="Menor primero en las listas de sectores." />
+            </label>
+            <label class="secprod-check"><input type="checkbox" @bind="_form.Activo" /> Activo</label>
+            <button type="button" class="secprod-btn is-primary" @onclick="GuardarAsync" disabled="@_busy">Guardar</button>
+            @if (!_esNuevo) { <button type="button" class="secprod-btn" @onclick="Nuevo" disabled="@_busy">Cancelar</button> }
+        </div>
+        @if (!_esNuevo)
+        {
+            <p class="secprod-nota">Si cambiás la descripción, se cambia también en los artículos, rubros, órdenes y comandas que ya la usan.</p>
+        }
+    </section>
+
+    <section class="secprod-card">
+        @if (_sectores is null)
+        {
+            <p class="secprod-nota">Cargando sectores…</p>
+        }
+        else if (_sectores.Count == 0)
+        {
+            <p class="secprod-nota">Todavía no hay sectores. Cargá el primero arriba (por ejemplo Panadería) y después asignalo a cada artículo de producción, en la solapa Fórmula del maestro de artículos.</p>
+        }
+        else
+        {
+            <div class="secprod-scroll">
+                <table class="secprod-table">
+                    <thead><tr><th>Código</th><th>Descripción</th><th class="num">Orden</th><th>Estado</th><th class="num">Artículos y rubros</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in _sectores)
+                        {
+                            <tr class="@(s.Activo ? "" : "is-inactivo")">
+                                <td class="@(ProduccionSectorCalculo.EsNumerico(s.Codigo) ? "num" : "")">@s.Codigo</td>
+                                <td>@s.Descripcion</td>
+                                <td class="num">@s.Orden</td>
+                                <td>@(s.Activo ? "Activo" : "Inactivo")</td>
+                                <td class="num">@s.EnUso</td>
+                                <td class="secprod-acciones">
+                                    <button type="button" class="secprod-btn" @onclick="() => Editar(s)" disabled="@_busy">Editar</button>
+                                    @if (_confirmarBaja == s.Codigo)
+                                    {
+                                        <button type="button" class="secprod-btn is-danger" @onclick="() => EliminarAsync(s)" disabled="@_busy">Confirmar baja</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="secprod-btn" @onclick="() => _confirmarBaja = s.Codigo" disabled="@_busy">Eliminar</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="secprod-nota">Un sector en uso no se puede eliminar: desactivalo y deja de ofrecerse para asignar, pero lo que ya lo tiene sigue funcionando. El sector por defecto de cada rubro se elige en el Plan de producción.</p>
+        }
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<ProduccionSectorMaestro>? _sectores;
+    private ProduccionSectorMaestro _form = new();
+    private bool _esNuevo = true;
+    private AppUiMessage? _feedback;
+    private string _confirmarBaja = "";
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Sectores de producción",
+            Breadcrumb = ["Stock", "Sectores de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "sectores-produccion"),
+            State = PageHeaderState.List
+        });
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        var r = await UiOps.RunAsync(() => Service.ListarMaestroAsync(), "Sectores de producción", default);
+        if (r.Success) _sectores = r.Value; else { _sectores ??= []; _feedback = r.Feedback; }
+    }
+
+    private void Nuevo()
+    {
+        _form = new ProduccionSectorMaestro { Orden = ((_sectores?.Count ?? 0) + 1) * 10 };
+        _esNuevo = true; _confirmarBaja = "";
+    }
+
+    private void Editar(ProduccionSectorMaestro s)
+    {
+        _form = new ProduccionSectorMaestro { Codigo = s.Codigo, Descripcion = s.Descripcion, Orden = s.Orden, Activo = s.Activo };
+        _esNuevo = false; _confirmarBaja = ""; _feedback = null;
+    }
+
+    private async Task GuardarAsync()
+    {
+        _busy = true; _confirmarBaja = "";
+        var esNuevo = _esNuevo;
+        var r = await UiOps.RunAsync(() => Service.GuardarSectorAsync(_form, esNuevo), "Guardar sector", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = AppUiMessage.Success("Sector guardado", $"{r.Value!.Codigo} · {r.Value.Descripcion}");
+        Nuevo();
+        await CargarAsync();
+    }
+
+    private async Task EliminarAsync(ProduccionSectorMaestro s)
+    {
+        _busy = true; _confirmarBaja = "";
+        var r = await UiOps.RunAsync(async () => { await Service.EliminarSectorAsync(s.Codigo); return true; }, "Eliminar sector", default);
+        _busy = false;
+        if (!r.Success) { _feedback = r.Feedback; return; }
+        _feedback = AppUiMessage.Success("Sector eliminado", s.Descripcion);
+        if (!_esNuevo && string.Equals(_form.Codigo, s.Codigo, StringComparison.OrdinalIgnoreCase)) Nuevo();
+        await CargarAsync();
+    }
+}

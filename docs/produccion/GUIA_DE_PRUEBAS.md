@@ -278,3 +278,16 @@ Stock > Plan de producción, fecha de un día con ventas facturadas desde pedido
 - [ ] Un artículo que solo se vende en mostrador no cambia entre una opción y otra.
 - [ ] Con un evento activo para esa fecha, la casilla no cambia nada (rige el objetivo menos encargos).
 - [ ] Poner `PROD_MOSTRADOR_SIN_ENCARGOS` = `NO` en la configuración: el plan abre con la casilla desmarcada.
+
+## 16. Maestro de sectores y «Es combo» (17/12/2026)
+
+- [ ] **Stock › Sectores de producción** abre la pantalla y muestra los sectores que ya había (Panadería, Confitería…) con código numérico alineado a la derecha.
+- [ ] Alta con el código vacío: toma el siguiente número. Alta con un código de letras (por ejemplo `TOST`): queda alineado a la izquierda.
+- [ ] No deja repetir código ni descripción, ni una descripción vacía o de más de 40 caracteres.
+- [ ] Cambiar la descripción de un sector que ya usa un artículo: el artículo, el plan y las comandas pasan a mostrar el nombre nuevo.
+- [ ] Desactivar un sector: deja de ofrecerse en el artículo y en el plan, pero lo que ya lo tenía sigue andando. Un sector en uso no se puede eliminar; uno sin uso sí.
+- [ ] **Maestro de artículos › Fórmula** de un artículo de producción: «Sector de producción» ofrece los sectores activos del maestro; sin sectores avisa dónde crearlos. También aparece al dar de alta un artículo nuevo.
+- [ ] Casilla **«Es combo»**: al tildarla se destilda «Artículo de producción» y al revés. Guardar un combo sin fórmula, o con la fórmula vacía, da un mensaje claro.
+- [ ] Con PACK CENA marcado «Es combo» el plan lo desglosa (bloque 2 bis). Con la casilla destildada, el pack deja de abrirse aunque tenga fórmula.
+- [ ] Un artículo con fórmula que ya funcionaba como pack antes de esta versión aparece tildado «Es combo».
+
