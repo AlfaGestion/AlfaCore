@@ -1,18 +1,21 @@
-// Carga directa de comprobantes (Ventas): F2 abre la ventana de consulta como F5 en Alfa Gestión (F5 en el navegador
-// recarga la página y se pierde la carga). Como en Alfa, consulta lo del campo donde está el cursor: en Cliente, la de
-// clientes; en el resto, la de artículos (2026-12-18). Además mueve el foco entre los campos de la grilla.
+// Carga directa de comprobantes (Ventas), teclas como en Alfa Gestión (2026-12-18):
+// - F4 abre la ventana de consulta del campo donde está el cursor (en Alfa era F5, que en el navegador recarga la
+//   página): en Cliente, la de clientes; en el resto, la de artículos. F5 hace lo mismo para que no recargue.
+// - F2 graba, como en Alfa: hace lo mismo que el botón principal (Validar y, ya validado, Emitir/Grabar).
+// Además mueve el foco entre los campos de la grilla.
 window.cargaDirecta = (function () {
     let handler = null;
 
     function init(dotNetRef) {
         dispose();
         handler = function (event) {
-            if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.metaKey) return;
+            if ((event.key !== 'F2' && event.key !== 'F4' && event.key !== 'F5') || event.ctrlKey || event.altKey || event.metaKey) return;
             const target = event.target instanceof Element ? event.target : null;
-            // Dentro de la ventana de consulta (u otra ventana) F2 es de esa ventana: agrega el filtro.
-            if (target && target.closest('.vc-dialogo, [role="dialog"]')) return;
+            // Dentro de la ventana de consulta (u otra ventana) las teclas son de esa ventana (F4/F5 agregan el filtro).
+            if (target && target.closest('.vc-dialogo, [role="dialog"]')) { if (event.key === 'F5') event.preventDefault(); return; }
             event.preventDefault();
             event.stopPropagation();
+            if (event.key === 'F2') { dotNetRef.invokeMethodAsync('GrabarDesdeTeclado').catch(() => { }); return; }
             const enCliente = target && target.closest('.directa-cliente');
             dotNetRef.invokeMethodAsync(enCliente ? 'AbrirConsultaClientesDesdeTeclado' : 'AbrirBusquedaDesdeTeclado').catch(() => { });
         };

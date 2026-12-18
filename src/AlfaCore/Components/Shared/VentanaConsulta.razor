@@ -6,8 +6,9 @@
 @implements IDisposable
 
 @* Ventana de consulta de artículos, clientes y proveedores (2026-12-18), como Lib_FrmCons3 de Alfa Gestión:
-   columnas configurables, un buscador arriba de cada columna (escribir ubica la fila; F2 o Enter agrega el filtro
-   sobre lo que ya se ve), filtros que se suman y se sacan de a uno, Enter o doble clic elige. *@
+   columnas configurables, un buscador arriba de cada columna (escribir ubica la fila; F4 o Enter agrega el filtro
+   sobre lo que ya se ve; también F5, la tecla de Alfa), filtros que se suman y se sacan de a uno, Enter o doble clic
+   elige. F4 en vez de F2 porque F2 es Grabar en Alfa (y editar en Windows). *@
 @if (Open)
 {
     <AlfaDialog Open="true" Title="@Titulo" Size="AlfaDialogSize.Xl" OnClose="CancelarAsync" ErrorMessage="@_error" Class="vc-dialogo">
@@ -67,7 +68,7 @@
                             }
                         </div>
                     </div>
-                    <p class="vc-ayuda">Escribí arriba de una columna para ubicarte · <strong>F2</strong> o <strong>Enter</strong> agrega el filtro sobre lo que ves · ↑ ↓ para moverte · <strong>Enter</strong> o doble clic elige · @(_resultado?.Contiene == false ? "busca lo que empieza con el texto (* es comodín)" : "busca lo que contiene el texto")</p>
+                    <p class="vc-ayuda">Escribí arriba de una columna para ubicarte · <strong>F4</strong> o <strong>Enter</strong> agrega el filtro sobre lo que ves · ↑ ↓ para moverte · <strong>Enter</strong> o doble clic elige · @(_resultado?.Contiene == false ? "busca lo que empieza con el texto (* es comodín)" : "busca lo que contiene el texto")</p>
 
                     <div class="vc-grilla" id="@_grillaId" tabindex="0" role="grid" aria-label="@Titulo" @ref="_grilla" @onkeydown="GrillaKeyDownAsync">
                         <table class="vc-tabla" id="@_tablaId">
@@ -78,7 +79,7 @@
                                 {
                                     <col class="vc-col" data-config="@col.Ancho" style="@(col.Ancho > 0 ? $"width:{col.Ancho}px" : null)" />
                                 }
-                                @if (StockFunc is not null) { <col class="vc-col-stock" /> }
+                                @if (MostrarStock) { <col class="vc-col-stock" /> }
                             </colgroup>
                             <thead>
                                 <tr>
@@ -98,7 +99,7 @@
                                             <span class="vc-resize" title="Arrastrá para cambiar el ancho" aria-hidden="true"></span>
                                         </th>
                                     }
-                                    @if (StockFunc is not null) { <th class="vc-num">@StockTitulo</th> }
+                                    @if (MostrarStock) { <th class="vc-num">@StockTitulo</th> }
                                 </tr>
                                 <tr class="vc-cajas">
                                     @for (var i = 0; i < Columnas.Count; i++)
@@ -110,7 +111,7 @@
                                                    @oninput="e => CajaInput(idx, e)" @onkeydown="e => CajaKeyDownAsync(idx, e)" @onkeydown:stopPropagation="true" />
                                         </th>
                                     }
-                                    @if (StockFunc is not null) { <th></th> }
+                                    @if (MostrarStock) { <th></th> }
                                 </tr>
                             </thead>
                             <tbody>
@@ -139,7 +140,7 @@
                                                     }
                                                 </td>
                                             }
-                                            @if (StockFunc is not null)
+                                            @if (MostrarStock)
                                             {
                                                 <td class="vc-num">@(StockDe(fila) is { } st ? st.ToString("#,##0.##", Ar) : "—")</td>
                                             }
@@ -180,8 +181,9 @@
     /// <summary>Lo escrito en el campo antes de abrir (como la clave que Alfa pasa a la consulta): primer filtro.</summary>
     [Parameter] public string? TextoInicial { get; set; }
 
-    /// <summary>Stock de los artículos mostrados (opcional). Con stock, las filas se colorean como en Alfa.</summary>
-    [Parameter] public Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, decimal>>>? StockFunc { get; set; }
+    /// <summary>Muestra el stock de los artículos (del depósito indicado o de todos) y colorea las filas como en Alfa.</summary>
+    [Parameter] public bool MostrarStock { get; set; }
+    [Parameter] public string? Deposito { get; set; }
     [Parameter] public string StockTitulo { get; set; } = "Stock";
 
     [Parameter] public EventCallback<VentanaConsultaFila> OnElegir { get; set; }
@@ -212,7 +214,7 @@
     private string Titulo => _configurando ? $"Configurar consulta de {VentanaConsultaTipo.Titulo(Tipo)}" : $"Consulta de {VentanaConsultaTipo.Titulo(Tipo)}";
     private IReadOnlyList<VentanaConsultaColumna> Columnas => _resultado?.Columnas ?? [];
     private IReadOnlyList<VentanaConsultaFila> Filas => _filasOrdenadas;
-    private int ColSpan => Math.Max(1, Columnas.Count + (StockFunc is null ? 0 : 1));
+    private int ColSpan => Math.Max(1, Columnas.Count + (!MostrarStock ? 0 : 1));
     private string CajaId(int i) => $"{_grillaId}-caja-{i}";
     private string FilaId(int i) => $"{_grillaId}-fila-{i}";
     private IReadOnlyList<AlfaSelectOption> CamposParaAgregar => _disponibles
@@ -293,7 +295,7 @@
     private async Task CargarStockAsync(CancellationToken ct)
     {
         _stockCargado = false;
-        if (StockFunc is null || _resultado is null || _resultado.Filas.Count == 0) return;
+        if (!MostrarStock || _resultado is null || _resultado.Filas.Count == 0) return;
         try
         {
             // De a 100 (lo que acepta la consulta de stock). Un artículo sin movimientos no vuelve: tiene stock 0,
@@ -301,7 +303,7 @@
             var stock = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
             foreach (var tanda in _resultado.Filas.Select(f => f.Clave).Distinct().Chunk(100))
             {
-                foreach (var (clave, valor) in await StockFunc(tanda, ct))
+                foreach (var (clave, valor) in await Consultas.GetStockAsync(tanda, Deposito, ct))
                     stock[clave] = valor;
                 if (ct.IsCancellationRequested) return;
             }
@@ -326,12 +328,13 @@
 
     private async Task CajaKeyDownAsync(int idx, KeyboardEventArgs e)
     {
-        if (e.Key is "F2" or "Enter")
+        // F5 también, por costumbre de Alfa (el script evita que recargue la página).
+        if (e.Key is "F4" or "F5" or "Enter")
         {
             var texto = _cajas.GetValueOrDefault(idx)?.Trim() ?? string.Empty;
             if (texto.Length > 0)
             {
-                // Como F5 en Alfa: el filtro se suma a los anteriores y la caja queda vacía.
+                // Como F5 en Alfa (acá F4, o F5 por costumbre): el filtro se suma a los anteriores y la caja queda vacía.
                 _filtros.Add(new VentanaConsultaFiltro { Campo = Columnas[idx].Campo, Texto = texto });
                 _cajas[idx] = string.Empty;
                 await BuscarAsync();
@@ -362,7 +365,7 @@
         {
             await ElegirActivaAsync();
         }
-        else if (e.Key == "F2")
+        else if (e.Key is "F4" or "F5")
         {
             await EnfocarCajaAsync(_ultimaCaja);
         }
@@ -447,7 +450,7 @@
         var clases = new List<string> { "vc-fila" };
         if (idx == _activa) clases.Add("is-activa");
         if (fila.Bloqueado) clases.Add("is-bloqueado");
-        if (StockFunc is not null && StockDe(fila) is { } stock)
+        if (MostrarStock && StockDe(fila) is { } stock)
         {
             // Niveles de Alfa (DeterminaNivel): sin stock, debajo del punto de pedido, o con stock.
             var minimo = fila.PuntoPedido ?? 0;

@@ -20,6 +20,10 @@ public interface IVentanaConsultaService
     Task GuardarColumnasAsync(string tipo, IReadOnlyList<VentanaConsultaColumna> columnas, CancellationToken ct = default);
 
     Task<VentanaConsultaResultado> BuscarAsync(VentanaConsultaPedido pedido, CancellationToken ct = default);
+
+    /// <summary>Stock actual (V_MV_STOCK, sin anulados) por artículo, del depósito indicado o de todos. Un artículo sin
+    /// movimientos no vuelve (tiene 0). Hasta 100 artículos por llamada.</summary>
+    Task<IReadOnlyDictionary<string, decimal>> GetStockAsync(IReadOnlyList<string> articulos, string? deposito, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -101,6 +105,21 @@ public sealed class VentanaConsultaService(ISessionService sesiones, IAppUserSes
                 });
             }
             return resultado;
+        }, ct);
+
+    public Task<IReadOnlyDictionary<string, decimal>> GetStockAsync(IReadOnlyList<string> articulos, string? deposito, CancellationToken ct = default)
+        => EjecutarAsync<IReadOnlyDictionary<string, decimal>>("Stock", async (cn, _) =>
+        {
+            var ids = articulos.Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
+            if (ids.Length == 0) return new Dictionary<string, decimal>();
+            var filas = await cn.QueryAsync<(string Articulo, decimal Stock)>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(s.IDArticulo)) Articulo, SUM(ISNULL(s.Cantidad,0)) Stock
+                FROM dbo.V_MV_STOCK s
+                WHERE LTRIM(RTRIM(s.IDArticulo)) IN @Ids AND ISNULL(s.Anulado,0)=0
+                    AND (@Deposito IS NULL OR LTRIM(RTRIM(s.IdDeposito))=@Deposito)
+                GROUP BY LTRIM(RTRIM(s.IDArticulo));
+                """, new { Ids = ids, Deposito = string.IsNullOrWhiteSpace(deposito) ? null : deposito.Trim() }, cancellationToken: ct));
+            return filas.ToDictionary(x => x.Articulo, x => x.Stock, StringComparer.OrdinalIgnoreCase);
         }, ct);
 
     // ---------------------------------------------------------------------------------------------

@@ -96,7 +96,8 @@
         }
 
         @* Grilla como la carga de comprobantes de Alfa: Código → Tab → Cantidad → Tab → Precio → Tab → línea siguiente
-           (Enter también sirve). F2 abre la ventana de consulta configurable (en Alfa era F5, que en el navegador recarga). *@
+           (Enter también sirve). F4 abre la ventana de consulta configurable (en Alfa era F5, que en el navegador recarga) y F2
+           graba como en Alfa. *@
         <div class="directa-scroll">
             <table class="directa-table">
                 <thead>
@@ -198,7 +199,7 @@
                         <td class="directa-nueva__desc">
                             @if (_nuevoArticulo is { } na) { @na.Descripcion }
                             else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
-                            else { <span class="directa-muted">Código o código de barras y Tab · cantidad*código lo agrega directo · F2 abre la consulta</span> }
+                            else { <span class="directa-muted">Código o código de barras y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
                         </td>
                         <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
                             @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
@@ -212,7 +213,7 @@
                         <td></td>
                         <td class="num">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
                         <td></td>
-                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F2)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
+                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
                     </tr>
                 </tbody>
             </table>
@@ -341,9 +342,9 @@
     }
 </div>
 
-@* Ventana de consulta como la de Alfa Gestión (F2): columnas configurables y filtros que se suman (2026-12-18). *@
+@* Ventana de consulta como la de Alfa Gestión (F4): columnas configurables y filtros que se suman (2026-12-18). *@
 <VentanaConsulta Open="@_busquedaAbierta" Tipo="@VentanaConsultaTipo.Articulos" TextoInicial="@_busquedaTexto"
-    StockFunc="StockConsultaAsync" StockTitulo="@(string.IsNullOrEmpty(_draft.Deposito) ? "Stock" : $"Stock dep. {_draft.Deposito}")"
+    MostrarStock="true" Deposito="@_draft.Deposito" StockTitulo="@(string.IsNullOrEmpty(_draft.Deposito) ? "Stock" : $"Stock dep. {_draft.Deposito}")"
     OnElegir="ElegirDeConsultaAsync" OnCerrar="CerrarBusqueda" />
 <VentanaConsulta Open="@_consultaClientesAbierta" Tipo="@VentanaConsultaTipo.Clientes" TextoInicial="@_consultaClientesTexto"
     OnElegir="ElegirClienteDeConsultaAsync" OnCerrar="CerrarConsultaClientes" />
@@ -410,7 +411,7 @@
     private string _nuevoCodigo = "", _nuevoCantidad = "1", _nuevoPrecio = "";
     private CrmCotizacionArticuloDto? _nuevoArticulo;
 
-    // Ventana de consulta (F2) de artículos y de clientes.
+    // Ventana de consulta (F4) de artículos y de clientes.
     private bool _busquedaAbierta, _consultaClientesAbierta;
     private string _busquedaTexto = "", _consultaClientesTexto = "";
     // Marca de BuscarClientesDirectaAsync: la cuenta bloqueada se ve en la lista pero no se puede elegir (como Alfa).
@@ -999,8 +1000,20 @@
         await FocoAsync($"cd-concepto-{_draft.Lineas.Count(x => x.EsConcepto) - 1}");
     }
 
-    // ---- Ventana de consulta (F2), como Lib_FrmCons3 de Alfa Gestión (2026-12-18) ----
-    // F2 en Cliente abre la consulta de clientes; en cualquier otro lugar, la de artículos (en Alfa era F5 según el campo).
+    // ---- Ventana de consulta (F4), como Lib_FrmCons3 de Alfa Gestión (2026-12-18) ----
+    // F4 en Cliente abre la consulta de clientes; en cualquier otro lugar, la de artículos (en Alfa era F5 según el campo).
+    // F2 graba, como en Alfa: lo mismo que el botón principal (sin validar todavía, Validar; ya validado, Emitir/Grabar),
+    // con sus mismas confirmaciones. F4 y no F2 porque F2 es Grabar en Alfa (y editar en Windows).
+    [JSInvokable]
+    public Task GrabarDesdeTeclado() => InvokeAsync(async () =>
+    {
+        if (_busquedaAbierta || _consultaClientesAbierta) return;
+        var acciones = PageHeader.Current?.Actions ?? [];
+        var accion = acciones.FirstOrDefault(a => a.Key == "grabar" && !a.Disabled && a.OnClick is not null)
+                     ?? acciones.FirstOrDefault(a => a.Key == "validar" && !a.Disabled && a.OnClick is not null);
+        if (accion?.OnClick is { } click) await click();
+        StateHasChanged();
+    });
     [JSInvokable]
     public Task AbrirBusquedaDesdeTeclado() => InvokeAsync(() => AbrirBusquedaAsync());
     [JSInvokable]
@@ -1019,8 +1032,6 @@
         StateHasChanged();
         return Task.CompletedTask;
     }
-    private Task<IReadOnlyDictionary<string, decimal>> StockConsultaAsync(IReadOnlyList<string> articulos, CancellationToken ct)
-        => Service.GetStockArticulosAsync(articulos, _draft.Deposito, ct);
     // Se resuelve igual que si se escribiera el código exacto: precio de la lista del cliente y reglas de venta (suspendidos).
     private async Task ElegirDeConsultaAsync(VentanaConsultaFila fila)
     {
@@ -1309,7 +1320,7 @@
             Disabled = Bloqueado || _plan is null || _contexto?.PuedeEmitir != true, OnClick = AbrirConfirmacion });
         if (!PortalMode)
             acciones.Add(new() { Key = "clientes", Label = "Buscar cliente", Icon = "bi-search", Priority = PageHeaderActionPriority.Overflow, Disabled = Bloqueado, OnClick = () => AbrirClientes(false) });
-        acciones.Add(new() { Key = "buscar-articulo", Label = "Consultar artículos (F2)", Icon = "bi-box-seam", Priority = PageHeaderActionPriority.Overflow, Disabled = NuevaLineaBloqueada, OnClick = AbrirBusquedaAsync });
+        acciones.Add(new() { Key = "buscar-articulo", Label = "Consultar artículos (F4)", Icon = "bi-box-seam", Priority = PageHeaderActionPriority.Overflow, Disabled = NuevaLineaBloqueada, OnClick = AbrirBusquedaAsync });
         return acciones;
     }
     private static string Dinero(decimal x) => x.ToString("C2", Ar);

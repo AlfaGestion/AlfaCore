@@ -12,12 +12,10 @@ public partial class ComprasCarga
     private readonly string _editorId="compra-editor-"+Guid.NewGuid().ToString("N");
     private IJSObjectReference? _teclado;
     private DotNetObjectReference<ComprasCarga>? _referenciaJs;
-    private bool _tecladoIniciando,_mostrarArticulos,_mostrarProveedores,_buscandoArticulos;
+    // Ventana de consulta (F4) de artículos y de proveedores, como la de Alfa Gestión (2026-12-18).
+    private bool _tecladoIniciando,_mostrarArticulos,_mostrarProveedores;
     private string _nuevoCodigo="",_nuevaCantidad="1",_nuevoCosto="",_textoArticulos="",_textoProveedores="";
-    private CompraArticulo? _nuevoArticulo;private int _articuloActivo;private decimal? _cantidadModal;
-    private IReadOnlyList<CompraArticulo> _articulosEncontrados=[];
-    private IReadOnlyList<CompraCargaProveedor> _proveedoresEncontrados=[];
-    private CancellationTokenSource? _busquedaArticulos;
+    private CompraArticulo? _nuevoArticulo;private decimal? _cantidadModal;
     private bool NuevaLineaBloqueada=>EdicionBloqueada||_proveedor is null||!PuedeVista||_borrador.CompraOrigenId is not null||_filas.Count>=100;
     private IEnumerable<FilaCompra> FilasArticulos=>_filas.Where(f=>f.Articulo.Length>0);
     private IEnumerable<FilaCompra> FilasConceptos=>_filas.Where(f=>f.Articulo.Length==0);
@@ -76,17 +74,26 @@ public partial class ComprasCarga
     private async Task IniciarTeclado()
     {
         if(_tecladoIniciando||_disposed)return;_tecladoIniciando=true;
-        try{_teclado=await Js.InvokeAsync<IJSObjectReference>("import","./js/carga-compras.js");_referenciaJs=DotNetObjectReference.Create(this);await _teclado.InvokeVoidAsync("init",_editorId,_referenciaJs);}
+        try{_teclado=await Js.InvokeAsync<IJSObjectReference>("import","./js/carga-compras.js?v=20261218b");_referenciaJs=DotNetObjectReference.Create(this);await _teclado.InvokeVoidAsync("init",_editorId,_referenciaJs);}
         catch(JSDisconnectedException){}catch(InvalidOperationException){}
     }
     private async Task FocoArticulo(string campo){try{await Js.InvokeVoidAsync("cargaDirecta.focus",_editorId+campo);}catch(JSDisconnectedException){}catch(InvalidOperationException){}}
+    // F4 en Proveedor abre la consulta de proveedores; en el resto, la de artículos (en Alfa era F5 según el campo).
+    // F2 graba como en Alfa: lo mismo que el botón "Registrar compra" (abre su confirmación), si está habilitado.
+    [JSInvokable] public Task GrabarDesdeTeclado()=>InvokeAsync(async()=>
+    {
+        if(_mostrarArticulos||_mostrarProveedores||!PuedeRegistrar)return;
+        await IniciarRegistro();
+        StateHasChanged();
+    });
     [JSInvokable] public Task BuscarArticuloDesdeTeclado()=>InvokeAsync(AbrirArticulos);
     [JSInvokable] public Task BuscarProveedorDesdeTeclado()=>InvokeAsync(AbrirProveedores);
     // Tab hace lo mismo que Enter si hay un código escrito sin resolver; vacío o ya resuelto, Tab navega normal.
     private Task CodigoArticuloKeyDown(KeyboardEventArgs e)=>
         e.Key=="Enter"||e.Key=="Tab"&&!e.ShiftKey&&_nuevoArticulo is null&&_nuevoCodigo.Trim().Length>0?ResolverCodigoArticulo():Task.CompletedTask;
     private Task CantidadArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?FocoArticulo("-costo"):Task.CompletedTask;
-    private Task CostoArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?AgregarArticulo():Task.CompletedTask;
+    // Tab (hacia adelante) agrega la línea como Enter: moverse como en Windows, pedido de Alberto (2026-12-18).
+    private Task CostoArticuloKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"||e.Key=="Tab"&&!e.ShiftKey?AgregarArticulo():Task.CompletedTask;
     private Task ResolverCodigoArticulo()=>Operar(async ct=>
     {
         if(_proveedor is null||_borrador.CompraOrigenId is not null)return;
@@ -100,9 +107,8 @@ public partial class ComprasCarga
             if(cantidad is {} c&&_nuevoArticulo is not null){_nuevaCantidad=NumeroTexto(c);await FocoArticulo("-costo");}
             return;
         }
-        var lista=await Servicio.BuscarArticulosAsync(codigo,_borrador.Unidad,_borrador.Deposito,_baseCargada,ct,_proveedor.Codigo);
-        if(lista.Count==0){_feedback=AppUiMessage.Warning("Artículo no encontrado",$"No hay artículos para \"{codigo}\" (código, código de barras ni código del proveedor). Probá con F5 para buscar por descripción.");await FocoArticulo("-codigo");return;}
-        _articulosEncontrados=lista;_articuloActivo=0;_textoArticulos=codigo;_mostrarArticulos=true;
+        // Como Alfa: lo escrito que no es un código pasa a la ventana de consulta como primer filtro.
+        _cantidadModal=cantidad;_textoArticulos=codigo;_mostrarArticulos=true;
     });
     // "3*7791234567890" o "1,5*826": lo anterior al asterisco es la cantidad.
     private static (decimal? Cantidad,string Codigo) SepararCantidad(string? entrada)
@@ -113,38 +119,36 @@ public partial class ComprasCarga
     private Task AbrirArticulos()=>Operar(async ct=>
     {
         if(_proveedor is null){_feedback=AppUiMessage.Info("Elegí el proveedor","Buscá y seleccioná el proveedor antes de cargar artículos.");return;}
-        if(_borrador.CompraOrigenId is not null)return;
-        _busquedaArticulos?.Cancel();_buscandoArticulos=false;_textoArticulos="";_cantidadModal=null;_mostrarArticulos=true;
-        _articulosEncontrados=await Servicio.BuscarArticulosAsync("",_borrador.Unidad,_borrador.Deposito,_baseCargada,ct,_proveedor.Codigo);_articuloActivo=0;await FocoArticulo("-buscar-articulo");
+        if(_borrador.CompraOrigenId is not null||_mostrarArticulos||_mostrarProveedores)return;
+        _textoArticulos=_nuevoArticulo is null?SepararCantidad(_nuevoCodigo).Codigo:"";_cantidadModal=null;_mostrarArticulos=true;
+        await Task.CompletedTask;
     });
-    private async Task BuscarArticulosInput(ChangeEventArgs e)
+    // Se resuelve igual que un código exacto (costo del proveedor, IVA, cuenta, artículos especiales). Sin Operar: dentro de
+    // Operar la pantalla queda ocupada (EdicionBloqueada) y el renglón de la IA no se podría asignar.
+    private async Task ElegirArticuloDeConsulta(VentanaConsultaFila fila)
     {
-        _textoArticulos=e.Value?.ToString()??"";_cantidadModal=SepararCantidad(_textoArticulos).Cantidad;_busquedaArticulos?.Cancel();_busquedaArticulos?.Dispose();
-        var cts=_busquedaArticulos=CancellationTokenSource.CreateLinkedTokenSource(_vida.Token);_buscandoArticulos=true;
-        try{await Task.Delay(220,cts.Token);var lista=await Servicio.BuscarArticulosAsync(SepararCantidad(_textoArticulos).Codigo,_borrador.Unidad,_borrador.Deposito,_baseCargada,cts.Token,_proveedor?.Codigo??"");if(!cts.IsCancellationRequested){_articulosEncontrados=lista;_articuloActivo=0;}}
-        catch(OperationCanceledException){}catch(Exception ex){if(!cts.IsCancellationRequested)_feedback=UiOps.BuildMessage(ex,"Buscar artículo");}
-        finally{if(!cts.IsCancellationRequested)_buscandoArticulos=false;}
-    }
-    private async Task ArticuloModalKeyDown(KeyboardEventArgs e)
-    {
-        if(e.Key=="Escape"){CerrarArticulos();return;}
-        if(_busy||_buscandoArticulos||_articulosEncontrados.Count==0)return;
-        if(e.Key=="ArrowDown")_articuloActivo=Math.Min(_articuloActivo+1,_articulosEncontrados.Count-1);
-        else if(e.Key=="ArrowUp")_articuloActivo=Math.Max(_articuloActivo-1,0);
-        else if(e.Key=="Enter"){await ElegirArticulo(_articulosEncontrados[_articuloActivo]);return;}
-        else return;
-        try{await Js.InvokeVoidAsync("cargaDirecta.scrollIntoView",_editorId+"-resultado-"+_articuloActivo);}catch(JSDisconnectedException){}
+        _mostrarArticulos=false;
+        if(_proveedor is null)return;
+        try
+        {
+            var a=await Servicio.ResolverCodigoArticuloAsync(fila.Clave,_borrador.Unidad,_borrador.Deposito,_proveedor.Codigo,_baseCargada,_vida.Token);
+            if(a is null){_renglonBuscando=null;_feedback=AppUiMessage.Warning("Artículo no disponible",$"El artículo {fila.Clave} no se puede usar en compras (suspendido o inexistente).");await FocoArticulo("-codigo");return;}
+            await ElegirArticulo(a);
+        }
+        catch(OperationCanceledException) when(_vida.IsCancellationRequested){}
+        catch(Exception ex){_renglonBuscando=null;_feedback=UiOps.BuildMessage(ex,"Carga de comprobantes de compras");}
+        finally{if(!_disposed)StateHasChanged();}
     }
     private async Task ElegirArticulo(CompraArticulo a)
     {
         if(_renglonBuscando is {} renglon)
         {
             // Búsqueda abierta desde un renglón leído por la IA sin artículo: el elegido se asigna a ese renglón, no a una línea nueva.
-            _renglonBuscando=null;_mostrarArticulos=false;_busquedaArticulos?.Cancel();
+            _renglonBuscando=null;_mostrarArticulos=false;
             await Operar(ct=>AsignarYIncorporarAsync(renglon,a.Codigo,ct));return;
         }
         if(a.Especial||a.Unidad.Length==0){_feedback=AppUiMessage.Warning("Artículo con tratamiento especial","Requiere series, lotes, equivalencias u otros impuestos. Revisalo en su circuito específico.");return;}
-        _nuevoArticulo=a;_nuevoCodigo=a.Codigo;_nuevaCantidad=_cantidadModal is {} cm?NumeroTexto(cm):"1";_cantidadModal=null;_nuevoCosto=NumeroTexto(a.Costo);_mostrarArticulos=false;_busquedaArticulos?.Cancel();_feedback=null;
+        _nuevoArticulo=a;_nuevoCodigo=a.Codigo;_nuevaCantidad=_cantidadModal is {} cm?NumeroTexto(cm):"1";_cantidadModal=null;_nuevoCosto=NumeroTexto(a.Costo);_mostrarArticulos=false;_feedback=null;
         await FocoArticulo("-cantidad");
     }
     private Task AgregarArticulo()
@@ -164,11 +168,29 @@ public partial class ComprasCarga
             _nuevoArticulo=null;_nuevoCodigo="";_nuevaCantidad="1";_nuevoCosto="";
         });return FocoArticulo("-codigo");
     }
-    private Task AbrirProveedores()=>Operar(async ct=>{_textoProveedores="";_proveedoresEncontrados=await Servicio.BuscarProveedoresAsync("",_baseCargada,ct);_mostrarProveedores=true;await FocoArticulo("-proveedor-busqueda");});
-    private void CerrarArticulos(){_renglonBuscando=null;_mostrarArticulos=false;_busquedaArticulos?.Cancel();_buscandoArticulos=false;}
-    private Task ProveedorModalKeyDown(KeyboardEventArgs e)=>e.Key=="Enter"?BuscarProveedoresModal():Task.CompletedTask;
-    private Task BuscarProveedoresModal()=>Operar(async ct=>{_proveedoresEncontrados=await Servicio.BuscarProveedoresAsync(_textoProveedores,_baseCargada,ct);});
-    private Task ElegirProveedorModal(CompraCargaProveedor p){_mostrarProveedores=false;return ProveedorChanged(p);}
+    private Task AbrirProveedores()
+    {
+        if(EdicionBloqueada||_mostrarArticulos||_mostrarProveedores)return Task.CompletedTask;
+        // Lo escrito en Proveedor (sin elegir todavía) es el primer filtro, como la clave en Alfa.
+        _textoProveedores=_proveedor is null?(_buscarProveedor??"").Trim():"";_mostrarProveedores=true;
+        // Llega también desde el atajo de teclado (JS), fuera de un evento de Blazor: hay que pedir el redibujo.
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+    private void CerrarArticulos(){_renglonBuscando=null;_mostrarArticulos=false;}
+    // Sin Operar: dentro de Operar la pantalla queda ocupada (EdicionBloqueada) y Cambiar descartaba el proveedor elegido.
+    private async Task ElegirProveedorDeConsulta(VentanaConsultaFila fila)
+    {
+        _mostrarProveedores=false;
+        try
+        {
+            var p=await Servicio.ProveedorAsync(fila.Clave,_baseCargada,_vida.Token);
+            await ProveedorChanged(p);
+        }
+        catch(OperationCanceledException) when(_vida.IsCancellationRequested){}
+        catch(Exception ex){_feedback=UiOps.BuildMessage(ex,"Carga de comprobantes de compras");}
+        finally{if(!_disposed)StateHasChanged();}
+    }
     private async Task CerrarTeclado()
     {
         try{if(_teclado is not null){await _teclado.InvokeVoidAsync("dispose",_editorId);await _teclado.DisposeAsync();}}

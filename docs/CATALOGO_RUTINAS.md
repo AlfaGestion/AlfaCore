@@ -1272,7 +1272,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/VentanaConsultaService.cs`, `src/AlfaCore/Services/VentanaConsultaSql.cs`, `src/AlfaCore/Components/Shared/VentanaConsulta.razor`
-- Propósito: ventana de consulta configurable de artículos, clientes y proveedores, como Lib_FrmCons3 de Alfa Gestión: columnas por base, filtros que se suman, contiene/empieza con, tope, colores por stock, clientes del vendedor y bloqueados (se ven pero no se eligen). Se abre con F2.
+- Propósito: ventana de consulta configurable de artículos, clientes y proveedores, como Lib_FrmCons3 de Alfa Gestión: columnas por base, filtros que se suman, contiene/empieza con, tope, colores por stock, clientes del vendedor y bloqueados (se ven pero no se eligen). Se abre con F4 (F2 es Grabar, como en Alfa); también da el stock por depósito (`GetStockAsync`). La usan Ventas y Compras → Carga de comprobantes.
 - Datos que usa: `V_MA_ARTICULOS`, `VT_CLIENTES`, `VT_PROVEEDORES`, `TA_USUARIOS` (IdVendedor, AdminCentral), `TA_CONFIGURACION` (`CONSULTA-<TIPO>-COLUMNAS`, `TopConsArt`, `UsaConsultaLIKE`).
 - Observaciones: el armado del SQL (`VentanaConsultaSql`) es sin base de datos y usa lista blanca de columnas; probado en `VentanaConsultaSqlTests`. `VendedorDelUsuarioAsync` también lo usa la búsqueda rápida de clientes de la carga de comprobantes. No es el Diseñador de Consultas (`ConsultasService`). Ver `docs/modulos/ventana-consulta.md`.
 

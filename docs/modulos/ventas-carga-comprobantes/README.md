@@ -148,6 +148,6 @@ Se ejecutaron pruebas de consulta/simulación, grabación transaccional, recuper
 
 - [Configuración de ventas y búsqueda/alta de clientes por CUIT](configuracion-y-clientes.md).
 
-## Ventana de consulta F2 (18/12/2026)
+## Ventana de consulta F4 (18/12/2026)
 
-La búsqueda de artículos y de clientes de la carga directa usa la ventana de consulta configurable, como Lib_FrmCons3 de Alfa Gestión (F2 en lugar de F5, filtros que se suman, columnas configurables, vendedor y bloqueados). Ver [ventana-consulta.md](../ventana-consulta.md).
+La búsqueda de artículos y de clientes de la carga directa usa la ventana de consulta configurable, como Lib_FrmCons3 de Alfa Gestión (F4 en lugar de F5, F2 graba como en Alfa, filtros que se suman, columnas configurables, vendedor y bloqueados). Ver [ventana-consulta.md](../ventana-consulta.md).

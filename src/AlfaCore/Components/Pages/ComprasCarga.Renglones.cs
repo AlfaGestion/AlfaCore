@@ -51,8 +51,9 @@ public partial class ComprasCarga
 
     private Task BuscarParaRenglon(CompraRenglonResuelto r)=>Operar(async ct=>
     {
-        _renglonBuscando=r;_busquedaArticulos?.Cancel();_buscandoArticulos=false;_textoArticulos=CompraArticuloTexto.PalabraClave(r.Descripcion);_cantidadModal=null;_mostrarArticulos=true;
-        _articulosEncontrados=await Servicio.BuscarArticulosAsync(_textoArticulos,_borrador.Unidad,_borrador.Deposito,_baseCargada,ct,_proveedor?.Codigo??"");_articuloActivo=0;await FocoArticulo("-buscar-articulo");
+        // La consulta se abre con una palabra de la descripción leída como primer filtro (2026-12-18).
+        _renglonBuscando=r;_textoArticulos=CompraArticuloTexto.PalabraClave(r.Descripcion);_cantidadModal=null;_mostrarArticulos=true;
+        await Task.CompletedTask;
     });
 
     private void RenglonAConcepto(CompraRenglonResuelto r)=>Cambiar(()=>

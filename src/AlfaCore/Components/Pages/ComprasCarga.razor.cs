@@ -283,10 +283,10 @@ public partial class ComprasCarga
     {
         var acciones=new List<PageHeaderAction>
         {
-            new(){Key="registrar",Label="Registrar compra",Icon="bi-save",Style=PageHeaderActionStyle.Primary,Priority=PageHeaderActionPriority.Essential,Disabled=!PuedeRegistrar,OnClick=IniciarRegistro},
+            new(){Key="registrar",Label="Registrar compra (F2)",Icon="bi-save",Style=PageHeaderActionStyle.Primary,Priority=PageHeaderActionPriority.Essential,Disabled=!PuedeRegistrar,OnClick=IniciarRegistro},
             new(){Key="recepcion",Label="Desde Recepción",Icon="bi-file-earmark-arrow-up",Priority=PageHeaderActionPriority.Essential,Disabled=!PuedeRecepcion,OnClick=AbrirRecepcion},
-            new(){Key="buscar-proveedor",Label="Buscar proveedor (F2)",Icon="bi-search",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=AbrirProveedores},
-            new(){Key="buscar-articulo",Label="Buscar artículo (F5)",Icon="bi-box",Priority=PageHeaderActionPriority.Overflow,Disabled=NuevaLineaBloqueada,OnClick=AbrirArticulos},
+            new(){Key="buscar-proveedor",Label="Consultar proveedores (F4 en Proveedor)",Icon="bi-search",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=AbrirProveedores},
+            new(){Key="buscar-articulo",Label="Consultar artículos (F4)",Icon="bi-box",Priority=PageHeaderActionPriority.Overflow,Disabled=NuevaLineaBloqueada,OnClick=AbrirArticulos},
             new(){Key="guardar-borrador",Label="Guardar borrador",Icon="bi-save2",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=GuardarBorrador},
             new(){Key="borradores",Label="Borradores",Icon="bi-folder",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=VerBorradores}
         };
@@ -303,7 +303,7 @@ public partial class ComprasCarga
     {
         if(_sesion is null)return;
         if(Sesiones.GetActiveSession()?.Id==_sesion&&TenantDataAccessGuard.IsActiveSessionAuthorized(Sesiones,Usuarios))return;
-        _vida.Cancel();_busquedaArticulos?.Cancel();_mostrarArticulos=false;_mostrarProveedores=false;_articulosEncontrados=[];_proveedoresEncontrados=[];_nuevoArticulo=null;_mostrarAltaProveedor=false;_mostrarConsulta=false;_mostrarBorradores=false;_borradores=[];_confirmarRegistro=false;_registrada=null;_contexto=null;_origen=null;_vista=null;_proveedor=null;_filas.Clear();_feedback=AppUiMessage.Warning("La sesión cambió","Volvé a abrir Carga de comprobantes en la base activa.");_ = InvokeAsync(StateHasChanged);
+        _vida.Cancel();_mostrarArticulos=false;_mostrarProveedores=false;_nuevoArticulo=null;_mostrarAltaProveedor=false;_mostrarConsulta=false;_mostrarBorradores=false;_borradores=[];_confirmarRegistro=false;_registrada=null;_contexto=null;_origen=null;_vista=null;_proveedor=null;_filas.Clear();_feedback=AppUiMessage.Warning("La sesión cambió","Volvé a abrir Carga de comprobantes en la base activa.");_ = InvokeAsync(StateHasChanged);
     }
-    public void Dispose(){_disposed=true;_busquedaArticulos?.Cancel();_busquedaArticulos?.Dispose();_=CerrarTeclado();Sesiones.SessionChanged-=CambioSesion;Usuarios.StateChanged-=CambioSesion;_vida.Cancel();_vida.Dispose();if(ReferenceEquals(PageHeader.Current,_header))PageHeader.Clear();}
+    public void Dispose(){_disposed=true;_=CerrarTeclado();Sesiones.SessionChanged-=CambioSesion;Usuarios.StateChanged-=CambioSesion;_vida.Cancel();_vida.Dispose();if(ReferenceEquals(PageHeader.Current,_header))PageHeader.Clear();}
 }

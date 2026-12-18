@@ -8,6 +8,8 @@ window.ventanaConsulta = (function () {
         if (!grilla || grilla.__ventanaConsulta) return;
         grilla.__ventanaConsulta = true;
         grilla.addEventListener('keydown', function (e) {
+            // F5 (costumbre de Alfa) agrega el filtro como F4: nunca recarga la página.
+            if (e.key === 'F5') { e.preventDefault(); return; }
             // En un buscador de columna, Inicio/Fin mueven el cursor del texto; el resto de las flechas, la fila.
             const enCaja = e.target instanceof HTMLInputElement;
             if (enCaja && (e.key === 'Home' || e.key === 'End')) return;
