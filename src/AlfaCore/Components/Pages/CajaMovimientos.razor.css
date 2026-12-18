@@ -1,24 +1,25 @@
 .cajamov-page { display: flex; flex-direction: column; gap: 1rem; }
 
-.cajamov-lista-pie, .cajamov-muted { color: var(--gd-text-muted, #6b7280); font-size: .85rem; }
+.cajamov-lista-pie, .cajamov-muted { color: var(--alfa-text-secondary); font-size: .85rem; }
 .cajamov-nro { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cajamov-obs { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .cajamov-ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .75rem 1.5rem; }
 .cajamov-ficha > div, .cajamov-dato { display: flex; flex-direction: column; gap: .15rem; }
-.cajamov-ficha span, .cajamov-dato span { color: var(--gd-text-muted, #6b7280); font-size: .8rem; }
+.cajamov-ficha span, .cajamov-dato span { color: var(--alfa-text-secondary); font-size: .8rem; }
 .cajamov-ficha__concepto { grid-column: 1 / -1; }
-.cajamov-dato small { color: var(--gd-text-muted, #6b7280); font-size: .75rem; }
+.cajamov-dato small { color: var(--alfa-text-secondary); font-size: .75rem; }
 
 .cajamov-ops { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .5rem; }
 .cajamov-op {
     display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; padding: .6rem .75rem;
-    border: 1px solid var(--gd-border, #d1d5db); border-radius: .5rem; background: var(--gd-surface, #fff); cursor: pointer; text-align: left;
+    border: 1px solid var(--alfa-border-default); border-radius: .5rem; background: var(--alfa-bg-surface); color: var(--alfa-text-primary); font: inherit; cursor: pointer; text-align: left;
 }
-.cajamov-op i { font-size: 1.1rem; }
-.cajamov-op small { color: var(--gd-text-muted, #6b7280); }
-.cajamov-op.is-active { border-color: var(--gd-primary, #2563eb); box-shadow: 0 0 0 1px var(--gd-primary, #2563eb) inset; }
+.cajamov-op i { font-size: 1.1rem; color: var(--alfa-accent); }
+.cajamov-op span { font-weight: 600; }
+.cajamov-op small { color: var(--alfa-text-secondary); }
+.cajamov-op.is-active { border-color: var(--alfa-accent); box-shadow: 0 0 0 1px var(--alfa-accent) inset; }
 .cajamov-op:disabled { opacity: .55; cursor: not-allowed; }
 
 .cajamov-fields, .cajamov-nuevo__grid { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
@@ -29,8 +30,8 @@
 
 .cajamov-scroll { overflow-x: auto; }
 .cajamov-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.cajamov-table th, .cajamov-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--gd-border, #e5e7eb); vertical-align: top; }
-.cajamov-table th { text-align: left; font-weight: 600; color: var(--gd-text-muted, #6b7280); }
+.cajamov-table th, .cajamov-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--alfa-border-default); vertical-align: top; }
+.cajamov-table th { text-align: left; font-weight: 600; color: var(--alfa-text-secondary); }
 .cajamov-table tfoot td { font-weight: 600; border-bottom: 0; }
 .cajamov-table .col-n { width: 2.5rem; }
 .cajamov-table .col-imp { width: 9rem; }
@@ -38,12 +39,12 @@
 .cajamov-table tr.is-clickable { cursor: pointer; }
 .cajamov-cartera { max-height: 55vh; }
 
-.cajamov-nuevo, .cajamov-asiento { display: flex; flex-direction: column; gap: .6rem; padding: .75rem; border: 1px solid var(--gd-border, #e5e7eb); border-radius: .5rem; }
+.cajamov-nuevo, .cajamov-asiento { display: flex; flex-direction: column; gap: .6rem; padding: .75rem; border: 1px solid var(--alfa-border-default); border-radius: .5rem; }
 .cajamov-nuevo h3, .cajamov-asiento h3 { margin: 0; font-size: .95rem; }
 .cajamov-nuevo__cartera, .cajamov-nuevo__acciones { display: flex; align-items: center; gap: .6rem; }
 .cajamov-centros { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .cajamov-centro { display: flex; gap: .35rem; align-items: center; }
 
 .cajamov-pie { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; }
-.cajamov-aviso { color: var(--gd-warning-text, #92400e); }
-.cajamov-pie__ayuda { color: var(--gd-text-muted, #6b7280); font-size: .85rem; flex-basis: 100%; }
+.cajamov-aviso { color: var(--alfa-warning); }
+.cajamov-pie__ayuda { color: var(--alfa-text-secondary); font-size: .85rem; flex-basis: 100%; }

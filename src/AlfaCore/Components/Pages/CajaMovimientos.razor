@@ -181,7 +181,7 @@
 @if (_confirmarGrabar && _plan is { } cp)
 {
     <AlfaConfirmDialog Open="true" Tone="AlfaConfirmDialogTone.Primary" Icon="bi-floppy" Title="@($"Grabar {Info?.Nombre.ToLowerInvariant()}")"
-        Message="@($"{_draft.Renglones.Count} renglones por {Money(cp.Total)}, fecha {cp.Fecha:dd/MM/yyyy}. Se graba el asiento de {cp.Lineas.Count} renglones en {cp.Tc}.")"
+        Message="@($"{(_draft.Renglones.Count == 1 ? "1 renglón" : $"{_draft.Renglones.Count} renglones")} por {Money(cp.Total)}, fecha {cp.Fecha:dd/MM/yyyy}. Se graba un asiento de {cp.Lineas.Count} renglones en {cp.Tc}.")"
         SecondaryMessage="@string.Join(" ", cp.Avisos)" ConfirmLabel="Grabar" OnConfirm="GrabarAsync" OnCancel="() => _confirmarGrabar = false" />
 }
 @if (_confirmarAnular && _detalle is { } da)
@@ -775,6 +775,8 @@
         {
             r = await Service.GrabarAsync(Copia(_draft), _operacion, _lifetime.Token);
             _operacion = Guid.NewGuid();
+            // Próximos números de comprobante (y de cheque) al día para la carga siguiente.
+            _contexto = await Service.GetContextoAsync(_lifetime.Token);
             _modo = Modo.Lista; _plan = null; _planError = null; _draft = new();
             await CargarListaAsync();
         }, () => r is { } x ? AppUiMessage.Success("Movimiento grabado", $"{x.Tc} {x.Comprobante} · asiento {x.Asiento} · {Money(x.Total)}.") : null);
