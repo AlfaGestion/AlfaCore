@@ -116,7 +116,9 @@
                     {
                         var item = lineasArticulo[i];
                         var art = _articulos.GetValueOrDefault(item.Articulo);
-                        <tr @key="item.Articulo">
+                        @* La clave es la línea, no el código: un pedido o presupuesto puede traer el mismo artículo en dos
+                           renglones y una @key repetida tira abajo la pantalla (2026-12-18). *@
+                        <tr @key="item">
                             <td class="col-n">@(i + 1)</td>
                             <td class="col-cod">@item.Articulo</td>
                             <td>

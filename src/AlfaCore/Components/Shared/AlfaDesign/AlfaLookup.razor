@@ -213,7 +213,9 @@
             if (token.IsCancellationRequested)
                 return;
 
-            _items.AddRange(results);
+            // Una clave repetida (ej. dos clientes con el mismo código en VT_CLIENTES) hace fallar el render de
+            // Blazor (@key duplicado) y deja la pantalla entera sin responder con "Buscando..." (2026-12-18).
+            _items.AddRange(SinClavesRepetidas(results));
             _activeIndex = _items.Count > 0 ? 0 : -1;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -237,6 +239,8 @@
     {
         if(Disabled || (!Open && IsSelected(item))) return;
         _searchCts?.Cancel();
+        // La búsqueda cancelada no apaga el indicador (su finally lo saltea): hacerlo acá.
+        Loading = false;
         SelectedItem = item;
         _items.Clear();
         _activeIndex = -1;
@@ -250,6 +254,8 @@
     private async Task ClearAsync()
     {
         _searchCts?.Cancel();
+        Loading = false;
+        ErrorMessage = string.Empty;
         _items.Clear();
         SearchText = string.Empty;
         SelectedItem = null;
@@ -297,6 +303,16 @@
                  && _activeIndex < _items.Count)
         {
             await SelectAsync(_items[_activeIndex]);
+        }
+    }
+
+    private IEnumerable<TItem> SinClavesRepetidas(IEnumerable<TItem> results)
+    {
+        var vistas = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in results)
+        {
+            if (item is not null && vistas.Add(ItemKey(item) ?? string.Empty))
+                yield return item;
         }
     }
 
