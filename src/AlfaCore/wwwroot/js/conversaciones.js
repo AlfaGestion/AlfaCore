@@ -1024,12 +1024,17 @@ window.conversacionesUi = {
         this._fileDropWatchers.delete(element);
     },
 
-    bindAttachmentPreviewPan: function (element) {
+    // Visor de adjuntos: zoom con la ruedita y arrastre (2026-12-18). El navegador es el único que maneja el tamaño y la
+    // posición de la imagen (variables del recuadro): el servidor nunca las dibuja, así un redibujo no las pisa ni muestra
+    // un instante el zoom anterior. Al servidor solo se le avisa cómo quedó, para el porcentaje.
+    // zoom/panX/panY: lo que dice el servidor; se aplica si es otra imagen o si force (botones, restablecer).
+    bindAttachmentPreviewPan: function (element, dotNetRef, zoom, panX, panY, force) {
         if (!element) return false;
 
         const previous = this._previewPanWatchers.get(element);
         if (previous) {
             previous.events.forEach(item => (item.target || element).removeEventListener(item.name, item.handler, item.options));
+            clearTimeout(previous.reportTimer?.id);
             element.classList.remove('is-dragging');
         }
 
@@ -1037,44 +1042,82 @@ window.conversacionesUi = {
         const frame = element.querySelector('.attachment-preview-media-frame');
         const media = frame?.querySelector('img, video');
         this.fitAttachmentPreviewFrame(element, frame, media);
-        if (!surface || !frame) {
+        if (!frame || !media) {
             this._previewPanWatchers.delete(element);
             return false;
         }
 
+        // Fotos: el zoom agranda el recuadro (--preview-frame-zoom). Videos: escala el video (--preview-zoom, que hereda).
+        const zoomVar = media instanceof HTMLVideoElement ? '--preview-zoom' : '--preview-frame-zoom';
+        const keep = !force && previous && previous.media === media;
+        const view = keep
+            ? previous.view
+            : { zoom: Number(zoom) > 0 ? Number(zoom) : 1, panX: Number(panX) || 0, panY: Number(panY) || 0 };
+        if (view.zoom <= 1) { view.panX = 0; view.panY = 0; }
+
+        const apply = () => {
+            frame.style.setProperty(zoomVar, String(view.zoom));
+            frame.style.setProperty('--preview-pan-x', `${view.panX}px`);
+            frame.style.setProperty('--preview-pan-y', `${view.panY}px`);
+        };
+
+        const reportTimer = { id: 0 };
+        const report = () => {
+            clearTimeout(reportTimer.id);
+            reportTimer.id = setTimeout(() => {
+                dotNetRef?.invokeMethodAsync('SetAttachmentPreviewView', view.zoom, view.panX, view.panY).catch(() => { });
+            }, 200);
+        };
+
+        let wheelFrame = 0;
+        let pendingDelta = 0;
+        let anchorX = 0;
+        let anchorY = 0;
+        const applyWheel = () => {
+            wheelFrame = 0;
+            const delta = pendingDelta;
+            pendingDelta = 0;
+            // Proporcional a cuánto giró la rueda: un "clic" de rueda (~100) es ~20 %; el touchpad, de a poco.
+            const next = Math.min(4, Math.max(0.5, view.zoom * Math.exp(-delta * 0.0018)));
+            if (next === view.zoom) return;
+            const factor = next / view.zoom;
+            // El punto bajo el mouse queda quieto.
+            const box = element.getBoundingClientRect();
+            const cx = anchorX - (box.left + box.width / 2);
+            const cy = anchorY - (box.top + box.height / 2);
+            view.panX = cx - (cx - view.panX) * factor;
+            view.panY = cy - (cy - view.panY) * factor;
+            view.zoom = next;
+            if (view.zoom <= 1) { view.panX = 0; view.panY = 0; }
+            apply();
+            report();
+        };
+
+        const onWheel = event => {
+            event.preventDefault();
+            let delta = event.deltaY;
+            if (!delta) return;
+            if (event.deltaMode === 1) delta *= 16;
+            else if (event.deltaMode === 2) delta *= element.clientHeight || 400;
+            pendingDelta += Math.max(-300, Math.min(300, delta));
+            anchorX = event.clientX;
+            anchorY = event.clientY;
+            if (!wheelFrame) wheelFrame = window.requestAnimationFrame(applyWheel);
+        };
+
         let dragging = false;
         let lastX = 0;
         let lastY = 0;
-        let panX = 0;
-        let panY = 0;
         let activePointerId = null;
-
-        const readPixels = name => {
-            const value = window.getComputedStyle(frame).getPropertyValue(name).trim();
-            const parsed = Number.parseFloat(value);
-            return Number.isFinite(parsed) ? parsed : 0;
-        };
-
-        const applyPan = () => {
-            frame.style.setProperty('--preview-pan-x', `${panX}px`);
-            frame.style.setProperty('--preview-pan-y', `${panY}px`);
-        };
-
-        const resetPan = () => {
-            panX = 0;
-            panY = 0;
-            applyPan();
-        };
 
         const startDrag = event => {
             if (event.pointerType === 'mouse' && event.button !== 0) return;
+            if (view.zoom <= 1) return;
             dragging = true;
             activePointerId = event.pointerId;
             lastX = event.clientX;
             lastY = event.clientY;
-            panX = readPixels('--preview-pan-x');
-            panY = readPixels('--preview-pan-y');
-            surface.setPointerCapture?.(event.pointerId);
+            surface?.setPointerCapture?.(event.pointerId);
             element.classList.add('is-dragging');
             event.preventDefault();
         };
@@ -1082,13 +1125,11 @@ window.conversacionesUi = {
         const moveDrag = event => {
             if (!dragging) return;
             if (activePointerId !== null && event.pointerId !== activePointerId) return;
-            const deltaX = event.clientX - lastX;
-            const deltaY = event.clientY - lastY;
+            view.panX += event.clientX - lastX;
+            view.panY += event.clientY - lastY;
             lastX = event.clientX;
             lastY = event.clientY;
-            panX += deltaX;
-            panY += deltaY;
-            applyPan();
+            apply();
             event.preventDefault();
         };
 
@@ -1097,22 +1138,25 @@ window.conversacionesUi = {
             if (activePointerId !== null && event?.pointerId !== undefined && event.pointerId !== activePointerId) return;
             dragging = false;
             if (activePointerId !== null)
-                surface.releasePointerCapture?.(activePointerId);
+                surface?.releasePointerCapture?.(activePointerId);
             activePointerId = null;
             element.classList.remove('is-dragging');
+            report();
         };
 
-        const events = [
-            { target: surface, name: 'pointerdown', handler: startDrag, options: { capture: true, passive: false } },
-            { target: surface, name: 'pointermove', handler: moveDrag, options: { capture: true, passive: false } },
-            { target: surface, name: 'pointerup', handler: endDrag, options: { capture: true } },
-            { target: surface, name: 'pointercancel', handler: endDrag, options: { capture: true } },
-            { target: surface, name: 'lostpointercapture', handler: endDrag, options: { capture: true } }
-        ];
+        const events = [{ target: element, name: 'wheel', handler: onWheel, options: { passive: false } }];
+        if (surface) {
+            events.push(
+                { target: surface, name: 'pointerdown', handler: startDrag, options: { capture: true, passive: false } },
+                { target: surface, name: 'pointermove', handler: moveDrag, options: { capture: true, passive: false } },
+                { target: surface, name: 'pointerup', handler: endDrag, options: { capture: true } },
+                { target: surface, name: 'pointercancel', handler: endDrag, options: { capture: true } },
+                { target: surface, name: 'lostpointercapture', handler: endDrag, options: { capture: true } });
+        }
 
         events.forEach(item => item.target.addEventListener(item.name, item.handler, item.options));
-        this._previewPanWatchers.set(element, { events: events });
-        resetPan();
+        this._previewPanWatchers.set(element, { events: events, media: media, view: view, reportTimer: reportTimer });
+        apply();
         return true;
     },
 

@@ -3820,10 +3820,9 @@
                     <i class="bi bi-chevron-left"></i>
                 </button>
                 <div class="@PreviewCanvasClass"
-                     @ref="_previewCanvas"
-                     @onwheel="HandlePreviewWheel"
-                    @onwheel:preventDefault>
-                    <div class="attachment-preview-media-frame" style="@PreviewFrameStyle">
+                     @ref="_previewCanvas">
+                    @* Tamaño, zoom y posición los maneja solo el navegador (conversaciones.js): sin style acá, un redibujo no los pisa. *@
+                    <div class="attachment-preview-media-frame">
                         @if (IsVideoAttachment(_previewAttachment))
                         {
                             <video @key="_previewAttachment.IdAdjunto" controls autoplay src="@GetAttachmentUrl(_previewAttachment)" style="@PreviewVideoStyle">
@@ -4778,6 +4777,8 @@
     private PendingAttachment? _previewPendingAttachment;
     private ElementReference _previewCanvas;
     private bool _bindPreviewPanAfterRender;
+    // El navegador toma el zoom de acá (otra imagen, botones, restablecer); si no, conserva el suyo.
+    private bool _forcePreviewView;
     private bool _bindPreviewKeyboardAfterRender;
     private bool _scrollPreviewThumbAfterRender;
     private int _previewRotationDegrees;
@@ -5639,7 +5640,10 @@
             _bindPreviewPanAfterRender = false;
             try
             {
-                await JS.InvokeVoidAsync("conversacionesUi.bindAttachmentPreviewPan", _previewCanvas);
+                _dotNetRef ??= DotNetObjectReference.Create(this);
+                var forzar = _forcePreviewView;
+                _forcePreviewView = false;
+                await JS.InvokeVoidAsync("conversacionesUi.bindAttachmentPreviewPan", _previewCanvas, _dotNetRef, _previewZoom, _previewPanX, _previewPanY, forzar);
             }
             catch
             {
@@ -7185,6 +7189,8 @@
         return true;
     }
 
+    private string? _avisoRefrescoFallido;
+
     private async Task LoadConversationAsync(long idConversacion, bool showLoading, bool clearActionState)
     {
         if (!TryCaptureTenantLoad(out var lease))
@@ -7316,6 +7322,21 @@
 
             QueueContextTicketsLoad();
             QueueContextNotesLoad();
+            // Si un refresco anterior había fallado, ya se recuperó: se saca el aviso.
+            if (_actionError is not null && _actionError == _avisoRefrescoFallido)
+                _actionError = null;
+            _avisoRefrescoFallido = null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                   && !conversationChanged && !showLoading
+                                   && _selectedConversation?.IdConversacion == idConversacion)
+        {
+            // Refresco de la charla que ya está abierta (2026-12-18: "estás escribiendo y te tira el error, recargás y perdés
+            // lo que escribiste"). Una falla pasajera no la cierra: queda lo que se ve y lo que se está escribiendo, con un
+            // aviso; el próximo refresco lo vuelve a intentar.
+            var codigo = ex is AppUserFacingException { ErrorCode: { Length: > 0 } c } ? $" (código {c})" : "";
+            _avisoRefrescoFallido = $"No se pudo actualizar la conversación{codigo}. Se vuelve a intentar sola; lo que estás escribiendo no se pierde.";
+            _actionError = _avisoRefrescoFallido;
         }
         catch (Exception ex)
         {
@@ -14953,32 +14974,14 @@
     private bool CanPanPreview
         => _previewAttachment is not null && IsPreviewZoomableAttachment(_previewAttachment) && _previewZoom > 1d;
 
-    private string PreviewFrameStyle
-    {
-        get
-        {
-            var culture = System.Globalization.CultureInfo.InvariantCulture;
-            return string.Join("; ",
-            [
-                $"--preview-pan-x: {_previewPanX.ToString("0.###", culture)}px",
-                $"--preview-pan-y: {_previewPanY.ToString("0.###", culture)}px",
-                // Fotos: el zoom agranda el recuadro y el navegador redibuja la imagen a ese tamaño. Con
-                // transform: scale() se estiraba la copia chica ya dibujada y se veía borrosa (2026-12-15).
-                $"--preview-frame-zoom: {(_previewAttachment is not null && !IsVideoAttachment(_previewAttachment) ? _previewZoom : 1d).ToString("0.###", culture)}"
-            ]);
-        }
-    }
-
     private string BuildPreviewMediaStyle(bool includeRotation)
     {
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         var rotation = includeRotation ? _previewRotationDegrees.ToString(culture) : "0";
         return string.Join("; ",
         [
-            $"--preview-zoom: {_previewZoom.ToString("0.###", culture)}",
-            $"--preview-rotation: {rotation}deg",
-            "--preview-pan-x: 0px",
-            "--preview-pan-y: 0px"
+            // El zoom y la posición no van acá: los pone el navegador en el recuadro (se heredan).
+            $"--preview-rotation: {rotation}deg"
         ]);
     }
 
@@ -15015,20 +15018,32 @@
         _bindPreviewPanAfterRender = _previewAttachment is not null;
     }
 
-    private void HandlePreviewWheel(WheelEventArgs args)
-    {
-        if (_previewAttachment is null || !IsPreviewZoomableAttachment(_previewAttachment))
-            return;
-
-        SetPreviewZoom(_previewZoom + (args.DeltaY < 0 ? .15d : -.15d));
-    }
-
     private void SetPreviewZoom(double value)
     {
         _previewZoom = Math.Clamp(value, .5d, 4d);
         _previewPanX = 0;
         _previewPanY = 0;
+        // Botones: el navegador toma este zoom (centrado).
+        _forcePreviewView = true;
         _bindPreviewPanAfterRender = _previewAttachment is not null;
+    }
+
+    /// <summary>
+    /// La ruedita y el arrastre del visor se resuelven en el navegador (conversaciones.js); al terminar avisan cómo quedó,
+    /// para el porcentaje y para que un redibujo (por ejemplo, un mensaje nuevo) no vuelva la imagen al centro (2026-12-18).
+    /// </summary>
+    [JSInvokable]
+    public Task SetAttachmentPreviewView(double zoom, double panX, double panY)
+    {
+        if (_previewAttachment is null || !IsPreviewZoomableAttachment(_previewAttachment))
+            return Task.CompletedTask;
+        var canPanBefore = CanPanPreview;
+        _previewZoom = Math.Clamp(zoom, .5d, 4d);
+        _previewPanX = _previewZoom > 1d ? panX : 0;
+        _previewPanY = _previewZoom > 1d ? panY : 0;
+        // Solo si aparece o desaparece la superficie de arrastre (al cruzar el 100 %); el navegador conserva su zoom.
+        if (canPanBefore != CanPanPreview) _bindPreviewPanAfterRender = true;
+        return InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable]
