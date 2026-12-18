@@ -69,6 +69,7 @@ public static class AyudaManuales
         ("/consultas-ia/configuracion","consultas-ia","Configuración del Asistente IA"),
         ("/consultas-ia","consultas-ia","Hacer una consulta"),
         ("consultas","consultas",null),
+        ("/caja-bancos/movimientos","caja","Movimientos de caja y bancos"),
         ("/caja-bancos/cierre","caja","Cierre de caja"),
         ("/caja-bancos","caja","Tablero de Caja y Bancos"),
         ("/contabilidad/plan-de-cuentas","contabilidad","Plan de cuentas"),

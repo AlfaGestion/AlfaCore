@@ -117,6 +117,7 @@ public static class ModuleTopNavPresets
         => Build(routeContext, nav, activeKey,
         [
             ("resumen", "Resumen", "/caja-bancos"),
+            ("movimientos", "Movimientos", "/caja-bancos/movimientos"),
             ("cierre", "Cierre de caja", "/caja-bancos/cierre")
         ]);
 

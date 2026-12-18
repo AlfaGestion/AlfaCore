@@ -55,7 +55,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
     /// <summary>Clearing de un cheque (horas), como el legacy (FrmCpteBancario).</summary>
     internal static readonly int[] Clearings = [0, 24, 48, 72, 96, 120, 144, 168];
     internal const int MaximoRenglones = 200, LargoDetalle = 200;
-    private sealed class ReglaException(string message) : InvalidOperationException(message);
+    internal sealed class ReglaException(string message) : InvalidOperationException(message);
 
     // ── Catálogo ────────────────────────────────────────────────────────────────────────────────
 
@@ -75,7 +75,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
             """, new { Usuario = users.GetCurrentUserName() }, tx, cancellationToken: ct))
             ?? throw new ReglaException("Tu usuario no está definido en la base activa.");
 
-    private static Task<IEnumerable<AsientoCuenta>> CuentasAsync(SqlConnection cn, SqlTransaction? tx, CancellationToken ct)
+    internal static Task<IEnumerable<AsientoCuenta>> CuentasAsync(SqlConnection cn, SqlTransaction? tx, CancellationToken ct)
         => cn.QueryAsync<AsientoCuenta>(new CommandDefinition("""
             SELECT LTRIM(RTRIM(CODIGO)) Codigo, LTRIM(RTRIM(ISNULL(DESCRIPCION,''))) Descripcion, LTRIM(RTRIM(ISNULL(MedioDePago,''))) MedioDePago,
                    CONVERT(bit, CASE WHEN ISNULL(PideVencimiento,0) <> 0 THEN 1 ELSE 0 END) PideVencimiento,
@@ -85,7 +85,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
             ORDER BY CODIGO;
             """, transaction: tx, cancellationToken: ct));
 
-    private static async Task<List<AsientoTalonario>> TalonariosAsync(SqlConnection cn, SqlTransaction? tx, string unidad, CancellationToken ct)
+    internal static async Task<List<AsientoTalonario>> TalonariosAsync(SqlConnection cn, SqlTransaction? tx, string unidad, CancellationToken ct)
     {
         var filas = await cn.QueryAsync<(string Codigo, string Descripcion, string Letras, int Sucursal, int Proximo, string Unidad)>(new CommandDefinition("""
             SELECT LTRIM(RTRIM(CODIGO)), LTRIM(RTRIM(ISNULL(DESCRIPCION,''))), LTRIM(RTRIM(ISNULL(LETRAS,''))), CONVERT(int, ISNULL(X_SUC_DEFAULT,1)), CONVERT(int, ISNULL(X_ULTIMO_NRO,0)),
@@ -130,7 +130,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
         };
     }, ct);
 
-    private static async Task<IReadOnlyList<CompraCargaOpcion>> CentrosAsync(SqlConnection cn, SqlTransaction? tx, CancellationToken ct)
+    internal static async Task<IReadOnlyList<CompraCargaOpcion>> CentrosAsync(SqlConnection cn, SqlTransaction? tx, CancellationToken ct)
         => (await cn.QueryAsync<CompraCargaOpcion>(new CommandDefinition("""
             IF OBJECT_ID(N'dbo.TA_CCOSTO', N'U') IS NULL SELECT TOP 0 N'' Codigo, N'' Descripcion
             ELSE SELECT LTRIM(RTRIM(CODIGO)) Codigo, LTRIM(RTRIM(ISNULL(DESCRIPCION,''))) Descripcion FROM dbo.TA_CCOSTO WHERE ISNULL(TITULO,0) = 0 ORDER BY CODIGO;
@@ -140,7 +140,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
     /// Distribución sugerida por cuenta, como el legacy (ClsCCosto): MA_CUENTASCCOSTO (o MA_CUENTASCCOSTO_UNEG para la unidad del usuario
     /// cuando la cuenta es variable por unidad) y, si no tiene, la plantilla MA_CUENTAS_CCDIST indicada en MA_CUENTAS.CC_DIST.
     /// </summary>
-    private static async Task<IReadOnlyList<AsientoCentroDefault>> CentrosPorCuentaAsync(SqlConnection cn, SqlTransaction? tx, string unidad, CancellationToken ct)
+    internal static async Task<IReadOnlyList<AsientoCentroDefault>> CentrosPorCuentaAsync(SqlConnection cn, SqlTransaction? tx, string unidad, CancellationToken ct)
         => (await cn.QueryAsync<AsientoCentroDefault>(new CommandDefinition("""
             DECLARE @r TABLE (Cuenta nvarchar(20), CCosto nvarchar(10), Porcentaje decimal(9,4), PideConfirmacion bit);
             IF OBJECT_ID(N'dbo.MA_CUENTASCCOSTO', N'U') IS NOT NULL
@@ -311,7 +311,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
     }
 
     /// <summary>Un asiento por el que entró un cheque que después salió (entregado, depositado) no se modifica ni se anula.</summary>
-    private static async Task ValidarChequesSinSalidaAsync(SqlConnection cn, SqlTransaction tx, AsientoClave k, CancellationToken ct)
+    internal static async Task ValidarChequesSinSalidaAsync(SqlConnection cn, SqlTransaction tx, AsientoClave k, CancellationToken ct)
     {
         var salida = await cn.QueryFirstOrDefaultAsync<string?>(new CommandDefinition($"""
             SELECT TOP (1) LTRIM(RTRIM(e.NroComprobanteBancario)) + ' (salió con ' + LTRIM(RTRIM(s.TC)) + ' ' + LTRIM(RTRIM(s.SUCURSAL)) + '-' + LTRIM(RTRIM(s.NUMERO)) + ')'
@@ -440,17 +440,17 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
     /// El número de asiento se repite entre comprobantes (compras, ventas, cobranzas): el asiento es el del comprobante.
     /// Parámetros para los filtros de abajo; sin comprobante en la clave (links viejos) no se filtra.
     /// </summary>
-    private static object Parametros(AsientoClave k) => new
+    internal static object Parametros(AsientoClave k) => new
     {
         Periodo = k.Periodo.Trim(), k.Mes, k.Numero, TipoReg = k.TipoReg.Trim(),
         ConCpte = k.ConComprobante, Tc = k.Tc.Trim(), Suc = k.Sucursal.Trim(), Nro = k.NumeroCpte.Trim(), Letra = k.Letra.Trim()
     };
 
-    private static string FiltroCpte(string alias) =>
+    internal static string FiltroCpte(string alias) =>
         $"AND (@ConCpte = 0 OR (LTRIM(RTRIM({alias}.TC)) = @Tc AND LTRIM(RTRIM({alias}.SUCURSAL)) = @Suc AND LTRIM(RTRIM({alias}.NUMERO)) = @Nro AND LTRIM(RTRIM({alias}.LETRA)) = @Letra))";
 
     /// <summary>MV_ASIENTOSCCOSTO no guarda el comprobante: se limita a los renglones (cuenta + secuencia) del comprobante de la clave.</summary>
-    private static readonly string FiltroCentros =
+    internal static readonly string FiltroCentros =
         $"AND (@ConCpte = 0 OR EXISTS (SELECT 1 FROM dbo.MV_ASIENTOS x WHERE LTRIM(RTRIM(x.PERIODO)) = @Periodo AND x.MES_OPERATIVO = @Mes AND x.[NUMERO ASIENTO] = @Numero AND ISNULL(LTRIM(RTRIM(x.TIPO_REG)),'') = @TipoReg AND x.CUENTA = c.CUENTA AND x.SECUENCIA = c.SECUENCIA {FiltroCpte("x")}))";
 
     /// <summary>Marcas de un asiento que lo hacen de solo lectura acá (se calculan por asiento, sobre todos sus renglones).
@@ -1120,7 +1120,7 @@ public sealed class AsientosService(ISessionService sessions, IAppUserSessionSer
     }
 
     /// <summary>Fecha: ejercicio abierto, fecha operativa, libro diario rubricado y cierre de caja (como el trigger MV_Asientos_ValidaFechas).</summary>
-    private static async Task<string> ValidarFechaAsync(SqlConnection cn, SqlTransaction tx, DateTime fecha, bool tocaCaja, CancellationToken ct)
+    internal static async Task<string> ValidarFechaAsync(SqlConnection cn, SqlTransaction tx, DateTime fecha, bool tocaCaja, CancellationToken ct)
     {
         var periodo = await cn.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
             "SELECT TOP (1) CONVERT(int, PERIODO) FROM dbo.MV_EJERCICIOS WITH (UPDLOCK, HOLDLOCK) WHERE @Fecha BETWEEN [FECHA DESDE] AND [FECHA HASTA] AND ISNULL(CERRADO,0) = 0 ORDER BY PERIODO DESC;",

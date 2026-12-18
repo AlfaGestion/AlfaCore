@@ -1,10 +1,35 @@
 # Caja y Bancos
 
-El módulo Caja y Bancos tiene el tablero, el cierre de caja y las conciliaciones (bancaria y de tarjetas), que tienen su propio manual.
+El módulo Caja y Bancos tiene el tablero, los movimientos de caja y bancos, el cierre de caja y las conciliaciones (bancaria y de tarjetas), que tienen su propio manual.
 
 ## Tablero de Caja y Bancos
 
 Resumen del período elegido en el buscador de la barra superior: el **Flujo diario de caja** (ingresos y egresos por día) y los **Movimientos recientes**. El campo **Buscar en el detalle** filtra los movimientos por texto.
+
+## Movimientos de caja y bancos
+
+En **Caja y Bancos > Movimientos** se cargan los movimientos que no salen de una factura, cobranza u orden de pago: es la misma opción que **Movimientos de Caja y Banco** del Alfa Gestión y graba igual, así que lo cargado acá se ve en los informes y consultas de siempre. La lista muestra los movimientos del período elegido en el buscador de la barra superior (también se filtra por caja, unidad de negocio, número, concepto, cuenta, cheque o importe); tocá uno para verlo con su asiento.
+
+### Cargar un movimiento
+
+1. Tocá **Nuevo movimiento** y elegí la operación: **Ingreso de caja**, **Egreso de caja**, **Depósito de cheques**, **Ingreso de banco**, **Egreso de banco** o **Emisión de cheques**. Si una aparece como *No disponible*, falta configurar su comprobante (EQU_CYB_…) o su talonario contable.
+2. Revisá la fecha y el concepto. Un administrador puede elegir otra unidad de negocio y caja; el resto graba en las suyas.
+3. Cargá los renglones: el medio (o la cuenta bancaria), la imputación, el importe y, si querés, un concepto propio del renglón y los centros de costo de la imputación. Si la cuenta es en moneda extranjera se carga la cantidad y la cotización del día. **Enter** agrega el renglón.
+4. Abajo se ve el asiento que se va a grabar, con los avisos. Tocá **Grabar** y confirmá: el número de comprobante se asigna al grabar.
+
+No se graba si la fecha está fuera del ejercicio abierto o de las fechas habilitadas, si la caja ya está cerrada en esa fecha o si la cuenta tiene una conciliación bancaria que cubre la fecha.
+
+### Cheques de la cartera
+
+En un **Egreso de caja** con la cuenta de cheques de terceros y en el **Depósito de cheques**, los cheques no se tipean: elegí la imputación (en el depósito, la cuenta bancaria), tocá **Elegir cheques de la cartera**, tildalos y tocá **Agregar**. Cada cheque es un renglón. En un **Ingreso de caja** con la cuenta de cheques se cargan banco, serie, número, fecha de pago, clearing y, si se tiene, el CUIT del librador; el cheque queda en la cartera.
+
+### Emitir cheques
+
+En **Emisión de cheques** se elige la cuenta bancaria (solo aparecen las que tienen chequera) y se propone el próximo número libre de la serie. El número tiene que estar dentro de una chequera de esa cuenta y no puede estar ya emitido; al agregar un renglón se propone el siguiente.
+
+### Anular un movimiento
+
+Abrí el movimiento y tocá **Anular** (en el menú de más acciones). Se borra el asiento y los cheques de terceros que habían salido vuelven a la cartera. No se puede anular si alguno de sus cheques ya salió de la cartera, si está conciliado, si la caja ya se cerró en esa fecha o si la fecha está fuera de las habilitadas; tampoco los movimientos que generaron otros procesos (se anulan desde ahí). Para corregir un movimiento, anulalo y cargalo de nuevo.
 
 ## Cierre de caja
 

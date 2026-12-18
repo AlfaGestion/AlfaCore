@@ -1,0 +1,914 @@
+@page "/caja-bancos/movimientos"
+@page "/{idweb}/{idbase:int}/caja-bancos/movimientos"
+@using System.Globalization
+@using System.Text.Json
+@using AlfaCore.Services
+@inject ICajaMovimientosService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IAppUserSessionService Users
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Movimientos de caja y bancos | AlfaCore</PageTitle>
+<div class="gd-page gd cajamov-page">
+    <AlfaNotification Message="@_feedback" />
+    @if (_contexto is null)
+    {
+        @if (_busy) { <AlfaEmptyState Loading="true" Title="Cargando movimientos de caja y bancos…" /> }
+    }
+    else if (_modo == Modo.Lista)
+    {
+        @* Browse: movimientos de caja y bancos (asientos de los comprobantes EQU_CYB_*). Filtros en el Smart Search, paginador en el Context Toolbar. *@
+        @if (_lista is null) { <AlfaEmptyState Loading="true" Title="Buscando movimientos…" /> }
+        else if (_lista.Filas.Count == 0)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay movimientos de caja y bancos con esos filtros"
+                Message="Cambiá el período o los filtros, o cargá uno con «Nuevo movimiento»." />
+        }
+        else
+        {
+            <div class="table-wrap cajamov-lista">
+                <table class="data-table" data-sticky-list-header>
+                    <thead>
+                        <tr><th>Fecha</th><th>Comprobante</th><th>Asiento</th><th>Concepto</th><th>Caja</th><th class="num">Importe</th><th>Usuario</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in _lista.Filas)
+                        {
+                            <tr class="is-clickable" tabindex="0" title="Ver el movimiento" @onclick="() => VerAsync(m.Clave)" @onkeydown="e => FilaKeyDown(e, m)">
+                                <td>@m.Fecha.ToString("dd/MM/yyyy")</td>
+                                <td class="cajamov-nro">@m.Tc @m.Comprobante</td>
+                                <td class="cajamov-nro">@m.Clave.Texto</td>
+                                <td class="cajamov-obs" title="@m.Detalle">@m.Detalle</td>
+                                <td>@NombreCaja(m.Caja)</td>
+                                <td class="num">@Money(m.Total)</td>
+                                <td>@m.Usuario</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="cajamov-lista-pie">@_lista.Total movimientos · página @_lista.Pagina de @_lista.TotalPaginas</div>
+        }
+    }
+    else if (_modo == Modo.Ver && _detalle is { } d)
+    {
+        @if (!d.Anulable)
+        {
+            <AlfaNotification Message="@AppUiMessage.Info("Solo consulta", d.MotivoNoAnulable)" />
+        }
+        <section class="cajamov-ficha" aria-label="Datos del movimiento">
+            <div><span>Fecha</span><strong>@d.Fecha.ToString("dd/MM/yyyy")</strong></div>
+            <div><span>Comprobante</span><strong>@d.Tc @d.Comprobante</strong></div>
+            <div><span>Asiento</span><strong>@d.Clave.Texto@(d.Clave.TipoReg.Trim().Length > 0 ? $" ({d.Clave.TipoReg.Trim()})" : "")</strong></div>
+            <div><span>Caja</span><strong>@NombreCaja(d.Caja)</strong></div>
+            <div><span>Unidad</span><strong>@d.Unidad</strong></div>
+            <div><span>Usuario</span><strong>@d.Usuario@(d.Grabado is { } g ? $" · {g:dd/MM/yyyy HH:mm}" : "")</strong></div>
+            <div class="cajamov-ficha__concepto"><span>Concepto</span><strong>@d.Detalle</strong></div>
+        </section>
+        @RenderAsiento(d.Lineas, "Asiento grabado")
+    }
+    else if (_modo == Modo.Edicion)
+    {
+        <section class="cajamov-ops" aria-label="Operación">
+            @foreach (var o in _contexto.Operaciones)
+            {
+                <button type="button" class="cajamov-op @(o.Operacion == _draft.Operacion ? "is-active" : null)" disabled="@(_busy || !o.Disponible || _draft.Renglones.Count > 0 && o.Operacion != _draft.Operacion)"
+                        title="@(o.Disponible ? $"{o.Tc} · {o.TcDescripcion}" : o.Aviso)" @onclick="() => OperacionChanged(o.Operacion)">
+                    <i class="bi @IconoOperacion(o.Operacion)" aria-hidden="true"></i>
+                    <span>@o.Nombre</span>
+                    <small>@(o.Disponible ? o.Tc : "No disponible")</small>
+                </button>
+            }
+        </section>
+        @if (_draft.Renglones.Count > 0)
+        {
+            <div class="cajamov-muted">Para cambiar de operación, quitá los renglones cargados.</div>
+        }
+
+        <section class="cajamov-fields" aria-label="Datos del movimiento">
+            <AlfaInput Type="date" Label="Fecha" Value="@_draft.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" ValueChanged="FechaChanged" Disabled="@_busy" />
+            <AlfaInput Label="Concepto" Value="@_draft.Detalle" ValueChanged="v => Cambiar(() => _draft.Detalle = v ?? string.Empty)" MaxLength="199" Disabled="@_busy" Class="cajamov-fields__concepto" />
+            @if (_contexto.PuedeCambiarCaja)
+            {
+                <AlfaSelect Label="Unidad de negocio" Value="@_draft.Unidad" ValueChanged="UnidadChanged" Disabled="@_busy"
+                    Options="@_contexto.Unidades.Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList()" />
+                <AlfaSelect Label="Caja" Value="@_draft.Caja" ValueChanged="v => Cambiar(() => _draft.Caja = v ?? string.Empty)" Disabled="@_busy" Options="@CajasOpciones" />
+            }
+            else
+            {
+                <div class="cajamov-dato"><span>Caja</span><strong>@NombreCaja(_draft.Caja)</strong></div>
+            }
+            <div class="cajamov-dato"><span>Comprobante</span><strong>@(Info is { Disponible: true } inf ? $"{inf.Tc} {inf.Sucursal}-{inf.ProximoNumero} X" : "—")</strong><small>El número definitivo se asigna al grabar.</small></div>
+        </section>
+
+        <div class="cajamov-scroll">
+            <table class="cajamov-table">
+                <thead>
+                    <tr>
+                        <th class="col-n">#</th><th>@(EsBanco ? "Cuenta bancaria" : "Medio")</th><th>Cheque</th><th>Imputación</th><th>Concepto</th><th class="num col-imp">Importe</th><th class="col-acc"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _draft.Renglones.Count; i++)
+                    {
+                        var r = _draft.Renglones[i];
+                        <tr @key="r">
+                            <td class="col-n">@(i + 1)</td>
+                            <td>@CuentaTexto(r.Medio)</td>
+                            <td>@ChequeTexto(r)</td>
+                            <td>@CuentaTexto(r.Imputacion)@if (r.Centros.Count > 0) { <div class="cajamov-muted">CC: @string.Join(" · ", r.Centros.Select(c => $"{c.CCosto} {c.Porcentaje:0.##} %"))</div> }</td>
+                            <td>@r.Concepto</td>
+                            <td class="num">@Money(r.Importe)@if (r.Cantidad > 0) { <div class="cajamov-muted">@Num(r.Cantidad) × @Num(r.Cotizacion)</div> }</td>
+                            <td class="col-acc"><AlfaIconButton Icon="bi-trash" Label="Quitar renglón" Disabled="@_busy" OnClick="() => Cambiar(() => _draft.Renglones.Remove(r))" /></td>
+                        </tr>
+                    }
+                    @if (_draft.Renglones.Count == 0)
+                    {
+                        <tr><td colspan="7" class="cajamov-muted">Todavía no hay renglones: cargalos abajo.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @RenderNuevoRenglon()
+
+        <section class="cajamov-pie" aria-label="Totales">
+            <span>Renglones: <strong>@_draft.Renglones.Count</strong></span>
+            <span>Total: <strong>@Money(_draft.Renglones.Sum(r => r.Importe))</strong></span>
+            @if (_plan is { } p) { @foreach (var aviso in p.Avisos) { <span class="cajamov-aviso">@aviso</span> } }
+            else if (_planError is { Length: > 0 } pe && _draft.Renglones.Count > 0) { <span class="cajamov-aviso">@pe</span> }
+            <span class="cajamov-pie__ayuda">@DescripcionOperacion</span>
+        </section>
+        @if (_plan is { Lineas.Count: > 0 } plan) { @RenderAsiento(plan.Lineas, "Asiento que se va a grabar") }
+    }
+</div>
+
+<AlfaDialog Open="_carteraAbierta" Title="Cheques en cartera" Size="AlfaDialogSize.Lg" OnClose="() => _carteraAbierta = false"
+    Description="@($"{CuentaTexto(_nuevo.Medio)} · tildá los cheques y tocá Agregar.")">
+    <ChildContent>
+    @if (_cartera is null) { <AlfaEmptyState Loading="true" Title="Buscando cheques…" /> }
+    else if (CarteraDisponible.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay cheques en cartera" Message="No quedan cheques de terceros en esta cuenta." /> }
+    else
+    {
+        <div class="cajamov-scroll cajamov-cartera">
+            <table class="cajamov-table">
+                <thead><tr><th class="col-acc"></th><th>Banco</th><th>Número</th><th>Pago</th><th class="num">Importe</th><th>Entró con</th><th>Detalle</th></tr></thead>
+                <tbody>
+                    @foreach (var ch in CarteraDisponible)
+                    {
+                        <tr class="is-clickable" @onclick="() => AlternarCheque(ch)">
+                            <td class="col-acc"><AlfaCheckbox Value="@_carteraElegidos.Contains(ch.Clave)" AriaLabel="@($"Elegir {ch.NroComprobante}")" ValueChanged="_ => AlternarCheque(ch)" /></td>
+                            <td>@ch.Banco</td><td class="cajamov-nro">@ch.NroComprobante</td><td>@ch.Vencimiento?.ToString("dd/MM/yyyy")</td>
+                            <td class="num">@Money(ch.Importe)</td><td>@ch.Origen</td><td class="cajamov-obs" title="@ch.Detalle">@ch.Detalle</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    </ChildContent>
+    <Footer>
+        <span class="cajamov-muted">@_carteraElegidos.Count elegidos · @Money(CarteraDisponible.Where(x => _carteraElegidos.Contains(x.Clave)).Sum(x => x.Importe))</span>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => _carteraAbierta = false">Cancelar</AlfaButton>
+        <AlfaButton Icon="bi bi-plus-circle" Disabled="@(_carteraElegidos.Count == 0)" OnClick="_ => AgregarChequesCartera()">Agregar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@if (_confirmarGrabar && _plan is { } cp)
+{
+    <AlfaConfirmDialog Open="true" Tone="AlfaConfirmDialogTone.Primary" Icon="bi-floppy" Title="@($"Grabar {Info?.Nombre.ToLowerInvariant()}")"
+        Message="@($"{_draft.Renglones.Count} renglones por {Money(cp.Total)}, fecha {cp.Fecha:dd/MM/yyyy}. Se graba el asiento de {cp.Lineas.Count} renglones en {cp.Tc}.")"
+        SecondaryMessage="@string.Join(" ", cp.Avisos)" ConfirmLabel="Grabar" OnConfirm="GrabarAsync" OnCancel="() => _confirmarGrabar = false" />
+}
+@if (_confirmarAnular && _detalle is { } da)
+{
+    <AlfaConfirmDialog Open="true" Title="@($"Anular {da.Tc} {da.Comprobante}")"
+        Message="@($"Se borra el asiento {da.Clave.Texto} por {Money(da.Total)}. Los cheques de terceros que salieron con este movimiento vuelven a la cartera.")"
+        SecondaryMessage="Como en la carga de asientos, no queda contra-asiento: queda registrado en el historial del comprobante y en la auditoría."
+        ConfirmLabel="Anular" OnConfirm="AnularAsync" OnCancel="() => _confirmarAnular = false" />
+}
+@if (_confirmarCancelar)
+{
+    <AlfaConfirmDialog Open="true" Title="Descartar la carga" Message="Se pierden los renglones cargados sin grabar."
+        ConfirmLabel="Descartar" OnConfirm="DescartarAsync" OnCancel="() => _confirmarCancelar = false" />
+}
+
+@code {
+    private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
+    private enum Modo { Lista, Ver, Edicion }
+    private Modo _modo = Modo.Lista;
+
+    private CajaMovimientosContexto? _contexto;
+    private CajaMovimientoBorrador _draft = new();
+    private CajaMovimientoPlan? _plan;
+    private string? _planError;
+    private AppUiMessage? _feedback;
+    private Guid _operacion = Guid.NewGuid();
+    private bool _busy, _disposed, _confirmarGrabar, _confirmarAnular, _confirmarCancelar;
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _calculoCts;
+    private int? _baseInicial;
+    private string _usuarioInicial = "";
+
+    // Lista
+    private CajaMovimientoFiltro _filtro = FiltroInicial();
+    private CajaMovimientoFiltro _filtroAplicado = FiltroInicial();
+    private CajaMovimientoPagina? _lista;
+    private bool _filtrosAbiertos;
+    private CajaMovimientoDetalle? _detalle;
+
+    // Renglón nuevo
+    private CajaMovimientoRenglon _nuevo = new();
+    private string _importe = "", _cantidad = "", _cotizacion = "", _serie = "", _numero = "", _vencimiento = "", _banco = "", _cuit = "", _avisoCheque = "";
+    private int _clearing = 48;
+    private List<CentroEdicion> _centros = [];
+    private Dictionary<string, decimal> _cotizaciones = new();
+    private sealed class CentroEdicion { public string CCosto { get; set; } = ""; public string Porcentaje { get; set; } = ""; }
+
+    // Cartera
+    private bool _carteraAbierta;
+    private IReadOnlyList<CajaChequeCartera>? _cartera;
+    private readonly HashSet<string> _carteraElegidos = new();
+
+    private CajaOperacion Op => _draft.Operacion;
+    private CajaOperacionInfo? Info => _contexto?.Operaciones.FirstOrDefault(o => o.Operacion == Op);
+    private bool EsBanco => CajaMovimientosCalculo.EsDeBanco(Op);
+    private CajaCuenta? Cuenta(string codigo) => _contexto?.Cuentas.FirstOrDefault(c => c.Codigo.Equals((codigo ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+    private CajaCuenta? MedioNuevo => Cuenta(_nuevo.Medio);
+    private bool UsaCartera => MedioNuevo is { } m && CajaMovimientosCalculo.UsaCartera(Op, m);
+    private bool ChequeManual => !UsaCartera && (Op == CajaOperacion.EmisionCheques || (Op == CajaOperacion.IngresoCaja && MedioNuevo?.EsChequesTerceros == true));
+    private string? MonedaNueva => new[] { MedioNuevo, Cuenta(_nuevo.Imputacion) }.FirstOrDefault(c => c?.EnMonedaExtranjera == true)?.Moneda.Trim();
+    private IReadOnlyList<AlfaSelectOption> MediosOpciones => (_contexto?.Cuentas ?? []).Where(c => CajaMovimientosCalculo.MedioValido(Op, c, _contexto!.Chequeras))
+        .Select(c => new AlfaSelectOption(c.Codigo, c.Texto)).ToList();
+    private IReadOnlyList<AlfaSelectOption> BancosCuentaOpciones => (_contexto?.Cuentas ?? []).Where(c => c.EsBancaria)
+        .Select(c => new AlfaSelectOption(c.Codigo, c.Texto)).ToList();
+    private IReadOnlyList<AlfaSelectOption> CajasOpciones => (_contexto?.Cajas ?? [])
+        .Where(c => c.Unidad.Length == 0 || _draft.Unidad.Length == 0 || c.Unidad.TrimStart('0') == _draft.Unidad.TrimStart('0'))
+        .Select(c => new AlfaSelectOption(c.Codigo, $"{c.Codigo} · {c.Descripcion}")).ToList();
+    private IReadOnlyList<CajaChequeCartera> CarteraDisponible => (_cartera ?? [])
+        .Where(ch => !_draft.Renglones.Any(r => r.Cheque is { NroCartera.Length: > 0 } x && x.NroCartera == ch.NroComprobante && x.IdBanco == ch.IdBanco)).ToList();
+
+    private string DescripcionOperacion => Op switch
+    {
+        CajaOperacion.IngresoCaja => "Entra a la caja (efectivo, tarjeta, documento o cheque de terceros, que queda en cartera) contra la imputación.",
+        CajaOperacion.EgresoCaja => "Sale de la caja contra la imputación. Con la cuenta de cheques de terceros se eligen de la cartera.",
+        CajaOperacion.DepositoCheques => "Cheques de la cartera a la cuenta bancaria (imputación).",
+        CajaOperacion.IngresoBanco => "Entra a la cuenta bancaria contra la imputación.",
+        CajaOperacion.EgresoBanco => "Sale de la cuenta bancaria contra la imputación (gastos, débitos, transferencias).",
+        _ => "Cheque propio de una chequera de la cuenta bancaria, contra la imputación."
+    };
+    private static string IconoOperacion(CajaOperacion op) => op switch
+    {
+        CajaOperacion.IngresoCaja => "bi-box-arrow-in-down",
+        CajaOperacion.EgresoCaja => "bi-box-arrow-up",
+        CajaOperacion.DepositoCheques => "bi-bank",
+        CajaOperacion.IngresoBanco => "bi-arrow-down-circle",
+        CajaOperacion.EgresoBanco => "bi-arrow-up-circle",
+        _ => "bi-pen"
+    };
+
+    private string CuentaTexto(string codigo) => Cuenta(codigo)?.Texto ?? codigo;
+    private string NombreCaja(string codigo) => (_contexto?.Cajas ?? []).FirstOrDefault(c => c.Codigo.TrimStart('0') == (codigo ?? "").Trim().TrimStart('0')) is { } c
+        ? $"{c.Codigo} · {c.Descripcion}" : codigo;
+    private string NombreBanco(string id) => (_contexto?.Bancos ?? []).FirstOrDefault(b => b.IdBanco.Equals(id, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? id;
+    private string ChequeTexto(CajaMovimientoRenglon r) => r.Cheque is not { } ch ? ""
+        : $"{(ch.IdBanco.Length > 0 ? NombreBanco(ch.IdBanco) + " · " : "")}{ch.NroComprobante}{(ch.Vencimiento is { } v ? $" · pago {v:dd/MM/yyyy}" : "")}";
+
+    // ---------------------------------------------------------------- Ciclo de vida
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _usuarioInicial = Users.CurrentUser?.UserName ?? "";
+        Sessions.SessionChanged += ContextChanged; Users.StateChanged += ContextChanged;
+        UpdateHeader();
+    }
+    protected override Task OnInitializedAsync() => InicializarAsync();
+    protected override void OnAfterRender(bool firstRender) { if (firstRender) UpdateHeader(); }
+
+    private Task InicializarAsync() => RunAsync(async () =>
+    {
+        var contexto = await Service.GetContextoAsync(_lifetime.Token);
+        if (_disposed) return;
+        _contexto = contexto;
+        if (contexto.Operaciones.All(o => !o.Disponible))
+            _feedback = AppUiMessage.Warning("Falta configuración", "No hay ninguna operación disponible: revisá los comprobantes EQU_CYB_* y sus talonarios contables.");
+        await CargarListaAsync();
+    });
+
+    private static CajaMovimientoFiltro FiltroInicial()
+    {
+        var (desde, hasta) = GestionRangosFecha.Calcular("mes");
+        return new() { Desde = desde, Hasta = hasta };
+    }
+    private static CajaMovimientoFiltro Copiar(CajaMovimientoFiltro f) => new()
+    {
+        Desde = f.Desde, Hasta = f.Hasta, Texto = f.Texto, Caja = f.Caja, Unidad = f.Unidad, Pagina = f.Pagina, TamanoPagina = f.TamanoPagina
+    };
+
+    // ---------------------------------------------------------------- Lista
+
+    private async Task CargarListaAsync()
+    {
+        _filtroAplicado = Copiar(_filtro);
+        _lista = await Service.ListarAsync(Copiar(_filtro), _lifetime.Token);
+    }
+    private Task BuscarAsync() { _filtrosAbiertos = false; _filtro.Pagina = 1; return RunAsync(CargarListaAsync); }
+    private Task PaginarAsync(int delta)
+    {
+        if (_lista is null) return Task.CompletedTask;
+        _filtro = Copiar(_filtroAplicado);
+        _filtro.Pagina = Math.Clamp(_lista.Pagina + delta, 1, _lista.TotalPaginas);
+        return RunAsync(CargarListaAsync);
+    }
+    private Task LimpiarFiltrosAsync() { _filtro = FiltroInicial(); return BuscarAsync(); }
+    private Task QuitarFiltroAsync(string key)
+    {
+        _filtro = Copiar(_filtroAplicado);
+        switch (key)
+        {
+            case "periodo": (_filtro.Desde, _filtro.Hasta) = GestionRangosFecha.Calcular("mes"); break;
+            case "caja": _filtro.Caja = ""; break;
+            case "unidad": _filtro.Unidad = ""; break;
+            case "texto": _filtro.Texto = ""; break;
+        }
+        return BuscarAsync();
+    }
+    private List<(string Key, string Label)> FiltrosActivos()
+    {
+        var f = _filtroAplicado;
+        var chips = new List<(string, string)> { ("periodo", GestionRangosFecha.Etiqueta(f.Desde, f.Hasta)) };
+        if (f.Caja.Length > 0) chips.Add(("caja", $"Caja: {NombreCaja(f.Caja)}"));
+        if (f.Unidad.Length > 0) chips.Add(("unidad", $"Unidad: {f.Unidad}"));
+        if (f.Texto.Length > 0) chips.Add(("texto", $"«{f.Texto}»"));
+        return chips;
+    }
+    private void AlternarFiltros() { _filtrosAbiertos = !_filtrosAbiertos; UpdateHeader(); }
+    private void CerrarFiltros() { _filtrosAbiertos = false; UpdateHeader(); }
+    private void CambiarFiltro(Action cambio) { cambio(); UpdateHeader(); }
+    private Task TeclaBusquedaAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") return BuscarAsync();
+        if (args.Key == "Escape") CerrarFiltros();
+        return Task.CompletedTask;
+    }
+    private Task FilaKeyDown(KeyboardEventArgs e, CajaMovimientoResumen m) => e.Key == "Enter" ? VerAsync(m.Clave) : Task.CompletedTask;
+
+    private RenderFragment RenderBusqueda() => @<div class="smart-search" @onclick:stopPropagation>
+        @{ var chips = FiltrosActivos(); }
+        <div class="smart-search__bar @(_filtrosAbiertos ? "is-open" : string.Empty)">
+            <span class="smart-search__search-icon" aria-hidden="true"><i class="bi bi-search"></i></span>
+            <button type="button" class="smart-search__filter-button @(_filtrosAbiertos || chips.Count > 1 ? "is-active" : string.Empty)"
+                aria-label="Abrir filtros" title="Abrir filtros" aria-expanded="@_filtrosAbiertos" disabled="@_busy" @onclick="AlternarFiltros">
+                <i class="bi bi-funnel-fill" aria-hidden="true"></i>
+            </button>
+            <div class="smart-search__active-filters" aria-label="Filtros activos">
+                @foreach (var chip in chips.Take(2))
+                {
+                    <button type="button" class="smart-search__active-filter" disabled="@_busy" aria-label="@($"Quitar filtro {chip.Label}")"
+                        title="@chip.Label" @onclick="() => QuitarFiltroAsync(chip.Key)">
+                        <span>@chip.Label</span>
+                        <span class="smart-search__active-filter-remove" aria-hidden="true"><i class="bi bi-x"></i></span>
+                    </button>
+                }
+                @if (chips.Count > 2) { <span class="smart-search__more-filters" title="@string.Join(", ", chips.Skip(2).Select(x => x.Label))">+@(chips.Count - 2)</span> }
+            </div>
+            <input type="search" aria-label="Buscar movimiento" placeholder="Número, concepto, cuenta, cheque o importe..." maxlength="50"
+                value="@_filtro.Texto" disabled="@_busy" @oninput="e => _filtro.Texto = e.Value?.ToString() ?? string.Empty" @onkeydown="TeclaBusquedaAsync" />
+            <button type="button" class="smart-search__toggle" aria-label="Mostrar filtros" aria-expanded="@_filtrosAbiertos"
+                disabled="@_busy" @onclick="AlternarFiltros"><i class="bi @(_filtrosAbiertos ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i></button>
+        </div>
+        @if (_filtrosAbiertos && _contexto is not null)
+        {
+            <button type="button" class="module-actionbar__search-backdrop" aria-label="Cerrar filtros" @onclick="CerrarFiltros"></button>
+            <div class="smart-search__panel" @onclick:stopPropagation @onkeydown="TeclaBusquedaAsync" @onkeydown:stopPropagation>
+                <FiltroPeriodo Desde="@_filtro.Desde" Hasta="@_filtro.Hasta" IncluirTodo="true" Disabled="@_busy"
+                               PeriodoChanged="p => CambiarFiltro(() => (_filtro.Desde, _filtro.Hasta) = p)" />
+                <div class="smart-search__column">
+                    <h4><i class="bi bi-cash-stack"></i> Caja</h4>
+                    <AlfaSelect Label="Caja" Value="@_filtro.Caja" ValueChanged="v => CambiarFiltro(() => _filtro.Caja = v ?? string.Empty)"
+                        Options="@_contexto.Cajas.Select(c => new AlfaSelectOption(c.Codigo, $"{c.Codigo} · {c.Descripcion}")).ToList()" Placeholder="Todas" Disabled="@_busy" />
+                    @if (_contexto.Unidades.Count > 1)
+                    {
+                        <AlfaSelect Label="Unidad de negocio" Value="@_filtro.Unidad" ValueChanged="v => CambiarFiltro(() => _filtro.Unidad = v ?? string.Empty)"
+                            Options="@_contexto.Unidades.Select(u => new AlfaSelectOption(u.Codigo, $"{u.Codigo} · {u.Descripcion}")).ToList()" Placeholder="Todas" Disabled="@_busy" />
+                    }
+                </div>
+                <div class="smart-search__actions">
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eraser" Disabled="@_busy" OnClick="_ => LimpiarFiltrosAsync()">Limpiar</AlfaButton>
+                    <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi bi-search" Disabled="@_busy" OnClick="_ => BuscarAsync()">Aplicar</AlfaButton>
+                </div>
+            </div>
+        }
+    </div>;
+
+    // ---------------------------------------------------------------- Asiento (ver y vista previa)
+
+    private RenderFragment RenderAsiento(IReadOnlyList<CajaAsientoLinea> lineas, string titulo) => @<section class="cajamov-asiento" aria-label="@titulo">
+        <h3>@titulo</h3>
+        <div class="cajamov-scroll">
+            <table class="cajamov-table">
+                <thead><tr><th class="col-n">#</th><th>Cuenta</th><th>Concepto</th><th>Cheque / banco</th><th class="num col-imp">Debe</th><th class="num col-imp">Haber</th></tr></thead>
+                <tbody>
+                    @for (var i = 0; i < lineas.Count; i++)
+                    {
+                        var l = lineas[i];
+                        <tr>
+                            <td class="col-n">@(i + 1)</td>
+                            <td>@l.Cuenta · @l.CuentaNombre@if (l.Centros.Count > 0) { <div class="cajamov-muted">CC: @string.Join(" · ", l.Centros.Select(c => $"{c.CCosto} {c.Porcentaje:0.##} %"))</div> }</td>
+                            <td>@l.Detalle</td>
+                            <td>
+                                @if (l.NroCheque.Length > 0) { <span>@(l.Banco.Length > 0 ? l.Banco : l.IdBanco) · @l.NroCheque@(l.Vencimiento is { } v ? $" · pago {v:dd/MM/yyyy}" : "")@(l.ChPropio ? " · propio" : "")</span> }
+                                else if (l.IdBanco.Length > 0) { <span>@(l.Banco.Length > 0 ? l.Banco : l.IdBanco)</span> }
+                                @if (l.Moneda is not ("" or "1")) { <div class="cajamov-muted">Moneda @l.Moneda · cotización @Num(l.Cotizacion)</div> }
+                            </td>
+                            <td class="num">@(l.Dh == "D" ? Money(l.Importe) : "")</td>
+                            <td class="num">@(l.Dh == "H" ? Money(l.Importe) : "")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="4">Totales</td><td class="num">@Money(lineas.Where(l => l.Dh == "D").Sum(l => l.Importe))</td><td class="num">@Money(lineas.Where(l => l.Dh == "H").Sum(l => l.Importe))</td></tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>;
+
+    // ---------------------------------------------------------------- Renglón nuevo
+
+    private RenderFragment RenderNuevoRenglon() => @<section class="cajamov-nuevo" aria-label="Agregar renglón" @onkeydown="NuevoKeyDown">
+        <h3>Agregar renglón</h3>
+        <div class="cajamov-nuevo__grid">
+            <AlfaSelect Label="@(EsBanco ? "Cuenta bancaria" : "Medio")" Value="@_nuevo.Medio" ValueChanged="MedioChanged" Options="@MediosOpciones"
+                Placeholder="@(EsBanco ? "Elegí la cuenta" : "Elegí el medio")" Disabled="@(_busy || Info is not { Disponible: true })" />
+            @if (Op == CajaOperacion.DepositoCheques)
+            {
+                <AlfaSelect Label="Cuenta bancaria (imputación)" Value="@_nuevo.Imputacion" ValueChanged="ImputacionChanged" Options="@BancosCuentaOpciones" Placeholder="Elegí el banco" Disabled="@_busy" />
+            }
+            else
+            {
+                <AsientoCuentaLookup Label="Imputación" Cuenta="@_nuevo.Imputacion" CuentaChanged="ImputacionChanged" Cuentas="@_contexto!.Imputaciones" Disabled="@_busy" />
+            }
+            @if (UsaCartera)
+            {
+                <div class="cajamov-nuevo__cartera">
+                    <AlfaButton Icon="bi bi-wallet2" Disabled="@(_busy || _nuevo.Imputacion.Length == 0)" OnClick="_ => AbrirCarteraAsync()">Elegir cheques de la cartera</AlfaButton>
+                    @if (_nuevo.Imputacion.Length == 0) { <small class="cajamov-muted">Primero elegí la imputación.</small> }
+                </div>
+            }
+            else
+            {
+                @if (ChequeManual)
+                {
+                    @if (Op == CajaOperacion.IngresoCaja)
+                    {
+                        <AlfaSelect Label="Banco del cheque" Value="@_banco" ValueChanged="v => _banco = v ?? string.Empty" Disabled="@_busy"
+                            Options="@_contexto!.Bancos.Select(b => new AlfaSelectOption(b.IdBanco, $"{b.IdBanco} · {b.Descripcion}")).ToList()" Placeholder="Elegí el banco" />
+                    }
+                    <AlfaInput Label="Serie" Value="@_serie" ValueChanged="SerieChanged" MaxLength="1" Disabled="@_busy" Class="cajamov-corto" />
+                    <AlfaInput Label="Número" Value="@_numero" ValueChanged="v => _numero = v ?? string.Empty" MaxLength="20" Disabled="@_busy" HelpText="@(_avisoCheque.Length > 0 ? _avisoCheque : null)" />
+                    <AlfaInput Type="date" Label="Fecha de pago" Value="@_vencimiento" ValueChanged="v => _vencimiento = v ?? string.Empty" Disabled="@_busy" />
+                    <AlfaSelect Label="Clearing" Value="@_clearing.ToString(CultureInfo.InvariantCulture)" ValueChanged="v => _clearing = int.TryParse(v, out var c) ? c : 48"
+                        Options="@CajaMovimientosCalculo.Clearings.Select(c => new AlfaSelectOption(c.ToString(CultureInfo.InvariantCulture), $"{c} hs")).ToList()" Disabled="@_busy" Class="cajamov-corto" />
+                    @if (Op == CajaOperacion.IngresoCaja)
+                    {
+                        <AlfaInput Label="CUIT del librador" Value="@_cuit" ValueChanged="v => _cuit = v ?? string.Empty" MaxLength="13" Placeholder="Opcional" Disabled="@_busy" />
+                    }
+                }
+                @if (MonedaNueva is { } mon)
+                {
+                    <AlfaInput Label="@($"Cantidad (moneda {mon})")" Value="@_cantidad" ValueChanged="v => _cantidad = v ?? string.Empty" Disabled="@_busy" />
+                    <AlfaInput Label="Cotización" Value="@_cotizacion" ValueChanged="v => _cotizacion = v ?? string.Empty" Disabled="@_busy"
+                        HelpText="@(ParseNumero(_cantidad) is { } q && ParseNumero(_cotizacion) is { } k ? $"= {Money(CajaMovimientosCalculo.Pesos(q, k))}" : null)" />
+                }
+                else
+                {
+                    <AlfaInput Id="cm-importe" Label="Importe" Value="@_importe" ValueChanged="v => _importe = v ?? string.Empty" Disabled="@_busy" Class="cajamov-importe" />
+                }
+            }
+            <AlfaInput Label="Concepto del renglón" Value="@_nuevo.Concepto" ValueChanged="v => _nuevo.Concepto = v ?? string.Empty" MaxLength="198" Placeholder="Opcional" Disabled="@_busy" Class="cajamov-fields__concepto" />
+        </div>
+        @if ((_contexto?.Centros.Count ?? 0) > 0 && _nuevo.Imputacion.Length > 0)
+        {
+            <div class="cajamov-centros">
+                <span class="cajamov-muted">Centros de costo de la imputación@(_centros.Count == 0 ? " (opcional)" : ":")</span>
+                @foreach (var c in _centros)
+                {
+                    <div class="cajamov-centro">
+                        <AlfaSelect Value="@c.CCosto" ValueChanged="v => c.CCosto = v ?? string.Empty" Disabled="@_busy"
+                            Options="@_contexto!.Centros.Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList()" Placeholder="Centro" />
+                        <AlfaInput Value="@c.Porcentaje" ValueChanged="v => c.Porcentaje = v ?? string.Empty" Placeholder="%" Disabled="@_busy" Class="cajamov-corto" />
+                        <AlfaIconButton Icon="bi-x" Label="Quitar centro" Size="AlfaSize.Sm" Disabled="@_busy" OnClick="() => _centros.Remove(c)" />
+                    </div>
+                }
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus" Disabled="@_busy"
+                    OnClick="_ => AgregarCentro()">Centro de costo</AlfaButton>
+            </div>
+        }
+        @if (!UsaCartera)
+        {
+            <div class="cajamov-nuevo__acciones">
+                <AlfaButton Icon="bi bi-plus-circle" Disabled="@(_busy || Info is not { Disponible: true })" OnClick="_ => AgregarRenglonAsync()">Agregar renglón</AlfaButton>
+                <small class="cajamov-muted">Enter agrega el renglón.</small>
+            </div>
+        }
+    </section>;
+
+    private void AgregarCentro() =>
+        _centros.Add(new CentroEdicion { Porcentaje = Num(Math.Max(0m, 100m - _centros.Sum(x => ParseNumero(x.Porcentaje) ?? 0m))) });
+
+    private Task NuevoKeyDown(KeyboardEventArgs e) => e.Key == "Enter" && !UsaCartera && !_carteraAbierta ? AgregarRenglonAsync() : Task.CompletedTask;
+
+    private void MedioChanged(string? value)
+    {
+        _nuevo.Medio = value ?? "";
+        _feedback = null;
+        if (Op == CajaOperacion.EmisionCheques && _nuevo.Medio.Length > 0) _ = ProponerChequeAsync();
+        _ = CargarCotizacionSiHaceFaltaAsync();
+    }
+    private void ImputacionChanged(string? value)
+    {
+        _nuevo.Imputacion = value ?? "";
+        // Distribución de centros de costo de la cuenta (MA_CUENTASCCOSTO / CC_DIST) como punto de partida.
+        _centros = _contexto is null ? [] : AsientosService.CentrosSugeridos(_nuevo.Imputacion, _contexto.CentrosPorCuenta, _contexto.Centros)
+            .Select(c => new CentroEdicion { CCosto = c.CCosto, Porcentaje = Num(c.Porcentaje) }).ToList();
+        _ = CargarCotizacionSiHaceFaltaAsync();
+    }
+    private void SerieChanged(string? value)
+    {
+        _serie = (value ?? "").Trim().ToUpperInvariant();
+        if (Op == CajaOperacion.EmisionCheques) _ = ProponerChequeAsync();
+    }
+
+    private async Task ProponerChequeAsync()
+    {
+        try
+        {
+            var p = await Service.ProximoChequeAsync(_nuevo.Medio, _serie, _lifetime.Token);
+            _serie = p.Serie; _numero = p.Numero; _avisoCheque = p.Aviso;
+            if (_vencimiento.Length == 0) _vencimiento = _draft.Fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _avisoCheque = Mensaje(ex); }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CargarCotizacionSiHaceFaltaAsync()
+    {
+        if (MonedaNueva is not { } m || _cotizacion.Length > 0) return;
+        try
+        {
+            if (_cotizaciones.Count == 0) _cotizaciones = new(await Service.CotizacionesAsync(_draft.Fecha, _lifetime.Token));
+            if (_cotizaciones.TryGetValue(m.TrimStart('0'), out var k) || _cotizaciones.TryGetValue(m, out k)) _cotizacion = Num(k);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private List<AsientoCentro>? CentrosNuevos(out string? error)
+    {
+        error = null;
+        var lista = new List<AsientoCentro>();
+        foreach (var c in _centros.Where(c => c.CCosto.Length > 0 || c.Porcentaje.Trim().Length > 0))
+        {
+            if (c.CCosto.Length == 0 || ParseNumero(c.Porcentaje) is not { } p || p <= 0) { error = "Completá el centro de costo y su porcentaje (o quitalo)."; return null; }
+            lista.Add(new AsientoCentro { CCosto = c.CCosto, Porcentaje = p, Descripcion = _contexto?.Centros.FirstOrDefault(x => x.Codigo == c.CCosto)?.Descripcion ?? "" });
+        }
+        if (lista.Count > 0 && Math.Abs(lista.Sum(x => x.Porcentaje) - 100m) > 0.01m) { error = $"Los centros de costo tienen que sumar 100 % (suman {lista.Sum(x => x.Porcentaje):0.##} %)."; return null; }
+        return lista;
+    }
+
+    private Task AgregarRenglonAsync()
+    {
+        if (_busy || Info is not { Disponible: true } || UsaCartera) return Task.CompletedTask;
+        string? error = null;
+        var medio = MedioNuevo;
+        var centros = CentrosNuevos(out var errorCentros);
+        decimal importe = 0, cantidad = 0, cotizacion = 0;
+        if (medio is null) error = EsBanco ? "Elegí la cuenta bancaria." : "Elegí el medio de pago.";
+        else if (_nuevo.Imputacion.Length == 0) error = "Elegí la imputación.";
+        else if (errorCentros is not null) error = errorCentros;
+        else if (MonedaNueva is not null)
+        {
+            if (ParseNumero(_cantidad) is not { } q || q <= 0 || ParseNumero(_cotizacion) is not { } k || k <= 0) error = "Cargá la cantidad y la cotización.";
+            else { cantidad = q; cotizacion = k; importe = CajaMovimientosCalculo.Pesos(q, k); }
+        }
+        else if (ParseNumero(_importe) is not { } imp || imp <= 0) error = "Cargá el importe.";
+        else importe = imp;
+        CajaCheque? cheque = null;
+        if (error is null && ChequeManual)
+        {
+            var venc = DateTime.TryParseExact(_vencimiento, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f.Date : (DateTime?)null;
+            if (Op == CajaOperacion.IngresoCaja && _banco.Length == 0) error = "Elegí el banco del cheque.";
+            else if (_serie.Trim().Length != 1) error = "La serie del cheque es una letra.";
+            else if (_numero.Trim().Length == 0 || !_numero.Trim().All(char.IsDigit)) error = "Cargá el número del cheque.";
+            else if (venc is null) error = "Cargá la fecha de pago del cheque.";
+            else cheque = new CajaCheque { IdBanco = _banco, Serie = _serie.Trim().ToUpperInvariant(), Numero = _numero.Trim(), Vencimiento = venc, Clearing = _clearing, Cuit = _cuit };
+        }
+        if (error is not null) { _feedback = AppUiMessage.Warning("Falta un dato", error); return Task.CompletedTask; }
+        Cambiar(() => _draft.Renglones.Add(new CajaMovimientoRenglon
+        {
+            Medio = medio!.Codigo, Imputacion = _nuevo.Imputacion, Importe = importe, Cantidad = cantidad, Cotizacion = cotizacion, Cheque = cheque,
+            Concepto = _nuevo.Concepto.Trim(), Centros = centros ?? []
+        }));
+        // Queda el medio, la imputación y los centros (como el legacy, que repite la imputación); se limpian importe, cheque y concepto.
+        _importe = ""; _cantidad = ""; _nuevo.Concepto = ""; _cuit = "";
+        if (Op == CajaOperacion.EmisionCheques && long.TryParse(_numero, out var n)) _numero = (n + 1).ToString(CultureInfo.InvariantCulture);
+        else _numero = "";
+        return Task.CompletedTask;
+    }
+
+    // ---- Cartera ----
+    private async Task AbrirCarteraAsync()
+    {
+        if (MedioNuevo is not { } medio) return;
+        _cartera = null; _carteraElegidos.Clear(); _carteraAbierta = true;
+        StateHasChanged();
+        try { _cartera = await Service.CarteraAsync(medio.Codigo, _draft.Unidad, _lifetime.Token); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _carteraAbierta = false; _feedback = AppUiMessage.Error("No se pudo leer la cartera", Mensaje(ex));
+        }
+    }
+    private void AlternarCheque(CajaChequeCartera ch)
+    {
+        if (!_carteraElegidos.Remove(ch.Clave)) _carteraElegidos.Add(ch.Clave);
+    }
+    private void AgregarChequesCartera()
+    {
+        var centros = CentrosNuevos(out var errorCentros);
+        if (errorCentros is not null) { _feedback = AppUiMessage.Warning("Centros de costo", errorCentros); _carteraAbierta = false; return; }
+        var elegidos = CarteraDisponible.Where(x => _carteraElegidos.Contains(x.Clave)).ToList();
+        Cambiar(() =>
+        {
+            foreach (var ch in elegidos)
+                _draft.Renglones.Add(new CajaMovimientoRenglon
+                {
+                    Medio = ch.Cuenta, Imputacion = _nuevo.Imputacion, Importe = ch.Importe, Concepto = _nuevo.Concepto.Trim(),
+                    Centros = (centros ?? []).Select(c => new AsientoCentro { CCosto = c.CCosto, Porcentaje = c.Porcentaje, Descripcion = c.Descripcion }).ToList(),
+                    Cheque = new CajaCheque { IdBanco = ch.IdBanco, NroCartera = ch.NroComprobante, ImporteCartera = ch.Importe, Vencimiento = ch.Vencimiento, Clearing = ch.Clearing }
+                });
+        });
+        _carteraAbierta = false; _carteraElegidos.Clear(); _nuevo.Concepto = "";
+    }
+
+    // ---------------------------------------------------------------- Ver / nuevo / cancelar
+
+    private Task VerAsync(AsientoClave clave) => RunAsync(async () =>
+    {
+        _detalle = await Service.VerAsync(clave, _lifetime.Token);
+        _modo = Modo.Ver; _operacion = Guid.NewGuid();
+    });
+
+    private Task NuevoAsync()
+    {
+        if (_busy || _contexto is null) return Task.CompletedTask;
+        var c = _contexto;
+        var op = c.Operaciones.FirstOrDefault(o => o.Disponible && o.Operacion == _draft.Operacion) ?? c.Operaciones.FirstOrDefault(o => o.Disponible);
+        var fecha = _modo == Modo.Edicion ? _draft.Fecha : DateTime.Today;
+        _draft = new CajaMovimientoBorrador
+        {
+            Operacion = op?.Operacion ?? CajaOperacion.IngresoCaja, Fecha = fecha, Unidad = c.Unidad, Caja = c.Caja,
+            Detalle = CajaMovimientosCalculo.ConceptoLegacy(op?.Operacion ?? CajaOperacion.IngresoCaja)
+        };
+        LimpiarNuevo();
+        _plan = null; _planError = null; _detalle = null; _feedback = null; _operacion = Guid.NewGuid(); _cotizaciones.Clear();
+        _modo = Modo.Edicion;
+        UpdateHeader();
+        return Task.CompletedTask;
+    }
+    private void LimpiarNuevo()
+    {
+        _nuevo = new();
+        _importe = _cantidad = _cotizacion = _serie = _numero = _vencimiento = _banco = _cuit = _avisoCheque = "";
+        _clearing = 48; _centros = [];
+        if (MediosOpciones.Count == 1) _nuevo.Medio = MediosOpciones[0].Value;
+    }
+    private void OperacionChanged(CajaOperacion op)
+    {
+        if (_busy || _draft.Renglones.Count > 0 || op == _draft.Operacion) return;
+        var conceptoPorDefecto = _draft.Detalle.Trim().Length == 0 || CajaMovimientosCalculo.Operaciones.Any(o => CajaMovimientosCalculo.ConceptoLegacy(o) == _draft.Detalle.Trim());
+        _draft.Operacion = op;
+        if (conceptoPorDefecto) _draft.Detalle = CajaMovimientosCalculo.ConceptoLegacy(op);
+        LimpiarNuevo();
+        if (Op == CajaOperacion.EmisionCheques && _nuevo.Medio.Length > 0) _ = ProponerChequeAsync();
+        _plan = null; _planError = null; _feedback = null;
+        UpdateHeader();
+    }
+    private Task CancelarAsync()
+    {
+        if (_busy) return Task.CompletedTask;
+        if (_draft.Renglones.Count > 0) { _confirmarCancelar = true; StateHasChanged(); return Task.CompletedTask; }
+        return DescartarAsync();
+    }
+    private Task DescartarAsync()
+    {
+        _confirmarCancelar = false; _calculoCts?.Cancel();
+        return VolverAListaAsync();
+    }
+    private Task VolverAListaAsync()
+    {
+        _modo = Modo.Lista; _detalle = null; _plan = null; _planError = null; _draft = new();
+        return RunAsync(CargarListaAsync);
+    }
+
+    // ---------------------------------------------------------------- Cambios y cálculo
+
+    private void Cambiar(Action change)
+    {
+        if (_busy || _modo != Modo.Edicion) return;
+        change(); _plan = null; _planError = null; _feedback = null; UpdateHeader();
+        _ = RecalcularAsync();
+    }
+    private void FechaChanged(string? value)
+    {
+        if (DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f))
+            Cambiar(() => { _draft.Fecha = f.Date; _cotizaciones.Clear(); });
+    }
+    private void UnidadChanged(string? value) => Cambiar(() =>
+    {
+        _draft.Unidad = value ?? "";
+        if (CajasOpciones.All(o => o.Value != _draft.Caja)) _draft.Caja = CajasOpciones.FirstOrDefault()?.Value ?? "";
+    });
+
+    // Asiento que se va a grabar, mientras se carga (al grabar se vuelve a validar todo).
+    private async Task RecalcularAsync()
+    {
+        _calculoCts?.Cancel();
+        if (_contexto is null || _disposed || _modo != Modo.Edicion || _draft.Renglones.Count == 0) return;
+        var cts = _calculoCts = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(350, cts.Token);
+            var plan = await Service.CalcularAsync(Copia(_draft), cts.Token);
+            if (cts.IsCancellationRequested || _disposed) return;
+            _plan = plan; _planError = null;
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested || _disposed) return;
+            _plan = null; _planError = Mensaje(ex);
+        }
+        UpdateHeader();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ---------------------------------------------------------------- Grabar / anular
+
+    private Task CalcularParaGrabarAsync() => RunAsync(async () =>
+    {
+        _calculoCts?.Cancel();
+        _plan = await Service.CalcularAsync(Copia(_draft), _lifetime.Token);
+        _planError = null;
+        _confirmarGrabar = true;
+    });
+    private Task GrabarAsync()
+    {
+        _confirmarGrabar = false;
+        CajaMovimientoResultado? r = null;
+        return RunAsync(async () =>
+        {
+            r = await Service.GrabarAsync(Copia(_draft), _operacion, _lifetime.Token);
+            _operacion = Guid.NewGuid();
+            _modo = Modo.Lista; _plan = null; _planError = null; _draft = new();
+            await CargarListaAsync();
+        }, () => r is { } x ? AppUiMessage.Success("Movimiento grabado", $"{x.Tc} {x.Comprobante} · asiento {x.Asiento} · {Money(x.Total)}.") : null);
+    }
+    private Task AnularAsync()
+    {
+        _confirmarAnular = false;
+        CajaMovimientoResultado? r = null;
+        var d = _detalle;
+        if (d is null) return Task.CompletedTask;
+        return RunAsync(async () =>
+        {
+            r = await Service.AnularAsync(d.Clave, d.Huella, _operacion, _lifetime.Token);
+            _operacion = Guid.NewGuid();
+            _modo = Modo.Lista; _detalle = null;
+            await CargarListaAsync();
+        }, () => r is { } x ? AppUiMessage.Success("Movimiento anulado", $"{x.Tc} {x.Comprobante} · se borró el asiento {x.Asiento}.") : null);
+    }
+
+    // ---------------------------------------------------------------- Infraestructura
+
+    private async Task RunAsync(Func<Task> action, Func<AppUiMessage?>? exito = null)
+    {
+        if (_busy || _disposed) return;
+        _busy = true; _feedback = null; UpdateHeader(); await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await UiOps.RunAsync(action, "Movimientos de caja y bancos", _lifetime.Token);
+            if (!_disposed) _feedback = result.Success ? exito?.Invoke() : result.Feedback;
+        }
+        finally { _busy = false; if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); } }
+    }
+
+    private void ContextChanged()
+    {
+        if (_disposed) return;
+        var baseActual = Sessions.GetActiveSession()?.BaseId;
+        var usuarioActual = Users.CurrentUser?.UserName ?? "";
+        if (baseActual == _baseInicial && string.Equals(usuarioActual, _usuarioInicial, StringComparison.OrdinalIgnoreCase)) return;
+        _baseInicial = baseActual; _usuarioInicial = usuarioActual;
+        _ = InvokeAsync(() =>
+        {
+            _contexto = null; _draft = new(); _plan = null; _lista = null; _detalle = null; _modo = Modo.Lista;
+            _carteraAbierta = false; _confirmarGrabar = false; _confirmarAnular = false; _confirmarCancelar = false;
+            _feedback = AppUiMessage.Warning("Cambió la sesión", "Volvé a cargar el módulo.");
+            UpdateHeader(); StateHasChanged();
+        });
+    }
+
+    private static CajaMovimientoBorrador Copia(CajaMovimientoBorrador b) => JsonSerializer.Deserialize<CajaMovimientoBorrador>(JsonSerializer.Serialize(b))!;
+    private static string Mensaje(Exception ex) => ex is AppUserFacingException u ? $"{u.UserMessage} Código: {u.ErrorCode}" : ex is InvalidOperationException ? ex.Message : "Volvé a intentar.";
+    private static decimal? ParseNumero(string? value)
+    {
+        var texto = (value ?? "").Trim().Replace("$", "").Replace(" ", "");
+        if (texto.Length == 0) return null;
+        if (texto.Contains(',') && texto.Contains('.')) texto = texto.Replace(".", "");
+        texto = texto.Replace(',', '.');
+        return decimal.TryParse(texto, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n : null;
+    }
+    private static string Money(decimal x) => x.ToString("N2", Ar);
+    private static string Num(decimal x) => x.ToString("0.######", Ar);
+
+    // ---------------------------------------------------------------- Header (Context Toolbar)
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        var lista = _modo == Modo.Lista;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "caja-bancos",
+            Title = _modo switch
+            {
+                Modo.Lista => "Movimientos de caja y bancos",
+                Modo.Ver => _detalle is { } d ? $"{d.Tc} {d.Comprobante}" : "Movimiento",
+                _ => $"Nuevo movimiento · {Info?.Nombre ?? ""}"
+            },
+            Breadcrumb = ["Caja y Bancos", "Movimientos"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildCajaBancos(RouteContext, Nav, "movimientos"),
+            State = _busy ? PageHeaderState.Loading : _modo switch
+            {
+                Modo.Lista => PageHeaderState.List,
+                Modo.Ver => PageHeaderState.Detail,
+                _ => PageHeaderState.Creating
+            },
+            Search = lista && _contexto is not null ? new() : null,
+            SearchContent = lista && _contexto is not null ? RenderBusqueda() : null,
+            Pagination = lista && _lista is { } p ? new()
+            {
+                PageLabel = $"{p.Pagina} / {p.TotalPaginas}", Label = $"{p.Total} movimientos",
+                HasPrevious = p.Pagina > 1, HasNext = p.Pagina < p.TotalPaginas, Disabled = _busy,
+                OnPrevious = () => PaginarAsync(-1), OnNext = () => PaginarAsync(1)
+            } : null,
+            Actions = Acciones()
+        });
+    }
+    private List<PageHeaderAction> Acciones()
+    {
+        var acciones = new List<PageHeaderAction>();
+        if (_contexto is null)
+        {
+            acciones.Add(new() { Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Disabled = _busy, OnClick = InicializarAsync });
+            return acciones;
+        }
+        switch (_modo)
+        {
+            case Modo.Lista:
+                acciones.Add(new() { Key = "nuevo", Label = "Nuevo movimiento", Icon = "bi-plus-circle", Style = PageHeaderActionStyle.Primary,
+                    Priority = PageHeaderActionPriority.Essential, Disabled = _busy || _contexto.Operaciones.All(o => !o.Disponible), OnClick = NuevoAsync });
+                acciones.Add(new() { Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost,
+                    Disabled = _busy, OnClick = () => RunAsync(CargarListaAsync) });
+                break;
+            case Modo.Ver:
+                acciones.Add(new() { Key = "volver", Label = "Volver", Icon = "bi-arrow-left", Style = PageHeaderActionStyle.Primary,
+                    Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = VolverAListaAsync });
+                acciones.Add(new() { Key = "nuevo", Label = "Nuevo movimiento", Icon = "bi-plus-circle", Style = PageHeaderActionStyle.Ghost,
+                    Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = NuevoAsync });
+                acciones.Add(new() { Key = "anular", Label = "Anular", Icon = "bi-x-circle", Style = PageHeaderActionStyle.Danger, Priority = PageHeaderActionPriority.Overflow,
+                    Disabled = _busy || _detalle is not { Anulable: true }, Title = _detalle?.MotivoNoAnulable ?? "",
+                    OnClick = () => { _confirmarAnular = true; return InvokeAsync(StateHasChanged); } });
+                break;
+            default:
+                acciones.Add(new() { Key = "grabar", Label = _busy ? "Grabando..." : "Grabar", Icon = "bi-floppy", Style = PageHeaderActionStyle.Primary,
+                    Priority = PageHeaderActionPriority.Essential, Busy = _busy, Disabled = _busy || _draft.Renglones.Count == 0, OnClick = CalcularParaGrabarAsync });
+                acciones.Add(new() { Key = "cancelar", Label = "Cancelar", Icon = "bi-x-circle", Style = PageHeaderActionStyle.Ghost,
+                    Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CancelarAsync });
+                break;
+        }
+        return acciones;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged; Users.StateChanged -= ContextChanged;
+        _calculoCts?.Cancel();
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}

@@ -971,6 +971,30 @@ Criterio aplicado:
 - Datos que usa: `IGestionDashboardService`
 - Observaciones: usa `V_MV_STOCK` como fuente principal de movimientos, coherente con la regla documental del proyecto.
 
+### CajaMovimientos
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/CajaMovimientos.razor`
+- Propósito: movimientos de caja y bancos (port de CyB.exe, legacy D7501): ingreso/egreso de caja, depósito de cheques, ingreso/egreso de banco y emisión de cheques, con vista previa del asiento.
+- Datos que usa: `ICajaMovimientosService`, `AsientoCuentaLookup`, `FiltroPeriodo`.
+- Observaciones: menú web `D75-MOVCAJA`, pestaña «Movimientos» de Caja y Bancos. Esquema AlfaDesign Lista → Ver → Edición (Smart Search y paginador en el header, Grabar/Cancelar fijos). Cheques de la cartera por diálogo de selección; sin modificar (anular y volver a cargar). Manual: sección «Movimientos de caja y bancos» de `src/AlfaCore/Docs/manual_cierre_caja.md`.
+
+### CajaMovimientosService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CajaMovimientosService.cs`
+- Propósito: valida, calcula, graba, lista y anula los asientos de caja y bancos en `MV_ASIENTOS` como el legacy (dos renglones por renglón cargado, sin cabecera), con TC de `EQU_CYB_*`, numeración de `V_TA_CPTE` + `V_MV_CTROL_CPTE` y número de asiento por subdiario.
+- Datos que usa: `MV_ASIENTOS`, `MV_ASIENTOSCCOSTO`, `V_TA_CPTE`, `V_MV_CTROL_CPTE`, `V_MV_CPTEACCIONES`, `MA_CUENTAS`, `MA_CUENTAS_USUARIOS`, `V_ChequesEnCartera`, `V_ChequesFirmados`, `V_TA_CTRL_CHEQUERAS`, `V_Ta_Cajas`, `V_MV_CierreCaja`, `VT_CUENTAS_CONC`, `TA_CONFIGURACION`, `ALFACORE_CAJA_MOV_OPERACION`.
+- Observaciones: reutiliza los controles de fecha, talonarios, centros y cheques de `AsientosService`; además rechaza caja cerrada y período conciliado. Grabar y anular son idempotentes por `Operacion`. ChPropio solo en la emisión. Anular borra el asiento (bloqueado si un cheque ya salió de la cartera, está conciliado o lo generó otro proceso).
+
+### CajaMovimientosCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CajaMovimientosCalculo.cs`
+- Propósito: reglas puras de cada operación: medios válidos, uso de cartera, renglones D/H con datos de cheque y banco, pesos de moneda extranjera y próximo cheque de la chequera.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/CajaMovimientosTests.cs` contra el formato real de CyB.exe.
+
 ### StockMovimientos
 
 - Tipo: Page
