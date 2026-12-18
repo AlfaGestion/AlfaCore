@@ -81,6 +81,7 @@ public sealed partial class ConversacionesService(
     private static readonly ConcurrentDictionary<string, byte> DurableAttachmentColumnsEnsured = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> DurableAttachmentColumnsLocks = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan InboxMaintenanceInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ConversationMaintenanceInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan InboxDuplicateMaintenanceInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan ReadBaselineMaintenanceInterval = TimeSpan.FromMinutes(15);
     private static readonly string[] DebtSourceCandidates =
@@ -2115,7 +2116,7 @@ public sealed partial class ConversacionesService(
     }
 
     public Task<IReadOnlyList<ConversacionMensajeDto>> GetMessagesAsync(long conversationId, CancellationToken ct = default)
-        => ExecuteLoggedAsync("Conversaciones", "GetMessages", async token =>
+        => ExecuteLoggedAsync("Conversaciones", "GetMessages", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             await conversacionesAuthorizationService.EnsureCanAttendConversationAsync(conversationId, token);
             var sql = $"""
@@ -2203,7 +2204,7 @@ public sealed partial class ConversacionesService(
             }
 
             return (IReadOnlyList<ConversacionMensajeDto>)items;
-        }, "No se pudieron cargar los mensajes.", ct);
+        }, loggedToken), "No se pudieron cargar los mensajes.", ct);
 
     public Task<ConversacionMensajesPaginaDto> GetMessagesPageAsync(
         long conversationId,
@@ -2211,10 +2212,13 @@ public sealed partial class ConversacionesService(
         DateTime? beforeDate = null,
         long? beforeMessageId = null,
         CancellationToken ct = default)
-        => ExecuteLoggedAsync("Conversaciones", "GetMessagesPage", async token =>
+        => ExecuteLoggedAsync("Conversaciones", "GetMessagesPage", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             await conversacionesAuthorizationService.EnsureCanAttendConversationAsync(conversationId, token);
-            await AutoCloseExpiredOpenWhatsAppConversationsAsync(conversationId, token);
+            // La charla abierta se refresca cada 3 s: el cierre de las vencidas (una escritura) se hace a lo sumo una vez
+            // por minuto por charla, no en cada refresco (sumaba escrituras que chocaban con los webhooks, 2026-12-18).
+            if (ShouldRunMaintenance($"AutoCloseExpiredOpenWhatsApp:{conversationId}", ConversationMaintenanceInterval))
+                await AutoCloseExpiredOpenWhatsAppConversationsAsync(conversationId, token);
 
             var pageSize = Math.Max(1, Math.Min(200, take));
             var hasCursor = beforeDate.HasValue && beforeMessageId.HasValue;
@@ -2398,7 +2402,7 @@ public sealed partial class ConversacionesService(
                 TotalMessages = totalMessages,
                 HasMoreBefore = hasMoreBefore
             };
-        }, "No se pudieron cargar los mensajes.", ct);
+        }, loggedToken), "No se pudieron cargar los mensajes.", ct);
 
     public Task<IReadOnlyList<ConversacionClienteCandidateDto>> SearchClientesParaRelacionarAsync(string texto, CancellationToken ct = default)
         => ExecuteLoggedAsync<IReadOnlyList<ConversacionClienteCandidateDto>>("Conversaciones", "SearchClientesParaRelacionar", async token =>
@@ -6291,7 +6295,7 @@ public sealed partial class ConversacionesService(
         long idConversacion,
         IReadOnlyCollection<long>? messageIds,
         CancellationToken ct)
-        => ExecuteLoggedAsync("Conversaciones", "GetConversationAttachments", async token =>
+        => ExecuteLoggedAsync("Conversaciones", "GetConversationAttachments", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             var filteredMessageIds = messageIds?
                 .Where(x => x > 0)
@@ -6421,7 +6425,7 @@ public sealed partial class ConversacionesService(
                 await UpdateAttachmentLocalPathAsync(update.IdAdjunto, update.RutaLocal, ConnectionString, token);
 
             return (IReadOnlyList<ConversacionAdjuntoDto>)items;
-        }, "No se pudieron cargar los adjuntos.", ct);
+        }, loggedToken), "No se pudieron cargar los adjuntos.", ct);
 
     public Task<ConversacionAdjuntosRecoveryResultDto> RecoverConversationAttachmentsAsync(long idConversacion, CancellationToken ct = default)
         => ExecuteLoggedAsync("Conversaciones", "RecoverConversationAttachments", async token =>

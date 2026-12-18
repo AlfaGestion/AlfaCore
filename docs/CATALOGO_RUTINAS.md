@@ -41,7 +41,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Common/SqlInterbloqueo.cs`
 - Propósito: reintenta una operación cuando SQL Server la cancela por interbloqueo (error 1205), con espera creciente (3 intentos por defecto).
 - Datos que usa: ninguno (envuelve el delegado que recibe).
-- Observaciones: solo para lecturas u operaciones repetibles sin efectos duplicados. La usa la bandeja de Conversaciones (`ConversacionesService.GetInboxPagedAsync`), que fallaba unas 60-70 veces por día en producción.
+- Observaciones: solo para lecturas u operaciones repetibles sin efectos duplicados. La usan la bandeja de Conversaciones (`ConversacionesService.GetInboxPagedAsync`), que fallaba unas 60-70 veces por día en producción, y la lectura de la charla abierta (`GetMessagesPageAsync`, `GetMessagesAsync` y adjuntos), que se refresca cada 3 s y chocaba con los webhooks en charlas muy activas (AUX_ERR 33711, 18/12/2026).
 
 ### ConciliacionBancariaService
 
