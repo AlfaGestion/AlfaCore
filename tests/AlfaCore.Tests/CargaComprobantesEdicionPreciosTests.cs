@@ -36,6 +36,20 @@ public sealed class CargaComprobantesEdicionPreciosTests
         Assert.Throws<CargaComprobantesReglaException>(() => CargaComprobantesEdicionPrecios.Aplicar(l, "FC", p, 100, 121, 21, 2));
     }
 
+    [Fact]
+    public void ArticuloSinPrecioAdmiteElPrecioEscritoAMano()
+    {
+        var l = new CargaComprobantesDirectaLinea { Articulo = "GEMAS", Cantidad = 2, PrecioUnitarioNeto = 190 };
+        var p = new CargaComprobantesPoliticaPrecio(true, true, 10);
+        var result = CargaComprobantesEdicionPrecios.Aplicar(l, "FC", p, 0, 0, 21, 2);
+        Assert.Equal(190m, result.Neto); Assert.Equal(229.9m, result.Final);
+        Assert.Throws<CargaComprobantesReglaException>(() => CargaComprobantesEdicionPrecios.Aplicar(l, "FC", p with { PuedeEditarPrecio = false }, 0, 0, 21, 2));
+        l.Descuento = 15;
+        Assert.Throws<CargaComprobantesReglaException>(() => CargaComprobantesEdicionPrecios.Aplicar(l, "FC", p, 0, 0, 21, 2));
+        l.PrecioUnitarioNeto = null; l.Descuento = 5;
+        Assert.Throws<CargaComprobantesReglaException>(() => CargaComprobantesEdicionPrecios.Aplicar(l, "FC", p, 0, 0, 21, 2));
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(-1, 0)]

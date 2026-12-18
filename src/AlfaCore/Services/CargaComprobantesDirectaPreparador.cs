@@ -107,6 +107,8 @@ public sealed class CargaComprobantesDirectaPreparador
             : new Dictionary<string, CargaComprobantesPrecioListaFila>(StringComparer.OrdinalIgnoreCase);
         var fechaPrecio = (draft.Fecha ?? DateTime.Today).Date;
         var problemas = new List<string>();
+        bool SinPrecioRetail(string codigo) => preciosLista.Retail && pricing.UsaListas
+            && (!filasLista.TryGetValue(codigo, out var fila) || fila.Precio(clase) <= 0);
         for (var i = 0; i < draft.Lineas.Count; i++)
         {
             var item = draft.Lineas[i];
@@ -114,8 +116,8 @@ public sealed class CargaComprobantesDirectaPreparador
             var a = rows.FirstOrDefault(x => string.Equals(x.Codigo, item.Articulo.Trim(), StringComparison.OrdinalIgnoreCase));
             if (a is null) problemas.Add($"Renglón {i + 1} · artículo {item.Articulo.Trim()}: no existe en el maestro de artículos.");
             else if (a.Motivo.Length > 0) problemas.Add($"Renglón {i + 1} · {a.Codigo} {a.Descripcion.Trim()}: {a.Motivo}.");
-            // Retail: los precios del maestro son costos; sin precio de venta en la lista no se factura.
-            else if (preciosLista.Retail && pricing.UsaListas && (!filasLista.TryGetValue(a.Codigo, out var filaRetail) || filaRetail.Precio(clase) <= 0))
+            // Retail: los precios del maestro son costos; sin precio de venta en la lista ni escrito a mano no se factura.
+            else if (SinPrecioRetail(a.Codigo) && item.PrecioUnitarioNeto is not > 0)
                 problemas.Add($"Renglón {i + 1} · {a.Codigo} {a.Descripcion.Trim()}: no tiene precio de {preciosLista.NombreClase(clase)} en la lista {pricing.IdLista.Trim()}.");
         }
         if (problemas.Count > 0)
@@ -151,8 +153,12 @@ public sealed class CargaComprobantesDirectaPreparador
             var (neto, final) = (precio.Neto, precio.Final - interno);
             var descuentoLista = precio.Descuento;
             var costoLista = precio.Costo;
-            if (neto <= 0 && !EsPortal(ctx.Usuario))
-                throw new CargaComprobantesReglaException($"El artículo {a.Codigo} no tiene un precio de venta positivo.");
+            // En retail sin precio en la lista, lo calculado sale del maestro (un costo): no sirve de referencia.
+            if (SinPrecioRetail(a.Codigo)) (neto, final, descuentoLista) = (0, 0, 0);
+            // Como el escritorio: un artículo sin precio se factura con el precio que se escribe en la carga.
+            var precioAMano = item.PrecioUnitarioNeto is > 0;
+            if (neto <= 0 && !precioAMano && !EsPortal(ctx.Usuario))
+                throw new CargaComprobantesReglaException($"El artículo {a.Codigo} no tiene precio de venta: escribilo en el renglón o cargalo en la ficha del artículo.");
             if (neto <= 0)
             {
                 neto = 0;

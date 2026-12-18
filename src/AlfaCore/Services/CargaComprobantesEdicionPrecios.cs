@@ -69,11 +69,12 @@ public sealed class CargaComprobantesEdicionPrecios
         // AnalizaPrecioForzado: precio neto formateado, descuento por artículo y tolerancias legacy.
         var efectivo = decimal.Round(decimal.Round(neto, decimales, MidpointRounding.ToEven) * (1 - dto / 100), 4, MidpointRounding.ToEven);
         var porCantidad = Math.Abs((referenciaNeto - efectivo) * linea.Cantidad);
-        if (referenciaNeto <= 0 || (politica.MaximoDescuento != 100 && porCantidad > .1m &&
+        // Sin precio original no hay rebaja que medir (el tope del descuento de línea ya se controló arriba).
+        if (referenciaNeto > 0 && politica.MaximoDescuento != 100 && porCantidad > .1m &&
             decimal.Round(referenciaNeto * (1 - politica.MaximoDescuento / 100),1,MidpointRounding.ToEven) >
                 decimal.Round(efectivo,1,MidpointRounding.ToEven) &&
             decimal.Round((referenciaNeto - efectivo) * 100 / referenciaNeto,2,MidpointRounding.ToEven) >
-                decimal.Round(politica.MaximoDescuento,2,MidpointRounding.ToEven)))
+                decimal.Round(politica.MaximoDescuento,2,MidpointRounding.ToEven))
             throw new CargaComprobantesReglaException($"El artículo {linea.Articulo} supera el descuento efectivo permitido ({politica.MaximoDescuento:0.####} %), incluyendo la rebaja del precio y el descuento de línea.");
         var final = linea.PrecioUnitarioNeto.HasValue
             ? ArticuloPrecioResolverService.SplitPrice(neto,tasa,false).conIva : referenciaFinal;
