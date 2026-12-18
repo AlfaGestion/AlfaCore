@@ -77,6 +77,47 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task AlEntrarSinCambiosHoyMuestraElResumenDeTresMeses()
+    {
+        var desde = new List<DateTime>();
+        using var provider = Servicios((m, a) =>
+        {
+            if (m.Name == "GetContextoAsync") return Task.FromResult(Contexto());
+            desde.Add(((HistorialPrecioFiltro)a![0]!).Desde);
+            return m.Name == "GetArticulosAsync" ? Task.FromResult(new HistorialPrecioArticulosPagina()) : Task.FromResult(new HistorialPrecioResumenDto());
+        }, new Captura(string.Empty));
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await renderer.RenderComponentAsync<ArticulosHistorialPrecios>();
+            Assert.Contains("Hoy no hubo cambios de costo ni de precio de venta", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
+        });
+        Assert.Equal([DateTime.Today, DateTime.Today.AddMonths(-3)], desde);
+    }
+
+    [Fact]
+    public async Task AlEntrarConCambiosHoyMuestraCostoYVentaEnLaMismaFila()
+    {
+        var fila = new HistorialPrecioArticuloDto { IdArticulo = "1", Codigo = "1", Descripcion = "ARTICULO UNO", UltimoCambio = DateTime.Now };
+        fila.Celdas.Add(new() { Campo = "COSTO", Antes = 100, Despues = 110, Pct = 10 });
+        fila.Celdas.Add(new() { Lista = "MAY", Campo = "PRECIO1", Antes = 200, Despues = 230, Pct = 15 });
+        var pagina = new HistorialPrecioArticulosPagina
+        {
+            Filas = [fila], Total = 1, Columnas = [new() { Campo = "COSTO" }, new() { Lista = "MAY", Campo = "PRECIO1" }]
+        };
+        using var provider = Servicios((m, _) => m.Name == "GetContextoAsync" ? Task.FromResult(Contexto()) : Task.FromResult(pagina), new Captura(string.Empty));
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var html = System.Net.WebUtility.HtmlDecode((await renderer.RenderComponentAsync<ArticulosHistorialPrecios>()).ToHtmlString());
+            Assert.Contains("ARTICULO UNO", html);
+            Assert.Contains("Mayorista Mayorista", html);
+            Assert.Contains("+10,0 %", html);
+            Assert.Contains("+15,0 %", html);
+        });
+    }
+
+    [Fact]
     public void ClaseDeReferenciaUsaLaDeVentaSoloSiEstaEnUso()
     {
         var usados = new Dictionary<int, int> { [1] = 100, [3] = 900, [4] = 0 };
@@ -190,7 +231,7 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_PROD_SQL"));
         await cn.OpenAsync();
         var salida = Environment.GetEnvironmentVariable("ALFACORE_TEST_OUT");
-        foreach (var solapa in new[] { "resumen", "cambios", "articulos", "alertas" })
+        foreach (var solapa in new[] { "", "resumen", "cambios", "articulos", "listas", "alertas" })
         {
             var activator = new Captura(solapa);
             using var provider = Servicios((m, a) => m.Name switch
@@ -198,7 +239,7 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
                 "GetContextoAsync" => HistorialPreciosService.LeerContextoAsync(cn, default),
                 "GetResumenAsync" => HistorialPreciosService.LeerResumenAsync(cn, (HistorialPrecioFiltro)a![0]!, default),
                 "GetCambiosAsync" => HistorialPreciosService.LeerCambiosAsync(cn, (HistorialPrecioFiltro)a![0]!, default),
-                "GetArticulosAsync" => HistorialPreciosService.LeerArticulosAsync(cn, (HistorialPrecioFiltro)a![0]!, default),
+                "GetArticulosAsync" => HistorialPreciosService.LeerArticulosAsync(cn, (HistorialPrecioFiltro)a![0]!, (bool)a[1]!, default),
                 "GetAlertasAsync" => HistorialPreciosService.LeerAlertasAsync(cn, (HistorialPrecioFiltro)a![0]!, default),
                 "GetFichaAsync" => HistorialPreciosService.LeerFichaAsync(cn, (string)a![0]!, (HistorialPrecioFiltro)a[1]!, default),
                 _ => null
@@ -230,7 +271,7 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
         await using var cn = new SqlConnection(Environment.GetEnvironmentVariable("ALFACORE_TEST_PROD_SQL"));
         await cn.OpenAsync();
         var f = new HistorialPrecioFiltro { Desde = DateTime.Today.AddDays(-30), Hasta = DateTime.Today };
-        foreach (var solapa in new[] { "resumen", "cambios", "articulos", "alertas" })
+        foreach (var solapa in new[] { "resumen", "cambios", "articulos", "listas", "alertas" })
         {
             using var ms = new MemoryStream(await HistorialPreciosService.ArmarExcelAsync(cn, solapa, f, default));
             using var wb = new ClosedXML.Excel.XLWorkbook(ms);
@@ -260,14 +301,13 @@ public sealed class HistorialPreciosTests(ITestOutputHelper output)
             var msResumen = sw.ElapsedMilliseconds; sw.Restart();
             var c = await HistorialPreciosService.LeerCambiosAsync(cn, f, default);
             var msCambios = sw.ElapsedMilliseconds; sw.Restart();
-            var a = await HistorialPreciosService.LeerArticulosAsync(cn, f, default);
+            var a = await HistorialPreciosService.LeerArticulosAsync(cn, f, false, default);
             var msArticulos = sw.ElapsedMilliseconds; sw.Restart();
             var al = await HistorialPreciosService.LeerAlertasAsync(cn, f, default);
             var msAlertas = sw.ElapsedMilliseconds;
             output.WriteLine($"{f.Campo}/{(f.Origen.Length == 0 ? "maestro" : f.Origen)} {f.Desde:dd/MM/yy}: cambios {r.Cambios} articulos {r.Articulos}/{r.Universo} sube {r.Aumentos} baja {r.Bajas} atipicos {r.Atipicos} mediana {r.Mediana:N2} acumulada {r.VariacionAcumulada:N2} vs {r.CampoComparado} {r.VariacionComparada:N2}");
             output.WriteLine($"   ms: resumen {msResumen} cambios {msCambios} articulos {msArticulos} alertas {msAlertas} | alertas: {string.Join(", ", al.Conteos.Select(x => $"{x.Tipo}={x.Cantidad}"))}");
             Assert.Equal(r.Cambios, c.Total);
-            Assert.Equal(r.Articulos, a.Total);
             Assert.Equal(r.Cambios, r.Periodos.Sum(x => x.Cambios));
             Assert.Equal(r.Cambios, r.Aumentos + r.Bajas);
             if (c.Filas.Count > 0)

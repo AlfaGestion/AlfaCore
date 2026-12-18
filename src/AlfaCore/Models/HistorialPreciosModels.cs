@@ -3,7 +3,7 @@ namespace AlfaCore.Models;
 /// <summary>Filtros de /articulos/historial-precios. Origen vacío = maestro de artículos; si no, código de lista de precios.</summary>
 public sealed class HistorialPrecioFiltro
 {
-    public DateTime Desde { get; set; } = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-11);
+    public DateTime Desde { get; set; } = DateTime.Today.AddMonths(-3);
     public DateTime Hasta { get; set; } = DateTime.Today;
     /// <summary>COSTO o PRECIO1 a PRECIO8.</summary>
     public string Campo { get; set; } = "COSTO";
@@ -22,6 +22,8 @@ public sealed class HistorialPrecioFiltro
     public decimal UmbralAlerta { get; set; } = 30;
     public bool SoloActivos { get; set; } = true;
     public string TipoAlerta { get; set; } = string.Empty;
+    /// <summary>Lista que se mira en la solapa «Listas de precios». Vacío = la que más artículos cambió.</summary>
+    public string ListaElegida { get; set; } = string.Empty;
     /// <summary>Cambios del maestro: vacío = todos, ALTA, BAJA o el nombre de la columna de V_MA_ARTICULOS.</summary>
     public string DatoMaestro { get; set; } = string.Empty;
     public string Orden { get; set; } = string.Empty;
@@ -128,11 +130,48 @@ public sealed class HistorialPrecioArticuloDto
     public string Descripcion { get; set; } = string.Empty;
     public string Rubro { get; set; } = string.Empty;
     public string Proveedor { get; set; } = string.Empty;
-    public decimal ValorInicial { get; set; }
-    public decimal ValorFinal { get; set; }
-    public double? Pct { get; set; }
-    public int Cambios { get; set; }
     public DateTime UltimoCambio { get; set; }
+    public string Usuario { get; set; } = string.Empty;
+    public List<HistorialPrecioCeldaDto> Celdas { get; } = [];
+    public HistorialPrecioCeldaDto? Celda(string lista, string campo) => Celdas.FirstOrDefault(x => x.Lista == lista && x.Campo == campo);
+}
+
+/// <summary>Variación neta de un costo o precio en el período. Lista vacía = maestro de artículos.</summary>
+public sealed class HistorialPrecioCeldaDto
+{
+    public string IdArticulo { get; set; } = string.Empty;
+    public string Lista { get; set; } = string.Empty;
+    public string Campo { get; set; } = string.Empty;
+    public decimal Antes { get; set; }
+    public decimal Despues { get; set; }
+    public double? Pct { get; set; }
+}
+
+public sealed class HistorialPrecioColumnaDto
+{
+    public string Lista { get; set; } = string.Empty;
+    public string Campo { get; set; } = string.Empty;
+}
+
+public sealed class HistorialPrecioListaDto
+{
+    public string Lista { get; set; } = string.Empty;
+    public int Articulos { get; set; }
+    public int Aumentos { get; set; }
+    public int Bajas { get; set; }
+}
+
+/// <summary>Una fila por artículo y una columna por cada costo o precio que haya variado.</summary>
+public sealed class HistorialPrecioArticulosPagina
+{
+    public IReadOnlyList<HistorialPrecioArticuloDto> Filas { get; init; } = [];
+    public IReadOnlyList<HistorialPrecioColumnaDto> Columnas { get; init; } = [];
+    /// <summary>Solo en la solapa de listas: cuántos artículos cambiaron en cada una.</summary>
+    public IReadOnlyList<HistorialPrecioListaDto> Listas { get; init; } = [];
+    public string ListaElegida { get; init; } = string.Empty;
+    public int Total { get; init; }
+    public int Pagina { get; init; } = 1;
+    public int TamanoPagina { get; init; } = 50;
 }
 
 public sealed class HistorialPrecioAlertaDto

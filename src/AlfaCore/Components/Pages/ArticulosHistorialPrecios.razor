@@ -19,6 +19,7 @@
     <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
     <AlfaTabs Items="Solapas" ActiveKey="@_solapa" ActiveKeyChanged="CambiarSolapaAsync" />
     <p class="hp-alcance">@Alcance</p>
+    @if (_aviso is not null) { <p class="hp-nota"><i class="bi bi-info-circle" aria-hidden="true"></i> @_aviso</p> }
 
     @if (_cargando)
     {
@@ -36,6 +37,9 @@
                 break;
             case "articulos" when _articulos is { } a:
                 @RenderArticulos(a)
+                break;
+            case "listas" when _listas is { } l:
+                @RenderListas(l)
                 break;
             case "alertas" when _alertas is { } al:
                 @RenderAlertas(al)
@@ -56,7 +60,7 @@
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
     private static readonly IReadOnlyList<AlfaTabItem> Solapas =
     [
-        new("resumen", "Resumen"), new("cambios", "Cambios"), new("articulos", "Por artículo"), new("alertas", "Alertas"),
+        new("resumen", "Resumen"), new("cambios", "Cambios"), new("articulos", "Por artículo"), new("listas", "Listas de precios"), new("alertas", "Alertas"),
         new("maestro", "Cambios del maestro")
     ];
     private static readonly IReadOnlyList<AlfaSelectOption> Sentidos = [new("SUBE", "Solo aumentos"), new("BAJA", "Solo bajas")];
@@ -65,10 +69,12 @@
     private HistorialPrecioContextoDto? _ctx;
     private HistorialPrecioFiltro _filtro = new();
     private HistorialPrecioFiltro _aplicado = new();
-    private string _solapa = "resumen";
+    /// <summary>Vacío al entrar: se elige según haya o no cambios hoy.</summary>
+    private string _solapa = string.Empty;
     private HistorialPrecioResumenDto? _resumen;
     private HistorialPrecioPagina<HistorialPrecioCambioDto>? _cambios;
-    private HistorialPrecioPagina<HistorialPrecioArticuloDto>? _articulos;
+    private HistorialPrecioArticulosPagina? _articulos, _listas;
+    private string? _aviso;
     private HistorialPrecioPagina<HistorialPrecioAlertaDto>? _alertas;
     private HistorialMaestroDto? _maestro;
     private HistorialPrecioFichaDto? _ficha;
@@ -81,9 +87,14 @@
     private string NombreCampo(string campo) => _ctx?.Campos.FirstOrDefault(x => x.Codigo == campo)?.Nombre ?? campo;
     private string NombreOrigen(string origen) => origen.Length == 0 ? "Maestro de artículos" : _ctx?.Listas.FirstOrDefault(x => x.Codigo == origen)?.Nombre ?? origen;
     private bool EsMaestro => _solapa == "maestro";
+    /// <summary>Solapas que muestran todos los costos y precios juntos: no usan los filtros de campo ni de lista.</summary>
+    private bool EsVistaCompleta => _solapa is "articulos" or "listas";
+    private string NombreColumna(HistorialPrecioColumnaDto c) => c.Lista.Length == 0 ? NombreCampo(c.Campo) : $"{NombreCampo(c.Campo)} {NombreLista(c.Lista)}";
+    private string NombreLista(string codigo) => _ctx?.Listas.FirstOrDefault(x => x.Codigo == codigo)?.Nombre is { } n ? n[(n.IndexOf('·') + 1)..].Trim() : codigo;
     private string Periodo => $"del {_aplicado.Desde:dd/MM/yyyy} al {_aplicado.Hasta:dd/MM/yyyy}";
     private string Alcance => EsMaestro
         ? $"{(_aplicado.DatoMaestro.Length > 0 ? HistorialMaestroTexto.NombreDato(_aplicado.DatoMaestro) : "Datos del maestro")} · {Periodo}"
+        : EsVistaCompleta ? $"{(_solapa == "listas" ? "Listas de precios" : "Costo y venta")} · {Periodo}"
         : $"{NombreCampo(_aplicado.Campo)} · {NombreOrigen(_aplicado.Origen)} · {Periodo}";
 
     protected override async Task OnInitializedAsync()
@@ -92,17 +103,31 @@
         var r = await UiOps.RunAsync(() => Service.GetContextoAsync(_lifetime.Token), "Historial de precios", _lifetime.Token);
         if (!r.Success) { _feedback = r.Feedback; UpdateHeader(); return; }
         _ctx = r.Value;
-        await GenerarAsync();
+        if (_solapa.Length == 0) await AbrirAsync();
+        else await GenerarAsync();
+    }
+
+    /// <summary>Si hoy hubo cambios se muestran por artículo; si no, el resumen de los últimos 3 meses.</summary>
+    private async Task AbrirAsync()
+    {
+        _solapa = "articulos";
+        _filtro.Desde = DateTime.Today;
+        await CargarAsync();
+        if (_disposed || !_generado || _articulos is not { Total: 0 }) return;
+        _solapa = "resumen";
+        _filtro = new HistorialPrecioFiltro();
+        _aviso = "Hoy no hubo cambios de costo ni de precio de venta. Se muestran los últimos 3 meses; podés elegir otro período en los filtros.";
+        await CargarAsync();
     }
 
     private async Task CambiarSolapaAsync(string? key)
     {
-        if (key is null || key == _solapa) return;
-        _solapa = key; _filtro = _aplicado.Copiar(); _filtro.Pagina = 1; _filtro.Orden = string.Empty;
+        if (key is null || key == _solapa || _cargando) return;
+        _solapa = key; _aviso = null; _filtro = _aplicado.Copiar(); _filtro.Pagina = 1; _filtro.Orden = string.Empty;
         await CargarAsync();
     }
 
-    private Task GenerarAsync() { _filtrosAbiertos = false; _filtro.Pagina = 1; return CargarAsync(); }
+    private Task GenerarAsync() { _aviso = null; _filtrosAbiertos = false; _filtro.Pagina = 1; return CargarAsync(); }
     private Task IrAPaginaAsync(int pagina) { _filtro = _aplicado.Copiar(); _filtro.Pagina = pagina; return CargarAsync(); }
     private Task OrdenarAsync(string orden) { _filtro = _aplicado.Copiar(); _filtro.Orden = orden; _filtro.Pagina = 1; return CargarAsync(); }
     private Task FiltrarAlertaAsync(string tipo) { _filtro = _aplicado.Copiar(); _filtro.TipoAlerta = _filtro.TipoAlerta == tipo ? string.Empty : tipo; _filtro.Pagina = 1; return CargarAsync(); }
@@ -117,7 +142,8 @@
             switch (solapa)
             {
                 case "cambios": _cambios = await Service.GetCambiosAsync(f, _lifetime.Token); break;
-                case "articulos": _articulos = await Service.GetArticulosAsync(f, _lifetime.Token); break;
+                case "articulos": _articulos = await Service.GetArticulosAsync(f, false, _lifetime.Token); break;
+                case "listas": _listas = await Service.GetArticulosAsync(f, true, _lifetime.Token); break;
                 case "alertas": _alertas = await Service.GetAlertasAsync(f, _lifetime.Token); break;
                 case "maestro": _maestro = await Service.GetMaestroAsync(f, _lifetime.Token); break;
                 default: _resumen = await Service.GetResumenAsync(f, _lifetime.Token); break;
@@ -147,7 +173,15 @@
     private async Task AbrirFichaAsync(string idArticulo)
     {
         _cargandoFicha = true; _campoFicha = _aplicado.Campo; StateHasChanged();
-        var r = await UiOps.RunAsync(() => Service.GetFichaAsync(idArticulo, _aplicado.Copiar(), _lifetime.Token), "Historial de precios", _lifetime.Token);
+        var filtro = _aplicado.Copiar();
+        if (EsVistaCompleta)
+        {
+            // La ficha necesita recorrido para graficar: al menos 3 meses hacia atrás, sobre la lista que se está mirando.
+            _campoFicha = filtro.Campo = "COSTO";
+            filtro.Origen = _solapa == "listas" ? _listas?.ListaElegida ?? string.Empty : string.Empty;
+            if (filtro.Desde > filtro.Hasta.AddMonths(-3)) filtro.Desde = filtro.Hasta.AddMonths(-3);
+        }
+        var r = await UiOps.RunAsync(() => Service.GetFichaAsync(idArticulo, filtro, _lifetime.Token), "Historial de precios", _lifetime.Token);
         _cargandoFicha = false;
         if (r.Success) { _ficha = r.Value; _campoFicha = CampoInicialFicha(r.Value!); } else _feedback = r.Feedback;
         StateHasChanged();
@@ -287,30 +321,67 @@
         }
     </div>;
 
-    private RenderFragment RenderArticulos(HistorialPrecioPagina<HistorialPrecioArticuloDto> p) => @<div class="hp-panel hp-panel--tabla">
-        @if (p.Filas.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hubo cambios con esos filtros" /> }
+    private RenderFragment RenderArticulos(HistorialPrecioArticulosPagina p) => @<div class="hp-panel hp-panel--tabla">
+        @{ var columnas = Ordenar(p.Columnas); }
+        @if (p.Filas.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hubo cambios con esos filtros" Message="Probá con otro período." /> }
         else
         {
             <div class="hp-scroll"><table class="hp-tabla">
                 <thead><tr>
                     @Titulo("Artículo", HistorialPrecioOrden.Articulo)
-                    <th>Rubro</th><th>Proveedor</th><th class="num">Inicial</th><th class="num">Final</th>
-                    @Titulo("Variación", HistorialPrecioOrden.VariacionDesc, HistorialPrecioOrden.VariacionAsc, "num")
-                    <th class="num">Cambios</th>@Titulo("Último cambio", HistorialPrecioOrden.FechaAsc)
+                    @foreach (var c in columnas)
+                    {
+                        @if (c == columnas[0]) { @Titulo(NombreColumna(c), HistorialPrecioOrden.VariacionDesc, HistorialPrecioOrden.VariacionAsc, "num") }
+                        else { <th class="num">@NombreColumna(c)</th> }
+                    }
+                    <th>Rubro</th><th>Proveedor</th>@Titulo("Último cambio", HistorialPrecioOrden.FechaAsc)<th>Usuario</th>
                 </tr></thead>
                 <tbody>
                     @foreach (var x in p.Filas)
                     {
                         <tr class="is-clickable" title="Ver el historial del artículo" @onclick="() => AbrirFichaAsync(x.IdArticulo)">
-                            <td class="hp-recorte"><span class="hp-codigo">@x.Codigo</span> @x.Descripcion</td><td class="hp-recorte">@x.Rubro</td><td class="hp-recorte">@x.Proveedor</td>
-                            <td class="num">@Num(x.ValorInicial)</td><td class="num"><strong>@Num(x.ValorFinal)</strong></td><td class="num @ClasePct(x.Pct)"><strong>@PctTxt(x.Pct)</strong></td>
-                            <td class="num">@x.Cambios</td><td class="hp-nowrap">@x.UltimoCambio.ToString("dd/MM/yyyy", Ar)</td>
+                            <td class="hp-recorte"><span class="hp-codigo">@x.Codigo</span> @x.Descripcion</td>
+                            @foreach (var c in columnas)
+                            {
+                                if (x.Celda(c.Lista, c.Campo) is { } v)
+                                {
+                                    <td class="num hp-nowrap" title="@($"Antes {Num(v.Antes)} · ahora {Num(v.Despues)}")">
+                                        <small>@Num(v.Antes) →</small> <strong>@Num(v.Despues)</strong>
+                                        <strong class="@ClasePct(v.Despues > v.Antes ? 1 : -1)">@(v.Pct is null ? "" : PctTxt(v.Pct))</strong>
+                                    </td>
+                                }
+                                else { <td class="num">—</td> }
+                            }
+                            <td class="hp-recorte">@x.Rubro</td><td class="hp-recorte">@x.Proveedor</td>
+                            <td class="hp-nowrap">@x.UltimoCambio.ToString("dd/MM/yyyy HH:mm", Ar)</td><td class="hp-nowrap">@x.Usuario</td>
                         </tr>
                     }
                 </tbody>
             </table></div>
         }
     </div>;
+
+    /// <summary>El costo primero y al lado el precio de venta configurado (maestro y listas); después el resto.</summary>
+    private List<HistorialPrecioColumnaDto> Ordenar(IReadOnlyList<HistorialPrecioColumnaDto> columnas)
+        => columnas.OrderBy(c => c.Campo == "COSTO" ? 0 : c.Campo == $"PRECIO{_ctx?.ClaseVenta}" ? 1 : 2).ToList();
+
+    private RenderFragment RenderListas(HistorialPrecioArticulosPagina p) => @<div class="hp-resumen">
+        @if (p.Listas.Count > 0)
+        {
+            <section class="hp-kpis">
+                @foreach (var l in p.Listas)
+                {
+                    <button type="button" class="hp-kpi hp-kpi--boton @(p.ListaElegida == l.Lista ? "is-activo" : "")" aria-pressed="@(p.ListaElegida == l.Lista ? "true" : "false")" @onclick="() => ElegirListaAsync(l.Lista)">
+                        <span>@NombreLista(l.Lista)</span><strong>@l.Articulos.ToString("N0", Ar)</strong>
+                        <small>@(l.Articulos == 1 ? "artículo" : "artículos") · @l.Aumentos.ToString("N0", Ar) con subas · @l.Bajas.ToString("N0", Ar) con bajas</small>
+                    </button>
+                }
+            </section>
+        }
+        @RenderArticulos(p)
+    </div>;
+
+    private Task ElegirListaAsync(string lista) { _filtro = _aplicado.Copiar(); _filtro.ListaElegida = lista; _filtro.Pagina = 1; return CargarAsync(); }
 
     private static readonly (string Tipo, string Icono, string Ayuda)[] TiposAlerta =
     [
@@ -541,6 +612,7 @@
         var f = _filtro;
         var chips = EsMaestro
             ? new List<(string Key, string Label)> { f.DatoMaestro.Length > 0 ? ("dato", HistorialMaestroTexto.NombreDato(f.DatoMaestro)) : ("", "Todos los datos") }
+            : EsVistaCompleta ? new List<(string Key, string Label)> { ("", _solapa == "listas" ? "Costos y precios" : "Costo y venta") }
             : new List<(string Key, string Label)> { ("", NombreCampo(f.Campo)), ("origen", NombreOrigen(f.Origen)) };
         if (f.RubroCodigo.Length > 0) chips.Add(("rubro", _ctx?.Rubros.FirstOrDefault(x => x.Codigo == f.RubroCodigo)?.Nombre ?? f.RubroCodigo));
         if (f.MarcaCodigo.Length > 0) chips.Add(("marca", _ctx?.Marcas.FirstOrDefault(x => x.Codigo == f.MarcaCodigo)?.Nombre ?? f.MarcaCodigo));
@@ -587,7 +659,7 @@
         @{ var chips = Chips(); }
         <div class="smart-search__bar @(_filtrosAbiertos ? "is-open" : string.Empty)">
             <span class="smart-search__search-icon" aria-hidden="true"><i class="bi bi-search"></i></span>
-            <button type="button" class="smart-search__filter-button @(_filtrosAbiertos || chips.Count > (EsMaestro ? 1 : 2) ? "is-active" : string.Empty)" aria-label="Abrir filtros" title="Abrir filtros"
+            <button type="button" class="smart-search__filter-button @(_filtrosAbiertos || chips.Count > (EsMaestro || EsVistaCompleta ? 1 : 2) ? "is-active" : string.Empty)" aria-label="Abrir filtros" title="Abrir filtros"
                     aria-expanded="@_filtrosAbiertos" disabled="@_cargando" @onclick="AlternarFiltros"><i class="bi bi-funnel-fill" aria-hidden="true"></i></button>
             <div class="smart-search__active-filters" aria-label="Filtros activos">
                 @foreach (var chip in chips.Take(2))
@@ -618,7 +690,7 @@
                         <AlfaInput Label="Usuario o equipo" Value="@_filtro.Usuario" ValueChanged="v => Cambiar(() => _filtro.Usuario = v ?? string.Empty)" MaxLength="50" />
                     </div>
                 }
-                else
+                else if (!EsVistaCompleta)
                 {
                     <div class="smart-search__column">
                         <h4><i class="bi bi-currency-dollar" aria-hidden="true"></i> Qué controlar</h4>
@@ -678,6 +750,7 @@
         {
             "cambios" when _cambios is { } c => (c.Total, c.Pagina, c.TamanoPagina),
             "articulos" when _articulos is { } a => (a.Total, a.Pagina, a.TamanoPagina),
+            "listas" when _listas is { } l => (l.Total, l.Pagina, l.TamanoPagina),
             "alertas" when _alertas is { } al => (al.Total, al.Pagina, al.TamanoPagina),
             "maestro" when _maestro is { Instalado: true } m => (m.Pagina.Total, m.Pagina.Pagina, m.Pagina.TamanoPagina),
             _ => null
