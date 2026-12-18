@@ -64,7 +64,7 @@ else
     {
         <AlfaEmptyState Kind="@(_feedback is null ? AlfaEmptyStateKind.NoData : AlfaEmptyStateKind.Error)"
             Title="@(_busy ? "Cargando comprobantes" : "No se pudo cargar el módulo")"
-            Message="Seleccioná una base e ingresá con un usuario habilitado." ActionLabel="Reintentar" OnAction="_ => InicializarAsync()" />
+            Message="@(_busy ? "Buscando los comprobantes pendientes..." : "Seleccioná una base e ingresá con un usuario habilitado.")" ActionLabel="Reintentar" OnAction="_ => InicializarAsync()" />
     }
     else if (_origen is null)
     {

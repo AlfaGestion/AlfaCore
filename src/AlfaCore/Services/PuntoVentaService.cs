@@ -2317,7 +2317,9 @@ public sealed partial class PuntoVentaService(
               (
                   SELECT 1
                   FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
-                  WHERE LTRIM(RTRIM(s.TC)) = 'NP'
+                  -- Igualdad directa además de la normalizada: la base busca solo este pedido y no toda la historia.
+                  WHERE s.TC = o.TC AND s.IDCOMPROBANTE = o.IDCOMPROBANTE
+                    AND LTRIM(RTRIM(s.TC)) = 'NP'
                     AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(o.IDCOMPROBANTE))
                     AND ISNULL(s.SALDO, 0) > 0
               );

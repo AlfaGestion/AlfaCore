@@ -225,7 +225,9 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
                   (
                       SELECT 1
                       FROM dbo.VT_V_MV_INSUMOS_SALDOSRM pendiente
-                      WHERE LTRIM(RTRIM(pendiente.TC)) = 'NP'
+                      -- Igualdad directa además de la normalizada: la base busca solo este pedido y no toda la historia.
+                      WHERE pendiente.TC = origen.TC AND pendiente.IDCOMPROBANTE = origen.IDCOMPROBANTE
+                        AND LTRIM(RTRIM(pendiente.TC)) = 'NP'
                         AND LTRIM(RTRIM(pendiente.IDCOMPROBANTE)) = LTRIM(RTRIM(origen.IDCOMPROBANTE))
                         AND ISNULL(pendiente.SALDO, 0) > 0
                   );
