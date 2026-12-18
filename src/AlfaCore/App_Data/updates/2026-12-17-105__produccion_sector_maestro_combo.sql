@@ -3,8 +3,8 @@
     1. PROD_SECTOR: maestro de sectores de producción (Codigo varchar(4) como el resto de los maestros, Descripcion, Orden,
        Activo). Se carga con los sectores que ya existían (lista PROD_SECTORES de TA_CONFIGURACION y los nombres que ya usan
        artículos, rubros y órdenes). El resto de las tablas de producción sigue guardando el sector por su descripción.
-    2. PROD_ARTICULO.EsCombo: marca explícita de combo (pack que se arma al vender con otros artículos). Al crearla se
-       marcan los artículos que hoy ya actuaban como combo: con fórmula y sin la marca de producción.
+    2. PROD_ARTICULO.EsCombo: marca explícita de combo (pack que se arma al vender con otros artículos). Nace sin
+       marcar: tener fórmula no alcanza para saber si es combo, así que se tilda a mano en el maestro de artículos.
     3. Menú web D80-PRODSECTOR (Stock > Sectores de producción). Permiso inicial: quienes ya tienen D80-PRODPLAN.
     Idempotente. Compatibility level 80/100 (sin ROW_NUMBER, STRING_SPLIT ni THROW).
 */
@@ -66,27 +66,9 @@ BEGIN
 END
 GO
 
--- PROD_ARTICULO.EsCombo. La primera vez se marcan los artículos que ya se comportaban como combo.
+-- PROD_ARTICULO.EsCombo: sin marcado automático.
 IF OBJECT_ID(N'dbo.PROD_ARTICULO', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.PROD_ARTICULO', N'EsCombo') IS NULL
-BEGIN
     ALTER TABLE dbo.PROD_ARTICULO ADD EsCombo bit NOT NULL CONSTRAINT DF_PROD_ARTICULO_EsCombo DEFAULT (0);
-
-    IF OBJECT_ID(N'dbo.V_MA_ARTICULOS') IS NOT NULL AND OBJECT_ID(N'dbo.V_MA_INSUMOS') IS NOT NULL
-       AND COL_LENGTH(N'dbo.V_MA_ARTICULOS', N'Procedencia') IS NOT NULL
-        EXEC sys.sp_executesql N'
-        INSERT INTO dbo.PROD_ARTICULO (Articulo, Tanda, Sector, FechaHora, EsCombo)
-        SELECT LTRIM(RTRIM(a.IDARTICULO)), 0, N'''', GETDATE(), 1
-        FROM dbo.V_MA_ARTICULOS a
-        WHERE UPPER(LTRIM(RTRIM(ISNULL(a.Procedencia, '''')))) <> ''PRODUCCION''
-          AND EXISTS (SELECT 1 FROM dbo.V_MA_INSUMOS i WHERE LTRIM(RTRIM(i.IdArticulo)) = LTRIM(RTRIM(a.IDARTICULO))
-                      AND ISNULL(i.Cantidad, 0) <> 0 AND LEFT(LTRIM(i.IdArticuloInsumo), 1) <> ''*'')
-          AND NOT EXISTS (SELECT 1 FROM dbo.PROD_ARTICULO p WHERE LTRIM(RTRIM(p.Articulo)) = LTRIM(RTRIM(a.IDARTICULO)));
-        UPDATE p SET EsCombo = 1
-        FROM dbo.PROD_ARTICULO p JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = LTRIM(RTRIM(p.Articulo))
-        WHERE UPPER(LTRIM(RTRIM(ISNULL(a.Procedencia, '''')))) <> ''PRODUCCION''
-          AND EXISTS (SELECT 1 FROM dbo.V_MA_INSUMOS i WHERE LTRIM(RTRIM(i.IdArticulo)) = LTRIM(RTRIM(a.IDARTICULO))
-                      AND ISNULL(i.Cantidad, 0) <> 0 AND LEFT(LTRIM(i.IdArticuloInsumo), 1) <> ''*'');';
-END
 GO
 
 IF OBJECT_ID(N'dbo.ALFACORE_MENU_WEB', N'U') IS NULL RETURN;

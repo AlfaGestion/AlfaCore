@@ -289,5 +289,5 @@ Stock > Plan de producción, fecha de un día con ventas facturadas desde pedido
 - [ ] **Maestro de artículos › Fórmula** de un artículo de producción: «Sector de producción» ofrece los sectores activos del maestro; sin sectores avisa dónde crearlos. También aparece al dar de alta un artículo nuevo.
 - [ ] Casilla **«Es combo»**: al tildarla se destilda «Artículo de producción» y al revés. Guardar un combo sin fórmula, o con la fórmula vacía, da un mensaje claro.
 - [ ] Con PACK CENA marcado «Es combo» el plan lo desglosa (bloque 2 bis). Con la casilla destildada, el pack deja de abrirse aunque tenga fórmula.
-- [ ] Un artículo con fórmula que ya funcionaba como pack antes de esta versión aparece tildado «Es combo».
+- [ ] Al instalar la versión ningún artículo queda tildado «Es combo»: se marcan a mano desde el maestro de artículos.
 
