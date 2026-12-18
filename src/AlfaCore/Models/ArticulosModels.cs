@@ -120,6 +120,10 @@ public class ArticuloSaveRequest
     public string UnidadDescripcion { get; set; } = string.Empty;
     public string CuentaProveedor { get; set; } = string.Empty;
     public string CodigoArtProveedor { get; set; } = string.Empty;
+    /// <summary>V_MA_ARTICULOS.IdFamilia. Vacío = sin familia; null = no se toca al grabar.</summary>
+    public string? FamiliaCodigo { get; set; }
+    /// <summary>Sector de producción propio (PROD_ARTICULO.Sector). Vacío = el de su familia o rubro; null = no se toca.</summary>
+    public string? SectorProduccion { get; set; }
     public bool Pesable { get; set; }
     /// <summary>Perecedero (V_MA_ARTICULOS.Perecedero). Solo se graba con UsaPerecederos=SI.</summary>
     public bool Perecedero { get; set; }
@@ -269,6 +273,13 @@ public sealed class ArticuloLookupDataDto
     /// <summary>Cfg UsaTareasEnArticulos=SI: la fórmula tiene grilla de tareas (como Ma_art.frm).</summary>
     public bool UsaTareas { get; set; }
     public List<ArticuloTareaOptionDto> Tareas { get; set; } = [];
+    /// <summary>V_TA_FAMILIAS; vacía si la base no tiene familias.</summary>
+    public List<ArticuloLookupOptionDto> Familias { get; set; } = [];
+    /// <summary>La base tiene producción (PROD_ARTICULO): se elige el sector en la ficha.</summary>
+    public bool UsaSectorProduccion { get; set; }
+    public List<string> Sectores { get; set; } = [];
+    /// <summary>Sector por defecto de cada rubro (PROD_RUBRO_SECTOR).</summary>
+    public Dictionary<string, string> SectorPorRubro { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ArticuloViewSettingsDto

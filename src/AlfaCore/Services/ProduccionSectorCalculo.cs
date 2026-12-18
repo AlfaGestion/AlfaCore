@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace AlfaCore.Services;
 
 /// <summary>Reglas puras de los sectores de producción.</summary>
@@ -14,7 +16,26 @@ public static class ProduccionSectorCalculo
             .Distinct(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-    /// <summary>El sector propio del artículo manda; si no tiene, vale el de su rubro.</summary>
+    /// <summary>
+    /// Sector que se llama igual que la familia del artículo (sin mirar mayúsculas ni tildes). Las familias son
+    /// jerárquicas por prefijo de código: gana la más específica que tenga sector. Vacío si ninguna coincide.
+    /// Misma regla que <see cref="ProduccionSectorService.SqlSectorPorDefecto"/>.
+    /// </summary>
+    public static string PorFamilia(string? codigoFamilia, IEnumerable<(string Codigo, string Descripcion)> familias, IReadOnlyList<string> sectores)
+    {
+        var codigo = (codigoFamilia ?? "").Trim();
+        if (codigo.Length == 0) return "";
+        var comparador = CultureInfo.InvariantCulture.CompareInfo;
+        const CompareOptions opciones = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+        return familias
+            .Select(f => (Codigo: f.Codigo.Trim(), Descripcion: f.Descripcion.Trim()))
+            .Where(f => f.Codigo.Length > 0 && codigo.StartsWith(f.Codigo, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Codigo.Length)
+            .Select(f => sectores.FirstOrDefault(s => comparador.Compare(s.Trim(), f.Descripcion, opciones) == 0))
+            .FirstOrDefault(s => s is not null) ?? "";
+    }
+
+    /// <summary>El sector propio del artículo manda; si no tiene, vale el de defecto (familia y, si no, rubro).</summary>
     public static string Efectivo(string? propio, string? delRubro)
         => string.IsNullOrWhiteSpace(propio) ? (delRubro ?? "").Trim() : propio.Trim();
 

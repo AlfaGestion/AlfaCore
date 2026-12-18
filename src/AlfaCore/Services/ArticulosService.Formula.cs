@@ -24,17 +24,12 @@ public sealed partial class ArticulosService
             await cn.OpenAsync(token);
             if (normalizado.Length == 0)
             {
-                // Artículo nuevo: sin fórmula, pero con los sectores y la marca de combo para poder cargarlos desde el alta.
-                var nueva = new ArticuloFormulaDto { SectorProduccion = string.Empty };
-                nueva.SectoresDisponibles = await ProduccionSectorService.LeerSectoresAsync(cn, null, token);
+                // Artículo nuevo: sin fórmula, pero con la marca de combo para poder cargarlos desde el alta.
+                var nueva = new ArticuloFormulaDto();
                 nueva.EsCombo = await ProduccionSectorService.LeerEsComboAsync(cn, "\u0001", token);
                 return nueva;
             }
             var formula = await LeerFormulaAsync(cn, null, normalizado, token);
-            var (propio, delRubro) = await ProduccionSectorService.LeerDeArticuloAsync(cn, normalizado, token);
-            formula.SectorProduccion = propio;
-            formula.SectorDelRubro = delRubro;
-            formula.SectoresDisponibles = await ProduccionSectorService.LeerSectoresAsync(cn, null, token);
             formula.EsCombo = await ProduccionSectorService.LeerEsComboAsync(cn, normalizado, token);
             return formula;
         }, "No se pudo cargar la fórmula del artículo.", ct);

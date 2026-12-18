@@ -38,23 +38,6 @@
     }
     @if (Formula.DescuentaSoloPorProduccion)
     {
-        @if (Formula.SectorProduccion is not null)
-        {
-            <label class="formula__ayuda">Sector de producción
-                <select class="formula-cell" @bind="Formula.SectorProduccion">
-                    <option value="">@(Formula.SectorDelRubro.Length == 0 ? "Sin sector" : $"El del rubro ({Formula.SectorDelRubro})")</option>
-                    @foreach (var s in Formula.SectoresDisponibles) { <option value="@s">@s</option> }
-                    @if (Formula.SectorProduccion.Length > 0 && !Formula.SectoresDisponibles.Contains(Formula.SectorProduccion))
-                    {
-                        <option value="@Formula.SectorProduccion">@Formula.SectorProduccion (inactivo)</option>
-                    }
-                </select>
-            </label>
-            @if (Formula.SectoresDisponibles.Count == 0)
-            {
-                <p class="formula__ayuda"><i class="bi bi-info-circle"></i> Todavía no hay sectores cargados: se dan de alta en Stock › Sectores de producción.</p>
-            }
-        }
         <p class="formula__ayuda"><i class="bi bi-exclamation-triangle"></i> <strong>Artículo de producción</strong> (ej. medialuna con harina, manteca y azúcar): tiene stock propio, que entra al producirlo. Al venderlo baja solo su stock; los insumos no se descuentan en la venta y entra al plan de producción. Si es un combo o pack que se arma al vender (ej. 1 café + 2 medialunas), destildá esta opción y tildá «Es combo».</p>
     }
     else if (Formula.EsCombo == true)

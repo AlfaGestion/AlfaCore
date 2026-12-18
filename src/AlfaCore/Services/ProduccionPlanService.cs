@@ -62,12 +62,13 @@ public sealed class ProduccionPlanService(
             var tieneConfig = await ExisteAsync(cn, "dbo.PROD_ARTICULO", token);
             var tieneEstado = await ExisteAsync(cn, "dbo.PROD_PEDIDO_ESTADO", token);
             var tieneRubros = await ExisteAsync(cn, "dbo.PROD_RUBRO_SECTOR", token);
+            var tieneFamilias = await ProduccionSectorService.HaySectorPorFamiliaAsync(cn, token);
             var articulos = (await cn.QueryAsync<ProduccionPlanLinea>(new CommandDefinition($"""
                 SELECT LTRIM(RTRIM(a.IDARTICULO)) AS Articulo, LTRIM(RTRIM(ISNULL(a.DESCRIPCION, ''))) AS Descripcion,
                        LTRIM(RTRIM(ISNULL(a.IDUNIDAD, ''))) AS Unidad,
                        CONVERT(decimal(18,4), ISNULL(a.PUNTOPEDIDO, 0)) AS Minimo,
                        {(tieneConfig ? "CONVERT(decimal(18,4), ISNULL(p.Tanda, 0)) AS Tanda, LTRIM(RTRIM(ISNULL(p.Sector, N''))) AS SectorPropio" : "CONVERT(decimal(18,4), 0) AS Tanda, N'' AS SectorPropio")},
-                       {(tieneRubros ? "LTRIM(RTRIM(ISNULL(rs.Sector, N'')))" : "N''")} AS SectorRubro
+                       {ProduccionSectorService.SqlSectorPorDefecto(tieneFamilias, tieneRubros, "a", "rs")} AS SectorRubro
                 FROM dbo.V_MA_ARTICULOS a
                 {(tieneConfig ? "LEFT JOIN dbo.PROD_ARTICULO p ON LTRIM(RTRIM(p.Articulo)) = LTRIM(RTRIM(a.IDARTICULO))" : "")}
                 {(tieneRubros ? "LEFT JOIN dbo.PROD_RUBRO_SECTOR rs ON LTRIM(RTRIM(rs.Rubro)) = LTRIM(RTRIM(a.IDRUBRO))" : "")}

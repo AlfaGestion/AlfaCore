@@ -64,7 +64,7 @@
                             <td>@l.Descripcion <small>@l.Articulo · @l.Unidad</small></td>
                             <td>
                                 <select class="planprod-sec" @bind="l.SectorPropio" @bind:after="() => CambiarSector(l)">
-                                    <option value="">@(l.SectorRubro.Length == 0 ? "Sin sector" : $"{l.SectorRubro} (rubro)")</option>
+                                    <option value="">@(l.SectorRubro.Length == 0 ? "Sin sector" : $"{l.SectorRubro} (por defecto)")</option>
                                     @foreach (var s in OpcionesSector(l)) { <option value="@s">@s</option> }
                                 </select>
                             </td>

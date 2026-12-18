@@ -199,6 +199,7 @@ public sealed partial class ArticulosService(
                     ISNULL(LTRIM(RTRIM(a.CUENTAPROVEEDOR)), '') AS CuentaProveedor,
                     ISNULL(LTRIM(RTRIM(p.RAZON_SOCIAL)), '') AS CuentaProveedorNombre,
                     ISNULL(LTRIM(RTRIM(a.CodigoArtProveedor)), '') AS CodigoArtProveedor,
+                    ISNULL(LTRIM(RTRIM(a.IdFamilia)), '') AS FamiliaCodigo,
                     ISNULL(a.Pesable, 0) AS Pesable,
                     ISNULL(a.Perecedero, 0) AS Perecedero,
                     CASE WHEN ISNULL(a.PideMedidas, 0) = 1 THEN 0 ELSE CONVERT(int, ROUND(ISNULL(a.Largo, 0), 0)) END AS DiasVencimiento,
@@ -227,7 +228,13 @@ public sealed partial class ArticulosService(
                 """;
 
             var rows = await cn.QueryAsync<ArticuloDetailDto>(new CommandDefinition(sql, new { Codigo = normalizado }, cancellationToken: token));
-            return rows.FirstOrDefault();
+            var detalle = rows.FirstOrDefault();
+            if (detalle is not null && await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                    "SELECT CASE WHEN OBJECT_ID(N'dbo.PROD_ARTICULO', N'U') IS NULL THEN 0 ELSE 1 END;", cancellationToken: token)) == 1)
+                detalle.SectorProduccion = await cn.ExecuteScalarAsync<string>(new CommandDefinition(
+                    "SELECT TOP (1) LTRIM(RTRIM(Sector)) FROM dbo.PROD_ARTICULO WHERE LTRIM(RTRIM(Articulo)) = @Codigo;",
+                    new { Codigo = normalizado }, cancellationToken: token)) ?? string.Empty;
+            return detalle;
         }, "No se pudo cargar el artículo.", ct);
 
     public Task<string> GetNextCodigoAsync(CancellationToken ct = default)
@@ -280,6 +287,9 @@ public sealed partial class ArticulosService(
                 .Select(i => Get(cfg, $"NOM_PCLASE{i}").Trim())
                 .ToList();
 
+            var usaSector = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT CASE WHEN OBJECT_ID(N'dbo.PROD_ARTICULO', N'U') IS NULL THEN 0 ELSE 1 END;", cancellationToken: token)) == 1;
+
             return new ArticuloLookupDataDto
             {
                 UsaEquivalencias = await ExisteTablaEquivalenciasAsync(cn, null, token),
@@ -302,7 +312,11 @@ public sealed partial class ArticulosService(
                 UsaVisibilidadCarritoWeb = await ArticulosCarritoWeb.DisponibleEnBaseAsync(cn, token),
                 UsaFormula = esquemaFormula.TablaInsumos,
                 UsaTareas = usaTareas,
-                Tareas = usaTareas ? await LeerTareasAsync(cn, null, token) : []
+                Tareas = usaTareas ? await LeerTareasAsync(cn, null, token) : [],
+                Familias = (await GetFamiliasAsync(token)).ToList(),
+                UsaSectorProduccion = usaSector,
+                Sectores = usaSector ? await ProduccionSectorService.LeerSectoresAsync(cn, null, token) : [],
+                SectorPorRubro = usaSector ? await ProduccionSectorService.LeerSectorPorRubroAsync(cn, token) : new(StringComparer.OrdinalIgnoreCase)
             };
         }, "No se pudieron cargar las referencias de artículos.", ct);
 
@@ -449,6 +463,21 @@ public sealed partial class ArticulosService(
                     throw new InvalidOperationException($"El proveedor '{cuentaProveedorCruda}' no existe.");
             }
 
+            // Familia: se valida y cambia solo si es otra que la que tiene (hay datos viejos con familias que ya no existen).
+            var familiaPedida = request.FamiliaCodigo?.Trim();
+            var familia = familiaPedida;
+            if (!string.IsNullOrEmpty(familiaPedida))
+            {
+                var actual = await cn.ExecuteScalarAsync<string>(new CommandDefinition(
+                    "SELECT TOP (1) LTRIM(RTRIM(ISNULL(IdFamilia, ''))) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) = @Codigo;",
+                    new { Codigo = codigoCrudo }, cancellationToken: token));
+                if (!string.Equals(actual, familiaPedida, StringComparison.OrdinalIgnoreCase))
+                    familia = await cn.ExecuteScalarAsync<string>(new CommandDefinition(
+                        "SELECT TOP (1) IdFamilia FROM dbo.V_TA_FAMILIAS WHERE LTRIM(RTRIM(IdFamilia)) = @Codigo;",
+                        new { Codigo = familiaPedida }, cancellationToken: token))
+                        ?? throw new InvalidOperationException("Elegí una familia existente.");
+            }
+
             // Si no es exento y no tiene alícuota propia, toma la alícuota general (Cfg PIVA) -- misma
             // regla que CalcularUtlPrecio en FrmArtAlta.frm.
             var tasaIva = request.TasaIva;
@@ -491,6 +520,8 @@ public sealed partial class ArticulosService(
                 MarcaCodigo = marcaCodigo,
                 UnidadCodigo = unidadCodigo,
                 CuentaProveedor = cuentaProveedor,
+                Familia = familia,
+                FamiliaPedida = familiaPedida,
                 CodigoArtProveedor = (request.CodigoArtProveedor ?? string.Empty).Trim(),
                 request.Pesable,
                 request.Costo,
@@ -522,11 +553,11 @@ public sealed partial class ArticulosService(
                         INSERT INTO dbo.V_MA_ARTICULOS
                             (IDARTICULO, CODIGOBARRA, DESCRIPCION, IDRUBRO, IDTIPO, IDUNIDAD, CUENTAPROVEEDOR,
                             CodigoArtProveedor, Pesable, COSTO, PRECIO1, PRECIO2, PRECIO3, PRECIO4, PRECIO5, PRECIO6, PRECIO7, PRECIO8, UTILIDAD, TasaIVA, EXENTO, SUSPENDIDO, FHALTA,
-                            POLITICAPRECIOS, DesdeTrigger, Perecedero, Largo, Usuario)
+                            POLITICAPRECIOS, DesdeTrigger, Perecedero, Largo, Usuario, IdFamilia)
                         VALUES
                             (@Codigo, @CodigoBarra, @Descripcion, @RubroCodigo, @MarcaCodigo, @UnidadCodigo, @CuentaProveedor,
                              @CodigoArtProveedor, @Pesable, @Costo, @Precio1, @Precio2, @Precio3, @Precio4, @Precio5, @Precio6, @Precio7, @Precio8, @Utilidad, @TasaIva, @Exento, 0, GETDATE(),
-                             @Politica, 0, @Perecedero, CASE WHEN @Perecedero = 1 THEN @DiasVencimiento ELSE NULL END, @Usuario);
+                             @Politica, 0, @Perecedero, CASE WHEN @Perecedero = 1 THEN @DiasVencimiento ELSE NULL END, @Usuario, NULLIF(@Familia, N''));
                         """;
                     await cn.ExecuteAsync(new CommandDefinition(insertSql, prm, tx, cancellationToken: token));
                 }
@@ -546,6 +577,8 @@ public sealed partial class ArticulosService(
                             IDUNIDAD = @UnidadCodigo,
                             CUENTAPROVEEDOR = @CuentaProveedor,
                             CodigoArtProveedor = @CodigoArtProveedor,
+                            IdFamilia = CASE WHEN @FamiliaPedida IS NULL OR LTRIM(RTRIM(ISNULL(IdFamilia, ''))) = @FamiliaPedida
+                                             THEN IdFamilia ELSE NULLIF(@Familia, N'') END,
                             Pesable = @Pesable,
                             COSTO = @Costo,
                             PRECIO1 = @Precio1,
@@ -579,6 +612,9 @@ public sealed partial class ArticulosService(
 
                 if (request.Formula is not null)
                     await GuardarFormulaAsync(cn, tx, codigoCrudo, request.Formula, token);
+
+                if (request.SectorProduccion is { } sector)
+                    await ProduccionSectorService.GuardarDeArticuloAsync(cn, tx, codigoCrudo, sector, token);
 
                 if (request.DestinoPreparacion is not null)
                 {

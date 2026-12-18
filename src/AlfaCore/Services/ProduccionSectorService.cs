@@ -21,8 +21,8 @@ public interface IProduccionSectorService
 }
 
 /// <summary>
-/// Sectores de producción. La lista es el maestro PROD_SECTOR (código, descripción, orden, activo); el sector por rubro
-/// está en PROD_RUBRO_SECTOR y la excepción por artículo en PROD_ARTICULO.Sector, ambos por descripción. Los métodos
+/// Sectores de producción. La lista es el maestro PROD_SECTOR (código, descripción, orden, activo); el sector propio del artículo
+/// está en PROD_ARTICULO.Sector y, si no tiene, vale el que se llama como su familia y si no el de su rubro (PROD_RUBRO_SECTOR). Los métodos
 /// estáticos los usan el plan, el tablero de pedidos y la fórmula. Sin maestro (base sin el update 2026-12-17-105) se
 /// sigue leyendo la lista vieja de TA_CONFIGURACION.
 /// </summary>
@@ -250,21 +250,39 @@ public sealed class ProduccionSectorService(
         => await cn.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT CASE WHEN COL_LENGTH(N'dbo.PROD_ARTICULO', N'EsCombo') IS NULL THEN 0 ELSE 1 END;", transaction: tx, cancellationToken: ct)) == 1;
 
-    /// <summary>Sector propio y sector por rubro de un artículo (vacíos si no tiene).</summary>
-    internal static async Task<(string Propio, string DelRubro)> LeerDeArticuloAsync(SqlConnection cn, string articulo, CancellationToken ct)
+    /// <summary>
+    /// Columna SQL con el sector que le toca a un artículo sin sector propio: el que se llama como su familia (o una
+    /// familia superior) y, si no hay, el de su rubro. Sin OUTER APPLY, por las bases con compatibilidad 80.
+    /// </summary>
+    internal static string SqlSectorPorDefecto(bool conFamilias, bool conRubros, string articulo, string rubroSector)
     {
-        var propio = !await ExisteAsync(cn, null, "dbo.PROD_ARTICULO", ct) ? "" : await cn.ExecuteScalarAsync<string>(new CommandDefinition(
-            "SELECT TOP (1) LTRIM(RTRIM(Sector)) FROM dbo.PROD_ARTICULO WHERE LTRIM(RTRIM(Articulo)) = @Articulo;",
-            new { Articulo = articulo }, cancellationToken: ct));
-        var delRubro = !await ExisteAsync(cn, null, "dbo.PROD_RUBRO_SECTOR", ct) ? "" : await cn.ExecuteScalarAsync<string>(new CommandDefinition("""
-            SELECT TOP (1) LTRIM(RTRIM(s.Sector)) FROM dbo.V_MA_ARTICULOS a
-            JOIN dbo.PROD_RUBRO_SECTOR s ON LTRIM(RTRIM(s.Rubro)) = LTRIM(RTRIM(a.IDRUBRO))
-            WHERE LTRIM(RTRIM(a.IDARTICULO)) = @Articulo;
-            """, new { Articulo = articulo }, cancellationToken: ct));
-        return (propio ?? "", delRubro ?? "");
+        var porRubro = conRubros ? $"LTRIM(RTRIM(ISNULL({rubroSector}.Sector, N'')))" : "N''";
+        if (!conFamilias) return porRubro;
+        return $"""
+            ISNULL((SELECT TOP (1) LTRIM(RTRIM(ps.Descripcion))
+                    FROM dbo.V_TA_FAMILIAS f
+                    JOIN dbo.PROD_SECTOR ps ON ps.Activo = 1
+                         AND LTRIM(RTRIM(ps.Descripcion)) COLLATE Latin1_General_CI_AI = LTRIM(RTRIM(f.Descripcion)) COLLATE Latin1_General_CI_AI
+                    WHERE LTRIM(RTRIM(ISNULL(f.IdFamilia, ''))) <> ''
+                      AND LEFT(LTRIM(RTRIM({articulo}.IdFamilia)), LEN(LTRIM(RTRIM(f.IdFamilia)))) = LTRIM(RTRIM(f.IdFamilia))
+                    ORDER BY LEN(LTRIM(RTRIM(f.IdFamilia))) DESC), {porRubro})
+            """;
     }
 
-    /// <summary>Graba la excepción de un artículo sin tocar su tanda. Vacío = vuelve a valer el sector del rubro.</summary>
+    internal static async Task<bool> HaySectorPorFamiliaAsync(SqlConnection cn, CancellationToken ct)
+        => await ExisteAsync(cn, null, "dbo.PROD_SECTOR", ct) && await ExisteAsync(cn, null, "dbo.V_TA_FAMILIAS", ct);
+
+    internal static async Task<Dictionary<string, string>> LeerSectorPorRubroAsync(SqlConnection cn, CancellationToken ct)
+    {
+        var resultado = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!await ExisteAsync(cn, null, "dbo.PROD_RUBRO_SECTOR", ct)) return resultado;
+        foreach (var (rubro, sector) in await cn.QueryAsync<(string, string)>(new CommandDefinition(
+                     "SELECT LTRIM(RTRIM(Rubro)), LTRIM(RTRIM(Sector)) FROM dbo.PROD_RUBRO_SECTOR;", cancellationToken: ct)))
+            resultado[rubro] = sector;
+        return resultado;
+    }
+
+    /// <summary>Graba la excepción de un artículo sin tocar su tanda. Vacío = vuelve a valer el de la familia o el rubro.</summary>
     internal static async Task GuardarDeArticuloAsync(SqlConnection cn, SqlTransaction tx, string articulo, string sector, CancellationToken ct)
     {
         if (!await ExisteAsync(cn, tx, "dbo.PROD_ARTICULO", ct)) return;
@@ -284,9 +302,10 @@ public sealed class ProduccionSectorService(
         if (articulos.Count == 0) return resultado;
         var conArticulo = await ExisteAsync(cn, null, "dbo.PROD_ARTICULO", ct);
         var conRubro = await ExisteAsync(cn, null, "dbo.PROD_RUBRO_SECTOR", ct);
-        if (!conArticulo && !conRubro) return resultado;
+        var conFamilia = await HaySectorPorFamiliaAsync(cn, ct);
+        if (!conArticulo && !conRubro && !conFamilia) return resultado;
 
-        var filas = await cn.QueryAsync<(string Articulo, string Propio, string DelRubro)>(new CommandDefinition($"""
+        var filas = await cn.QueryAsync<(string Articulo, string Propio, string PorDefecto)>(new CommandDefinition($"""
             WITH x AS (
                 SELECT LTRIM(RTRIM(a.IDARTICULO)) AS Origen, LTRIM(RTRIM(a.IDARTICULO)) AS Producido
                 FROM dbo.V_MA_ARTICULOS a WHERE LTRIM(RTRIM(a.IDARTICULO)) IN @Ids
@@ -297,7 +316,7 @@ public sealed class ProduccionSectorService(
             )
             SELECT x.Origen,
                    {(conArticulo ? "LTRIM(RTRIM(ISNULL(p.Sector, N'')))" : "N''")},
-                   {(conRubro ? "LTRIM(RTRIM(ISNULL(s.Sector, N'')))" : "N''")}
+                   {SqlSectorPorDefecto(conFamilia, conRubro, "a", "s")}
             FROM x
             JOIN dbo.V_MA_ARTICULOS a ON LTRIM(RTRIM(a.IDARTICULO)) = x.Producido
             {(conArticulo ? "LEFT JOIN dbo.PROD_ARTICULO p ON LTRIM(RTRIM(p.Articulo)) = x.Producido" : "")}
@@ -305,7 +324,7 @@ public sealed class ProduccionSectorService(
             """, new { Ids = articulos }, commandTimeout: 60, cancellationToken: ct));
 
         foreach (var g in filas.GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase))
-            resultado[g.Key] = g.Select(x => ProduccionSectorCalculo.Efectivo(x.Propio, x.DelRubro)).Where(x => x.Length > 0)
+            resultado[g.Key] = g.Select(x => ProduccionSectorCalculo.Efectivo(x.Propio, x.PorDefecto)).Where(x => x.Length > 0)
                 .Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         return resultado;
     }

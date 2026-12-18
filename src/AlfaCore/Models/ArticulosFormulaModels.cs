@@ -21,10 +21,8 @@ public sealed class ArticuloFormulaDto
     /// <summary>Procedencia = 'PRODUCCION': los insumos se descuentan del stock solo al producir, no al vender.</summary>
     public bool DescuentaSoloPorProduccion { get; set; }
 
-    /// <summary>Excepción de sector del artículo (PROD_ARTICULO); vacío = el de su rubro. Null = no se cargó y no se graba.</summary>
+    /// <summary>Sector propio a grabar con la fórmula (la ficha lo edita en <see cref="ArticuloSaveRequest.SectorProduccion"/>). Null = no se graba.</summary>
     public string? SectorProduccion { get; set; }
-    public string SectorDelRubro { get; set; } = "";
-    public List<string> SectoresDisponibles { get; set; } = [];
 
     /// <summary>
     /// PROD_ARTICULO.EsCombo: pack que se arma al vender con los artículos de su fórmula (café + medialunas, pack cena).

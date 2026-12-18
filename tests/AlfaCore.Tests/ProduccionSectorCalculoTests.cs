@@ -17,6 +17,17 @@ public sealed class ProduccionSectorCalculoTests
     public void ElSectorDelArticuloMandaSobreElDelRubro(string? propio, string? rubro, string esperado)
         => Assert.Equal(esperado, ProduccionSectorCalculo.Efectivo(propio, rubro));
 
+    [Theory]
+    [InlineData("01", "Panadería")]
+    [InlineData("0102", "Panadería")]   // subfamilia sin sector propio: hereda el de la familia
+    [InlineData("0103", "Confitería")]  // la más específica gana
+    [InlineData("02", "")]
+    [InlineData("", "")]
+    public void ElSectorPorDefectoEsElQueSeLlamaComoLaFamilia(string familia, string esperado)
+        => Assert.Equal(esperado, ProduccionSectorCalculo.PorFamilia(familia,
+            [("01", "PANADERIA"), ("0102", "Facturas"), ("0103", "Confitería"), ("02", "Bebidas")],
+            ["Panadería", "Confitería"]));
+
     [Fact]
     public void ElTableroMuestraSoloLosRenglonesDelSector()
     {

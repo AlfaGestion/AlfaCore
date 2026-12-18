@@ -412,6 +412,29 @@
                     </div>
                     </div>
 
+                    @if (_lookups.Familias.Count > 0 || _lookups.UsaSectorProduccion)
+                    {
+                    <div class="articulos-form-row">
+                    <div class="articulos-field">
+                        @if (_lookups.Familias.Count > 0)
+                        {
+                            <AlfaSelect Label="Familia" Value="@(_form.FamiliaCodigo ?? string.Empty)" ValueChanged="v => _form.FamiliaCodigo = v ?? string.Empty"
+                                        Options="@FamiliaOptions" />
+                        }
+                    </div>
+                    <div class="articulos-field">
+                        @if (_lookups.UsaSectorProduccion)
+                        {
+                            <AlfaSelect Label="Sector de producción" Value="@(_form.SectorProduccion ?? string.Empty)" ValueChanged="v => _form.SectorProduccion = v ?? string.Empty"
+                                        Options="@SectorOptions" />
+                            <small class="articulos-field__help">@(_lookups.Sectores.Count == 0
+                                ? "Todavía no hay sectores cargados: se dan de alta en Archivos › Tablas."
+                                : "Por defecto es el que se llama como la familia. Elegí otro solo si este artículo es la excepción.")</small>
+                        }
+                    </div>
+                    </div>
+                    }
+
                     <div class="articulos-form-row">
                     <div class="articulos-field">
                         <label class="articulos-field__label">Proveedor</label>
@@ -1920,11 +1943,12 @@
             .ToList();
 
     // Familias jerárquicas: el nivel sale del largo del código (2 caracteres por nivel).
-    private IReadOnlyList<AlfaSelectOption> LoteFamiliaOptions
-        => (_loteFamilias ?? [])
+    private IReadOnlyList<AlfaSelectOption> LoteFamiliaOptions => OpcionesFamilia(_loteFamilias ?? []).ToList();
+
+    private static IEnumerable<AlfaSelectOption> OpcionesFamilia(IEnumerable<ArticuloLookupOptionDto> familias)
+        => familias
             .Select(f => new AlfaSelectOption(f.Codigo,
-                new string(' ', Math.Max(0, f.Codigo.Length / 2 - 1) * 3) + $"{f.Codigo} · {f.Descripcion}"))
-            .ToList();
+                new string(' ', Math.Max(0, f.Codigo.Length / 2 - 1) * 3) + $"{f.Codigo} · {f.Descripcion}"));
 
     private async Task AbrirLoteAsync()
     {
@@ -2179,6 +2203,37 @@
 
     private Task<IReadOnlyList<ArticuloLookupOptionDto>> BuscarProveedoresAsync(string texto, CancellationToken ct)
         => ArticulosSvc.SearchProveedoresAsync(texto, ct);
+
+    private IReadOnlyList<AlfaSelectOption> FamiliaOptions
+    {
+        get
+        {
+            var opciones = new List<AlfaSelectOption> { new(string.Empty, "Sin familia") };
+            opciones.AddRange(OpcionesFamilia(_lookups.Familias));
+            var actual = _form.FamiliaCodigo ?? string.Empty;
+            if (actual.Length > 0 && !_lookups.Familias.Any(f => string.Equals(f.Codigo, actual, StringComparison.OrdinalIgnoreCase)))
+                opciones.Add(new(actual, $"{actual} (no está en Familias)"));
+            return opciones;
+        }
+    }
+
+    private IReadOnlyList<AlfaSelectOption> SectorOptions
+    {
+        get
+        {
+            var porFamilia = ProduccionSectorCalculo.PorFamilia(_form.FamiliaCodigo,
+                _lookups.Familias.Select(f => (f.Codigo, f.Descripcion)), _lookups.Sectores);
+            var porDefecto = porFamilia.Length > 0 ? $"{porFamilia} (según la familia)"
+                : _lookups.SectorPorRubro.TryGetValue(_form.RubroCodigo.Trim(), out var delRubro) && delRubro.Length > 0 ? $"{delRubro} (según el rubro)"
+                : "Sin sector";
+            var opciones = new List<AlfaSelectOption> { new(string.Empty, porDefecto) };
+            opciones.AddRange(_lookups.Sectores.Select(s => new AlfaSelectOption(s, s)));
+            var actual = _form.SectorProduccion ?? string.Empty;
+            if (actual.Length > 0 && !_lookups.Sectores.Contains(actual))
+                opciones.Add(new(actual, $"{actual} (inactivo)"));
+            return opciones;
+        }
+    }
 
     private Task OnRubroSeleccionadoAsync(ArticuloLookupOptionDto? item)
     {
