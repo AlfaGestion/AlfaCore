@@ -183,7 +183,9 @@ public sealed class PuntoVentaAnticiposService(
             return await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
                 SELECT COUNT(1)
                 FROM dbo.V_MV_CPTE
-                WHERE LTRIM(RTRIM(TC)) = @TipoComprobante
+                -- El IN sobre la columna permite usar el índice; LTRIM solo recorre toda la tabla.
+                WHERE TC IN (@TipoComprobante, ' ' + @TipoComprobante, '  ' + @TipoComprobante)
+                  AND LTRIM(RTRIM(TC)) = @TipoComprobante
                   AND ISNULL(ANULADA, 0) = 0
                   AND ISNULL(BLOQUEADA, 0) = 0
                   AND ISNULL(FINALIZADA, 0) = 0

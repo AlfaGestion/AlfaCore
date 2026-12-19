@@ -10601,7 +10601,8 @@
 
             _idPuntoVentaActual = _pedidoContexto?.IdPuntoVenta ?? IdPuntoVentaQuery ?? 0;
             Marcar("punto-de-venta");
-            await ActualizarPendientesPosAsync();
+            // El aviso de pendientes no frena la apertura: aparece cuando termina el conteo.
+            _ = ActualizarPendientesEnSegundoPlanoAsync();
             Marcar("pendientes");
             var familiasTask = PuntoVentaSvc.GetFamiliasAsync();
             var rubrosTask = PuntoVentaSvc.GetRubrosAsync(_idPuntoVentaActual);
@@ -12535,6 +12536,12 @@
         _npIncluirAnuladasInput = false;
         _npAnticiposPagina = 1;
         await BuscarEncargosAsync();
+    }
+
+    private async Task ActualizarPendientesEnSegundoPlanoAsync()
+    {
+        await ActualizarPendientesPosAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task ActualizarPendientesPosAsync()
