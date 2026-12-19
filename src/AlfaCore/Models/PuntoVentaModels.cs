@@ -193,6 +193,9 @@ public sealed class PuntoVentaSettingsDto
     public string ModoIngresoRapido { get; set; } = "DESHABILITADO";
     /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta del punto de venta.</summary>
     public bool MostrarBadgeOferta { get; set; } = true;
+    public bool TecladoAlCostado { get; set; }
+    public bool TicketCompacto { get; set; }
+    public bool RemitosSoloDelDia { get; set; }
     public string ImporteRapido1 { get; set; } = "1000";
     public string ImporteRapido2 { get; set; } = "2000";
     public string ImporteRapido3 { get; set; } = "5000";

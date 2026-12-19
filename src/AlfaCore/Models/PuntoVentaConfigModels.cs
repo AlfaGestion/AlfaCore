@@ -89,6 +89,12 @@ public sealed class PuntoVentaEntidadDto
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
     /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
     public bool MostrarBadgeOferta { get; set; } = true;
+    /// <summary>Ingreso rápido en una columna al costado del ticket (POS_PUNTOVENTA.TECLADO_AL_COSTADO).</summary>
+    public bool TecladoAlCostado { get; set; }
+    /// <summary>Renglones del ticket en dos líneas (POS_PUNTOVENTA.TICKET_COMPACTO).</summary>
+    public bool TicketCompacto { get; set; }
+    /// <summary>Remitos pendientes: traer solo los de hoy (POS_PUNTOVENTA.REMITOS_SOLO_DIA).</summary>
+    public bool RemitosSoloDelDia { get; set; }
     public decimal ImporteRapido1 { get; set; } = 1000m;
     public decimal ImporteRapido2 { get; set; } = 2000m;
     public decimal ImporteRapido3 { get; set; } = 5000m;
@@ -133,6 +139,12 @@ public sealed class PuntoVentaEntidadSaveRequest
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
     /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
     public bool MostrarBadgeOferta { get; set; } = true;
+    /// <summary>Ingreso rápido en una columna al costado del ticket (POS_PUNTOVENTA.TECLADO_AL_COSTADO).</summary>
+    public bool TecladoAlCostado { get; set; }
+    /// <summary>Renglones del ticket en dos líneas (POS_PUNTOVENTA.TICKET_COMPACTO).</summary>
+    public bool TicketCompacto { get; set; }
+    /// <summary>Remitos pendientes: traer solo los de hoy (POS_PUNTOVENTA.REMITOS_SOLO_DIA).</summary>
+    public bool RemitosSoloDelDia { get; set; }
     public decimal ImporteRapido1 { get; set; } = 1000m;
     public decimal ImporteRapido2 { get; set; } = 2000m;
     public decimal ImporteRapido3 { get; set; } = 5000m;

@@ -6757,6 +6757,22 @@
         .pos-topbar__quick-document { min-height: 1.8rem; padding: 0.15rem 0.45rem; }
         .pos-topbar__ghost, .pos-topbar__cart-link { min-height: 2rem; padding-top: 0.2rem; padding-bottom: 0.2rem; }
     }
+    /* Ingreso rápido al costado del ticket (POS_PUNTOVENTA.TECLADO_AL_COSTADO). */
+    @@media (min-width: 1200px) {
+        .pos-shell .pos-stage.pos-stage--lateral { grid-template-columns: minmax(36rem, 40%) minmax(0, 1fr); }
+        html[data-pos-cart="custom"] .pos-shell .pos-stage.pos-stage--lateral { grid-template-columns: max(var(--pos-cart-width), 36rem) minmax(0, 1fr); }
+        .pos-shell .pos-stage--lateral > .pos-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; grid-template-rows: minmax(0, 1fr); }
+        .pos-shell .pos-stage--lateral .pos-sidebar__checkout { min-height: 0; margin: 0; overflow-y: auto; align-content: end; border-top: 0; border-left: 1px solid var(--color-border); }
+    }
+
+    /* Renglones compactos (POS_PUNTOVENTA.TICKET_COMPACTO): nombre e importe arriba, cantidad y botones abajo. */
+    .pos-sidebar--compacto .pos-line { padding: 0.3rem 0.6rem; gap: 0.15rem 0.5rem; }
+    .pos-sidebar--compacto .pos-line__main { gap: 0.15rem; }
+    .pos-sidebar--compacto .pos-line__details { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.5rem; }
+    .pos-sidebar--compacto .pos-line__details > span:not(.pos-line__offer) { display: none; }
+    .pos-sidebar--compacto .pos-line__offer { order: 1; font-size: 0; }
+    .pos-sidebar--compacto .pos-line__offer i { font-size: 0.8rem; }
+    .pos-sidebar--compacto .pos-line__observation { order: 2; flex-basis: 100%; margin: 0; }
 </style>
 
 <script>
@@ -7469,8 +7485,8 @@
             </footer>
         </section>
 
-        <section class="pos-stage @(_settings.ModoIngresoRapido != PuntoVentaIngresoRapidoModoKeys.Deshabilitado ? "pos-stage--quick" : string.Empty)">
-            <aside class="pos-sidebar">
+        <section class="pos-stage @(_settings.ModoIngresoRapido != PuntoVentaIngresoRapidoModoKeys.Deshabilitado ? "pos-stage--quick" : string.Empty) @(TecladoAlCostado ? "pos-stage--lateral" : string.Empty)">
+            <aside class="pos-sidebar @(_settings.TicketCompacto ? "pos-sidebar--compacto" : string.Empty)">
                 <div class="pos-sidebar__items" @ref="_cartItemsRef">
                     @if (MostrarPedidoExistenteSalon)
                     {
@@ -10155,6 +10171,9 @@
         catch { /* sin almacenamiento: vale solo para esta sesión */ }
     }
 
+    private bool TecladoAlCostado
+        => _settings.TecladoAlCostado && _settings.ModoIngresoRapido != PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
+
     private IReadOnlyList<decimal> ImportesRapidosConfigurados
         => new[]
         {
@@ -11653,6 +11672,9 @@
 
         _settings.CargaRapidaGrafica = puntoVenta.CargaRapidaGrafica;
         _settings.MostrarBadgeOferta = puntoVenta.MostrarBadgeOferta;
+        _settings.TecladoAlCostado = puntoVenta.TecladoAlCostado;
+        _settings.TicketCompacto = puntoVenta.TicketCompacto;
+        _settings.RemitosSoloDelDia = puntoVenta.RemitosSoloDelDia;
         _settings.ModoIngresoRapido = string.IsNullOrWhiteSpace(puntoVenta.ModoIngresoRapido)
             ? (puntoVenta.CargaRapidaGrafica ? PuntoVentaIngresoRapidoModoKeys.Completo : PuntoVentaIngresoRapidoModoKeys.Deshabilitado)
             : puntoVenta.ModoIngresoRapido;
@@ -12524,6 +12546,8 @@
         // La fecha queda disponible como filtro opcional.
         _npFechaDesdeInput = null;
         _npFechaHastaInput = null;
+        if (_npConsultaTipo == "RM" && _settings.RemitosSoloDelDia)
+            _npFechaDesdeInput = _npFechaHastaInput = DateTime.Today;
         _npEstadoInput = "PENDIENTE";
         // Por defecto se ven los pedidos de todas las sucursales (antes un pedido de otra sucursal
         // quedaba oculto sin aviso). El filtro "Solo esta sucursal" lo acota.
@@ -12554,7 +12578,7 @@
             // Mismo alcance que el listado de pendientes (todas las sucursales), para que el aviso y la lista coincidan.
             var sucursal = string.Empty;
             var np = AnticiposSvc.ContarPendientesAsync("NP", sucursal);
-            var rm = AnticiposSvc.ContarPendientesAsync("RM", sucursal);
+            var rm = AnticiposSvc.ContarPendientesAsync("RM", sucursal, _settings.RemitosSoloDelDia ? DateTime.Today : null);
             await Task.WhenAll(np, rm);
             _npPendientesCount = await np;
             _remitosPendientesCount = await rm;

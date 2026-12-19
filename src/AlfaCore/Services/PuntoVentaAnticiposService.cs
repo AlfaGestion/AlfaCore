@@ -175,7 +175,7 @@ public sealed class PuntoVentaAnticiposService(
             };
         }, "No se pudieron consultar los encargos.", ct);
 
-    public Task<int> ContarPendientesAsync(string tipoComprobante, string sucursal, CancellationToken ct = default)
+    public Task<int> ContarPendientesAsync(string tipoComprobante, string sucursal, DateTime? fecha = null, CancellationToken ct = default)
         => ExecuteLoggedAsync("ContarPendientes", async token =>
         {
             await using var cn = new SqlConnection(ConnectionString);
@@ -190,9 +190,12 @@ public sealed class PuntoVentaAnticiposService(
                   AND ISNULL(BLOQUEADA, 0) = 0
                   AND ISNULL(FINALIZADA, 0) = 0
                   AND ISNULL(CERRADA, 0) = 0
-                  AND (@Sucursal = '' OR LTRIM(RTRIM(ISNULL(SUCURSAL, ''))) = @Sucursal);
+                  AND (@Sucursal = '' OR LTRIM(RTRIM(ISNULL(SUCURSAL, ''))) = @Sucursal)
+                  AND (@Fecha IS NULL OR (FECHA >= @Fecha AND FECHA < DATEADD(day, 1, @Fecha)))
+                OPTION (RECOMPILE);
                 """, new
             {
+                Fecha = fecha?.Date,
                 TipoComprobante = NormalizarTipoConsulta(tipoComprobante),
                 Sucursal = (sucursal ?? string.Empty).Trim()
             }, cancellationToken: token));

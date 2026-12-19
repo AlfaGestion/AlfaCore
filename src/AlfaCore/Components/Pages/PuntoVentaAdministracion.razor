@@ -911,7 +911,31 @@
                             <button type="button" class="pv-admin-quick-edit" @onclick="AbrirEditorIngresoRapido">
                                 <i class="bi bi-pencil-square"></i> Editar importes y cantidades
                             </button>
+                        <label class="pv-admin-switch @(_puntoVentaForm.TecladoAlCostado ? "is-on" : string.Empty)">
+                            <input class="pv-admin-switch__input" type="checkbox" @bind="_puntoVentaForm.TecladoAlCostado" />
+                            <span class="pv-admin-switch__track" aria-hidden="true"></span>
+                            <span class="pv-admin-switch__text">Mostrar el panel al costado del ticket</span>
+                        </label>
+                            <small class="pv-admin-config-section__description">El ticket usa todo el alto de la pantalla. En pantallas de menos de 1200 px de ancho el panel queda abajo.</small>
                         }
+                    </section>
+                    <section class="field pv-admin-config-section">
+                        <h4>Ticket</h4>
+                        <small class="pv-admin-config-section__description">Muestra más artículos a la vista: cada renglón ocupa dos líneas y no muestra el código ni el precio unitario.</small>
+                        <label class="pv-admin-switch @(_puntoVentaForm.TicketCompacto ? "is-on" : string.Empty)">
+                            <input class="pv-admin-switch__input" type="checkbox" @bind="_puntoVentaForm.TicketCompacto" />
+                            <span class="pv-admin-switch__track" aria-hidden="true"></span>
+                            <span class="pv-admin-switch__text">Renglones compactos</span>
+                        </label>
+                    </section>
+                    <section class="field pv-admin-config-section">
+                        <h4>Remitos pendientes</h4>
+                        <small class="pv-admin-config-section__description">Se aplica al contador y a la consulta (F8). En la consulta se pueden cambiar las fechas para ver días anteriores.</small>
+                        <label class="pv-admin-switch @(_puntoVentaForm.RemitosSoloDelDia ? "is-on" : string.Empty)">
+                            <input class="pv-admin-switch__input" type="checkbox" @bind="_puntoVentaForm.RemitosSoloDelDia" />
+                            <span class="pv-admin-switch__track" aria-hidden="true"></span>
+                            <span class="pv-admin-switch__text">Consultar solo los remitos del día</span>
+                        </label>
                     </section>
                     <section class="field pv-admin-config-section">
                         <h4>Artículos en oferta</h4>
@@ -1710,6 +1734,9 @@
             CargaRapidaGrafica = pv.CargaRapidaGrafica,
             ModoIngresoRapido = pv.ModoIngresoRapido,
             MostrarBadgeOferta = pv.MostrarBadgeOferta,
+            TecladoAlCostado = pv.TecladoAlCostado,
+            TicketCompacto = pv.TicketCompacto,
+            RemitosSoloDelDia = pv.RemitosSoloDelDia,
             ImporteRapido1 = pv.ImporteRapido1,
             ImporteRapido2 = pv.ImporteRapido2,
             ImporteRapido3 = pv.ImporteRapido3,

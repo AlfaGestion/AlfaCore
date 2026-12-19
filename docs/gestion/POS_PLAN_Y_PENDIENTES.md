@@ -72,6 +72,7 @@ Verificado el 03/12 en la base: las ventas FP de hoy ya graban stock y PE con la
 - [ ] Salón, adicionales y Delivery manual (pedidos demo en "Take Away Hambur").
 - [ ] Artículos: fórmula, cascada de costos y borrador de precios.
 - [ ] Factura con CAE (homologación), asiento y cobranza; abrirla en Alfa Gestión VB6.
+- [ ] Opciones por punto de venta (19/12, script `2026-12-19-001`): teclado al costado del ticket, renglones compactos y remitos solo del día. Compila y pasan las pruebas; el script no se ejecutó todavía.
 
 ## 3. Desarrollo chico pendiente
 
