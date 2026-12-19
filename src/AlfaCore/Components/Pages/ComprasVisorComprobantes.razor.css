@@ -60,3 +60,8 @@
 
 .cv-table .cv-sel { width: 36px; text-align: center; }
 .cv-table tr.is-seleccionada td { background: var(--alfa-bg-row-hover); }
+
+.cv-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.cv-sort:hover:not(:disabled), .cv-sort.is-sorted { color: var(--alfa-text-primary); }
+.cv-sort i { font-size: 10px; color: var(--alfa-accent); }
+.cv-table th.cv-num .cv-sort { justify-content: flex-end; width: 100%; }

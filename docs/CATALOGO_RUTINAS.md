@@ -1732,6 +1732,14 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Datos que usa: `ICierreCajaService`, `IConfiguracionGeneralService`, `IAppEventService`, ClosedXML.
 - Observaciones: conserva filtros y totales sin paginación; WhatsApp reutiliza `IConversacionesService.UploadAttachmentAsync` desde la pantalla.
 
+### CompraVisorExportador
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CompraVisorExportador.cs`
+- Propósito: columnas de «Ver comprobantes» de compras (tabla, orden en SQL, Excel y HTML para PDF) definidas en un solo lugar.
+- Datos que usa: `CompraConsultaFila`, ClosedXML.
+- Observaciones: el `ORDER BY` sale solo de la lista de columnas; la consulta es `CompraCargaService.ConsultarComprasAsync(CompraConsultaFiltro)`.
+
 ### ControlArcaPercepciones
 
 - Tipo: Service

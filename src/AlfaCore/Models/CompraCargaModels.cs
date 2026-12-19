@@ -152,6 +152,31 @@ public class CompraConsultaFila
     public decimal Total {get;set;}
     public bool Anulada {get;set;}
     public bool Web {get;set;}
+    public string Documento {get;set;}="";
+    public decimal NetoGravado {get;set;}
+    public decimal Iva {get;set;}
+    public DateTime? Vencimiento {get;set;}
+    public string Deposito {get;set;}="";
+    public string Usuario {get;set;}="";
+    public DateTime? FechaCarga {get;set;}
+    public string Comentarios {get;set;}="";
+}
+
+/// <summary>Filtros de «Ver comprobantes» de compras. Las fechas vacías no filtran.</summary>
+public sealed record CompraConsultaFiltro
+{
+    public DateTime? Desde {get;set;}
+    public DateTime? Hasta {get;set;}
+    public DateTime? CargaDesde {get;set;}
+    public DateTime? CargaHasta {get;set;}
+    public string Texto {get;set;}="";
+    public string Proveedor {get;set;}="";
+    public string Usuario {get;set;}="";
+    public string Tipo {get;set;}="";
+    public string Estado {get;set;}="ACTIVAS";
+    public string Unidad {get;set;}="";
+    public string Orden {get;set;}="fecha";
+    public bool Descendente {get;set;}=true;
 }
 
 public sealed class CompraArticulo

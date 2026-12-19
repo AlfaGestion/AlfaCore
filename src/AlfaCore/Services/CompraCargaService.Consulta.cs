@@ -7,28 +7,55 @@ namespace AlfaCore.Services;
 
 public sealed partial class CompraCargaService
 {
-    public Task<IReadOnlyList<CompraConsultaFila>> ConsultarComprasAsync(DateTime desde,DateTime hasta,string texto,string tipo,string estado,int? baseEsperada=null,CancellationToken ct=default)
+    /// <param name="maximo">Tope de filas: la pantalla pide 501 para avisar que hay más; la exportación pide más.</param>
+    public Task<IReadOnlyList<CompraConsultaFila>> ConsultarComprasAsync(CompraConsultaFiltro f,int maximo=501,int? baseEsperada=null,CancellationToken ct=default)
         =>Ejecutar<IReadOnlyList<CompraConsultaFila>>(baseEsperada,"ConsultarCompras",async(c,t)=>
         {
-            if(desde.Year<1900||hasta<desde||hasta.Year>9998||texto.Length>100||tipo.Length>4||estado is not("" or "ACTIVAS" or "ANULADAS"))throw new InvalidOperationException("Revisá las fechas y los filtros de compras.");
+            static bool Fuera(DateTime? d)=>d is {} x&&x.Year is <1900 or >9998;
+            if(Fuera(f.Desde)||Fuera(f.Hasta)||Fuera(f.CargaDesde)||Fuera(f.CargaHasta)||f.Desde>f.Hasta||f.CargaDesde>f.CargaHasta
+                ||f.Texto.Length>100||f.Proveedor.Length>100||f.Usuario.Length>200||f.Tipo.Length>4||f.Estado is not("" or "ACTIVAS" or "ANULADAS"))
+                throw new InvalidOperationException("Revisá las fechas y los filtros de compras.");
             var contexto=await Contexto(c,t);
+            var unidades=contexto.Unidades.Select(x=>x.Codigo).Where(x=>f.Unidad.Length==0||x==f.Unidad).ToArray();
+            static string Patron(string v)=>"%"+v.Trim().Replace("[","[[]").Replace("%","[%]").Replace("_","[_]")+"%";
             // La tabla auxiliar es opcional en instalaciones anteriores; no filtra compras legacy.
             await c.ExecuteAsync(Cmd("""
                 CREATE TABLE #ComprasWeb(Id int NOT NULL PRIMARY KEY);
                 IF OBJECT_ID(N'dbo.ALFACORE_COMPRA_OPERACION',N'U') IS NOT NULL
                     EXEC(N'INSERT #ComprasWeb SELECT CompraId FROM dbo.ALFACORE_COMPRA_OPERACION');
                 """,null,t));
-            return (await c.QueryAsync<CompraConsultaFila>(Cmd("""
-                SELECT TOP(501) c.ID Id,LTRIM(RTRIM(c.TC)) Tipo,c.IDCOMPROBANTE Comprobante,LTRIM(RTRIM(c.CUENTA)) Cuenta,
+            return (await c.QueryAsync<CompraConsultaFila>(Cmd($"""
+                SELECT TOP({maximo}) c.ID Id,LTRIM(RTRIM(c.TC)) Tipo,c.IDCOMPROBANTE Comprobante,LTRIM(RTRIM(c.CUENTA)) Cuenta,
                   c.NOMBRE Nombre,LTRIM(RTRIM(c.UNEGOCIO)) Unidad,c.FECHA Fecha,ISNULL(c.IMPORTE,0) Total,
-                  CONVERT(bit,ISNULL(c.ANULADA,0)) Anulada,CONVERT(bit,CASE WHEN w.Id IS NOT NULL THEN 1 ELSE 0 END) Web
+                  CONVERT(bit,ISNULL(c.ANULADA,0)) Anulada,CONVERT(bit,CASE WHEN w.Id IS NOT NULL THEN 1 ELSE 0 END) Web,
+                  LTRIM(RTRIM(ISNULL(c.DOCUMENTONUMERO,''))) Documento,ISNULL(c.NetoGravado,0) NetoGravado,ISNULL(c.ImporteIva,0) Iva,
+                  c.VENCIMIENTO Vencimiento,LTRIM(RTRIM(ISNULL(c.IdDeposito,''))) Deposito,LTRIM(RTRIM(ISNULL(c.USUARIO,''))) Usuario,
+                  c.FechaHora_Grabacion FechaCarga,ISNULL(c.COMENTARIOS,'') Comentarios
                 FROM dbo.C_MV_CPTE c LEFT JOIN #ComprasWeb w ON w.Id=c.ID
-                WHERE c.FECHA>=@desde AND c.FECHA<@fin AND LTRIM(RTRIM(c.UNEGOCIO)) IN @unidades
+                WHERE (@desde IS NULL OR c.FECHA>=@desde) AND (@fin IS NULL OR c.FECHA<@fin)
+                  AND (@cargaDesde IS NULL OR c.FechaHora_Grabacion>=@cargaDesde) AND (@cargaFin IS NULL OR c.FechaHora_Grabacion<@cargaFin)
+                  AND LTRIM(RTRIM(c.UNEGOCIO)) IN @unidades
                   AND (@tipo='' OR LTRIM(RTRIM(c.TC))=@tipo)
+                  AND (@usuario='' OR LTRIM(RTRIM(c.USUARIO))=@usuario)
                   AND (@estado='' OR @estado='ACTIVAS' AND ISNULL(c.ANULADA,0)=0 OR @estado='ANULADAS' AND c.ANULADA=1)
+                  AND (@proveedor='' OR c.NOMBRE LIKE @patronProveedor OR c.CUENTA LIKE @patronProveedor OR c.DOCUMENTONUMERO LIKE @patronProveedor)
                   AND (@texto='' OR c.NOMBRE LIKE @patron OR c.CUENTA LIKE @patron OR c.IDCOMPROBANTE LIKE @patron)
-                ORDER BY c.FECHA DESC,c.ID DESC;
-                """,new{desde=desde.Date,fin=hasta.Date.AddDays(1),unidades=contexto.Unidades.Select(x=>x.Codigo).ToArray(),tipo=tipo.Trim(),estado,texto=texto.Trim(),patron="%"+texto.Trim()+"%"},t))).AsList();
+                ORDER BY {CompraVisorExportador.OrdenSql(f.Orden,f.Descendente)}
+                OPTION (RECOMPILE);
+                """,new{desde=f.Desde?.Date,fin=f.Hasta?.Date.AddDays(1),cargaDesde=f.CargaDesde?.Date,cargaFin=f.CargaHasta?.Date.AddDays(1),
+                    unidades,tipo=f.Tipo.Trim(),usuario=f.Usuario.Trim(),estado=f.Estado,texto=f.Texto.Trim(),patron=Patron(f.Texto),
+                    proveedor=f.Proveedor.Trim(),patronProveedor=Patron(f.Proveedor)},t))).AsList();
+        },ct);
+
+    /// <summary>Usuarios que cargaron compras en las unidades autorizadas (para el filtro).</summary>
+    public Task<IReadOnlyList<string>> UsuariosComprasAsync(int? baseEsperada=null,CancellationToken ct=default)
+        =>Ejecutar<IReadOnlyList<string>>(baseEsperada,"UsuariosCompras",async(c,t)=>
+        {
+            var contexto=await Contexto(c,t);
+            return (await c.QueryAsync<string>(Cmd("""
+                SELECT DISTINCT LTRIM(RTRIM(USUARIO)) FROM dbo.C_MV_CPTE
+                WHERE ISNULL(USUARIO,'')<>'' AND LTRIM(RTRIM(UNEGOCIO)) IN @unidades ORDER BY 1;
+                """,new{unidades=contexto.Unidades.Select(x=>x.Codigo).ToArray()},t))).AsList();
         },ct);
 
     public Task<CompraCargaBorrador> CopiarCompraAsync(int compra,int? baseEsperada=null,CancellationToken ct=default)
