@@ -12,6 +12,8 @@ public sealed class ArticuloFilters
     public string Texto { get; set; } = string.Empty;
     public string RubroCodigo { get; set; } = string.Empty;
     public string MarcaCodigo { get; set; } = string.Empty;
+    /// <summary>Familia (V_TA_FAMILIAS); incluye sus subfamilias, que empiezan con el mismo código.</summary>
+    public string FamiliaCodigo { get; set; } = string.Empty;
     /// <summary>Proveedor habitual del artículo (V_MA_ARTICULOS.CUENTAPROVEEDOR).</summary>
     public string ProveedorCodigo { get; set; } = string.Empty;
     public bool? Activo { get; set; } = true;

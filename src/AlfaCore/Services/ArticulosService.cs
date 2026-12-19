@@ -111,6 +111,7 @@ public sealed partial class ArticulosService(
                   AND (@RubroCodigo = '' OR LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = @RubroCodigo)
                   AND (@MarcaCodigo = '' OR LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = @MarcaCodigo)
                   AND (@ProveedorCodigo = '' OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = @ProveedorCodigo)
+                  AND (@FamiliaCodigo = '' OR LEFT(LTRIM(RTRIM(ISNULL(a.IdFamilia, ''))), LEN(@FamiliaCodigo)) = @FamiliaCodigo)
                   AND (@Activo IS NULL OR CASE WHEN ISNULL(a.SUSPENDIDO, 0) = 0 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END = @Activo)
                 ), Pagina AS (
                     SELECT *, ROW_NUMBER() OVER(ORDER BY {orderByClause}) AS Fila FROM Datos
@@ -128,6 +129,7 @@ public sealed partial class ArticulosService(
                   AND (@RubroCodigo = '' OR LTRIM(RTRIM(ISNULL(a.IDRUBRO, ''))) = @RubroCodigo)
                   AND (@MarcaCodigo = '' OR LTRIM(RTRIM(ISNULL(a.IDTIPO, ''))) = @MarcaCodigo)
                   AND (@ProveedorCodigo = '' OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) = @ProveedorCodigo)
+                  AND (@FamiliaCodigo = '' OR LEFT(LTRIM(RTRIM(ISNULL(a.IdFamilia, ''))), LEN(@FamiliaCodigo)) = @FamiliaCodigo)
                   AND (@Activo IS NULL OR CASE WHEN ISNULL(a.SUSPENDIDO, 0) = 0 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END = @Activo);
                 """;
 
@@ -137,6 +139,7 @@ public sealed partial class ArticulosService(
                 RubroCodigo = (filters.RubroCodigo ?? string.Empty).Trim().ToUpperInvariant(),
                 MarcaCodigo = (filters.MarcaCodigo ?? string.Empty).Trim().ToUpperInvariant(),
                 ProveedorCodigo = (filters.ProveedorCodigo ?? string.Empty).Trim(),
+                FamiliaCodigo = (filters.FamiliaCodigo ?? string.Empty).Trim(),
                 filters.Activo,
                 Skip = skip,
                 PageSize = pageSize

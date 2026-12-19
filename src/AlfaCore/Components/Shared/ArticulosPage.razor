@@ -1133,6 +1133,23 @@
                         <ItemTemplate Context="r">@r.Descripcion</ItemTemplate>
                     </AlfaLookup>
                 </div>
+                @if (_lookups.Familias.Count > 0)
+                {
+                    <div class="smart-search__column">
+                        <h4><i class="bi bi-diagram-3-fill"></i> Familia</h4>
+                        <AlfaLookup TItem="ArticuloLookupOptionDto"
+                                    Placeholder="Buscar familia..."
+                                    MinimumCharacters="0"
+                                    SearchText="@_familiaFiltroTexto"
+                                    SearchTextChanged="v => _familiaFiltroTexto = v"
+                                    SearchFunc="BuscarFamiliasFiltroAsync"
+                                    ItemKey="f => f.Codigo"
+                                    SelectedItem="@_familiaFiltroSeleccionado"
+                                    SelectedItemChanged="OnFamiliaFiltroSeleccionadoAsync">
+                            <ItemTemplate Context="f">@f.Codigo · @f.Descripcion</ItemTemplate>
+                        </AlfaLookup>
+                    </div>
+                }
                 <div class="smart-search__column">
                     <h4><i class="bi bi-award-fill"></i> Marca</h4>
                     <AlfaLookup TItem="ArticuloLookupOptionDto"
@@ -1256,6 +1273,20 @@
 
     private Task<IReadOnlyList<ArticuloLookupOptionDto>> BuscarRubrosFiltroAsync(string texto, CancellationToken ct)
         => Task.FromResult(FiltrarLookup(_lookups.Rubros, texto));
+
+    private string _familiaFiltroTexto = string.Empty;
+    private ArticuloLookupOptionDto? _familiaFiltroSeleccionado;
+
+    private Task<IReadOnlyList<ArticuloLookupOptionDto>> BuscarFamiliasFiltroAsync(string texto, CancellationToken ct)
+        => Task.FromResult(FiltrarLookup(_lookups.Familias, texto));
+
+    private async Task OnFamiliaFiltroSeleccionadoAsync(ArticuloLookupOptionDto? item)
+    {
+        _familiaFiltroSeleccionado = item;
+        _familiaFiltroTexto = item?.Descripcion ?? string.Empty;
+        _filters.FamiliaCodigo = item?.Codigo ?? string.Empty;
+        await AplicarFiltrosAsync();
+    }
 
     private Task<IReadOnlyList<ArticuloLookupOptionDto>> BuscarMarcasFiltroAsync(string texto, CancellationToken ct)
         => Task.FromResult(FiltrarLookup(_lookups.Marcas, texto));
@@ -1417,6 +1448,8 @@
         _marcaFiltroSeleccionado = null;
         _proveedorFiltroTexto = string.Empty;
         _proveedorFiltroSeleccionado = null;
+        _familiaFiltroTexto = string.Empty;
+        _familiaFiltroSeleccionado = null;
         await AplicarFiltrosAsync();
     }
 
