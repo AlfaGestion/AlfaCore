@@ -163,32 +163,14 @@ public sealed class CargaComprobantesRepository
         var pattern = "%" + search.Replace("~", "~~").Replace("%", "~%").Replace("_", "~_").Replace("[", "~[") + "%";
         using var result = await cn.QueryMultipleAsync(new CommandDefinition(
             $"""
-            -- La vista oficial de saldos recorre toda la historia si se la consulta sin un comprobante concreto
-            -- (más de 20 segundos con 1,9 millones de cabeceras). Primero se buscan los orígenes abiertos; los que no
-            -- tienen ninguna aplicación están pendientes si tienen cantidad, y solo los aplicados van uno por uno a la vista.
-            SELECT c.ID,c.TC,c.IDCOMPROBANTE,
-                CONVERT(bit,CASE WHEN EXISTS(SELECT 1 FROM dbo.MV_APLICACION m
-                    WHERE m.TCO_ORIGEN=c.TC AND m.IDComprobante_Origen=c.IDCOMPROBANTE) THEN 1 ELSE 0 END) Aplicado
-            INTO #CC_Abiertos FROM dbo.V_MV_CPTE c
-            WHERE c.TC IN (@Tc,@TcUno,@TcDos) AND c.BLOQUEADA=0 AND {where};
-            SELECT CONVERT(int,a.ID) ID INTO #CC_Ids FROM #CC_Abiertos a WHERE a.Aplicado=0 AND EXISTS(SELECT 1 FROM dbo.V_MV_CPTEINSUMOS i
-                WHERE i.TC=a.TC AND i.IDCOMPROBANTE=a.IDCOMPROBANTE AND i.IDCOMPLEMENTO=0
-                GROUP BY i.IDARTICULO,i.IdDeposito HAVING SUM(i.CANTIDAD)>0);
-            DECLARE @Id int,@TcOrigen nvarchar(10),@Numero nvarchar(50);
-            DECLARE CC_Aplicados CURSOR LOCAL FAST_FORWARD FOR SELECT ID,TC,IDCOMPROBANTE FROM #CC_Abiertos WHERE Aplicado=1;
-            OPEN CC_Aplicados;
-            FETCH NEXT FROM CC_Aplicados INTO @Id,@TcOrigen,@Numero;
-            WHILE @@FETCH_STATUS=0
-            BEGIN
-                IF EXISTS(SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s WHERE s.TC=@TcOrigen AND s.IDCOMPROBANTE=@Numero AND s.SALDO>0)
-                    INSERT INTO #CC_Ids (ID) VALUES (@Id);
-                FETCH NEXT FROM CC_Aplicados INTO @Id,@TcOrigen,@Numero;
-            END;
-            CLOSE CC_Aplicados; DEALLOCATE CC_Aplicados;
+            -- Como F9 en el escritorio (ConCompr.frm): pendiente es lo que no está finalizado ni bloqueado.
+            -- No se calculan saldos para listar: la vista de saldos tarda segundos y se consulta al abrir el origen.
+            SELECT CONVERT(int,c.ID) ID INTO #CC_Ids FROM dbo.V_MV_CPTE c
+            WHERE c.TC IN (@Tc,@TcUno,@TcDos) AND c.COMPLEMENTARIO=0 AND c.BLOQUEADA=0 AND {where};
             SELECT {ListColumns} FROM dbo.V_MV_CPTE c JOIN #CC_Ids p ON p.ID=c.ID
                 ORDER BY c.FECHA DESC,c.ID DESC OFFSET @Skip ROWS FETCH NEXT @Size ROWS ONLY;
             SELECT COUNT(*) FROM #CC_Ids;
-            DROP TABLE #CC_Ids; DROP TABLE #CC_Abiertos;
+            DROP TABLE #CC_Ids;
             """,
             new { contexto.AdminCentral, contexto.UnidadNegocio, Tc = filtro.TipoOrigen, TcUno = " " + filtro.TipoOrigen, TcDos = "  " + filtro.TipoOrigen, Busqueda = search,
                 Patron = pattern, Desde = filtro.FechaDesde?.Date, HastaExclusiva = filtro.FechaHasta?.Date.AddDays(1),
