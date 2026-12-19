@@ -270,6 +270,9 @@ else
     private CargaComprobantesFiltro _filtroAplicado = new();
     [SupplyParameterFromQuery(Name = "buscar")]
     private string? BuscarOrigenQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "tipo")]
+    private string? TipoOrigenQuery { get; set; }
+    private string TipoOrigenPedido => string.Equals(TipoOrigenQuery?.Trim(), "RM", StringComparison.OrdinalIgnoreCase) ? "RM" : "NP";
     private readonly Dictionary<int, string?> _cantidades = [];
     private readonly HashSet<int> _seleccionados = [];
     private List<CargaComprobantesOrigen> _documentos = [];
@@ -867,7 +870,7 @@ else
         Users.StateChanged += ContextChanged;
         if (!string.IsNullOrWhiteSpace(BuscarOrigenQuery))
         {
-            _filtro.TipoOrigen = "NP";
+            _filtro.TipoOrigen = TipoOrigenPedido;
             _filtro.Busqueda = BuscarOrigenQuery.Trim();
         }
         UpdateHeader();
@@ -934,12 +937,12 @@ else
                 : CopiarFiltro(_filtro);
             await ConsultarAsync(consultaInicial);
             _filtroAplicado = consultaInicial;
-            // Cuando se llega desde Consultar pedidos con el comprobante completo,
+            // Cuando se llega desde Consultar pedidos o remitos con el comprobante completo,
             // VB6 abre directamente la carga con sus renglones. Reutilizamos el
             // mismo método del botón Cargar para evitar una segunda acción manual.
             if (!string.IsNullOrWhiteSpace(BuscarOrigenQuery)
                 && _result?.Items.Count == 1
-                && string.Equals(_result.Items[0].Tc.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
+                && string.Equals(_result.Items[0].Tc.Trim(), TipoOrigenPedido, StringComparison.OrdinalIgnoreCase))
             {
                 await CargarOrigenAsync(_result.Items[0].Id);
             }

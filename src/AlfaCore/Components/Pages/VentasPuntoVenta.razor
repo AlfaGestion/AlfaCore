@@ -8273,7 +8273,7 @@
                         <input type="checkbox" @bind="_npEntregaADomicilioInput" />
                         <span><strong>Enviar a domicilio</strong></span>
                     </label>
-                    @if (_settings.RelacionaCobranzasConNotasPedido)
+                    @if (PideAnticipo && _settings.RelacionaCobranzasConNotasPedido)
                     {
                         <div class="pos-np-anticipo pos-np-anticipo--attention">
                             <div class="pos-np-anticipo__question">
@@ -8315,7 +8315,7 @@
                             </div>
                         }
                     }
-                    else
+                    else if (PideAnticipo)
                     {
                         <div class="pos-grid-status pos-grid-status--np-summary">Anticipo no disponible para este punto de venta.</div>
                     }
@@ -8922,7 +8922,7 @@
                         <tbody>
                             @foreach (var encargo in _npAnticiposListado!.Items)
                             {
-                                var puedeFacturar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
+                                var puedeFacturar = PuedeFacturarEncargo(encargo);
                                 var puedeEditar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
                                 <tr class="pos-encargos-table__row @ClaseEntregaEncargo(encargo.FechaEntrega)" @ondblclick="() => AbrirEncargoDesdeDobleClickAsync(encargo)" title="Doble clic para abrir el comprobante">
                                     <td>@(encargo.Fecha?.ToString("dd/MM/yyyy") ?? "-")</td>
@@ -8937,7 +8937,7 @@
                                     <td><span class="pos-encargo-state @EstadoEncargoCss(encargo.EstadoComprobante)">@EstadoEncargoTexto(encargo.EstadoComprobante)</span></td>
                                     <td>@TextoEntregaEncargo(encargo.FechaEntrega)</td>
                                     <td class="pos-encargos-table__actions">
-                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
+                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="@(_npConsultaTipo == "RM" ? "Facturar en Carga de Comprobantes" : "Cargar en el POS")" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
                                     </td>
@@ -9018,6 +9018,15 @@
                             <i class="bi bi-receipt"></i> Cargar en el POS
                         </button>
                         <span>La NP se carga en el carrito actual para continuar la facturación.</span>
+                    }
+                    @if (_npConsultaTipo == "RM"
+                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <button type="button" class="btn btn--primary" @onclick="() => AbrirFacturacionEncargo(np.IdComprobante)">
+                            <i class="bi bi-receipt"></i> Facturar remito
+                        </button>
+                        <span>Se abre Carga de Comprobantes con este remito.</span>
                     }
                 </div>
                 @if (!string.IsNullOrWhiteSpace(_npPrintError))
@@ -12917,6 +12926,14 @@
         if (!PuedeFacturarEncargo(encargo) || _npAnticiposLoading)
             return;
 
+        // El remito ya descargó stock: lo factura Carga de Comprobantes, que no lo vuelve a mover
+        // y deja el remito aplicado a la factura.
+        if (_npConsultaTipo == "RM")
+        {
+            AbrirFacturacionEncargo(encargo.IdComprobante);
+            return;
+        }
+
         if (_cartItems.Any())
         {
             var reemplazar = await Js.InvokeAsync<bool>("confirm", "El carrito tiene artículos. ¿Querés reemplazarlo por la nota de pedido seleccionada?");
@@ -13114,16 +13131,13 @@
         }
     }
 
-    private void AbrirFacturacionEncargo(PuntoVentaNpAnticiposDto np)
-        => AbrirFacturacionEncargo(np.IdComprobante);
-
     private void AbrirFacturacionEncargo(string idComprobante)
     {
         var path = new Uri(Nav.Uri).AbsolutePath;
         const string mostradorRoute = "/ventas/punto-venta/mostrador";
         var index = path.IndexOf(mostradorRoute, StringComparison.OrdinalIgnoreCase);
         var prefix = index >= 0 ? path[..index] : string.Empty;
-        var route = $"{prefix}/ventas/carga-comprobantes?buscar={Uri.EscapeDataString(idComprobante)}";
+        var route = $"{prefix}/ventas/carga-comprobantes?buscar={Uri.EscapeDataString(idComprobante)}&tipo=RM";
         Nav.NavigateTo(route);
     }
 
@@ -13799,6 +13813,10 @@
             _chargeAmountInput = PendingAmountInput();
     }
 
+    /// <summary>La seña es solo de la Nota de pedido: el remito (RM) no la pide.</summary>
+    private bool PideAnticipo
+        => string.Equals(_tipoComprobanteSeleccionado?.Trim(), PuntoVentaComprobanteKeys.NotaPedido, StringComparison.OrdinalIgnoreCase);
+
     private async Task SeleccionarAnticipoAsync(bool cargar)
     {
         _npCargarAnticipoInput = cargar;
@@ -14424,7 +14442,7 @@
             return;
         }
 
-        if (EsRemitoONotaPedido && _npCargarAnticipoInput)
+        if (PideAnticipo && _npCargarAnticipoInput)
         {
             // Una seña precargada no reemplaza el importe que el operador acaba
             // de escribir para completar el saldo. Si hay importe en el campo y
