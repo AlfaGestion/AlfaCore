@@ -77,7 +77,7 @@
                     @if(_proveedor is {} proveedor){<p><strong>@proveedor.Nombre</strong> · @proveedor.Documento · Condición IVA @proveedor.CondicionIva</p>@if(_borrador.Tipo=="FCC"&&!proveedor.SinOc&&_borrador.CompraOrigenId is null){<p>Este proveedor requiere orden de compra. Cargá la factura desde Ver comprobantes → Facturar sobre su OC o remito pendiente.</p>}}
                     @if(_origen is not null)
                     {
-                        <AlfaCheckbox Value="@_borrador.ServiciosGastosConfirmados" ValueChanged="v=>Cambiar(()=>_borrador.ServiciosGastosConfirmados=v==true)" Disabled="EdicionBloqueada">Confirmo que los conceptos sin artículo corresponden a servicios o gastos.</AlfaCheckbox>
+                        <AlfaCheckbox Value="@_borrador.ServiciosGastosConfirmados" ValueChanged="v=>Cambiar(()=>_borrador.ServiciosGastosConfirmados=v==true)" Disabled="EdicionBloqueada">Confirmo que los conceptos sin artículo son servicios, gastos o bienes de uso (no mueven stock).</AlfaCheckbox>
                         @foreach(var aviso in _origen.Avisos.Where(a=>!a.StartsWith("Este comprobante ya ")))/* el estado actual de ese comprobante lo informa el cartel de arriba, que se recalcula al cambiar el número */{<p class="compra-carga-aviso">@aviso</p>}
                     }
                 </section>
@@ -105,8 +105,8 @@
                 @if(_renglonesPendientes.Count>0)
                 {
                 <section class="panel-card compra-pendientes" aria-label="Renglones sin artículo">
-                    <div class="compra-grilla-titulo"><strong>@RenglonesPendientesTexto</strong><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-magic" Disabled="RenglonesBloqueados" OnClick="()=>_confirmarAltaTodo=true">Alta de todo lo nuevo</AlfaButton></div>
-                    <p>La lectura de la IA no pudo emparejar estos renglones con un artículo del maestro. Elegí un candidato, buscalo, dalo de alta o pasalo a concepto. Hasta resolverlos no se puede registrar.</p>
+                    <div class="compra-grilla-titulo"><strong>@RenglonesPendientesTexto</strong><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-magic" Disabled="RenglonesBloqueados" OnClick="()=>_confirmarAltaTodo=true">Alta de todo lo nuevo</AlfaButton><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-receipt" Disabled="EdicionBloqueada" OnClick="TodosAConcepto">Todos a concepto (sin stock)</AlfaButton></div>
+                    <p>La lectura de la IA no pudo emparejar estos renglones con un artículo del maestro. Elegí un candidato, buscalo, dalo de alta o pasalo a concepto. Si es un gasto o un bien de uso, pasalo a concepto y elegí su cuenta en «Otros conceptos»: no se crea el artículo ni se mueve stock. Hasta resolverlos no se puede registrar.</p>
                     <div class="compra-carga-scroll"><table><thead><tr><th>Cód. proveedor</th><th>Descripción leída</th><th>Cantidad</th><th>Importe</th><th>Candidatos</th><th>Acciones</th></tr></thead><tbody>
                     @foreach(var r in _renglonesPendientes)
                     {

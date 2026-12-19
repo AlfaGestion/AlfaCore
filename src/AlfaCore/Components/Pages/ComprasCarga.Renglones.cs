@@ -64,6 +64,7 @@ public partial class ComprasCarga
         _filas.Add(new(){Descripcion=r.Descripcion.Length>200?r.Descripcion[..200]:r.Descripcion,Tratamiento="Gravado",Neto=NumeroTexto(neto),Tasa=NumeroTexto(_borrador.Letra=="C"?0:tasa),CodigoProveedor=r.CodigoProveedor});
         _renglonesPendientes.Remove(r);_candidatoElegido.Remove(r);
     });
+    private void TodosAConcepto(){foreach(var r in _renglonesPendientes.ToList())RenglonAConcepto(r);}
     private void DescartarRenglon(CompraRenglonResuelto r)=>Cambiar(()=>{_renglonesPendientes.Remove(r);_candidatoElegido.Remove(r);});
 
     private Task AbrirAlta(CompraRenglonResuelto r)=>Operar(async ct=>

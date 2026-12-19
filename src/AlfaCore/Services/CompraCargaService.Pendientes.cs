@@ -77,6 +77,9 @@ public sealed partial class CompraCargaService
                 if(progreso is not null)await progreso($"Leyendo con IA {n} de {documentosLeer.Count}: {nombre}…");
                 try
                 {
+                    // Un archivo ya leído no se vuelve a mandar a la IA: se reutiliza su lectura.
+                    if(repetido&&(await documentos.GetByIdAsync(id,baseEsperada,t))?.LecturaCompra?.Estado=="PROCESADO")
+                    {resultado.Add(new(id,nombre,true,"Ya estaba cargado en Recepción documental; se reutilizó."));continue;}
                     var lectura=await documentos.DetectCompraAsync(new(){IdComprobanteRecibido=id,UsuarioAccion=usuario,PcAccion=pc},t);
                     var leido=lectura.Estado is "PROCESADO" or "SIN_PROVEEDOR";
                     resultado.Add(new(id,nombre,leido,leido?(repetido?"Ya estaba cargado en Recepción documental; se reutilizó.":""):

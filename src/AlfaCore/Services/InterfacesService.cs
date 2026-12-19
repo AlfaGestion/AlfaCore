@@ -1462,8 +1462,61 @@ public sealed partial class InterfacesService(
 
             var user = NormalizeActor(request.UsuarioAccion, Environment.UserName, 50);
             var pc = NormalizeActor(request.PcAccion, ResolvePc(), 100);
-            return await RunCompraDetectionAsync(request.IdComprobanteRecibido, user, pc, null, null, token);
+            return await DetectCompraSinDuplicarAsync(request.IdComprobanteRecibido, user, pc, token);
         }, "No se pudo detectar la información del comprobante.", ct);
+
+    /// <summary>
+    /// El alta del documento ya lo deja en la cola. Si la pantalla lo leyera por su cuenta, el worker lo leería también (doble costo de IA)
+    /// y la segunda lectura pisaría la que el operador está revisando, que después no deja grabar la compra.
+    /// Por eso se toma el pendiente de la cola o, si el worker ya lo está leyendo, se espera su resultado.
+    /// </summary>
+    private async Task<InterfacesCompraIaResultadoDto> DetectCompraSinDuplicarAsync(long idComprobanteRecibido, string user, string pc, CancellationToken ct)
+    {
+        const int esperaSegundos = 2, maximoEsperas = 150, minutosAbandonada = 15;
+        await using var cn = new SqlConnection(ConnectionString);
+        await cn.OpenAsync(ct);
+        for (var intento = 0; intento < maximoEsperas; intento++)
+        {
+            var actual = await GetCompraDetectionInternalAsync(cn, idComprobanteRecibido, ct);
+            if (actual?.Estado == "PENDIENTE_LECTURA")
+            {
+                var claimed = await TryClaimCompraDetectionByIdAsync(cn, actual.Id, user, ct);
+                if (claimed is not null)
+                {
+                    // Sin el token de la pantalla: si el operador se va, la lectura termina igual y no queda trabada en "procesando".
+                    try
+                    {
+                        return await RunCompraDetectionAsync(idComprobanteRecibido, user, pc, claimed.Id,
+                            token => IsCancellationRequestedAsync(claimed.Id, token), CancellationToken.None);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        await MarkCompraDetectionFailedAsync(cn, claimed.Id, user, ex.Message, CancellationToken.None);
+                        throw;
+                    }
+                }
+            }
+            else if (actual?.Estado == "PROCESANDO_LECTURA")
+            {
+                await using var cmd = new SqlCommand(
+                    "SELECT DATEDIFF(MINUTE, ISNULL(FechaHora_Inicio, FechaHora_Proceso), GETDATE()) FROM dbo.IA_Compras_CAB WHERE ID = @ID;", cn);
+                cmd.Parameters.AddWithValue("@ID", actual.Id);
+                if (Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) >= minutosAbandonada)
+                    return await RunCompraDetectionAsync(idComprobanteRecibido, user, pc, null, null, ct);
+            }
+            else
+            {
+                // Sin cola pendiente es una relectura pedida por el usuario; si ya se esperó, es el resultado del otro proceso.
+                return intento > 0 && actual is not null
+                    ? actual
+                    : await RunCompraDetectionAsync(idComprobanteRecibido, user, pc, null, null, ct);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(esperaSegundos), ct);
+        }
+
+        throw new InvalidOperationException("El documento todavía se está leyendo. Esperá unos minutos y abrilo desde Recepción documental.");
+    }
 
     public Task<InterfacesCompraIaResultadoDto> QueueCompraDetectionAsync(InterfacesDetectarCompraRequest request, CancellationToken ct = default)
         => ExecuteLoggedAsync("Interfaces", "QueueDetectCompra", async token =>
@@ -3076,6 +3129,7 @@ public sealed partial class InterfacesService(
     private static async Task<InterfacesCompraIaResultadoDto?> TryClaimNextQueuedCompraDetectionAsync(SqlConnection cn, CancellationToken ct)
     {
         const string sql = """
+            SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
             ;WITH next_job AS
             (
                 SELECT TOP (1) ID
@@ -3159,6 +3213,7 @@ public sealed partial class InterfacesService(
         CancellationToken ct)
     {
         const string sql = """
+            SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
             ;WITH target_job AS
             (
                 SELECT TOP (1) ID
