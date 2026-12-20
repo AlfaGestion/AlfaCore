@@ -8937,7 +8937,7 @@
                                     <td><span class="pos-encargo-state @EstadoEncargoCss(encargo.EstadoComprobante)">@EstadoEncargoTexto(encargo.EstadoComprobante)</span></td>
                                     <td>@TextoEntregaEncargo(encargo.FechaEntrega)</td>
                                     <td class="pos-encargos-table__actions">
-                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="@(_npConsultaTipo == "RM" ? "Facturar en Carga de Comprobantes" : "Cargar en el POS")" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
+                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
                                     </td>
@@ -9010,23 +9010,13 @@
                             <i class="bi bi-pencil"></i> Editar pedido
                         </button>
                     }
-                    @if (_npConsultaTipo == "NP"
-                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                    @if (!string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
                         <button type="button" class="btn btn--primary" @onclick="() => FacturarEncargoDesdeDetalleAsync(np)">
                             <i class="bi bi-receipt"></i> Cargar en el POS
                         </button>
-                        <span>La NP se carga en el carrito actual para continuar la facturación.</span>
-                    }
-                    @if (_npConsultaTipo == "RM"
-                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
-                    {
-                        <button type="button" class="btn btn--primary" @onclick="() => AbrirFacturacionEncargo(np.IdComprobante)">
-                            <i class="bi bi-receipt"></i> Facturar remito
-                        </button>
-                        <span>Se abre Carga de Comprobantes con este remito.</span>
+                        <span>Se carga en el carrito actual para facturar y cobrar.</span>
                     }
                 </div>
                 @if (!string.IsNullOrWhiteSpace(_npPrintError))
@@ -10373,8 +10363,8 @@
     private bool _npOrdenarPorEntregaInput = true;
     private string _npUnidadInput = string.Empty;
     private bool _npIncluirAnuladasInput;
-    private int? _facturandoNotaPedidoId;
-    private string _facturandoNotaPedidoComprobante = string.Empty;
+    private int? _facturandoNotaPedidoId { get => CartState.OrigenId; set => CartState.OrigenId = value; }
+    private string _facturandoNotaPedidoComprobante { get => CartState.OrigenComprobante; set => CartState.OrigenComprobante = value; }
     private bool _npVistaProduccion;
     private CancellationTokenSource? _npMonitorRefreshCts;
     private Task? _npMonitorRefreshTask;
@@ -11241,10 +11231,15 @@
             _clienteDocumentoTipo = draft.ClienteDocumentoTipo ?? string.Empty;
             _clienteNumeroDocumento = draft.ClienteNumeroDocumento ?? string.Empty;
             _clienteIva = draft.ClienteIva ?? string.Empty;
+            CartState.OrigenTc = draft.OrigenTc;
+            _facturandoNotaPedidoId = draft.OrigenId;
+            _facturandoNotaPedidoComprobante = draft.OrigenComprobante;
 
             // Los pagos no se recuperan: si la recarga ocurrió durante una
             // cobranza, volver a cargarlos podría duplicar el importe.
-            await RecalculateCartPricesAsync();
+            // Un pedido o remito se factura con sus precios, no con los de hoy.
+            if (_facturandoNotaPedidoId is not > 0)
+                await RecalculateCartPricesAsync();
             await LoadCatalogAsync();
             _lastPendingDraftJson = null;
             await InvokeAsync(StateHasChanged);
@@ -11283,6 +11278,9 @@
                 ClienteDocumentoTipo = _clienteDocumentoTipo,
                 ClienteNumeroDocumento = _clienteNumeroDocumento,
                 ClienteIva = _clienteIva,
+                OrigenId = _facturandoNotaPedidoId,
+                OrigenTc = CartState.OrigenTc,
+                OrigenComprobante = _facturandoNotaPedidoComprobante,
                 Items = _cartItems.ToList()
             };
             var json = System.Text.Json.JsonSerializer.Serialize(draft);
@@ -11307,6 +11305,9 @@
         public string ClienteDocumentoTipo { get; set; } = string.Empty;
         public string ClienteNumeroDocumento { get; set; } = string.Empty;
         public string ClienteIva { get; set; } = string.Empty;
+        public int? OrigenId { get; set; }
+        public string OrigenTc { get; set; } = "NP";
+        public string OrigenComprobante { get; set; } = string.Empty;
         public List<PuntoVentaCartItemDto> Items { get; set; } = [];
     }
 
@@ -12884,7 +12885,7 @@
     }
 
     private Task AbrirEncargoDesdeDobleClickAsync(PuntoVentaNpResumenDto encargo)
-        => _npConsultaTipo == "NP"
+        => PuedeFacturarEncargo(encargo)
             ? FacturarEncargoDesdeListado(encargo)
             : AbrirDetalleEncargoAsync(encargo);
 
@@ -12926,17 +12927,12 @@
         if (!PuedeFacturarEncargo(encargo) || _npAnticiposLoading)
             return;
 
-        // El remito ya descargó stock: lo factura Carga de Comprobantes, que no lo vuelve a mover
-        // y deja el remito aplicado a la factura.
-        if (_npConsultaTipo == "RM")
-        {
-            AbrirFacturacionEncargo(encargo.IdComprobante);
-            return;
-        }
+        var tcOrigen = _npConsultaTipo == "RM" ? "RM" : "NP";
+        var nombreOrigen = tcOrigen == "RM" ? "el remito" : "la nota de pedido";
 
         if (_cartItems.Any())
         {
-            var reemplazar = await Js.InvokeAsync<bool>("confirm", "El carrito tiene artículos. ¿Querés reemplazarlo por la nota de pedido seleccionada?");
+            var reemplazar = await Js.InvokeAsync<bool>("confirm", $"El carrito tiene artículos. ¿Querés reemplazarlos por los de {nombreOrigen}?");
             if (!reemplazar)
                 return;
         }
@@ -12946,10 +12942,10 @@
             _cargandoNpEnPos = true;
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: "NP");
+            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: tcOrigen);
             if (np is null)
             {
-                _npAnticiposError = "No se pudo cargar la nota de pedido en el POS.";
+                _npAnticiposError = $"No se pudo cargar {nombreOrigen} en el POS.";
                 return;
             }
 
@@ -12959,7 +12955,7 @@
                 .ToList();
             if (pendientes.Count == 0)
             {
-                _npAnticiposError = "La nota de pedido no tiene cantidades pendientes para facturar.";
+                _npAnticiposError = $"No quedan cantidades pendientes para facturar en {nombreOrigen}.";
                 return;
             }
 
@@ -12983,6 +12979,7 @@
             _cuentaCliente = np.Cuenta.Trim();
             _cuentaClienteNombre = np.Cliente.Trim();
             _tipoComprobanteSeleccionado = FacturaPorDefecto();
+            CartState.OrigenTc = tcOrigen;
             _facturandoNotaPedidoId = np.Id;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
@@ -13129,16 +13126,6 @@
         {
             _npAnticiposLoading = false;
         }
-    }
-
-    private void AbrirFacturacionEncargo(string idComprobante)
-    {
-        var path = new Uri(Nav.Uri).AbsolutePath;
-        const string mostradorRoute = "/ventas/punto-venta/mostrador";
-        var index = path.IndexOf(mostradorRoute, StringComparison.OrdinalIgnoreCase);
-        var prefix = index >= 0 ? path[..index] : string.Empty;
-        var route = $"{prefix}/ventas/carga-comprobantes?buscar={Uri.EscapeDataString(idComprobante)}&tipo=RM";
-        Nav.NavigateTo(route);
     }
 
     private async Task ImprimirEncargoAsync(PuntoVentaNpAnticiposDto np)
@@ -13574,8 +13561,10 @@
             return;
         }
 
-        var estabaFacturandoNotaPedido = _facturandoNotaPedidoId is > 0 || _editandoNotaPedidoId is > 0;
-        var estabaFacturandoNp = _facturandoNotaPedidoId is > 0;
+        // Al facturar un pedido o un remito, cerrar el cobro tampoco suelta el origen: el carrito sigue
+        // siendo de ese comprobante. Se abandona con «Vaciar».
+        var estabaFacturandoOrigen = _facturandoNotaPedidoId is > 0;
+        var estabaEditandoNp = _editandoNotaPedidoId is > 0;
 
         // Si hay un cobro con Mercado Pago Point en curso, cerrar el modal no lo corta solo -- la
         // espera sigue corriendo en segundo plano (Blazor Server no la aborta porque el modal se
@@ -13586,16 +13575,14 @@
 
         _showChargeModal = false;
         _editandoNotaPedidoId = null;
-        _facturandoNotaPedidoId = null;
-        _facturandoNotaPedidoComprobante = string.Empty;
+        if (!estabaFacturandoOrigen)
+            _facturandoNotaPedidoComprobante = string.Empty;
         _chargeError = null;
         _chargeAmountInput = string.Empty;
         _selectedPaymentCode = string.Empty;
         _paymentMethodCodeFilter = string.Empty;
-        // Las señas cargadas desde una NP pertenecen a esa NP: al abandonar su facturación se sueltan
-        // para que no queden aplicadas a un comprobante sin vínculo con la nota de pedido.
         var anticiposConservados = _paymentLines
-            .Where(x => x.EsAnticipo && !(estabaFacturandoNp && x.IdCobranzaAnticipo > 0))
+            .Where(x => x.EsAnticipo)
             .ToList();
         _paymentLines.Clear();
         _paymentLines.AddRange(anticiposConservados);
@@ -13606,7 +13593,7 @@
         _mpMetodoPointPendiente = null;
         _mpImportePointPendiente = 0m;
 
-        if (estabaFacturandoNotaPedido)
+        if (estabaEditandoNp)
             await SetClienteConsumidorFinal();
     }
 
@@ -14442,6 +14429,26 @@
             return;
         }
 
+        if (_editandoNotaPedidoId is not > 0)
+        {
+            // Sin renglones del origen en el carrito ya no se está facturando ese pendiente.
+            if (_cartItems.All(x => x.OrigenLineaId is not > 0))
+            {
+                _facturandoNotaPedidoId = null;
+                _facturandoNotaPedidoComprobante = string.Empty;
+            }
+            else if (_facturandoNotaPedidoId is not > 0)
+            {
+                _chargeError = "Se perdió el vínculo con el pedido o remito. Vaciá el carrito y volvé a cargarlo desde pendientes.";
+                return;
+            }
+            else if (EsRemitoONotaPedido || EsNotaCredito)
+            {
+                _chargeError = "Para facturar un pedido o remito pendiente elegí factura o proforma.";
+                return;
+            }
+        }
+
         if (PideAnticipo && _npCargarAnticipoInput)
         {
             // Una seña precargada no reemplaza el importe que el operador acaba
@@ -14596,6 +14603,7 @@
                 Pagos = soldPayments,
                 IdNotaPedidoOrigen = _facturandoNotaPedidoId,
                 ComprobanteNotaPedidoOrigen = _facturandoNotaPedidoComprobante,
+                TcOrigenPendiente = CartState.OrigenTc,
                 IdCobranzaAnticipo = soldPayments.FirstOrDefault(x => x.EsAnticipo)?.IdCobranzaAnticipo ?? 0,
                 ComprobanteCobranzaAnticipo = soldPayments.FirstOrDefault(x => x.EsAnticipo)?.ComprobanteAnticipo ?? string.Empty,
                 ImporteAnticipo = soldPayments.Where(x => x.EsAnticipo).Sum(x => x.Importe),

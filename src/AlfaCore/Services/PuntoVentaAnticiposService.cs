@@ -225,6 +225,29 @@ public sealed class PuntoVentaAnticiposService(
             cancellationToken: ct)) == 1;
     }
 
+    /// <summary>
+    /// Lo que falta facturar de un remito, según la vista oficial de saldos (por artículo), repartido en sus
+    /// renglones. Se informa como "ya entregado" lo facturado, así el POS carga solo la diferencia.
+    /// </summary>
+    private static async Task AplicarPendienteRemitoAsync(SqlConnection cn, string comprobante, List<PuntoVentaNpItemDto> items, CancellationToken ct)
+    {
+        var saldos = (await cn.QueryAsync<(string Articulo, decimal Saldo)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(IDARTICULO)) AS Articulo, CONVERT(decimal(18,4), SUM(SALDO)) AS Saldo
+            FROM dbo.VT_V_MV_INSUMOS_SALDOSRM
+            WHERE TC IN ('RM', ' RM', '  RM') AND IDCOMPROBANTE = @Comprobante
+            GROUP BY LTRIM(RTRIM(IDARTICULO));
+            """, new { Comprobante = comprobante }, commandTimeout: 30, cancellationToken: ct)))
+            .ToDictionary(x => x.Articulo, x => x.Saldo, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            var saldo = saldos.GetValueOrDefault(item.IdArticulo.Trim());
+            var pendiente = Math.Clamp(saldo, 0m, Math.Max(item.Cantidad, 0m));
+            saldos[item.IdArticulo.Trim()] = saldo - pendiente;
+            item.CantidadEntregada = item.Cantidad - pendiente;
+        }
+    }
+
     public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP")
         => ExecuteLoggedAsync("GetNotaPedido", async token =>
         {
@@ -269,6 +292,7 @@ public sealed class PuntoVentaAnticiposService(
                     LTRIM(RTRIM(c.TC)) AS Tc,
                     LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
                     LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                    ISNULL(c.CUENTA, '') AS CuentaClave,
                     LTRIM(RTRIM(ISNULL(c.NOMBRE, ''))) AS Cliente,
                     LTRIM(RTRIM(ISNULL(c.TELEFONO, ''))) AS Telefono,
                     LTRIM(RTRIM(CONVERT(nvarchar(max),
@@ -283,8 +307,9 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.TC)) = '{tipo}'
-                  AND LTRIM(RTRIM(c.IDCOMPROBANTE)) = @Comprobante
+                -- Las igualdades directas permiten usar índices; LTRIM solo recorre tablas enteras.
+                WHERE c.TC IN ('{tipo}', ' {tipo}', '  {tipo}')
+                  AND c.IDCOMPROBANTE = @Comprobante
                   AND (@Cuenta = '' OR LTRIM(RTRIM(c.CUENTA)) = @Cuenta)
                 ORDER BY c.ID DESC;
                 """;
@@ -309,8 +334,8 @@ public sealed class PuntoVentaAnticiposService(
                     {presentacionSql} AS Presentacion,
                     {observacionesLineaSql} AS Observaciones
                 FROM dbo.V_MV_CPTEINSUMOS i
-                WHERE LTRIM(RTRIM(i.TC)) = '{tipo}'
-                  AND LTRIM(RTRIM(i.IDCOMPROBANTE)) = @Comprobante
+                WHERE i.TC IN ('{tipo}', ' {tipo}', '  {tipo}')
+                  AND i.IDCOMPROBANTE = @Comprobante
                   AND ISNULL(i.IDCOMPLEMENTO, 0) = @IdComplemento
                 ORDER BY i.SECUENCIA, i.ID;
                 """, new { Comprobante = cabecera.IdComprobante, IdComplemento = cabecera.IdComplemento }, cancellationToken: token))).AsList();
@@ -330,8 +355,8 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteOriginal,
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.CUENTA)) = @Cuenta
-                  AND LTRIM(RTRIM(c.TC)) IN ('CB', 'CBCT', 'CBFP')
+                WHERE c.CUENTA = @CuentaClave
+                  AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', 'CBFP')
                   AND c.FECHA >= @Desde
                   AND (
                       LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) = @PrVenta
@@ -340,16 +365,19 @@ public sealed class PuntoVentaAnticiposService(
                 ORDER BY c.FECHA, c.ID;
                 """;
 
+            if (tipo == "RM")
+                await AplicarPendienteRemitoAsync(cn, cabecera.IdComprobante, items, token);
+
             List<NpCobranza> cobranzas;
             try
             {
-                cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition(
+                cobranzas = tipo == "RM" ? [] : (await cn.QueryAsync<NpCobranza>(new CommandDefinition(
                     cobranzasSql,
                     new
                     {
                         PrVenta = cabecera.IdComprobante,
                         LegacyObservation = $"Cob.NP {cabecera.IdComprobante}",
-                        Cuenta = cabecera.Cuenta,
+                        cabecera.CuentaClave,
                         // Sin límite de fecha recorre todas las cobranzas de la cuenta (ver NotaPedidoAnticipo).
                         Desde = (cabecera.Fecha ?? DateTime.Today).AddDays(-NotaPedidoAnticipo.DiasAtrasCobranzas)
                     },
@@ -381,12 +409,12 @@ public sealed class PuntoVentaAnticiposService(
                         LTRIM(RTRIM(ISNULL(a.IDCOMPROBANTE_ORIGEN, ''))) AS IdDestino,
                         CONVERT(decimal(18,2), ISNULL(a.IMPORTE, 0)) AS Importe
                     FROM dbo.MV_APLICACION a
-                    WHERE LTRIM(RTRIM(a.CUENTA)) = @Cuenta
-                      AND LTRIM(RTRIM(a.TC)) IN @Tipos
-                      AND LTRIM(RTRIM(a.IDCOMPROBANTE)) IN @Comprobantes;
+                    WHERE a.CUENTA = @CuentaClave
+                      AND a.IDCOMPROBANTE IN @Comprobantes
+                      AND LTRIM(RTRIM(a.TC)) IN @Tipos;
                     """, new
                 {
-                    Cuenta = cabecera.Cuenta,
+                    cabecera.CuentaClave,
                     Tipos = cobranzas.Select(x => x.Tc.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
                     Comprobantes = cobranzas.Select(x => x.IdComprobante.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
                     }, cancellationToken: token))).AsList();
@@ -409,8 +437,8 @@ public sealed class PuntoVentaAnticiposService(
                     LTRIM(RTRIM(ISNULL(a.PC, ''))) AS Pc,
                     LTRIM(RTRIM(ISNULL(a.PROCESO, ''))) AS Proceso
                 FROM dbo.V_MV_CPTEACCIONES a
-                WHERE LTRIM(RTRIM(a.TC)) = 'NP'
-                  AND LTRIM(RTRIM(a.IDCOMPROBANTE)) = @Comprobante
+                WHERE a.TC IN ('NP', ' NP', '  NP')
+                  AND a.IDCOMPROBANTE = @Comprobante
                   AND (@Cuenta = '' OR LTRIM(RTRIM(ISNULL(a.CUENTA, ''))) = @Cuenta)
                 ORDER BY a.FECHAHORA DESC, a.ID DESC;
                 """, new { Comprobante = cabecera.IdComprobante, Cuenta = cabecera.Cuenta }, cancellationToken: token))).AsList();
@@ -707,6 +735,7 @@ public sealed class PuntoVentaAnticiposService(
         public string Tc { get; init; } = string.Empty;
         public string IdComprobante { get; init; } = string.Empty;
         public string Cuenta { get; init; } = string.Empty;
+        public string CuentaClave { get; init; } = string.Empty;
         public string Cliente { get; init; } = string.Empty;
         public string Telefono { get; init; } = string.Empty;
         public DateTime? Fecha { get; init; }

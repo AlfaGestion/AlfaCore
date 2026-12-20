@@ -505,6 +505,11 @@ public sealed partial class PuntoVentaService(
                     "Esta base no tiene la factura electrónica habilitada. Usá factura proforma (FP) o habilitala en Configuración General › Ventas › Facturación electrónica cuando esté el certificado.");
             }
 
+            // Facturación de un remito: se valida antes de grabar la cabecera, y se anota si ya movió stock.
+            var facturaRemito = !esRemitoONotaPedido && request.IdNotaPedidoOrigen is > 0
+                && string.Equals(request.TcOrigenPendiente.Trim(), "RM", StringComparison.OrdinalIgnoreCase);
+            var remitoMovioStock = facturaRemito && await ValidarRemitoAFacturarAsync(cn, request, items, token);
+
             // NC / NCFP: no se emiten sin el comprobante que corrigen (se valida antes de tocar nada).
             (string Tc, string Id)? origenNotaCredito = PuntoVentaNotaCredito.EsNotaCredito(tc)
                 ? await ResolverComprobanteOrigenAsync(cn, tc, request, token)
@@ -837,7 +842,7 @@ public sealed partial class PuntoVentaService(
             }
 
             // Stock como ClsCmnCptes.ActualizaStock: según la marca E/S del comprobante. Una NP o un anticipo no lo mueven.
-            if (!generaAnticipoNotaPedido && !tc.Equals("NP", StringComparison.OrdinalIgnoreCase))
+            if (!generaAnticipoNotaPedido && !remitoMovioStock && !tc.Equals("NP", StringComparison.OrdinalIgnoreCase))
                 await RegistrarStockVentaAsync(cn, comprobante, origenNotaCredito?.Tc, origenNotaCredito?.Id, token);
 
             if (!esRemitoONotaPedido && request.Pagos.Any(x => x.EsAnticipo && x.IdCobranzaAnticipo > 0 && x.Importe > 0m))
@@ -2260,40 +2265,50 @@ public sealed partial class PuntoVentaService(
             .Select(x => (Id: x.OrigenLineaId!.Value, x.Cantidad))
             .ToList();
         if (lineas.Count == 0)
-            throw new InvalidOperationException("La factura no conserva los renglones de origen de la nota de pedido.");
+            throw new InvalidOperationException("La factura no conserva los renglones del pedido o remito de origen.");
 
+        var tcOrigen = string.Equals(request.TcOrigenPendiente.Trim(), "RM", StringComparison.OrdinalIgnoreCase) ? "RM" : "NP";
         var origen = await cn.QuerySingleOrDefaultAsync<(string Cuenta, string Comprobante)>(new CommandDefinition("""
             SELECT LTRIM(RTRIM(CUENTA)) AS Cuenta, LTRIM(RTRIM(IDCOMPROBANTE)) AS Comprobante
             FROM dbo.V_MV_CPTE
-            WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
-            """, new { Id = request.IdNotaPedidoOrigen }, cancellationToken: ct));
+            WHERE ID = @Id AND LTRIM(RTRIM(TC)) = @Tc;
+            """, new { Id = request.IdNotaPedidoOrigen, Tc = tcOrigen }, cancellationToken: ct));
         if (string.IsNullOrWhiteSpace(origen.Comprobante)
             || !string.Equals(origen.Comprobante.Trim(), request.ComprobanteNotaPedidoOrigen.Trim(), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("La nota de pedido cambió mientras se preparaba la factura.");
+            throw new InvalidOperationException("El pedido o remito cambió mientras se preparaba la factura.");
 
         foreach (var linea in lineas)
         {
-            var actualizados = await cn.ExecuteAsync(new CommandDefinition("""
+            // El remito descuenta lo pendiente de facturar; el pedido suma lo preparado.
+            var asignacion = tcOrigen == "RM"
+                ? """
+                    SET CANTIDADAFACTURAR = CASE WHEN ISNULL(CANTIDADAFACTURAR, 0) > @Cantidad THEN CANTIDADAFACTURAR - @Cantidad ELSE 0 END,
+                        RECEPCION = -999
+                  """
+                : """
+                    SET CANTIDADPREPARADA = ISNULL(CANTIDADPREPARADA, 0) + @Cantidad,
+                        CANTIDADAFACTURAR = 0,
+                        CANTIDADAFACTURARUD = 0,
+                        RECEPCION = -999
+                  """;
+            var actualizados = await cn.ExecuteAsync(new CommandDefinition($"""
                 UPDATE dbo.V_MV_CPTEINSUMOS
-                   SET CANTIDADPREPARADA = ISNULL(CANTIDADPREPARADA, 0) + @Cantidad,
-                       CANTIDADAFACTURAR = 0,
-                       CANTIDADAFACTURARUD = 0,
-                       RECEPCION = -999
+                {asignacion}
                  WHERE ID = @Id
-                   AND LTRIM(RTRIM(TC)) = 'NP'
+                   AND LTRIM(RTRIM(TC)) = @Tc
                    AND LTRIM(RTRIM(IDCOMPROBANTE)) = @Comprobante
                    AND ISNULL(IDCOMPLEMENTO, 0) = 0
                    AND @Cantidad <= ISNULL(CANTIDAD, 0);
-                """, new { linea.Id, linea.Cantidad, Comprobante = origen.Comprobante }, cancellationToken: ct));
+                """, new { linea.Id, linea.Cantidad, Tc = tcOrigen, Comprobante = origen.Comprobante }, cancellationToken: ct));
             if (actualizados != 1)
-                throw new InvalidOperationException("Uno de los renglones de la nota de pedido ya no está pendiente.");
+                throw new InvalidOperationException("Uno de los renglones del origen ya no está pendiente.");
         }
 
         await cn.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.MV_APLICACION
                 (CUENTA,TC,SUCURSAL,NUMERO,LETRA,TCO_ORIGEN,SUCURSAL_ORIGEN,NUMERO_ORIGEN,LETRA_ORIGEN,
                  IMPORTE,IDCOMPROBANTE,IDCOMPROBANTE_ORIGEN,IDCOMPLEMENTO_ORIGEN,UNEGOCIO)
-            SELECT f.CUENTA, LTRIM(RTRIM(f.TC)), f.SUCURSAL, f.NUMERO, f.LETRA, 'NP',
+            SELECT f.CUENTA, LTRIM(RTRIM(f.TC)), f.SUCURSAL, f.NUMERO, f.LETRA, @Tc,
                    LEFT(o.IDCOMPROBANTE, 4), SUBSTRING(o.IDCOMPROBANTE, 5, 8), RIGHT(o.IDCOMPROBANTE, 1),
                    ISNULL(f.IMPORTE_S_IVA, f.IMPORTE), f.IDCOMPROBANTE, o.IDCOMPROBANTE, 0, f.UNEGOCIO
             FROM dbo.V_MV_CPTE f
@@ -2305,25 +2320,71 @@ public sealed partial class PuntoVentaService(
                   SELECT 1 FROM dbo.MV_APLICACION a
                   WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(f.TC))
                     AND LTRIM(RTRIM(a.IDCOMPROBANTE)) = LTRIM(RTRIM(f.IDCOMPROBANTE))
-                    AND LTRIM(RTRIM(a.TCO_ORIGEN)) = 'NP'
+                    AND LTRIM(RTRIM(a.TCO_ORIGEN)) = @Tc
                     AND LTRIM(RTRIM(a.IDCOMPROBANTE_ORIGEN)) = LTRIM(RTRIM(o.IDCOMPROBANTE))
               );
             UPDATE o
                SET FINALIZADA = 1, FECHAFINALIZACION = GETDATE()
             FROM dbo.V_MV_CPTE o
             WHERE o.ID = @NotaPedidoId
-              AND LTRIM(RTRIM(o.TC)) = 'NP'
+              AND LTRIM(RTRIM(o.TC)) = @Tc
               AND NOT EXISTS
               (
                   SELECT 1
                   FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
                   -- Igualdad directa además de la normalizada: la base busca solo este pedido y no toda la historia.
                   WHERE s.TC = o.TC AND s.IDCOMPROBANTE = o.IDCOMPROBANTE
-                    AND LTRIM(RTRIM(s.TC)) = 'NP'
+                    AND LTRIM(RTRIM(s.TC)) = @Tc
                     AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(o.IDCOMPROBANTE))
                     AND ISNULL(s.SALDO, 0) > 0
               );
-            """, new { FacturaId = factura.IdComprobante, NotaPedidoId = request.IdNotaPedidoOrigen }, cancellationToken: ct));
+            """, new { FacturaId = factura.IdComprobante, NotaPedidoId = request.IdNotaPedidoOrigen, Tc = tcOrigen }, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// El remito se factura solo con sus renglones y sin superar lo pendiente. Devuelve true si ya movió stock
+    /// (la factura no debe descontarlo otra vez).
+    /// </summary>
+    private async Task<bool> ValidarRemitoAFacturarAsync(
+        SqlConnection cn,
+        PuntoVentaSaleRequestDto request,
+        IReadOnlyList<PuntoVentaCartItemDto> items,
+        CancellationToken ct)
+    {
+        if (items.Any(x => x.OrigenLineaId is not > 0 || x.Cantidad <= 0m))
+            throw new InvalidOperationException("La factura de un remito lleva solo sus artículos. Cobrá los demás en otra venta.");
+
+        var remito = await cn.QuerySingleOrDefaultAsync<(string Comprobante, bool MovioStock)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(c.IDCOMPROBANTE)) AS Comprobante,
+                   CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.V_MV_STOCK s
+                        WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE AND ISNULL(s.Anulado, 0) = 0) THEN 1 ELSE 0 END) AS MovioStock
+            FROM dbo.V_MV_CPTE c
+            WHERE c.ID = @Id AND LTRIM(RTRIM(c.TC)) = 'RM'
+              AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0
+              AND ISNULL(c.BLOQUEADA, 0) = 0 AND ISNULL(c.CERRADA, 0) = 0;
+            """, new { Id = request.IdNotaPedidoOrigen }, cancellationToken: ct));
+        if (string.IsNullOrWhiteSpace(remito.Comprobante)
+            || !string.Equals(remito.Comprobante, request.ComprobanteNotaPedidoOrigen.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("El remito ya no está pendiente. Volvé a consultarlo.");
+
+        var saldos = (await cn.QueryAsync<(string Articulo, decimal Saldo)>(new CommandDefinition("""
+            SELECT LTRIM(RTRIM(IDARTICULO)) AS Articulo, CONVERT(decimal(18,4), SUM(SALDO)) AS Saldo
+            FROM dbo.VT_V_MV_INSUMOS_SALDOSRM
+            WHERE TC IN ('RM', ' RM', '  RM') AND IDCOMPROBANTE = @Comprobante
+            GROUP BY LTRIM(RTRIM(IDARTICULO));
+            """, new { remito.Comprobante }, commandTimeout: 30, cancellationToken: ct)))
+            .ToDictionary(x => x.Articulo, x => x.Saldo, StringComparer.OrdinalIgnoreCase);
+        var pedidos = items.GroupBy(x => x.IdArticulo.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad), StringComparer.OrdinalIgnoreCase);
+        if (pedidos.Any(x => x.Value > saldos.GetValueOrDefault(x.Key)))
+            throw new InvalidOperationException("Hay más cantidad que la pendiente en el remito. Lo que se agrega va en otra venta.");
+
+        // Sin entrega parcial, el disparador legacy da por facturado todo el remito.
+        if (!ParseBooleanConfig(await TryReadConfigValueAsync(cn, "EntregaParcialRemito", ct), false)
+            && saldos.Any(x => x.Value > 0m && x.Value != pedidos.GetValueOrDefault(x.Key)))
+            throw new InvalidOperationException("Esta base no permite facturar el remito en partes: tiene que ir completo.");
+
+        return remito.MovioStock;
     }
 
     private async Task<ComprobanteCreadoRow> CreateReceiptAsync(

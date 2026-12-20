@@ -124,7 +124,7 @@ public sealed class PuntoVentaNpItemDto
     public decimal Precio { get; init; }
     public decimal Importe { get; init; }
     public decimal CantidadPreparada { get; init; }
-    public decimal CantidadEntregada { get; init; }
+    public decimal CantidadEntregada { get; set; }
     public string Presentacion { get; init; } = string.Empty;
     public string Observaciones { get; init; } = string.Empty;
 }

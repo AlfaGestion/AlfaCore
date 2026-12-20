@@ -303,6 +303,8 @@ public sealed class PuntoVentaSaleRequestDto
     public int? IdNotaPedidoEdicion { get; set; }
     public int? IdNotaPedidoOrigen { get; set; }
     public string ComprobanteNotaPedidoOrigen { get; set; } = string.Empty;
+    /// <summary>Tipo del pendiente que se factura: NP (pedido) o RM (remito).</summary>
+    public string TcOrigenPendiente { get; set; } = "NP";
     public int IdCobranzaAnticipo { get; set; }
     public string ComprobanteCobranzaAnticipo { get; set; } = string.Empty;
     public decimal ImporteAnticipo { get; set; }
