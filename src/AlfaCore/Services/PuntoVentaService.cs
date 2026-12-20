@@ -954,7 +954,7 @@ public sealed partial class PuntoVentaService(
                     LTRIM(RTRIM(ISNULL(DOMICILIO, ''))) AS Domicilio,
                     LTRIM(RTRIM(ISNULL(LOCALIDAD, ''))) AS Localidad,
                     FECHAENTREGA AS FechaEntrega,
-                    LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) AS Observaciones,
+                    LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) AS Observaciones,
                     CONVERT(decimal(18,2), ISNULL(IMPORTE, 0)) AS Importe
                 FROM dbo.V_MV_CPTE WITH (UPDLOCK, HOLDLOCK)
                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
@@ -1226,7 +1226,7 @@ public sealed partial class PuntoVentaService(
             WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
               AND (
                     LTRIM(RTRIM(ISNULL(PRVENTA, ''))) = @Comprobante
-                    OR LTRIM(RTRIM(ISNULL(OBSERVACIONES, ''))) = @Observacion
+                    OR LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) = @Observacion
                   );
             """,
             new { Comprobante = comprobanteNotaPedido.Trim(), Observacion = $"Cob.NP {comprobanteNotaPedido.Trim()}" },

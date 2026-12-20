@@ -12,6 +12,7 @@
 @inject AlfaCore.Services.IAppModeService AppMode
 @inject AlfaCore.Services.IRouteContextService RouteContext
 @inject AlfaCore.Services.IResumenDiaService ResumenSvc
+@inject AlfaCore.Services.IPermissionService Permisos
 @inject ILogger<Launcher> Logger
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -119,6 +120,12 @@ else
             </div>
         </section>
 
+        @if (_resumen is null && _resumenPermitido && _resumenCargando)
+        {
+            <section class="alfa-home__section">
+                <p class="alfa-home__hint" role="status">Calculando el resumen del día…</p>
+            </section>
+        }
         @if (_resumen is { } hoy)
         {
             <section class="alfa-home__section" aria-labelledby="home-hoy">
@@ -283,6 +290,9 @@ else
     private int _loadVersion;
     private ResumenDia? _resumen;
     private int _resumenVersion;
+    private Guid? _resumenSesion;
+    private bool _resumenCargando;
+    private bool _resumenPermitido;
     private bool _ocultarImportes;
     private const string ImporteOculto = "$ ••••••";
     private sealed record PreferenciaResumen(bool OcultarImportes);
@@ -317,7 +327,13 @@ else
         }
 
         if (!firstRender)
+        {
+            // Al redirigir a la dirección de la base se reutiliza esta misma pantalla y no hay otro primer render:
+            // si el resumen todavía no se pidió para la base activa, se pide acá.
+            if (!_loading && SessionSvc.GetActiveSession()?.Id is { } activa && _resumenSesion != activa)
+                await CargarResumenAsync();
             return;
+        }
 
         try
         {
@@ -495,14 +511,23 @@ else
     // Se pide después del Inicio: son consultas más pesadas y no tienen que demorar el menú.
     private async Task CargarResumenAsync()
     {
-        var version = ++_resumenVersion;
-        _resumen = null;
         var sesion = SessionSvc.GetActiveSession()?.Id;
         if (_disposed || sesion is null || !IsActiveSessionAuthorized || !CanUseActiveSessionForRoute())
             return;
+        if (_resumenCargando && _resumenSesion == sesion)
+            return;
+
+        // En la misma base se deja a la vista el resumen anterior mientras se recalcula.
+        if (_resumenSesion != sesion)
+            _resumen = null;
+        _resumenSesion = sesion;
+        _resumenCargando = true;
+        var version = ++_resumenVersion;
 
         try
         {
+            _resumenPermitido = await Permisos.HasAccessAsync(PermisosWebCatalogo.ResumenDelDia);
+            StateHasChanged();
             var resumen = await ResumenSvc.ObtenerAsync();
             // La preferencia se lee antes de mostrar la franja, para que los importes ocultos no se vean ni un instante.
             var preferencia = await FiltrosRecordados.LeerAsync<PreferenciaResumen>(JS, SessionSvc, PantallaPreferencia);
@@ -510,11 +535,18 @@ else
             if (_disposed || version != _resumenVersion || SessionSvc.GetActiveSession()?.Id != sesion)
                 return;
             _resumen = resumen;
-            StateHasChanged();
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Launcher: no se pudo cargar el resumen del día.");
+        }
+        finally
+        {
+            if (version == _resumenVersion && !_disposed)
+            {
+                _resumenCargando = false;
+                StateHasChanged();
+            }
         }
     }
 
