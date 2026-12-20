@@ -1002,7 +1002,12 @@ public sealed partial class PuntoVentaService(
                        DOMICILIO = CASE WHEN @EsDomicilio = 1 THEN NULLIF(@Domicilio, '') ELSE DOMICILIO END,
                        LOCALIDAD = CASE WHEN @EsDomicilio = 1 THEN NULLIF(@Localidad, '') ELSE LOCALIDAD END,
                        FECHAENTREGA = @FechaEntrega, OBSERVACIONES = NULLIF(@Observaciones, ''),
-                       IMPORTE = @Importe, IMPORTE_S_IVA = @Importe
+                       -- sp_web_CpteInsumos suma cada renglón a estos campos: se vuelven a cero
+                       -- antes de grabarlos de nuevo para no acumular sobre el total anterior.
+                       IMPORTE = 0, IMPORTE_S_IVA = 0, ImporteInsumos = 0,
+                       NetoGravado = 0, NetoNoGravado = 0,
+                       AlicIva = 0, ImporteIva = 0, AlicIva2 = 0, ImporteIva2 = 0,
+                       AlicIVA3 = 0, ImpIVA3 = 0, AlicIVA4 = 0, ImpIVA4 = 0
                  WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP';
                 """, new
             {
@@ -1014,8 +1019,7 @@ public sealed partial class PuntoVentaService(
                 Domicilio = request.DomicilioEntrega.Trim(),
                 Localidad = request.LocalidadEntrega.Trim(),
                 FechaEntrega = request.FechaEntrega,
-                Observaciones = request.Observaciones.Trim(),
-                Importe = total
+                Observaciones = request.Observaciones.Trim()
             }, tx, cancellationToken: token));
 
             // Equivalente al modo legacy ModificacionPedidos: se reemplazan los
