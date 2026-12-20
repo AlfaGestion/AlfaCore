@@ -264,7 +264,7 @@
 
                 <div class="qcm-form__actions">
                     <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick='() => CambiarVista("buscar")'>Cancelar</AlfaButton>
-                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check2" Loading="@_guardando" Disabled="@(_guardando || _cuitBuscando)"
+                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi-check2" data-f2="true" Loading="@_guardando" Disabled="@(_guardando || _cuitBuscando)"
                                 OnClick="GuardarAsync">@(_guardando ? "Guardando..." : (_eventual ? "Usar consumidor final" : "Guardar cliente"))</AlfaButton>
                 </div>
             </div>

@@ -81,7 +81,7 @@
         <p class="pos-boton-dlg__estado">@_error</p>
     }
     <div class="pos-boton-dlg__acciones">
-        <button type="button" class="btn btn--primary btn--sm" @onclick="GuardarAsync" disabled="@_guardando">Guardar</button>
+        <button type="button" class="btn btn--primary btn--sm" data-f2 @onclick="GuardarAsync" disabled="@_guardando">Guardar</button>
         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => OnCerrar.InvokeAsync(false)">Cancelar</button>
     </div>
 </section>

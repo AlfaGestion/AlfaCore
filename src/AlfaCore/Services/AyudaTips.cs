@@ -48,7 +48,7 @@ public static class AyudaTips
             "En el campo del código escribí **cantidad*código**, por ejemplo `3*7791728001723`, y apretá Enter. Se cargan las 3 unidades juntas."),
         new("pos-atajos",["/ventas/punto-venta"],
             "¿Sabías que el punto de venta tiene atajos de teclado?",
-            "- **Ctrl+F:** cliente nuevo (con el cursor en el CUIT, para consultar ARCA).\n- **Ctrl+G:** cobrar.\n- **Ctrl+P:** reimprimir comprobantes.\n- **Ctrl+B:** vaciar el carrito.\n\nLa lista completa está en el menú ☰ → **Atajos rápidos**."),
+            "- **Ctrl+F:** cliente nuevo (con el cursor en el CUIT, para consultar ARCA).\n- **F2:** cobrar o grabar.\n- **Ctrl+P:** reimprimir comprobantes.\n- **Ctrl+B:** vaciar el carrito.\n\nLa lista completa está en el menú ☰ → **Atajos rápidos**."),
         new("cotizacion-ia",["/cotizaciones"],
             "¿Sabías que te puedo armar un presupuesto si me decís qué querés cotizar?",
             "Escribime, por ejemplo, «armame un presupuesto para Juan Pérez con 10 cajas de …». Te lo dejo preparado para que lo revises y lo grabes en pantalla completa.",

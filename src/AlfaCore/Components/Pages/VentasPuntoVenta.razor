@@ -7023,9 +7023,24 @@
                 return;
             }
 
-            if (event.ctrlKey && (event.key === "g" || event.key === "G")) {
+            // F2 graba, como en Alfa Gestión: acciona el botón de la ventana que esté abierta.
+            if (!event.ctrlKey && !event.altKey && !event.metaKey && event.key === "F2") {
                 event.preventDefault();
                 event.stopPropagation();
+                if (event.repeat) return;
+                // Lo recién tipeado se confirma antes de grabar (los campos avisan al perder el foco).
+                const campo = document.activeElement;
+                if (campo && campo.matches("input, textarea, select")) {
+                    campo.blur();
+                    campo.focus();
+                }
+                // Las ventanas de componentes marcan su botón de grabar con data-f2; la última es la de arriba.
+                const botones = Array.from(document.querySelectorAll("[data-f2]")).filter(x => x.getClientRects().length > 0);
+                if (botones.length) {
+                    const boton = botones[botones.length - 1];
+                    if (!boton.disabled) boton.click();
+                    return;
+                }
                 const trigger = document.getElementById("pos-save-shortcut-trigger");
                 if (trigger) {
                     trigger.click();
@@ -7713,7 +7728,7 @@
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarVista = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de cambiar las opciones">Opciones…</button>
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _mostrarCopiaBotonera = true" disabled="@(_edicion.HayCambios)" title="Guardá o cancelá los cambios antes de copiar">Copiar…</button>
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="SalirEdicionBotoneraAsync" disabled="@_guardandoBotonera">Cancelar</button>
-                        <button type="button" class="btn btn--primary btn--sm" @onclick="GuardarBotoneraAsync" disabled="@_guardandoBotonera">Guardar</button>
+                        <button type="button" class="btn btn--primary btn--sm" data-f2 @onclick="GuardarBotoneraAsync" disabled="@_guardandoBotonera">Guardar</button>
                     </div>
                 }
 
@@ -8063,7 +8078,7 @@
 
         <div class="pos-manual-article-modal__actions">
             <button type="button" @onclick="CloseManualArticleModal">Cancelar</button>
-            <button type="button" @onclick="ConfirmManualArticleAsync">Agregar al carrito</button>
+            <button type="button" data-f2 @onclick="ConfirmManualArticleAsync">Agregar al carrito</button>
         </div>
     </section>
 }
@@ -8489,7 +8504,7 @@
             </div>
             <div class="pos-shortcuts-hint pos-shortcuts-hint--modal" aria-label="Atajos de la cobranza">
                 <span class="pos-shortcuts-hint__title">Atajos</span>
-                <span><kbd>Ctrl+G</kbd> Aceptar</span>
+                <span><kbd>F2</kbd> Aceptar</span>
                 <span><kbd>Esc</kbd> Cerrar</span>
             </div>
         </div>
@@ -8875,7 +8890,7 @@
             var saldoPedidos = pedidosVisibles.Where(x => x.TotalAnticiposVerificado)
                 .Sum(x => Math.Max(x.ImporteComercial - (x.TotalAnticiposVigentes ?? 0m), 0m));
             <div class="pos-encargos-kpis" aria-label="Resumen de pedidos visibles">
-                <div class="pos-encargos-kpi"><span>Pedidos pendientes visibles</span><strong>@totalPedidos</strong></div>
+                <div class="pos-encargos-kpi"><span>@(_npConsultaTipo == "RM" ? "Remitos" : "Pedidos") pendientes visibles</span><strong>@totalPedidos</strong></div>
                 <div class="pos-encargos-kpi"><span>Importe comercial</span><strong>@FmtMoney(importePedidos)</strong></div>
                 @if (_npConsultaTipo == "NP")
                 {
@@ -13353,10 +13368,34 @@
 
     private Task HandleSaveShortcutAsync()
     {
-        if (_articuloAdicionales is not null || _cargandoAdicionales)
+        if (_articuloAdicionales is not null || _cargandoAdicionales || _manualArticlePending is not null)
+            return Task.CompletedTask;
+        if (_showClaveCancelarModal)
+            return ConfirmarClaveCancelarAsync();
+        if (_showReceiptModal)
             return Task.CompletedTask;
         if (_showChargeModal)
             return ConfirmChargeAsync(false);
+        if (SelectedCartItem is not null)
+        {
+            SaveLineObservation();
+            return Task.CompletedTask;
+        }
+        if (_showSettingsModal)
+            return _settingsSaving ? Task.CompletedTask : SavePosSettingsAsync();
+        if (_showCashInOutModal)
+            return _cashInOutSaving || _cashInOutCuentasLoading ? Task.CompletedTask : ConfirmarMovimientoCajaAsync();
+        if (_showAperturaModal)
+            return _aperturaSaving ? Task.CompletedTask : ConfirmarAperturaAsync();
+        if (_showCierreCajaModal)
+            return _cierreSaving ? Task.CompletedTask : ConfirmarCierreCajaAsync();
+        if (_showCorteXModal)
+            return _corteXSaving ? Task.CompletedTask : ConfirmarCorteXAsync();
+        // Con una ventana que no graba nada, F2 no tiene que accionar lo que quedó detrás.
+        if (_showClienteModal || _showPublicQrModal || _showReprintModal || _showNpWhatsApp || _showNpAnticiposModal
+            || _showCashDetailModal || _showClearCartConfirm || _showCloseModuleConfirm || _showNcOrigenModal
+            || _showSaldosPorCajaModal || _botonOpciones is not null || _mostrarGrupos || _mostrarVista || _mostrarCopiaBotonera)
+            return Task.CompletedTask;
         return _pedidoContexto is not null && !EsCierrePedido
             ? GuardarPedidoDesdeCarritoAsync()
             : OpenChargeModalAsync();

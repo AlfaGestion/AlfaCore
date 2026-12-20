@@ -926,6 +926,11 @@ public sealed partial class PuntoVentaService(
                     "No se puede registrar un nuevo anticipo mientras se modifica la nota de pedido. Guardá primero la modificación y registrá el anticipo en una operación separada.");
             }
 
+            // Va antes de abrir la transacción: esta consulta no la recibe.
+            if (!await TableExistsAsync(cn, "ALFACORE_NP_VERSIONES", token))
+                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, 
+                    "La base activa no tiene el historial de versiones de notas de pedido. Aplicá el update 2026-11-28-001 antes de modificar una NP.");
+
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
 
             var cabecera = await cn.QuerySingleOrDefaultAsync<(int Id, string Comprobante, bool Anulada, bool Finalizada, bool Bloqueada)>(new CommandDefinition("""
@@ -940,10 +945,6 @@ public sealed partial class PuntoVentaService(
                 throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "No se encontró la nota de pedido seleccionada.");
             if (cabecera.Anulada || cabecera.Finalizada || cabecera.Bloqueada)
                 throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, "La nota de pedido está anulada, finalizada o bloqueada y no puede modificarse.");
-
-            if (!await TableExistsAsync(cn, "ALFACORE_NP_VERSIONES", token))
-                throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, 
-                    "La base activa no tiene el historial de versiones de notas de pedido. Aplicá el update 2026-11-28-001 antes de modificar una NP.");
 
             var anterior = await cn.QuerySingleAsync<NpVersionHeaderSnapshot>(new CommandDefinition("""
                 SELECT

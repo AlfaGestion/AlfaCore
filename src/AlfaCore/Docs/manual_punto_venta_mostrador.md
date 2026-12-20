@@ -129,12 +129,12 @@ Los anticipos se muestran como **verificados** únicamente cuando la relación c
 
 ## Cobrar
 
-Tocá **Cobrar** (o **Ctrl+G**). Se abre la **Cobranza** con el total arriba y, a medida que cargás pagos, el **vuelto** o lo que **falta**.
+Tocá **Cobrar** (o **F2**). Se abre la **Cobranza** con el total arriba y, a medida que cargás pagos, el **vuelto** o lo que **falta**.
 
 1. Elegí el medio de pago: tocá uno de los botones o escribí su código o descripción y apretá Enter.
 2. El **Importe** ya viene con lo que falta; cambialo si te pagan una parte con otro medio. Enter o **Agregar** lo suma a *Pagos aplicados*.
 3. Repetí si paga con varios medios (por ejemplo una parte en efectivo y otra con tarjeta).
-4. Tocá **ACEPTAR E IMPRIMIR** o **ACEPTAR** (Ctrl+G).
+4. Tocá **ACEPTAR E IMPRIMIR** o **ACEPTAR** (F2).
 
 Reglas de la cobranza:
 
@@ -259,7 +259,7 @@ En **Ventas → Punto de Venta → Informe punto de venta** ves cuánto se vendi
 
 - **Ctrl+F:** cliente nuevo, con el cursor en el CUIT para consultar ARCA.
 - **Ctrl+B:** vaciar el carrito.
-- **Ctrl+G:** cobrar; con la cobranza abierta, aceptar.
+- **F2:** cobrar o grabar; con una ventana abierta, acepta o guarda lo de esa ventana (igual que en Alfa Gestión).
 - **Ctrl+P:** reimprimir comprobantes.
 - **Esc:** cierra la ventana abierta; sin ventanas abiertas ofrece vaciar el carrito y, con el carrito vacío, salir.
 

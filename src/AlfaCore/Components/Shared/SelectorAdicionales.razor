@@ -28,7 +28,7 @@
     </ChildContent>
     <Footer>
         <AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="@(() => OnCancel.InvokeAsync())">Cancelar</AlfaButton>
-        <AlfaButton OnClick="ConfirmarAsync">Agregar · @PuntoVentaSalonTickets.FmtMoney(PrecioTotal)</AlfaButton>
+        <AlfaButton data-f2="true" OnClick="ConfirmarAsync">Agregar · @PuntoVentaSalonTickets.FmtMoney(PrecioTotal)</AlfaButton>
     </Footer>
 </AlfaDialog>
 

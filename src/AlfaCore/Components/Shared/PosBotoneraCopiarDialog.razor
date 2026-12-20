@@ -34,7 +34,7 @@
         <p class="pos-boton-dlg__estado">@_mensaje</p>
     }
     <div class="pos-boton-dlg__acciones">
-        <button type="button" class="btn btn--primary btn--sm" @onclick="CopiarAsync" disabled="@(_ocupado || _origen <= 0 || _destino <= 0 || _origen == _destino)">
+        <button type="button" class="btn btn--primary btn--sm" data-f2 @onclick="CopiarAsync" disabled="@(_ocupado || _origen <= 0 || _destino <= 0 || _origen == _destino)">
             @(_confirmar ? "Sí, reemplazar" : "Copiar")
         </button>
         <button type="button" class="btn btn--ghost btn--sm" @onclick="OnCerrar">Cerrar</button>
