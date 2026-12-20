@@ -134,10 +134,15 @@
         UpdateHeader();
     }
 
+    [SupplyParameterFromQuery(Name = "fecha")] public string? FechaInicial { get; set; }
+    [SupplyParameterFromQuery(Name = "turno")] public string? TurnoInicial { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         var d = await UiOps.RunAsync(() => Service.GetDefaultsAsync(_lifetime.Token), "Plan de producción", _lifetime.Token);
         if (d.Success && d.Value is { } v) _filtro = v; else _feedback = d.Feedback;
+        if (DateTime.TryParse(FechaInicial, CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)) _filtro.Fecha = fecha.Date;
+        if (!string.IsNullOrWhiteSpace(TurnoInicial)) _filtro.Turno = TurnoInicial;
         await CargarSectoresAsync();
         await CalcularAsync();
     }

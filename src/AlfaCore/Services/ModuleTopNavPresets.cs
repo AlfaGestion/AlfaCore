@@ -71,6 +71,7 @@ public static class ModuleTopNavPresets
             ("reportes", "Reporte de Ventas", "/ventas/reportes"),
             ("clientes", "Clientes", "/ventas/clientes"),
             ("comprobantes", "Comprobantes", "/ventas/comprobantes"),
+            ("pedidos-tablero", "Pedidos y producción", "/ventas/pedidos/tablero"),
             ("pedidos", "Preparación", "/ventas/pedidos"),
             ("pedidos-sectores", "Comandas", "/ventas/pedidos/sectores"),
             ("rubros", "Rubros", "/ventas/rubros"),

@@ -92,7 +92,16 @@
         UpdateHeader();
     }
 
-    protected override async Task OnInitializedAsync() => await CargarAsync();
+    // El tablero «Pedidos y producción» abre esta pantalla en una pestaña y fecha determinadas.
+    [SupplyParameterFromQuery(Name = "vista")] public string? Vista { get; set; }
+    [SupplyParameterFromQuery(Name = "fecha")] public string? FechaInicial { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tab = Vista?.ToLowerInvariant() switch { "cierre" => Tab.Cierre, "internos" => Tab.Internos, "reunion" => Tab.Reunion, _ => Tab.Comandas };
+        if (DateTime.TryParse(FechaInicial, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)) _fecha = f.Date;
+        await CargarAsync();
+    }
 
     private void ContextChanged()
     {

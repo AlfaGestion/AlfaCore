@@ -1140,6 +1140,14 @@ Criterio aplicado:
 - Datos que usa: `IProduccionOpService`.
 - Observaciones: `/stock/obrador`; permiso `D80-PRODOP`; fase 5 de `docs/produccion/PLAN.md`.
 
+### PedidosPanelCalculo
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PedidosPanelCalculo.cs`
+- Propósito: estado, próximo paso, resumen y consolidado por sector del tablero «Pedidos y producción» (`/ventas/pedidos/tablero`).
+- Datos que usa: ninguno; recibe los pedidos de `PedidosTableroService` y las partes de `PedidoSectorService`.
+- Observaciones: menú `D60-PEDPANEL`, update `2026-12-20-002`.
+
 ### ProduccionSectorService
 
 - Tipo: Service

@@ -1,0 +1,307 @@
+@page "/ventas/pedidos/tablero"
+@page "/{idweb}/{idbase:int}/ventas/pedidos/tablero"
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IPedidosTableroService Tablero
+@inject IPedidoSectorService Sectorizado
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Pedidos y producción | AlfaCore</PageTitle>
+<div class="gd-page gd pedpan">
+    <AlfaNotification Message="@_feedback" />
+
+    <div class="pedpan-cabecera">
+        <div>
+            <small>Ventas › Pedidos y producción</small>
+            <h1>Pedidos y producción</h1>
+        </div>
+        <div class="pedpan-controles">
+            <input type="date" aria-label="Fecha de entrega" value="@_fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="CambiarFechaAsync" />
+            <select aria-label="Turno" @bind="_turno">
+                <option value="">Todos los turnos</option>
+                <option value="@PedidoSectorCalculo.TurnoManana">Mañana</option>
+                <option value="@PedidoSectorCalculo.TurnoTarde">Tarde</option>
+            </select>
+            <select aria-label="Sector" @bind="_sector">
+                <option value="">Todos los sectores</option>
+                @foreach (var s in _sectores) { <option value="@s">@s</option> }
+            </select>
+        </div>
+    </div>
+
+    @if (_items is null)
+    {
+        <AlfaEmptyState Loading="@_busy" Title="@(_busy ? "Cargando pedidos…" : "No se pudieron leer los pedidos")" />
+    }
+    else
+    {
+        var visibles = Visibles.ToList();
+        var abiertos = visibles.Where(x => x.Estado != PedidoPanelEstado.Entregado).ToList();
+        <nav class="pedpan-pasos" aria-label="Pasos del circuito">
+            @Paso(0, "Tablero", visibles.Count, "pedidos del día")
+            @Paso(1, "1 · Caja", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos nuevos")
+            @Paso(2, "2 · Planificar", PedidosPanelCalculo.PorSector(abiertos).Count(x => x.Pendientes > 0), "sectores con trabajo")
+            @Paso(3, "3 · Preparar", abiertos.Count(x => x.Estado == PedidoPanelEstado.EnPreparacion), "en preparación")
+            @Paso(4, "4 · Reunir (F9)", abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir), "listos para reunir")
+            @Paso(5, "5 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por cobrar o entregar")
+        </nav>
+
+        switch (_paso)
+        {
+            case 0: @Resumen(visibles, abiertos) break;
+            case 1: @Caja(abiertos.Where(x => x.Estado == PedidoPanelEstado.Nuevo).ToList()) break;
+            case 2: @Planificar(abiertos) break;
+            case 3: @Preparar(abiertos) break;
+            case 4: @Reunir(abiertos.Where(x => x.Estado == PedidoPanelEstado.ListoParaReunir).ToList()) break;
+            default: @Entregar(abiertos.Where(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos).ToList()) break;
+        }
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
+    private readonly CancellationTokenSource _lifetime = new();
+    private DateTime _fecha = DateTime.Today;
+    private string _turno = "", _sector = "", _texto = "";
+    private int _paso;
+    private int _abierto;
+    private List<PedidoPanelItem>? _items;
+    private IReadOnlyList<string> _sectores = [];
+    private AppUiMessage? _feedback;
+    private bool _busy, _disposed, _puedePlanificar;
+    private int? _baseInicial;
+
+    private IEnumerable<PedidoPanelItem> Visibles => (_items ?? [])
+        .Where(x => _turno.Length == 0 || x.Turno == _turno)
+        .Where(x => _sector.Length == 0 || x.Sectores?.Partes.Any(p => string.Equals(p.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)) == true);
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        Sessions.SessionChanged += ContextChanged;
+        UpdateHeader();
+    }
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private void ContextChanged()
+    {
+        if (_disposed || Sessions.GetActiveSession()?.BaseId == _baseInicial) return;
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _ = InvokeAsync(async () => { _items = null; _sector = ""; _abierto = 0; await CargarAsync(); });
+    }
+
+    private Task CambiarFechaAsync(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)) return Task.CompletedTask;
+        _fecha = f.Date; _abierto = 0;
+        return CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        if (_disposed) return;
+        _busy = true; _feedback = null; UpdateHeader(); StateHasChanged();
+        // Para hoy entran también los atrasados de días anteriores, igual que en Preparación de pedidos.
+        var filtro = new PedidosTableroFiltro { Desde = _fecha == DateTime.Today ? null : _fecha, Hasta = _fecha, IncluirCerrados = _fecha != DateTime.Today };
+        var t = await UiOps.RunAsync(() => Tablero.GetTableroAsync(filtro, _lifetime.Token), "Pedidos y producción", _lifetime.Token);
+        if (!t.Success) { _feedback = t.Feedback; _items = null; _busy = false; UpdateHeader(); StateHasChanged(); return; }
+
+        // Las partes por sector tienen su propio permiso: sin ellas el tablero sigue mostrando los pedidos.
+        var partes = new List<PedidoSectorPedido>();
+        foreach (var dia in t.Value!.Pedidos.Where(x => !x.Anulada && !x.Finalizada && x.FechaEntrega is not null).Select(x => x.FechaEntrega!.Value.Date).Distinct().OrderDescending().Take(8))
+        {
+            var s = await UiOps.RunAsync(() => Sectorizado.ListarAsync(dia, _lifetime.Token), "Preparación por sector", _lifetime.Token);
+            if (!s.Success) { _feedback = s.Feedback; break; }
+            partes.AddRange(s.Value!);
+        }
+
+        var delDia = t.Value.Pedidos.Where(x => x.Finalizada
+            ? x.FechaEntrega?.Date == _fecha || (x.FechaEntrega is null && x.Fecha.Date == _fecha)
+            : true);
+        _items = PedidosPanelCalculo.Items(delDia, partes, DateTime.Now, PedidoSectorCalculo.HoraCorteTurnoPorDefecto);
+        _sectores = t.Value.Sectores;
+        _puedePlanificar = t.Value.PuedePlanificar;
+        _busy = false; UpdateHeader(); StateHasChanged();
+    }
+
+    private RenderFragment Paso(int n, string titulo, int cantidad, string detalle) => @<button type="button" class="pedpan-paso @(_paso == n ? "is-on" : "")" aria-pressed="@(_paso == n)" @onclick="() => _paso = n">
+        <span>@titulo</span><b>@cantidad</b><small>@detalle</small>
+    </button>;
+
+    private RenderFragment Resumen(List<PedidoPanelItem> todos, List<PedidoPanelItem> abiertos) => @<div class="pedpan-bloque">
+        <div class="pedpan-kpis">
+            <div><span>Vencidos sin preparar</span><b>@abiertos.Count(x => x.Vencido)</b></div>
+            <div><span>Listos para reunir</span><b>@abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir)</b></div>
+            <div><span>Entregados</span><b>@todos.Count(x => x.Estado == PedidoPanelEstado.Entregado)</b></div>
+            <div><span>Saldo por cobrar</span><b>@Importe(abiertos.Sum(x => x.Pedido.Saldo))</b></div>
+        </div>
+        <input type="search" class="pedpan-buscar" placeholder="Cliente, teléfono o N° de pedido" @bind="_texto" @bind:event="oninput" />
+        @{ var lista = abiertos.Where(Coincide).ToList(); }
+        <h2>Pedidos pendientes de entrega</h2>
+        @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos pendientes" Message="Probá con otra fecha, turno o sector." /> }
+        else { @TablaPedidos(lista) }
+
+        @{ var sectores = PedidosPanelCalculo.PorSector(abiertos); }
+        @if (sectores.Count > 0)
+        {
+            <h2>Producción por sector</h2>
+            <div class="pedpan-scroll">
+                <table>
+                    <thead><tr><th>Sector</th><th class="num">Pedidos</th><th class="num">Sin cerrar</th><th class="num">Esperan otro sector</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var s in sectores)
+                    {
+                        <tr><td><b>@s.Sector</b></td><td class="num">@s.Pedidos</td><td class="num">@s.Pendientes</td><td class="num">@s.Esperan</td>
+                            <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => { _sector = s.Sector; _paso = 2; }">Ver consolidado</button></td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>;
+
+    private bool Coincide(PedidoPanelItem i)
+    {
+        var t = _texto.Trim();
+        return t.Length == 0
+            || i.Pedido.Cliente.Contains(t, StringComparison.CurrentCultureIgnoreCase)
+            || i.Pedido.Telefono.Contains(t, StringComparison.OrdinalIgnoreCase)
+            || i.Pedido.IdComprobante.Contains(t, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private RenderFragment TablaPedidos(List<PedidoPanelItem> lista) => @<div class="pedpan-scroll">
+        <table>
+            <thead><tr><th>Retiro</th><th>Pedido y cliente</th><th>Estado</th><th>Cobro</th><th>Próximo paso</th></tr></thead>
+            <tbody>
+            @foreach (var i in lista)
+            {
+                var paso = PedidosPanelCalculo.ProximoPaso(i);
+                <tr>
+                    <td>@Retiro(i.Pedido)@if (i.Vencido) { <small class="vencido">Vencido</small> }</td>
+                    <td><button type="button" class="pedpan-link" aria-expanded="@(_abierto == i.Pedido.Id)" @onclick="() => _abierto = _abierto == i.Pedido.Id ? 0 : i.Pedido.Id">@i.Pedido.IdComprobante</button><small>@i.Pedido.Cliente</small></td>
+                    <td><span class="pedpan-chip is-@i.Estado.ToString().ToLowerInvariant()">@PedidosPanelCalculo.Texto(i.Estado)</span></td>
+                    <td>@Cobro(i.Pedido)</td>
+                    <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => _paso = paso.Paso">@paso.Accion</button></td>
+                </tr>
+                @if (_abierto == i.Pedido.Id)
+                {
+                    <tr class="pedpan-detalle"><td colspan="5">
+                        <ul>
+                            @foreach (var l in i.Pedido.Lineas) { <li><b>@Num(l.Cantidad) @PedidosTableroCalculo.UnidadVisible(l.Unidad)</b> @l.Descripcion</li> }
+                        </ul>
+                        @if (i.Pedido.Observaciones.Length > 0) { <p>@i.Pedido.Observaciones</p> }
+                        @foreach (var s in i.Sectores?.Partes ?? [])
+                        {
+                            <p><b>@s.Sector:</b> @(s.Cierre is null ? "sin cerrar" : $"{s.Cierre.Bultos} bulto(s) en {s.Cierre.Ubicacion}{(s.Reunido ? " · reunido" : "")}")</p>
+                        }
+                    </td></tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>;
+
+    private RenderFragment Caja(List<PedidoPanelItem> lista) => @<div class="pedpan-bloque">
+        <div class="pedpan-barra"><p>Pedidos tomados que todavía no entraron en producción, con su seña.</p>
+            <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir("/ventas/punto-venta/mostrador")'>Abrir punto de venta</button></div>
+        @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos nuevos" /> }
+        else { @TablaPedidos(lista) }
+    </div>;
+
+    private RenderFragment Planificar(List<PedidoPanelItem> abiertos) => @<div class="pedpan-bloque">
+        <div class="pedpan-barra">
+            <p>Lo que falta preparar para los pedidos, sumado por sector.</p>
+            <span>
+                @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/stock/plan-produccion?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Plan de producción y mostrador</button> }
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/ordenes-produccion")'>Órdenes de producción</button>
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/obrador")'>Obrador</button>
+            </span>
+        </div>
+        @{ var consolidado = PedidosPanelCalculo.Consolidado(abiertos, _sector); }
+        @if (consolidado.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No queda nada por preparar" /> }
+        @foreach (var g in consolidado.GroupBy(x => x.Sector))
+        {
+            <h2>@g.Key</h2>
+            <div class="pedpan-scroll">
+                <table>
+                    <thead><tr><th>Producto</th><th class="num">Pedidos</th><th class="num">Total a preparar</th></tr></thead>
+                    <tbody>
+                    @foreach (var l in g) { <tr><td>@l.Descripcion</td><td class="num">@l.Pedidos</td><td class="num"><b>@Num(l.Cantidad) @PedidosTableroCalculo.UnidadVisible(l.Unidad)</b></td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>;
+
+    private RenderFragment Preparar(List<PedidoPanelItem> abiertos) => @<div class="pedpan-bloque">
+        <div class="pedpan-barra">
+            <p>Cada sector arma su parte. Con todos cerrados, el pedido queda listo para reunir.</p>
+            <span>
+                <button type="button" class="pedpan-btn is-fuerte" @onclick='() => IrSectores("comandas")'>Comandas por pedido</button>
+                <button type="button" class="pedpan-btn" @onclick='() => IrSectores("internos")'>Pedidos internos</button>
+                <button type="button" class="pedpan-btn" @onclick='() => IrSectores("cierre")'>Cierre por sector</button>
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/ventas/pedidos")'>Mover estados</button>
+            </span>
+        </div>
+        @{ var enCurso = abiertos.Where(x => x.Estado == PedidoPanelEstado.EnPreparacion).ToList(); }
+        @if (enCurso.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos en preparación" /> }
+        else { @TablaPedidos(enCurso) }
+    </div>;
+
+    private RenderFragment Reunir(List<PedidoPanelItem> lista) => @<div class="pedpan-bloque">
+        <div class="pedpan-barra"><p>Todos los sectores terminaron: falta juntar los bultos.</p>
+            <button type="button" class="pedpan-btn is-fuerte" @onclick='() => IrSectores("reunion")'>Reunión de bultos (F9)</button></div>
+        @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos para reunir" /> }
+        else { @TablaPedidos(lista) }
+    </div>;
+
+    private RenderFragment Entregar(List<PedidoPanelItem> lista) => @<div class="pedpan-bloque">
+        <div class="pedpan-barra"><p>Listos para facturar, cobrar el saldo y entregar.</p>
+            <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir("/ventas/punto-venta/mostrador")'>Abrir punto de venta</button></div>
+        @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos por entregar" /> }
+        else { @TablaPedidos(lista) }
+    </div>;
+
+    private string Iso => _fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private void Ir(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
+    private void IrSectores(string vista) => Ir($"/ventas/pedidos/sectores?vista={vista}&fecha={Iso}");
+
+    private string Retiro(PedidoTablero p)
+    {
+        if (p.FechaEntrega is not { } f) return "Sin fecha";
+        var hora = f.TimeOfDay == TimeSpan.Zero ? "" : f.ToString("HH:mm", Cultura);
+        return f.Date == _fecha ? (hora.Length > 0 ? hora : "En el día") : $"{f.ToString("dd/MM", Cultura)} {hora}";
+    }
+
+    private static string Cobro(PedidoTablero p)
+        => p.Saldo == 0m ? "Pagado" : p.Anticipo > 0m ? $"Saldo {Importe(p.Saldo)}" : $"Sin seña · {Importe(p.Importe)}";
+
+    private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
+    private static string Importe(decimal v) => v.ToString("C0", Cultura);
+
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Pedidos y producción",
+            Breadcrumb = ["Ventas", "Pedidos y producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos-tablero"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+            Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}
