@@ -4097,9 +4097,12 @@ public sealed partial class PuntoVentaService(
         var condicionIvaReceptorId = ArcaCodigosAfip.ResolverCondicionIvaReceptor(
             ivaClienteDescripcion,
             ivaCliente);
-        var letraPreferida = esConsumidorFinal
-            ? "B"
-            : ArcaCodigosAfip.RequiereFacturaA(condicionIvaReceptorId) ? "A" : "B";
+        // La condición de IVA que se informa a ARCA manda sobre la marca de "consumidor final":
+        // si el receptor es RI/monotributo corresponde A aunque la cuenta sea la de mostrador.
+        // Antes se forzaba B y ARCA rechazaba el pedido (condición RI no válida para clase B).
+        var letraPreferida = ArcaCodigosAfip.RequiereFacturaA(condicionIvaReceptorId)
+            ? "A"
+            : "B";
         var letrasDisponibles = config?.Letras?.ToUpperInvariant() ?? string.Empty;
 
         if (letrasDisponibles.Contains(letraPreferida, StringComparison.Ordinal))
