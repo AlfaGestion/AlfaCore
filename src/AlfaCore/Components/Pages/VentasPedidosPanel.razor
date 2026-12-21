@@ -45,7 +45,7 @@
         var abiertos = visibles.Where(x => x.Estado != PedidoPanelEstado.Entregado).ToList();
         <nav class="pedpan-pasos" aria-label="Pasos del circuito">
             @Paso(0, "Tablero", visibles.Count, "pedidos del día")
-            @Paso(1, "1 · Planificar", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos sin mandar a producción")
+            @Paso(1, "1 · Mandar a producción", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos sin mandar")
             @Paso(2, "2 · Preparar", abiertos.Count(x => x.Estado == PedidoPanelEstado.EnPreparacion), "en preparación")
             @Paso(3, "3 · Reunir (F9)", abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir), "listos para reunir")
             @Paso(4, "4 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por entregar")
