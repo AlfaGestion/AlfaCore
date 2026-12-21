@@ -57,7 +57,7 @@ public sealed class ProduccionPlanService(
             var atrasados = EntOrDefault(await ConfigAsync(cn, ClaveDiasAtrasados, token), 7, 0, 90);
             var turno = NormalizarTurno(filtro.Turno);
             var corte = EntOrDefault(await ConfigAsync(cn, PedidoSectorService.ClaveHoraCorte, token), PedidoSectorCalculo.HoraCorteTurnoPorDefecto, 1, 23);
-            var plan = new ProduccionPlan { Fecha = fecha, Turno = turno };
+            var plan = new ProduccionPlan { Fecha = fecha, Turno = turno, CalculadoEn = await cn.ExecuteScalarAsync<DateTime>(new CommandDefinition("SELECT GETDATE();", cancellationToken: token)) };
 
             var tieneConfig = await ExisteAsync(cn, "dbo.PROD_ARTICULO", token);
             var tieneEstado = await ExisteAsync(cn, "dbo.PROD_PEDIDO_ESTADO", token);

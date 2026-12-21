@@ -241,7 +241,7 @@
     {
         if (_plan is null) return;
         _busy = true; StateHasChanged();
-        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _plan.Turno, _lifetime.Token), "Generar órdenes de producción", _lifetime.Token);
+        var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _plan.Turno, _lifetime.Token, _plan.CalculadoEn), "Generar órdenes de producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
         Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));

@@ -8,7 +8,7 @@ public interface IProduccionOpService
 {
     /// <summary>Crea las órdenes del plan (una por sector) con lo que hay para producir. Devuelve los números de orden.</summary>
     /// <remarks>Después reparte las órdenes entre los pedidos que entregan hasta <paramref name="diasAnticipo"/> días de la fecha.</remarks>
-    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default);
+    Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default, DateTime? planCalculadoEn = null);
     /// <summary>Reparte stock y órdenes abiertas entre los pedidos sin generar órdenes; devuelve cuántos pedidos avanzaron.</summary>
     Task<int> VincularPedidosAsync(DateTime fecha, int diasAnticipo, CancellationToken ct = default);
     Task<IReadOnlyList<OpResumen>> ListarAsync(OpFiltro filtro, CancellationToken ct = default);
@@ -38,7 +38,7 @@ public sealed class ProduccionOpService(
     public const string TcSalida = "VS";
     private const string Modulo = "ProduccionOp";
 
-    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default)
+    public Task<IReadOnlyList<int>> CrearDesdePlanAsync(DateTime fecha, IReadOnlyList<ProduccionPlanLinea> lineas, int diasAnticipo = 0, string turno = "", CancellationToken ct = default, DateTime? planCalculadoEn = null)
         => EjecutarAsync<IReadOnlyList<int>>("Crear", async (cn, token) =>
         {
             var aProducir = (lineas ?? []).Where(x => x.AProducir > 0).ToList();
@@ -46,6 +46,19 @@ public sealed class ProduccionOpService(
             await ValidarTablasAsync(cn, token);
             var usuario = appUserSession.GetCurrentUserName().Trim();
             var turnoOp = ProduccionPlanService.NormalizarTurno(turno);
+            // Candado contra duplicados: si desde que se calculó el plan alguien ya generó órdenes abiertas de esos artículos, el plan está viejo.
+            if (planCalculadoEn is { } calculado)
+            {
+                var articulos = aProducir.Select(x => x.Articulo.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var yaGeneradas = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                    SELECT COUNT(DISTINCT o.IdOp) FROM dbo.PROD_OP o JOIN dbo.PROD_OP_LINEA l ON l.IdOp = o.IdOp
+                    WHERE o.Estado IN (0, 1) AND o.FechaAlta > @Calculado AND o.Fecha = @Fecha
+                      AND (@Turno = N'' OR LTRIM(RTRIM(ISNULL(o.Turno, N''))) = @Turno)
+                      AND LTRIM(RTRIM(l.Articulo)) IN @Articulos;
+                    """, new { Calculado = calculado, Fecha = fecha.Date, Turno = turnoOp, Articulos = articulos }, cancellationToken: token));
+                if (yaGeneradas > 0)
+                    throw new CargaComprobantesReglaException("Ya se generaron órdenes para estos artículos desde que se calculó este plan. Actualizá el plan para ver lo que falta producir.");
+            }
             var ids = new List<int>();
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
             foreach (var g in aProducir.GroupBy(x => (x.Sector ?? "").Trim(), StringComparer.OrdinalIgnoreCase))

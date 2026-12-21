@@ -109,6 +109,8 @@ public sealed class ProduccionPlan
 {
     public DateTime Fecha { get; set; }
     public string Turno { get; set; } = "";
+    /// <summary>Hora de la base en que se calculó el plan: sirve para no generar órdenes dos veces sobre un plan desactualizado.</summary>
+    public DateTime? CalculadoEn { get; set; }
     /// <summary>Evento que cubre la fecha (venta esperada del año anterior); vacío si se usa el promedio de semanas.</summary>
     public string Evento { get; set; } = "";
     public List<ProduccionPlanLinea> Lineas { get; set; } = [];
