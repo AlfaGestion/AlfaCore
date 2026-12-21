@@ -48,7 +48,7 @@
             @Paso(1, "1 · Planificar", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos sin mandar a producción")
             @Paso(2, "2 · Preparar", abiertos.Count(x => x.Estado == PedidoPanelEstado.EnPreparacion), "en preparación")
             @Paso(3, "3 · Reunir (F9)", abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir), "listos para reunir")
-            @Paso(4, "4 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por cobrar o entregar")
+            @Paso(4, "4 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por entregar")
         </nav>
 
         switch (_paso)
@@ -186,7 +186,7 @@
                     <td><button type="button" class="pedpan-link" aria-expanded="@(_abierto == i.Pedido.Id)" @onclick="() => _abierto = _abierto == i.Pedido.Id ? 0 : i.Pedido.Id">@i.Pedido.IdComprobante</button><small>@i.Pedido.Cliente</small></td>
                     <td><span class="pedpan-chip is-@i.Estado.ToString().ToLowerInvariant()">@PedidosPanelCalculo.Texto(i.Estado)</span></td>
                     <td>@Cobro(i.Pedido)</td>
-                    <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => IrAlPaso(i, paso.Paso)">@paso.Accion</button></td>
+                    <td>@paso.Accion</td>
                 </tr>
                 @if (_abierto == i.Pedido.Id)
                 {
@@ -208,14 +208,29 @@
 
     private RenderFragment Planificar(List<PedidoPanelItem> abiertos) => @<div class="pedpan-bloque">
         <div class="pedpan-barra">
-            <p>Los pedidos ya están confirmados al cargarlos. Para mandarlos a producción abrí el plan del día y generá las órdenes: @(abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo)) pedido(s) todavía sin mandar.</p>
+            <p>Los pedidos ya están confirmados al cargarlos. Para mandarlos a producción abrí el plan del @_fecha.ToString("dd/MM/yyyy") y generá las órdenes: se manda el día completo, no un pedido solo.</p>
             <span>
                 @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/stock/plan-produccion?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Mandar a producción</button> }
                 <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/ordenes-produccion")'>Órdenes de producción</button>
                 <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/obrador")'>Obrador</button>
             </span>
         </div>
+        @{
+            var nuevos = abiertos.Where(x => x.Estado == PedidoPanelEstado.Nuevo).ToList();
+            var delDia = nuevos.Where(x => !x.Vencido).ToList();
+            var atrasados = nuevos.Where(x => x.Vencido).ToList();
+        }
+        <h2>Pedidos del día sin mandar a producción (@delDia.Count)</h2>
+        @if (delDia.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos nuevos para este día" /> }
+        else { @TablaPedidos(delDia) }
+        @if (atrasados.Count > 0)
+        {
+            <h2>Atrasados sin mandar a producción (@atrasados.Count)</h2>
+            <p>Su fecha de retiro ya pasó. Revisalos con el cliente antes de producirlos.</p>
+            @TablaPedidos(atrasados)
+        }
         @{ var consolidado = PedidosPanelCalculo.Consolidado(abiertos, _sector); }
+        @if (consolidado.Count > 0) { <h2>Total a preparar por sector</h2> }
         @if (consolidado.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No queda nada por preparar" /> }
         @foreach (var g in consolidado.GroupBy(x => x.Sector))
         {
@@ -254,25 +269,13 @@
     </div>;
 
     private RenderFragment Entregar(List<PedidoPanelItem> lista) => @<div class="pedpan-bloque">
-        <div class="pedpan-barra"><p>Listos para facturar, cobrar el saldo y entregar.</p>
+        <div class="pedpan-barra"><p>Listos para entregar. El saldo se cobra en el punto de venta: elegí el pedido pendiente, cobrá y entregá.</p>
             <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir("/ventas/punto-venta/mostrador")'>Abrir punto de venta</button></div>
         @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos por entregar" /> }
         else { @TablaPedidos(lista) }
     </div>;
 
     private string Iso => _fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    // Un pedido nuevo abre el plan del día de su entrega; el resto solo cambia de solapa.
-    private void IrAlPaso(PedidoPanelItem i, int paso)
-    {
-        if (i.Estado == PedidoPanelEstado.Nuevo && _puedePlanificar)
-        {
-            var dia = (i.Pedido.FechaEntrega ?? _fecha).Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            Ir($"/stock/plan-produccion?fecha={dia}&turno={Uri.EscapeDataString(i.Turno)}");
-            return;
-        }
-        _paso = paso;
-    }
-
     private void Ir(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
     private void IrSectores(string vista) => Ir($"/ventas/pedidos/sectores?vista={vista}&fecha={Iso}");
 
