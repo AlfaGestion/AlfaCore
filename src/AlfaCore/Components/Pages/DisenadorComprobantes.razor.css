@@ -219,9 +219,28 @@
 
 .document-designer__column {
     display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr) 3.8rem;
+    grid-template-columns: 1rem minmax(0, 1fr) 3.4rem 3.6rem 2.6rem;
     align-items: center;
-    gap: .45rem;
+    gap: .35rem;
+}
+
+.document-designer__column--ticket {
+    grid-template-columns: 1rem minmax(0, 1fr) 4.2rem 2.6rem;
+}
+
+.document-designer__column--head {
+    font-size: .68rem;
+    opacity: .75;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.document-designer__bold {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+    cursor: pointer;
+    white-space: nowrap;
 }
 
 .document-designer__column input:not([type="checkbox"]) {

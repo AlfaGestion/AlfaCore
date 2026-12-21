@@ -186,17 +186,27 @@
                     <section class="document-designer__settings-group">
                         <div class="document-designer__settings-heading">Columnas del detalle</div>
                         @if (EsTicket) { <p class="document-designer__hint">Los campos visibles se acomodan por artículo; el ancho de columnas se aplica a hojas A4/A5.</p> }
+                        <p class="document-designer__hint">Por cada campo del renglón: mostrar, título, ancho (%), tamaño de letra (pt; vacío = el del detalle) y negrita (N).</p>
+                        <div class="document-designer__column document-designer__column--head @(EsTicket ? "document-designer__column--ticket" : null)" aria-hidden="true">
+                            <span></span><span>Campo</span>@if (!EsTicket){<span>Ancho %</span>}<span>Letra pt</span><span>Negrita</span>
+                        </div>
                         @foreach (var column in ItemsBlock.Columns)
                         {
-                            <div class="document-designer__column">
+                            <div class="document-designer__column @(EsTicket ? "document-designer__column--ticket" : null)">
                                 <input type="checkbox" @bind="column.Visible" disabled="@IsTemplateReadOnly" aria-label="Mostrar @column.Field" />
                                 <input @bind="column.Title" disabled="@IsTemplateReadOnly" aria-label="Título @column.Field" />
-                                <input type="number" @bind="column.WidthPercent" disabled="@(IsTemplateReadOnly || EsTicket)" aria-label="Ancho @column.Field" />
+                                @if (!EsTicket)
+                                {
+                                    <input type="number" @bind="column.WidthPercent" disabled="@IsTemplateReadOnly" aria-label="Ancho @column.Field" title="Ancho (%)" />
+                                }
+                                <input type="number" min="6" max="24" value="@(column.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetColumnFontSize(column, args)" disabled="@IsTemplateReadOnly" placeholder="Auto" aria-label="Tamaño de letra @column.Field" title="Tamaño de letra (pt)" />
+                                <label class="document-designer__bold" title="Negrita"><input type="checkbox" @bind="column.Bold" disabled="@IsTemplateReadOnly" aria-label="Negrita @column.Field" /><b>N</b></label>
                             </div>
                         }
                         <label>Tamaño de letra (pt)
                             <input type="number" min="6" max="24" value="@(ItemsBlock.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(ItemsBlock, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
                         </label>
+                        <label class="document-designer__toggle"><input type="checkbox" @bind="ItemsBlock.Bold" disabled="@IsTemplateReadOnly" /><span>Todo el detalle en negrita</span></label>
                         <label class="document-designer__toggle">
                             <input type="checkbox" @bind="_draft.Definition.MostrarRenglonesDetalle" disabled="@IsTemplateReadOnly" />
                             <span>Mostrar renglones debajo de cada artículo</span>
@@ -228,6 +238,7 @@
                         <label>Tamaño de letra (pt)
                             <input type="number" min="6" max="24" value="@(FormaPagoBlock.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(FormaPagoBlock, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
                         </label>
+                        <label class="document-designer__toggle"><input type="checkbox" @bind="FormaPagoBlock.Bold" disabled="@IsTemplateReadOnly" /><span>Negrita</span></label>
                         <p class="document-designer__hint">Se imprime debajo del detalle el texto cargado en Archivos → Unidades de negocio → «Formas de pago» (alias, CBU, titular). Si la unidad no lo tiene, no se imprime nada.</p>
                     </section>
                 }
@@ -858,6 +869,7 @@
         <label>Tamaño de letra (pt)
             <input type="number" min="6" max="24" value="@(block.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
         </label>
+        <label class="document-designer__toggle"><input type="checkbox" @bind="block.Bold" disabled="@IsTemplateReadOnly" /><span>Negrita</span></label>
     </section>;
 
     private static bool IsFieldVisible(DocumentBlockDefinition block, string field)
@@ -875,6 +887,9 @@
 
     private static void SetFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
         => block.FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;
+
+    private static void SetColumnFontSize(DocumentItemColumnDefinition column, ChangeEventArgs args)
+        => column.FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static string UnidadLabel(UnidadNegocioOptionDto item) => string.IsNullOrWhiteSpace(item.Descripcion) ? item.Codigo : $"{item.Codigo} - {item.Descripcion}";

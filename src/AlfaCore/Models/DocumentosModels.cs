@@ -412,6 +412,8 @@ public sealed class DocumentBlockDefinition
     public decimal? Width { get; set; }
     /// <summary>Tamaño de letra del bloque en puntos. Null = usa el tamaño por defecto del tema.</summary>
     public decimal? FontSizePt { get; set; }
+    /// <summary>Negrita para todo el texto del bloque.</summary>
+    public bool Bold { get; set; }
     /// <summary>Campos a mostrar (ver DocumentBlockFields.PorTipo). Null = todos los campos del bloque.</summary>
     public List<string>? VisibleFields { get; set; }
     /// <summary>Solo aplica al bloque Logo: en vez de mostrarse arriba en su propia línea, se
@@ -428,6 +430,10 @@ public sealed class DocumentItemColumnDefinition
     public bool Visible { get; set; } = true;
     public decimal WidthPercent { get; set; }
     public string Align { get; set; } = "left";
+    /// <summary>Tamaño de letra de esta columna en el renglón del artículo. Null = el del bloque.</summary>
+    public decimal? FontSizePt { get; set; }
+    /// <summary>Negrita en esta columna del renglón del artículo.</summary>
+    public bool Bold { get; set; }
 }
 
 public sealed class DocumentTemplateDto

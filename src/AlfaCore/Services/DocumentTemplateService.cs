@@ -337,6 +337,7 @@ public sealed class DocumentTemplateService(
             ? new HashSet<string>(["Codigo", "Descripcion", "Unidad", "Cantidad", "Precio", "Descuento", "Iva", "Total"], StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(["Codigo", "Descripcion", "Cantidad", "Precio", "Descuento", "Total"], StringComparer.OrdinalIgnoreCase);
         if (itemBlock?.Columns.Any(c => !allowedColumns.Contains(c.Field) || c.WidthPercent < 1 || c.WidthPercent > 100) == true) throw new InvalidOperationException("La plantilla contiene columnas de detalle inválidas.");
+        if (itemBlock?.Columns.Any(c => c.FontSizePt is < 6 or > 24) == true) throw new InvalidOperationException("El tamaño de letra de las columnas debe estar entre 6 y 24 puntos.");
         if (itemBlock is not null && itemBlock.Columns.Where(x => x.Visible).Sum(x => x.WidthPercent) > 100) throw new InvalidOperationException("El ancho de las columnas visibles no puede superar 100%.");
 
         foreach (var block in definition.Blocks)

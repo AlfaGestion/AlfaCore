@@ -185,7 +185,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
     private static void AppendBlock(StringBuilder sb, DocumentBlockDefinition block, CotizacionDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentThemePreset theme, string tipoTitulo)
     {
         var fields = block.VisibleFields;
-        var style = FontStyle(block.FontSizePt);
+        var style = FontStyle(block.FontSizePt, block.Bold);
         switch (block.Type.ToUpperInvariant())
         {
             case "PORTADA":
@@ -281,7 +281,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
     {
         var columns = block.Columns.Where(x => x.Visible).ToList();
         if (columns.Count == 0) return;
-        sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt)).Append("><colgroup>");
+        sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt, block.Bold)).Append("><colgroup>");
         foreach (var column in columns) sb.Append("<col style=\"width:").Append(column.WidthPercent.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\">");
         sb.Append("</colgroup><thead><tr>");
         foreach (var column in columns) sb.Append("<th data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
@@ -289,7 +289,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         foreach (var item in items)
         {
             sb.Append("<tr>");
-            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(ItemValue(item, column.Field)).Append("</td>");
+            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValue(item, column.Field)).Append("</td>");
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table>");
@@ -321,8 +321,12 @@ public sealed class DocumentRenderer : IDocumentRenderer
     private static bool ShowsAny(List<string>? fields, params string[] names)
         => fields is null || names.Any(name => fields.Contains(name, StringComparer.OrdinalIgnoreCase));
 
-    private static string FontStyle(decimal? fontSizePt)
-        => fontSizePt is > 0 ? $" style=\"font-size:{fontSizePt.Value.ToString("0.#", CultureInfo.InvariantCulture)}pt\"" : string.Empty;
+    private static string FontStyle(decimal? fontSizePt, bool bold = false)
+    {
+        var css = (fontSizePt is > 0 ? $"font-size:{fontSizePt.Value.ToString("0.#", CultureInfo.InvariantCulture)}pt;" : string.Empty)
+            + (bold ? "font-weight:700;" : string.Empty);
+        return css.Length == 0 ? string.Empty : $" style=\"{css}\"";
+    }
 
     private static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
     private static string Align(string? value) => value?.ToLowerInvariant() is "center" or "right" ? value.ToLowerInvariant() : "left";
@@ -347,7 +351,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
     private static void AppendBlockFactura(StringBuilder sb, DocumentBlockDefinition block, FacturaDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentBlockDefinition? recuadroBlock, string nombreDocumento)
     {
         var fields = block.VisibleFields;
-        var style = FontStyle(block.FontSizePt);
+        var style = FontStyle(block.FontSizePt, block.Bold);
         switch (block.Type.ToUpperInvariant())
         {
             case "RECUADROTIPO":
@@ -494,7 +498,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
     {
         var columns = block.Columns.Where(x => x.Visible).ToList();
         if (columns.Count == 0) return;
-        sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt)).Append("><colgroup>");
+        sb.Append("<table class=\"items\"").Append(FontStyle(block.FontSizePt, block.Bold)).Append("><colgroup>");
         foreach (var column in columns) sb.Append("<col style=\"width:").Append(column.WidthPercent.ToString("0.##", CultureInfo.InvariantCulture)).Append("%\">");
         sb.Append("</colgroup><thead><tr>");
         foreach (var column in columns) sb.Append("<th data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(E(column.Title)).Append("</th>");
@@ -502,7 +506,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         foreach (var item in items)
         {
             sb.Append("<tr>");
-            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append("\">").Append(ItemValueFactura(item, column.Field)).Append("</td>");
+            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValueFactura(item, column.Field)).Append("</td>");
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table>");
