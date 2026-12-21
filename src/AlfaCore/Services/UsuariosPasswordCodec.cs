@@ -5,6 +5,13 @@ namespace AlfaCore.Services;
 
 public sealed class UsuariosPasswordCodec
 {
+    /// <summary>
+    /// Largo máximo de una contraseña de Alfa Gestión: cada letra se guarda como 3 dígitos y TA_USUARIOS.PASSWORD
+    /// admite 40, así que más de 13 no entra. El registro público aceptaba hasta 50 y el alta fallaba con
+    /// "los datos se truncarían" (ALFANET, 09/12 y 15/12/2026).
+    /// </summary>
+    public const int MaxLargoContrasena = 13;
+
     public string Encode(string plainText)
     {
         if (string.IsNullOrEmpty(plainText))

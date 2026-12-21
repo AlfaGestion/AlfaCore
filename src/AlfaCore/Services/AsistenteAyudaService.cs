@@ -92,6 +92,11 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
                 .GroupBy(f=>f.Clave).ToDictionary(g=>g.Key,g=>g.First().Valor);
             return Desde(filas);
         }
+        // Sin empresa elegida (ingreso central, elegir base) no hay de dónde leer: no es un error (2026-12-21).
+        catch(TenantSessionRequiredException)
+        {
+            return AsistenteConfig.PorDefecto;
+        }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
             await eventos.LogErrorAsync("Ayuda","AsistenteConfig",ex,"No se pudo leer la configuración del Asistente Alfa.");
@@ -253,6 +258,10 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
             }
             return new(valores,registrado,demo);
         }
+        catch(TenantSessionRequiredException)
+        {
+            return AsistenteUsuarioInfo.Vacio with { EsDemo=demo };
+        }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
             await eventos.LogErrorAsync("Ayuda","AsistenteUsuario",ex,"No se pudo leer lo que el Asistente Alfa recuerda del usuario.");
@@ -268,6 +277,9 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
         {
             await using var cn=new SqlConnection(ConnectionString);
             await GuardarAsync(cn,usuario,clave,valor,ct);
+        }
+        catch(TenantSessionRequiredException)
+        {
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {

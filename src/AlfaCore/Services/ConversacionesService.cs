@@ -1802,7 +1802,7 @@ public sealed partial class ConversacionesService(
         }, "No se pudieron cargar los mensajes de auditoría.", ct);
 
     public Task<ConversacionDetalleDto?> GetConversationAsync(long conversationId, CancellationToken ct = default)
-        => ExecuteLoggedAsync("Conversaciones", "GetConversation", async token =>
+        => ExecuteLoggedAsync("Conversaciones", "GetConversation", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             await conversacionesAuthorizationService.EnsureCanAttendConversationAsync(conversationId, token);
             await ReassignStaleWhatsAppConversationsToDefaultWebAsync(conversationId, token);
@@ -2036,7 +2036,7 @@ public sealed partial class ConversacionesService(
                 await LoadWebChatOrigenAsync(cn, item, token);
             ApplyWhatsAppWindow(item);
             return item;
-        }, "No se pudo cargar la conversación.", ct);
+        }, loggedToken), "No se pudo cargar la conversación.", ct);
 
     /// <summary>
     /// Página/contexto de origen del chat web. Va en una consulta aparte (y no en el SELECT general
@@ -4407,8 +4407,10 @@ public sealed partial class ConversacionesService(
                     @IdConversacion,
                     GETDATE(),
                     NULL,
-                    @UsuarioAccion,
-                    @SistemaAccion,
+                    -- Como en la asignación: el cierre automático ("AlfaCore") no es un usuario de TA_USUARIOS y la FK
+                    -- FK_CONV_ASIGNACIONES_USUARIO_ACCION lo rechazaba; la charla asignada no se cerraba nunca (2026-12-21).
+                    CASE WHEN @UsuarioAccion IS NULL OR @UsuarioAccion = N'AlfaCore' THEN NULL ELSE @UsuarioAccion END,
+                    CASE WHEN @UsuarioAccion IS NULL OR @UsuarioAccion = N'AlfaCore' THEN NULL ELSE @SistemaAccion END,
                     @Observaciones
                 )
                 """;

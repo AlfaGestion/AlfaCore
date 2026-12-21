@@ -1,3 +1,4 @@
+using AlfaCore.Common;
 using AlfaCore.Models;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -28,7 +29,7 @@ public sealed partial class ConversacionesService
     public Task<ConversacionWhatsAppVentanaDto> GetWhatsAppSendWindowAsync(
         long idConversacion, int? idNumeroWhatsApp = null, bool usarApiMetaPredeterminada = false,
         CancellationToken ct = default)
-        => ExecuteLoggedAsync("Conversaciones", "VentanaWhatsApp", async token =>
+        => ExecuteLoggedAsync("Conversaciones", "VentanaWhatsApp", loggedToken => SqlInterbloqueo.ReintentarAsync(async token =>
         {
             await conversacionesAuthorizationService.EnsureCanAttendConversationAsync(idConversacion, token);
             if (idNumeroWhatsApp is > 0)
@@ -46,7 +47,7 @@ public sealed partial class ConversacionesService
                 ? config.PhoneNumberId
                 : FirstValidMetaPhoneNumberId(numero?.PhoneNumberId, conversation.PhoneNumberId, config.PhoneNumberId);
             return await ReadWhatsAppSendWindowAsync(idConversacion, phoneNumberId, conversation.PhoneNumberId, conversation.TelefonoWhatsApp, token);
-        }, "No se pudo verificar la ventana del número de WhatsApp seleccionado.", ct);
+        }, loggedToken), "No se pudo verificar la ventana del número de WhatsApp seleccionado.", ct);
 
     private async Task<ConversacionWhatsAppVentanaDto> ReadWhatsAppSendWindowAsync(
         long idConversacion, string phoneNumberId, string conversationPhoneNumberId, string recipientPhone, CancellationToken ct)

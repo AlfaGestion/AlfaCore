@@ -49,8 +49,8 @@ public sealed class UsuariosValidator(
         {
             if (string.IsNullOrWhiteSpace(contrasena))
                 result.Add("contrasena", "La contraseña es obligatoria para usuarios comunes.");
-            else if (contrasena.Length > 13)
-                result.Add("contrasena", "La contraseña no puede superar los 13 caracteres por compatibilidad con la base actual.");
+            else if (contrasena.Length > UsuariosPasswordCodec.MaxLargoContrasena)
+                result.Add("contrasena", $"La contraseña no puede superar los {UsuariosPasswordCodec.MaxLargoContrasena} caracteres por compatibilidad con la base actual.");
         }
 
         if (request.FotoContenido is { Length: > 0 })

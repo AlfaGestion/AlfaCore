@@ -521,8 +521,8 @@ public sealed class CentralRegistrationService(
             throw new InvalidOperationException("El email es requerido.");
         if (!MailAddress.TryCreate(request.Email, out _))
             throw new InvalidOperationException("El email ingresado no es válido.");
-        if (request.Password.Length < 5 || request.Password.Length > 50)
-            throw new InvalidOperationException("La contraseña debe tener entre 5 y 50 caracteres.");
+        if (request.Password.Length < 5 || request.Password.Length > UsuariosPasswordCodec.MaxLargoContrasena)
+            throw new InvalidOperationException($"La contraseña debe tener entre 5 y {UsuariosPasswordCodec.MaxLargoContrasena} caracteres.");
         if (!string.Equals(request.Password, request.PasswordConfirmacion, StringComparison.Ordinal))
             throw new InvalidOperationException("Las contraseñas no coinciden.");
     }

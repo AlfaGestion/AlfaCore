@@ -96,13 +96,13 @@
                 </label>
 
                 <label>
-                    <span>Contraseña</span>
-                    <input type="password" @bind="_request.Password" maxlength="50" autocomplete="new-password" disabled="@_busy" />
+                    <span>Contraseña (de 5 a @AlfaCore.Services.UsuariosPasswordCodec.MaxLargoContrasena caracteres)</span>
+                    <input type="password" @bind="_request.Password" maxlength="@AlfaCore.Services.UsuariosPasswordCodec.MaxLargoContrasena" autocomplete="new-password" disabled="@_busy" />
                 </label>
 
                 <label>
                     <span>Repetir contraseña</span>
-                    <input type="password" @bind="_request.PasswordConfirmacion" maxlength="50" autocomplete="new-password" disabled="@_busy" />
+                    <input type="password" @bind="_request.PasswordConfirmacion" maxlength="@AlfaCore.Services.UsuariosPasswordCodec.MaxLargoContrasena" autocomplete="new-password" disabled="@_busy" />
                 </label>
 
                 <label>
