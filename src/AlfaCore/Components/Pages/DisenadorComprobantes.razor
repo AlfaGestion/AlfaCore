@@ -70,7 +70,7 @@
     @if (_selected is not null)
     {
         <section class="document-designer__layout">
-            <aside class="document-designer__settings panel-card">
+            <aside class="document-designer__settings panel-card" @onchange="EdicionCambioAsync">
                 @if (_selected.EsSistema)
                 {
                     <div class="document-designer__readonly">
@@ -446,6 +446,7 @@
 
     public void Dispose()
     {
+        _vistaAutoCts?.Cancel();
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
             PageHeader.Clear();
     }
@@ -515,7 +516,7 @@
     private async Task TipoDocumentoChangedAsync()
     {
         _selectedTemplateId = 0;
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         _previewVersionId = 0;
         _previewFacturaKey = string.Empty;
         _facturasRecientes = [];
@@ -558,7 +559,7 @@
             Nombre = template.Nombre, Definition = TemplateSvc.DeserializeAndValidate(template.TemplateJson, template.TipoDocumento), CssCustom = template.CssCustom,
             EsPredeterminado = template.EsPredeterminado, Activo = template.Activo, Usuario = AppUserSession.GetCurrentUserName("Sistema")
         };
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         _tienePortada = template.TienePortada;
         _portadaPreviewUrl = _tienePortada ? $"/api/documentos/plantillas/{template.IdTemplate}/portada?v={Guid.NewGuid():N}" : null;
         UpdatePageHeader();
@@ -580,7 +581,7 @@
             Definition = (EsInformeTrabajo ? DocumentTemplateDefinition.CrearInformeTrabajoEstandar() : EsOrdenPago ? DocumentTemplateDefinition.CrearOrdenPagoEstandar() : letra is not null ? DocumentTemplateDefinition.CrearFacturaEstandar(letra) : EsNotaPedido ? DocumentTemplateDefinition.CrearNotaPedidoEstandar() : DocumentTemplateDefinition.CrearCotizacionEstandar()).AsegurarFormaPago(_tipoDocumento),
             Usuario = AppUserSession.GetCurrentUserName("Sistema")
         };
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         _tienePortada = false;
         _portadaPreviewUrl = null;
         UpdatePageHeader();
@@ -715,6 +716,28 @@
         _previewHtml = null;
     }
 
+    // Vista previa en vivo: una vez generada, se rehace sola poco después de cada cambio en el panel
+    // (espera a que dejes de tocar para no pedir un render por cada tecla).
+    private bool _vistaAuto;
+    private CancellationTokenSource? _vistaAutoCts;
+
+    private async Task EdicionCambioAsync()
+    {
+        if (!_vistaAuto) return;
+        _vistaAutoCts?.Cancel();
+        var cts = _vistaAutoCts = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(600, cts.Token);
+            while (_busy) await Task.Delay(200, cts.Token);
+        }
+        catch (OperationCanceledException) { return; }
+        if (!_vistaAuto) return;
+        if (EsFactura || EsOrdenPago) await PreviewFacturaAsync();
+        else if (EsInformeTrabajo) await PreviewInformeAsync();
+        else await PreviewAsync();
+    }
+
     private DocumentTemplateDto BuildPreviewTemplate() => new()
     {
         IdTemplate = _selected?.IdTemplate ?? 0,
@@ -726,7 +749,7 @@
     private Task PreviewVersionChangedAsync(ChangeEventArgs args)
     {
         _previewVersionId = long.TryParse(args.Value?.ToString(), out var id) ? id : 0;
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         return Task.CompletedTask;
     }
 
@@ -738,7 +761,7 @@
             await BusyAsync(async () =>
             {
                 var result = await CotizDocumentSvc.RenderNotaPedidoAsync(_previewNotaPedidoId, NullIfEmpty(_uNegocio), previewTemplate: BuildPreviewTemplate());
-                _previewHtml = result.Html;
+                _previewHtml = result.Html; _vistaAuto = true;
                 _message = $"Vista previa generada con plantilla #{result.IdTemplate}.";
             });
             return;
@@ -750,7 +773,7 @@
         await BusyAsync(async () =>
         {
             var result = await CotizDocumentSvc.RenderAsync(versionId, NullIfEmpty(_uNegocio), _tipoDocumento, previewTemplate: BuildPreviewTemplate());
-            _previewHtml = result.Html;
+            _previewHtml = result.Html; _vistaAuto = true;
             _message = "Vista previa generada con los cambios actuales.";
         });
     }
@@ -758,7 +781,7 @@
     private Task PreviewNotaPedidoChangedAsync(ChangeEventArgs args)
     {
         _previewNotaPedidoId = int.TryParse(args.Value?.ToString(), out var id) ? id : 0;
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         return Task.CompletedTask;
     }
 
@@ -775,14 +798,14 @@
     private Task PreviewInformeChangedAsync(ChangeEventArgs args)
     {
         _previewInformeId = int.TryParse(args.Value?.ToString(), out var id) ? id : 0;
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         return Task.CompletedTask;
     }
 
     private Task PreviewInformeAsync() => BusyAsync(async () =>
     {
         var result = await InformeDocumentSvc.RenderAsync(_previewInformeId, NullIfEmpty(_uNegocio), BuildPreviewTemplate());
-        _previewHtml = result.Html;
+        _previewHtml = result.Html; _vistaAuto = true;
         _message = _previewInformeId > 0 ? "Vista previa generada con el informe elegido y los cambios actuales." : "Vista previa generada con datos de ejemplo y los cambios actuales.";
     });
 
@@ -797,7 +820,7 @@
     private Task PreviewFacturaChangedAsync(ChangeEventArgs args)
     {
         _previewFacturaKey = args.Value?.ToString() ?? string.Empty;
-        _previewHtml = null;
+        _previewHtml = null; _vistaAuto = false;
         return Task.CompletedTask;
     }
 
@@ -808,7 +831,7 @@
         {
             var result = EsOrdenPago ? await OrdenPagoDocumentSvc.RenderAsync(tc, idComprobante, NullIfEmpty(_uNegocio), previewTemplate: BuildPreviewTemplate())
                 : await FacturaDocumentSvc.RenderAsync(tc, idComprobante, NullIfEmpty(_uNegocio), _tipoDocumento, previewTemplate: BuildPreviewTemplate());
-            _previewHtml = result.Html;
+            _previewHtml = result.Html; _vistaAuto = true;
             _message = "Vista previa generada con los cambios actuales.";
         });
     }
