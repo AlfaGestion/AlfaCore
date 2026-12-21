@@ -186,7 +186,7 @@
                     <td><button type="button" class="pedpan-link" aria-expanded="@(_abierto == i.Pedido.Id)" @onclick="() => _abierto = _abierto == i.Pedido.Id ? 0 : i.Pedido.Id">@i.Pedido.IdComprobante</button><small>@i.Pedido.Cliente</small></td>
                     <td><span class="pedpan-chip is-@i.Estado.ToString().ToLowerInvariant()">@PedidosPanelCalculo.Texto(i.Estado)</span></td>
                     <td>@Cobro(i.Pedido)</td>
-                    <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => _paso = paso.Paso">@paso.Accion</button></td>
+                    <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => IrAlPaso(i, paso.Paso)">@paso.Accion</button></td>
                 </tr>
                 @if (_abierto == i.Pedido.Id)
                 {
@@ -261,6 +261,18 @@
     </div>;
 
     private string Iso => _fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    // Un pedido nuevo abre el plan del día de su entrega; el resto solo cambia de solapa.
+    private void IrAlPaso(PedidoPanelItem i, int paso)
+    {
+        if (i.Estado == PedidoPanelEstado.Nuevo && _puedePlanificar)
+        {
+            var dia = (i.Pedido.FechaEntrega ?? _fecha).Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            Ir($"/stock/plan-produccion?fecha={dia}&turno={Uri.EscapeDataString(i.Turno)}");
+            return;
+        }
+        _paso = paso;
+    }
+
     private void Ir(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
     private void IrSectores(string vista) => Ir($"/ventas/pedidos/sectores?vista={vista}&fecha={Iso}");
 

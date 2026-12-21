@@ -41,7 +41,7 @@ public static class PedidosPanelCalculo
     /// <summary>Número del paso (1 Planificar, 2 Preparar, 3 Reunir, 4 Entregar) y qué hay que hacer.</summary>
     public static (int Paso, string Accion) ProximoPaso(PedidoPanelItem i) => i.Estado switch
     {
-        PedidoPanelEstado.Nuevo => (1, "Mandar a producción"),
+        PedidoPanelEstado.Nuevo => (1, "Planificar este día"),
         PedidoPanelEstado.EnPreparacion => (2, "Ver preparación"),
         PedidoPanelEstado.ListoParaReunir => (3, "Reunir bultos"),
         PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos => (4, i.Pedido.Saldo > 0m ? "Cobrar saldo" : "Entregar"),
