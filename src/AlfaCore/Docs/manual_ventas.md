@@ -139,4 +139,6 @@ Asunto y texto del email con el que se envían los comprobantes. **Mail de prueb
 
 ### Mercado Pago Point
 
+En **Medios de pago**, desmarcá **Usar el mismo medio para QR y tarjeta**. Habilitá dos medios distintos, asigná uno a QR y otro a tarjeta y activá **Informar al Point si el cliente paga con QR o tarjeta**. Guardá los cambios. Si dejás desactivada la opción de informar, el cliente elige en el lector. **Obtener medio de pago automáticamente** se aplica después del cobro y funciona por separado.
+
 Conexión con las terminales físicas de Mercado Pago. Tiene sus propias solapas: [[bi:key]] **Token**, [[bi:credit-card-2-front]] **Medios de pago** y [[bi:phone]] **Terminales Point** (con [[bi:arrow-clockwise]] **Actualizar terminales**). [[bi:book]] **Ver instructivo** explica cómo conseguir el token. También están el **Diagnóstico** y el **Cobro de prueba**.

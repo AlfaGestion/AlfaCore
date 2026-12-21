@@ -20,6 +20,7 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
     private const string KeyPointOfSaleReadersPrefix = "MERCADOPAGO_LECTORES_PV_";
     private const string LegacyTokenKey = "Point_Token";
     private const string LegacyPaymentMethodsKey = "Point_Medios_Pago";
+    private const string InformarMedioKey = "Point_Informar_Medio_Pago";
     private const string LegacyQrPaymentMethodKey = "Point_Medio_Pago_QR";
     private const string LegacyCardPaymentMethodKey = "Point_Medio_Pago_Tarjeta";
     private const string LegacyAutomaticPaymentMethodKey = "Point_Obtener_Medio_Pago_Automatico";
@@ -54,6 +55,7 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
             TerminalId = ReadValue(values, "MERCADOPAGO_TERMINAL_ID"),
             PosExternalId = ReadValue(values, "MERCADOPAGO_POS_EXTERNAL_ID"),
             WebhookSecret = ReadValue(values, "MERCADOPAGO_WEBHOOK_SECRET"),
+            InformarMedioPago = IsYes(ReadValue(values, InformarMedioKey)),
             ObtenerMedioPagoAutomatico = IsYes(ReadCompatValue(values, KeyAutomaticPaymentMethod, LegacyAutomaticPaymentMethodKey)),
             ModoPrueba = IsYes(ReadValue(values, KeyTestMode))
                          && !string.Equals(ReadValue(values, "ARCA_AMBIENTE"), "PRODUCCION", StringComparison.OrdinalIgnoreCase),
@@ -79,9 +81,16 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
         return new MercadoPagoPointOptions
         {
             AccessToken = accessToken,
+            Medios = LeerMediosPoint(values),
             TerminalId = ReadValue(values, "MERCADOPAGO_TERMINAL_ID")
         };
     }
+
+    internal static MediosPoint? LeerMediosPoint(Dictionary<string, string> values)
+        => IsYes(ReadValue(values, InformarMedioKey))
+            ? new MediosPoint(ReadCompatValue(values, KeyQrPaymentMethod, LegacyQrPaymentMethodKey),
+                              ReadCompatValue(values, KeyCardPaymentMethod, LegacyCardPaymentMethodKey))
+            : null;
 
     public async Task<MercadoPagoPointOptions?> ResolveOptionsForPuntoVentaAsync(int idPuntoVenta, CancellationToken ct = default)
     {
@@ -155,6 +164,7 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
         await GuardarValorAsync(cn, tran, KeyCardPaymentMethod, configuracion.MismoMedioParaQrYTarjeta ? configuracion.MedioPagoQr : configuracion.MedioPagoTarjeta, ct);
         await GuardarValorAsync(cn, tran, LegacyQrPaymentMethodKey, configuracion.MedioPagoQr, ct);
         await GuardarValorAsync(cn, tran, LegacyCardPaymentMethodKey, configuracion.MismoMedioParaQrYTarjeta ? configuracion.MedioPagoQr : configuracion.MedioPagoTarjeta, ct);
+        await GuardarValorAsync(cn, tran, InformarMedioKey, configuracion.InformarMedioPago ? "SI" : "NO", ct);
         var automatico = configuracion.ObtenerMedioPagoAutomatico ? "SI" : "NO";
         await GuardarValorAsync(cn, tran, KeyAutomaticPaymentMethod, automatico, ct);
         await GuardarValorAsync(cn, tran, LegacyAutomaticPaymentMethodKey, automatico, ct);
@@ -203,11 +213,12 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
         // agregada después de la migración base de Mercado Pago Point).
         await using var cmd = new SqlCommand("""
             MERGE dbo.TA_CONFIGURACION AS destino
-            USING (SELECT @Clave AS Clave) AS origen ON UPPER(LTRIM(RTRIM(destino.CLAVE))) = origen.Clave
+            USING (SELECT @Clave AS Clave) AS origen ON UPPER(LTRIM(RTRIM(destino.CLAVE))) = UPPER(origen.Clave)
             WHEN MATCHED THEN UPDATE SET VALOR = @Valor
             WHEN NOT MATCHED THEN INSERT (GRUPO, CLAVE, VALOR, FechaHora_Grabacion)
-                VALUES (N'MERCADOPAGO', @Clave, @Valor, GETDATE());
+                VALUES (@Grupo, @Clave, @Valor, GETDATE());
             """, cn, tran);
+        cmd.Parameters.AddWithValue("@Grupo", clave.StartsWith("Point_", StringComparison.OrdinalIgnoreCase) ? "Mercado_Pago" : "MERCADOPAGO");
         cmd.Parameters.AddWithValue("@Clave", clave);
         cmd.Parameters.AddWithValue("@Valor", valor.Trim());
         await cmd.ExecuteNonQueryAsync(ct);
@@ -229,7 +240,7 @@ public sealed class MercadoPagoPointConfigService(ISessionService sessionService
                 N'MERCADOPAGO_MEDIO_PAGO_QR', N'MERCADOPAGO_MEDIO_PAGO_TARJETA',
                 N'MERCADOPAGO_OBTENER_MEDIO_PAGO_AUTOMATICO',
                 N'MERCADOPAGO_MODO_PRUEBA', N'ARCA_AMBIENTE',
-                N'POINT_TOKEN', N'POINT_MEDIOS_PAGO', N'POINT_MEDIO_PAGO_QR',
+                N'POINT_TOKEN', N'POINT_INFORMAR_MEDIO_PAGO', N'POINT_MEDIOS_PAGO', N'POINT_MEDIO_PAGO_QR',
                 N'POINT_MEDIO_PAGO_TARJETA', N'POINT_OBTENER_MEDIO_PAGO_AUTOMATICO'
             )
             OR UPPER(LTRIM(RTRIM(CLAVE))) LIKE N'MERCADOPAGO_LECTORES_PV_%'

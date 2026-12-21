@@ -627,7 +627,15 @@
             <input type="checkbox" checked="@_mpMismoMedio" @onchange="e => CambiarMismoMedio(Convert.ToBoolean(e.Value))" />
             <span>
                 <strong><i class="bi bi-link-45deg"></i> Usar el mismo medio para QR y tarjeta</strong>
-                <small>Replica la opción del formulario legacy de Mercado Pago Point.</small>
+                <small>El cliente elige cómo pagar en el lector.</small>
+            </span>
+        </label>
+
+        <label class="mp-auto-payment-option">
+            <input type="checkbox" @bind="_mpInformarMedio" disabled="@_mpMismoMedio" />
+            <span>
+                <strong>Informar al Point si el cliente paga con QR o tarjeta</strong>
+                <small>Para preseleccionar el medio en el lector, habilitá dos medios distintos y asigná uno a QR y otro a tarjeta.</small>
             </span>
         </label>
 
@@ -854,6 +862,7 @@
     private string _mpTerminalId = string.Empty;
     private string _mpPosExternalId = string.Empty;
     private string _mpWebhookSecret = string.Empty;
+    private bool _mpInformarMedio;
     private bool _mpObtenerMedioAutomatico;
     private bool _mpModoPrueba;
     private bool _mpMismoMedio = true;
@@ -1025,6 +1034,7 @@
         _mpTerminalId = config.TerminalId;
         _mpWebhookSecret = config.WebhookSecret;
         _mpPosExternalId = config.PosExternalId;
+        _mpInformarMedio = config.InformarMedioPago;
         _mpObtenerMedioAutomatico = config.ObtenerMedioPagoAutomatico;
         _mpModoPrueba = config.ModoPrueba;
         _mpMismoMedio = config.MismoMedioParaQrYTarjeta;
@@ -1085,7 +1095,10 @@
     {
         _mpMismoMedio = value;
         if (value)
+        {
+            _mpInformarMedio = false;
             _mpMedioTarjeta = _mpMedioQr;
+        }
     }
 
     private void SincronizarMedioTarjeta()
@@ -1201,6 +1214,13 @@
             finally { _saving = false; UpdatePageHeader(); }
             return;
         }
+        if (_mpInformarMedio && (_mpMismoMedio || !_mpMediosHabilitados.Contains(_mpMedioQr)
+            || !_mpMediosHabilitados.Contains(_mpMedioTarjeta)
+            || string.Equals(_mpMedioQr, _mpMedioTarjeta, StringComparison.OrdinalIgnoreCase)))
+        {
+            _feedback = AppUiMessage.Info("Mercado Pago Point", "Habilitá y seleccioná dos medios distintos para QR y tarjeta.");
+            return;
+        }
         _saving = true;
         UpdatePageHeader();
         var result = await UiOps.RunAsync(async () => { await ConfigSvc.SaveVentasPortalClienteAsync(_portal); return true; }, "No se pudo guardar la configuración del Portal Cliente.");
@@ -1246,6 +1266,7 @@
                 TerminalId = _mpTerminalId,
                 PosExternalId = _mpPosExternalId,
                 WebhookSecret = _mpWebhookSecret,
+                InformarMedioPago = _mpInformarMedio,
                 ObtenerMedioPagoAutomatico = _mpObtenerMedioAutomatico,
                 ModoPrueba = _mpModoPrueba,
                 MismoMedioParaQrYTarjeta = _mpMismoMedio,

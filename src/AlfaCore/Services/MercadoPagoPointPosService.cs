@@ -22,7 +22,7 @@ public sealed class MercadoPagoPointPosService(
         : configuration.GetConnectionString("AlfaGestion")
           ?? throw new InvalidOperationException("No se configuró la cadena de conexión 'ConnectionStrings:AlfaGestion'.");
 
-    public async Task<PaymentResult> CobrarAsync(decimal importe, string externalReference, Action<string> onStatusChanged, CancellationToken ct = default, int idPuntoVenta = 0, string? terminalId = null)
+    public async Task<PaymentResult> CobrarAsync(decimal importe, string externalReference, Action<string> onStatusChanged, CancellationToken ct = default, int idPuntoVenta = 0, string? terminalId = null, AlfaCore.Models.PuntoVentaPaymentMethodDto? medio = null)
     {
         var options = await configService.ResolveOptionsForPuntoVentaAsync(idPuntoVenta, ct)
             ?? throw new InvalidOperationException("Mercado Pago Point no está configurado para esta base (falta el Access Token).");
@@ -39,7 +39,8 @@ public sealed class MercadoPagoPointPosService(
             throw new InvalidOperationException(ex.Message, ex);
         }
 
-        var controller = new PaymentFlowController(options, ordersService, flowLogger, importe, externalReference, DescripcionOrden);
+        var tipoMedio = options.Medios?.Resolver(medio?.Codigo, medio?.CodigoOpcional);
+        var controller = new PaymentFlowController(options, ordersService, flowLogger, importe, externalReference, DescripcionOrden, tipoMedio);
         _controladorActivo = controller;
 
         var interaction = new BlazorPaymentFlowInteraction(this, onStatusChanged, ct);

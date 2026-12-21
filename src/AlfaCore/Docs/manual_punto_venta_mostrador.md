@@ -148,7 +148,7 @@ Mientras graba, el botón dice *Grabando…*: no lo vuelvas a tocar.
 
 ## Mercado Pago Point
 
-Si el medio de pago elegido es el lector **Mercado Pago Point**, al aceptar el cobro se envía al lector:
+Si la caja está configurada para informar el medio al Point, elegí la cuenta de QR o la de tarjeta según cómo quiera pagar el cliente. El lector recibe el importe y el medio seleccionado. Para otros medios habilitados en Point, el cliente elige en el lector.
 
 1. Si el punto de venta tiene más de un lector, elegí cuál usar.
 2. Aparece *Cobrando con Mercado Pago*: el cliente paga en el lector.

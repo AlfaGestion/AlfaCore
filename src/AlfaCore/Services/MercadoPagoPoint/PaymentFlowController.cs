@@ -39,7 +39,8 @@ public sealed class PaymentFlowController(
     ILogger<PaymentFlowController> logger,
     decimal amount,
     string externalReference,
-    string description)
+    string description,
+    string? defaultType = null)
 {
     private volatile bool _cancelRequested;
 
@@ -69,7 +70,7 @@ public sealed class PaymentFlowController(
                 Order createdOrder;
                 try
                 {
-                    createdOrder = await ordersService.CreateOrderAsync(options, amount, externalReference, description, null, idempotencyKey, ct);
+                    createdOrder = await ordersService.CreateOrderAsync(options, amount, externalReference, description, defaultType, idempotencyKey, ct);
                 }
                 catch (Exception ex)
                 {

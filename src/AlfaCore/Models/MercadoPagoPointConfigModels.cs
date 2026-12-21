@@ -6,6 +6,7 @@ public sealed class MercadoPagoPointConfigDto
     public string TerminalId { get; set; } = string.Empty;
     public string PosExternalId { get; set; } = string.Empty;
     public string WebhookSecret { get; set; } = string.Empty;
+    public bool InformarMedioPago { get; set; }
     public bool ObtenerMedioPagoAutomatico { get; set; }
     public bool ModoPrueba { get; set; }
     public bool MismoMedioParaQrYTarjeta { get; set; } = true;

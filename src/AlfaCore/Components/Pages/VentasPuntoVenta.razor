@@ -14174,7 +14174,7 @@
             {
                 _mpEstadoCobro = status;
                 InvokeAsync(StateHasChanged);
-            }, idPuntoVenta: _idPuntoVentaActual, terminalId: _mpTerminalSeleccionada);
+            }, idPuntoVenta: _idPuntoVentaActual, terminalId: _mpTerminalSeleccionada, medio: method);
 
             if (!resultado.Approved)
             {
