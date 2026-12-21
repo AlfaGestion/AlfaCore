@@ -432,3 +432,48 @@
         if (t) setTimeout(() => { t.style.height = ""; }, 0);
     }, true);
 })();
+
+// Alfi con vida (2026-12-21): pestañeo suelto, salto al tocarlo y gestos de vez en cuando en la pantalla completa.
+// Todo en el navegador, sin ir al servidor. Quieto si la persona pidió "reducir movimiento", si la pestaña no se ve o
+// mientras Alfi está pensando. Sólo anima los Alfi marcados (AlfiMascota Vivo / Trucos), nunca los de cada mensaje.
+(function () {
+    "use strict";
+    const reducir = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+    const GESTOS = [["alfi--mira", 1600], ["alfi--estira", 1000], ["alfi--salta", 650], ["alfi--saluda", 900]];
+    const azar = (min, max) => min + Math.random() * (max - min);
+    const quieto = () => document.hidden || reducir.matches;
+
+    function gesto(el, clase, ms) {
+        if (el.classList.contains(clase)) return;
+        el.classList.add(clase);
+        setTimeout(() => el.classList.remove(clase), ms);
+    }
+    function visibles(selector) {
+        return Array.from(document.querySelectorAll(selector))
+            .filter(el => el.getClientRects().length > 0 && !el.classList.contains("alfi--pensando"));
+    }
+    function parpadear() {
+        if (!quieto()) {
+            for (const el of visibles("svg.alfi--vivo")) setTimeout(() => gesto(el, "alfi--parpadea", 220), azar(0, 700));
+        }
+        setTimeout(parpadear, azar(4000, 8000));
+    }
+    function hacerTruco() {
+        if (!quieto()) {
+            for (const el of visibles("svg.alfi--trucos")) {
+                const [clase, ms] = GESTOS[Math.floor(Math.random() * GESTOS.length)];
+                gesto(el, clase, ms);
+            }
+        }
+        setTimeout(hacerTruco, azar(20000, 40000));
+    }
+    document.addEventListener("click", e => {
+        const dueno = e.target && e.target.closest ? e.target.closest(".asis-burbuja, .asis-pestana, .cia-avatar--grande") : null;
+        const el = dueno ? dueno.querySelector("svg.alfi--vivo") : null;
+        if (!el || reducir.matches) return;
+        gesto(el, "alfi--salta", 650);
+        gesto(el, "alfi--parpadea", 220);
+    }, true);
+    setTimeout(parpadear, azar(2000, 5000));
+    setTimeout(hacerTruco, azar(8000, 15000));
+})();

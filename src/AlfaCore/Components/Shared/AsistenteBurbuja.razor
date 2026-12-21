@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja CharlaBurbuja
 @inject IAyudaIaService Ia
 @inject IAyudaHistorialService Historial
 @inject IAsistenteAyudaService Asistente
@@ -26,12 +27,12 @@
         {
             <button type="button" class="asis-pestana" @onclick="MostrarAsync" title="Mostrar a @AlfiMascota.Nombre" aria-label="Mostrar a @AlfiMascota.Nombre">
                 <i class="bi bi-chevron-left asis-pestana__flecha" aria-hidden="true"></i>
-                <AlfiMascota Tam="28" />
+                <AlfiMascota Tam="28" Vivo="true" />
             </button>
         }
         @if (_abierto)
         {
-            <section class="asis-panel" role="dialog" aria-label="@AlfiMascota.Nombre, tu asistente">
+            <section class="asis-panel @(_cerrando ? "asis-panel--cerrando" : null)" role="dialog" aria-label="@AlfiMascota.Nombre, tu asistente">
                 <header class="asis-panel__cabecera">
                     @if (_enChat)
                     {
@@ -39,7 +40,7 @@
                             <i class="bi bi-chevron-left" aria-hidden="true"></i>
                         </button>
                     }
-                    <span class="asis-panel__avatar" aria-hidden="true"><AlfiMascota Tam="28" Estado="@(_pensando ? "pensando" : "")" /></span>
+                    <span class="asis-panel__avatar" aria-hidden="true"><AlfiMascota Tam="28" Estado="@(_pensando ? "pensando" : "")" Vivo="true" /></span>
                     <span class="asis-panel__titulo">
                         <strong>@AlfiMascota.Nombre</strong>
                         <small><span class="asis-en-linea" aria-hidden="true"></span>Tu asistente de AlfaCore</small>
@@ -480,7 +481,7 @@
         <button type="button" class="asis-burbuja" @onclick="AlternarAsync"
                 aria-label="@(_abierto ? "Minimizar a " + AlfiMascota.Nombre : "Abrir a " + AlfiMascota.Nombre)"
                 title="@AlfiMascota.Nombre · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
-            <AlfiMascota Tam="36" />
+            <AlfiMascota Tam="36" Vivo="true" />
             @if (!_abierto && (_mostrarAviso || _tip is not null || _vencidos.Count > 0)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
         <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
@@ -718,6 +719,7 @@
             _enVivo = null;
             var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token, AlEscribir);
             _idConversacionIa = r.IdConversacion;
+            CharlaBurbuja.IdConversacion = _idConversacionIa;
             var m = r.Mensaje;
             if (m.Error is { } error)
             {
@@ -734,6 +736,7 @@
         {
             // Sin créditos, sin permiso o la conversación ya no existe: se muestra tal cual y se empieza una nueva.
             _idConversacionIa = null;
+            CharlaBurbuja.IdConversacion = null;
             _mensajes.Add(new Mensaje { Texto = ex.Message, OfrecerSoporte = true });
         }
         catch (Exception ex)
@@ -959,6 +962,7 @@
     {
         // Si la nueva pantalla no lleva burbuja, al volver se inicia de nuevo en el navegador.
         if (!Visible) _jsListo = false;
+        if (EnAsistenteCompleto(e.Location)) { _abierto = false; _cerrando = false; }
         // El dato era de la pantalla anterior; en la nueva puede tocar otro (si pasaron los días de espera).
         _tip = null;
         _ = InvokeAsync(async () =>
@@ -970,7 +974,7 @@
 
     private async Task AlternarAsync()
     {
-        if (_abierto) Cerrar();
+        if (_abierto) await Cerrar();
         else await AbrirAsync();
     }
 
@@ -1067,7 +1071,27 @@
         _bajarAlFinal = true;
     }
 
-    private void Cerrar() => _abierto = false;
+    // Animación al minimizar (2026-12-21): el panel se achica hacia la burbuja y recién después se saca.
+    private bool _cerrando;
+    private const int DuracionCierreMs = 160;
+    private async Task Cerrar()
+    {
+        if (!_abierto || _cerrando) return;
+        _cerrando = true;
+        StateHasChanged();
+        await Task.Delay(DuracionCierreMs);
+        _cerrando = false;
+        _abierto = false;
+    }
+
+    /// <summary>En la pantalla completa del Asistente la burbuja queda minimizada: es el mismo chat, en grande.</summary>
+    private bool EnAsistenteCompleto(string? url = null)
+    {
+        var ruta = Nav.ToBaseRelativePath(url ?? Nav.Uri);
+        var corte = ruta.IndexOfAny(['?', '#']);
+        if (corte >= 0) ruta = ruta[..corte];
+        return ruta.TrimEnd('/').EndsWith(RutaAsistenteIa.TrimStart('/'), StringComparison.OrdinalIgnoreCase);
+    }
 
     private async Task DescartarAvisoAsync()
     {

@@ -402,3 +402,44 @@ button.asis-ia-tarjeta:hover { background: color-mix(in srgb, var(--asis-violeta
 .asis-msg--en-vivo > :last-child::after { content: "▍"; margin-left: 1px; opacity: .6; animation: asis-cursor 1s steps(2) infinite; }
 @keyframes asis-cursor { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .asis-msg--en-vivo > :last-child::after { animation: none; } }
+
+/* Alfi con vida (2026-12-21): pestañea, saluda con la antena al pasar el mouse y salta al tocarlo; en la pantalla
+   completa, de vez en cuando hace un gesto. Las clases alfi--parpadea/saluda/salta/mira/estira las pone y las saca
+   asistente-burbuja.js; acá sólo cómo se ve cada gesto. Coordenadas en unidades del dibujo (viewBox 64x64). */
+.alfi { overflow: visible; }
+.alfi__ojos { transform-box: view-box; transform-origin: 32px 39px; }
+.alfi__antena-g { transform-box: view-box; transform-origin: 30px 21px; }
+.alfi__cuerpo { transform-box: view-box; transform-origin: 32px 59px; }
+.alfi--parpadea .alfi__ojos { animation: alfi-parpadeo .22s ease-in-out; }
+.alfi--mira .alfi__ojos { animation: alfi-mira 1.6s ease-in-out; }
+.alfi--saluda .alfi__antena-g,
+.asis-burbuja:hover .alfi--vivo .alfi__antena-g,
+.asis-pestana:hover .alfi--vivo .alfi__antena-g,
+.alfi--vivo:hover .alfi__antena-g { animation: alfi-antena .9s ease-in-out; }
+.asis-burbuja:hover .alfi--vivo .alfi__chispa,
+.asis-pestana:hover .alfi--vivo .alfi__chispa,
+.alfi--vivo:hover .alfi__chispa { animation: alfi-gira .9s ease-in-out; }
+.alfi--salta .alfi__cuerpo { animation: alfi-salto .65s cubic-bezier(.3, 0, .3, 1); }
+.alfi--estira .alfi__cuerpo { animation: alfi-estira 1s ease-in-out; }
+@keyframes alfi-parpadeo { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.1); } }
+@keyframes alfi-mira { 0%, 100% { transform: translateX(0); } 20%, 42% { transform: translateX(-3px); } 58%, 80% { transform: translateX(3px); } }
+@keyframes alfi-antena { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 45% { transform: rotate(13deg); } 70% { transform: rotate(-7deg); } 85% { transform: rotate(3deg); } }
+@keyframes alfi-gira { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(180deg) scale(1.25); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes alfi-salto {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    15% { transform: translateY(0) scale(1.08, .9); }
+    45% { transform: translateY(-7px) scale(.95, 1.06); }
+    75% { transform: translateY(0) scale(1.06, .93); }
+}
+@keyframes alfi-estira { 0%, 100% { transform: scale(1, 1); } 40%, 60% { transform: scale(.94, 1.08); } }
+@media (prefers-reduced-motion: reduce) {
+    .alfi .alfi__ojos, .alfi .alfi__antena-g, .alfi .alfi__chispa, .alfi .alfi__cuerpo { animation: none !important; }
+}
+
+/* Abrir y minimizar el panel (2026-12-21): crece desde la burbuja y vuelve a ella. */
+.asis-panel { transform-origin: bottom right; animation: asis-panel-abre .2s cubic-bezier(.2, .9, .3, 1.15); }
+.asis--izq .asis-panel { transform-origin: bottom left; }
+.asis-panel--cerrando { animation: asis-panel-cierra .16s ease-in forwards; pointer-events: none; }
+@keyframes asis-panel-abre { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes asis-panel-cierra { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(14px) scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .asis-panel, .asis-panel--cerrando { animation: none; } }

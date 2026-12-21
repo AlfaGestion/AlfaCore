@@ -14,6 +14,7 @@
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
+@inject AlfiCharlaBurbuja CharlaBurbuja
 @inject IJSRuntime Js
 @implements IAsyncDisposable
 
@@ -253,7 +254,7 @@
                         {
                             @* Bienvenida con Alfi (2026-12-16): las preguntas de ejemplo como tarjetas y los archivos en una franja. *@
                             <div class="cia-bienvenida">
-                                <span class="cia-avatar cia-avatar--grande" aria-hidden="true"><AlfiMascota Tam="64" /></span>
+                                <span class="cia-avatar cia-avatar--grande" aria-hidden="true"><AlfiMascota Tam="64" Vivo="true" Trucos="true" /></span>
                                 <span class="cia-bienvenida__hola">¡Hola@(NombreUsuario.Length > 0 ? ", " + NombreUsuario : "")! Soy @AlfiMascota.Nombre.</span>
                                 <h1>¿Qué querés saber de tu negocio?</h1>
                                 <p>Preguntame por ventas, compras, stock, clientes, proveedores o deudas. Respondo con tus datos, con importes netos de IVA.</p>
@@ -280,7 +281,8 @@
                                     <div class="cia-pregunta">@m.Pregunta</div>
                                 }
                                 <div class="cia-respuesta">
-                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" /></span>
+                                    @{ var ultimaRespuesta = ReferenceEquals(m, _mensajes[^1]) && _pendiente is null; }
+                                    <span class="cia-avatar" aria-hidden="true"><AlfiMascota Tam="22" Vivo="ultimaRespuesta" Trucos="ultimaRespuesta" /></span>
                                     <div class="cia-respuesta__cuerpo">
                                         @if (m.Herramientas.Count > 0)
                                         {
@@ -613,7 +615,8 @@
             await RecargarListasAsync();
             var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Asistente IA");
             if (acciones.Success) _accionesDoc = acciones.Value!.ToList();
-            if (ConversacionInicial is int inicial && _conversaciones.FirstOrDefault(c => c.IdConversacion == inicial) is { } conv)
+            // Sin una consulta elegida, sigue la charla que la burbuja tiene abierta (2026-12-21).
+            if ((ConversacionInicial ?? CharlaBurbuja.IdConversacion) is int inicial && _conversaciones.FirstOrDefault(c => c.IdConversacion == inicial) is { } conv)
                 await AbrirAsync(conv);
         }
         UpdateHeader();
