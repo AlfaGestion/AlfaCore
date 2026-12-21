@@ -56,9 +56,9 @@ public sealed class ConexionPorBaseResolver(
                 DataSource = b.Servidor,
                 InitialCatalog = b.BaseDatos,
                 UserID = b.UsuarioSql,
-                // "dpapi:" = la guardo AlfaCore desde /admin (login mcp_ro_<idbase>); si no, el comando habilitar-base del MCP.
+                // "dpapi:" o "aes:" (llave común) = la guardo AlfaCore desde /admin (login mcp_ro_<idbase>); si no, el comando habilitar-base del MCP.
                 Password = string.IsNullOrEmpty(b.ClaveCifrada) ? ""
-                    : AlfaCore.Compartido.ClaveBaseMcp.EstaCifradaConDpapi(b.ClaveCifrada) ? AlfaCore.Compartido.ClaveBaseMcp.Descifrar(b.ClaveCifrada)
+                    : AlfaCore.Compartido.ClaveBaseMcp.EstaCifrada(b.ClaveCifrada) ? AlfaCore.Compartido.ClaveBaseMcp.Descifrar(b.ClaveCifrada)
                     : protector.Revelar(b.ClaveCifrada),
                 TrustServerCertificate = true,
                 Encrypt = false,
@@ -66,7 +66,7 @@ public sealed class ConexionPorBaseResolver(
                 ConnectTimeout = 15
             }.ConnectionString, null);
         }
-        catch (System.Security.Cryptography.CryptographicException ex)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
             log.LogError(ex, "No se pudo descifrar la clave SQL de la base {IdBase} (clave de cifrado cambiada?).", idBase);
             return (hasta, null, "La conexión de esta base quedó mal configurada. Consultá con ALFA NET.");

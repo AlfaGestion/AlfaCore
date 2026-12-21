@@ -137,7 +137,8 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
                 vistasConError = string.IsNullOrWhiteSpace(r.Errores) ? null : r.Errores.Trim();
             }
 
-            // 3) La clave queda solo cifrada (DPAPI de este servidor). El MCP la toma en menos de 30 s.
+            // 3) La clave queda solo cifrada: con la llave común de los servidores si está cargada (la leen todos), si no
+            //    con DPAPI de este servidor (ver ClaveBaseMcp). El MCP la toma en menos de 30 s.
             await central.ExecuteAsync(new CommandDefinition("""
                 IF EXISTS (SELECT 1 FROM dbo.MCP_BASE WHERE IdBase = @idBase)
                     UPDATE dbo.MCP_BASE SET UsuarioSql = @login, ClaveCifrada = @cifrada, Habilitada = 1, Modificado = GETUTCDATE() WHERE IdBase = @idBase;

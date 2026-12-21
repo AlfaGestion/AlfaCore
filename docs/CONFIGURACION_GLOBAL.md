@@ -74,6 +74,16 @@ El chat del icono **?** reutiliza `OPENAI_API_KEY` y `OPENAI_MODEL` del servidor
 
 Los **informes al cliente** de los tickets (solapa Informes, botón **Generar con IA**) usan `OPENAI_API_KEY` y el modelo de `OPENAI_MODEL_INFORMES` (variable de entorno del servidor, cargada por el mismo `.env`); si está vacía usan `OPENAI_MODEL` como el resto de la IA. Se recomienda un modelo más capaz que el general (por ejemplo `gpt-5.6`): el informe lo lee el cliente y se pide pocas veces. El consumo se registra con la función `INFORME_TICKET`. Requiere la actualización 2026-11-19-061__tickets_informes_cliente.sql.
 
+## Llave común de los servidores (Asistente IA)
+
+Variable de entorno **de máquina** `ALFACORE_LLAVE_COMUN` (decisión de Alberto, 21/12/2026). Con ella se cifra la clave del login de solo lectura que el Asistente IA y el MCP usan para cada base (`ALFA_CENTRAL.MCP_BASE.ClaveCifrada`), y cualquier servidor que tenga la **misma** llave la puede leer. Sin la variable se sigue cifrando con DPAPI, que solo puede leer el servidor donde se habilitó la base.
+
+- Valor: 32 bytes al azar en base64. **El mismo en todos los servidores web** (.32 y .53). Nunca va al repo, a la base ni a un `.env` del proyecto; la copia de respaldo la guarda Alberto.
+- Generarla una sola vez (PowerShell): `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
+- Cargarla en cada servidor: Panel de control → Sistema → Configuración avanzada → Variables de entorno → **Variables del sistema** → Nueva → `ALFACORE_LLAVE_COMUN`. Después reiniciar el servicio de AlfaCore (y el del MCP si corre aparte).
+- Después de cargarla, volver a habilitar cada base desde Administrar (una vez, desde cualquier servidor): la clave pasa de "dpapi:" a "aes:". Las que no se vuelvan a habilitar siguen funcionando como antes en su servidor.
+- Si se pierde la llave: generar una nueva, cargarla en los servidores y volver a habilitar las bases. No se pierden datos.
+
 ## Conciliación bancaria inteligente
 
 `CONCILIACION-COBRANZA-AJUSTE` (CAJA, ValorAux JSON) conserva `Cuenta` (vacía inicialmente) y `Limite`

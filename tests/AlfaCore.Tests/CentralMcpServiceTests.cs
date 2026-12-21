@@ -30,13 +30,56 @@ public class CentralMcpServiceTests
     {
         if (!OperatingSystem.IsWindows()) return;
         var clave = ClaveBaseMcp.NuevaClave();
-        var cifrada = ClaveBaseMcp.Cifrar(clave);
+        var cifrada = ClaveBaseMcp.Cifrar(clave, llaveComun: null);
         Assert.StartsWith(ClaveBaseMcp.Prefijo, cifrada);
         Assert.DoesNotContain(clave, cifrada);
-        Assert.NotEqual(cifrada, ClaveBaseMcp.Cifrar(clave));   // DPAPI agrega aleatoriedad
-        Assert.Equal(clave, ClaveBaseMcp.Descifrar(cifrada));
+        Assert.NotEqual(cifrada, ClaveBaseMcp.Cifrar(clave, llaveComun: null));   // DPAPI agrega aleatoriedad
+        Assert.Equal(clave, ClaveBaseMcp.Descifrar(cifrada, llaveComun: null));
         Assert.True(ClaveBaseMcp.EstaCifradaConDpapi(cifrada));
         Assert.False(ClaveBaseMcp.EstaCifradaConDpapi("otro-formato"));
+    }
+
+    private static byte[] LlaveDePrueba(byte relleno) => Enumerable.Repeat(relleno, 32).ToArray();
+
+    [Fact]
+    public void Con_la_llave_comun_la_clave_se_lee_en_cualquier_servidor_que_la_tenga()
+    {
+        var clave = ClaveBaseMcp.NuevaClave();
+        var llave = LlaveDePrueba(7);
+        var cifrada = ClaveBaseMcp.Cifrar(clave, llave);
+        Assert.StartsWith(ClaveBaseMcp.PrefijoAes, cifrada);
+        Assert.DoesNotContain(clave, cifrada);
+        Assert.NotEqual(cifrada, ClaveBaseMcp.Cifrar(clave, llave));   // nonce distinto cada vez
+        Assert.True(ClaveBaseMcp.EstaCifrada(cifrada));
+        Assert.True(ClaveBaseMcp.EstaCifradaConLlaveComun(cifrada));
+        Assert.Equal(clave, ClaveBaseMcp.Descifrar(cifrada, LlaveDePrueba(7)));
+    }
+
+    [Fact]
+    public void Con_otra_llave_o_sin_llave_no_se_puede_leer()
+    {
+        var cifrada = ClaveBaseMcp.Cifrar(ClaveBaseMcp.NuevaClave(), LlaveDePrueba(7));
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => ClaveBaseMcp.Descifrar(cifrada, LlaveDePrueba(8)));
+        Assert.Throws<InvalidOperationException>(() => ClaveBaseMcp.Descifrar(cifrada, llaveComun: null));
+    }
+
+    [Fact]
+    public void Una_clave_cifrada_con_la_llave_comun_alterada_se_rechaza()
+    {
+        var cifrada = ClaveBaseMcp.Cifrar("Clave#Prueba2", LlaveDePrueba(3));
+        var datos = Convert.FromBase64String(cifrada[ClaveBaseMcp.PrefijoAes.Length..]);
+        datos[^1] ^= 0x01;
+        var alterada = ClaveBaseMcp.PrefijoAes + Convert.ToBase64String(datos);
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => ClaveBaseMcp.Descifrar(alterada, LlaveDePrueba(3)));
+    }
+
+    [Fact]
+    public void Las_claves_dpapi_de_antes_se_siguen_leyendo_aunque_haya_llave_comun()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var clave = ClaveBaseMcp.NuevaClave();
+        var vieja = ClaveBaseMcp.Cifrar(clave, llaveComun: null);
+        Assert.Equal(clave, ClaveBaseMcp.Descifrar(vieja, LlaveDePrueba(7)));
     }
 
     [Fact]

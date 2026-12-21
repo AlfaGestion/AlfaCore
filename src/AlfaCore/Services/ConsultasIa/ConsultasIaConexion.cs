@@ -88,7 +88,7 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
             return (null, $"La base está habilitada con un usuario que no es el de solo lectura ({login}). Hay que volver a habilitarla desde Administrar.");
         if (string.IsNullOrWhiteSpace(b.Servidor) || string.IsNullOrWhiteSpace(b.BaseDatos))
             return (null, "La base no tiene servidor o nombre registrados en la central. Consultá con ALFA NET.");
-        if (!ClaveBaseMcp.EstaCifradaConDpapi(b.ClaveCifrada))
+        if (!ClaveBaseMcp.EstaCifrada(b.ClaveCifrada))
             return (null, "La clave de solo lectura de esta base no se generó desde Administrar. Hay que volver a habilitarla desde Administrar.");
 
         string clave;
@@ -96,10 +96,18 @@ public sealed class ConsultasIaConexionResolver(IConfiguration configuration, IS
         {
             clave = ClaveBaseMcp.Descifrar(b.ClaveCifrada!);
         }
+        catch (InvalidOperationException ex)
+        {
+            // Llave común (ALFACORE_LLAVE_COMUN) que falta o está mal cargada en este servidor.
+            log?.LogError(ex, "Asistente IA: no se pudo usar la llave común para la clave de {Login}.", login);
+            return (null, "Este servidor no tiene bien cargada la llave común del Asistente IA. Consultá con ALFA NET.");
+        }
         catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or FormatException)
         {
             log?.LogError(ex, "Asistente IA: no se pudo descifrar la clave de {Login} (se habilitó en otro servidor?).", login);
-            return (null, "La base se habilitó para el Asistente IA desde otro servidor. Hay que volver a habilitarla desde Administrar en este servidor.");
+            return ClaveBaseMcp.EstaCifradaConLlaveComun(b.ClaveCifrada)
+                ? (null, "La llave común de este servidor no coincide con la del servidor donde se habilitó la base. Consultá con ALFA NET.")
+                : (null, "La base se habilitó para el Asistente IA desde otro servidor. Hay que volver a habilitarla desde Administrar en este servidor.");
         }
 
         return (new SqlConnectionStringBuilder
