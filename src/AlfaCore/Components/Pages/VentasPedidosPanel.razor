@@ -45,20 +45,18 @@
         var abiertos = visibles.Where(x => x.Estado != PedidoPanelEstado.Entregado).ToList();
         <nav class="pedpan-pasos" aria-label="Pasos del circuito">
             @Paso(0, "Tablero", visibles.Count, "pedidos del día")
-            @Paso(1, "1 · Caja", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos nuevos")
-            @Paso(2, "2 · Planificar", PedidosPanelCalculo.PorSector(abiertos).Count(x => x.Pendientes > 0), "sectores con trabajo")
-            @Paso(3, "3 · Preparar", abiertos.Count(x => x.Estado == PedidoPanelEstado.EnPreparacion), "en preparación")
-            @Paso(4, "4 · Reunir (F9)", abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir), "listos para reunir")
-            @Paso(5, "5 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por cobrar o entregar")
+            @Paso(1, "1 · Planificar", abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo), "pedidos sin mandar a producción")
+            @Paso(2, "2 · Preparar", abiertos.Count(x => x.Estado == PedidoPanelEstado.EnPreparacion), "en preparación")
+            @Paso(3, "3 · Reunir (F9)", abiertos.Count(x => x.Estado == PedidoPanelEstado.ListoParaReunir), "listos para reunir")
+            @Paso(4, "4 · Entregar", abiertos.Count(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos), "por cobrar o entregar")
         </nav>
 
         switch (_paso)
         {
             case 0: @Resumen(visibles, abiertos) break;
-            case 1: @Caja(abiertos.Where(x => x.Estado == PedidoPanelEstado.Nuevo).ToList()) break;
-            case 2: @Planificar(abiertos) break;
-            case 3: @Preparar(abiertos) break;
-            case 4: @Reunir(abiertos.Where(x => x.Estado == PedidoPanelEstado.ListoParaReunir).ToList()) break;
+            case 1: @Planificar(abiertos) break;
+            case 2: @Preparar(abiertos) break;
+            case 3: @Reunir(abiertos.Where(x => x.Estado == PedidoPanelEstado.ListoParaReunir).ToList()) break;
             default: @Entregar(abiertos.Where(x => x.Estado is PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos).ToList()) break;
         }
     }
@@ -159,7 +157,7 @@
                     @foreach (var s in sectores)
                     {
                         <tr><td><b>@s.Sector</b></td><td class="num">@s.Pedidos</td><td class="num">@s.Pendientes</td><td class="num">@s.Esperan</td>
-                            <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => { _sector = s.Sector; _paso = 2; }">Ver consolidado</button></td></tr>
+                            <td class="acc"><button type="button" class="pedpan-btn" @onclick="() => { _sector = s.Sector; _paso = 1; }">Ver consolidado</button></td></tr>
                     }
                     </tbody>
                 </table>
@@ -208,18 +206,11 @@
         </table>
     </div>;
 
-    private RenderFragment Caja(List<PedidoPanelItem> lista) => @<div class="pedpan-bloque">
-        <div class="pedpan-barra"><p>Pedidos tomados que todavía no entraron en producción, con su seña.</p>
-            <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir("/ventas/punto-venta/mostrador")'>Abrir punto de venta</button></div>
-        @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos nuevos" /> }
-        else { @TablaPedidos(lista) }
-    </div>;
-
     private RenderFragment Planificar(List<PedidoPanelItem> abiertos) => @<div class="pedpan-bloque">
         <div class="pedpan-barra">
-            <p>Lo que falta preparar para los pedidos, sumado por sector.</p>
+            <p>Los pedidos ya están confirmados al cargarlos. Para mandarlos a producción abrí el plan del día y generá las órdenes: @(abiertos.Count(x => x.Estado == PedidoPanelEstado.Nuevo)) pedido(s) todavía sin mandar.</p>
             <span>
-                @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/stock/plan-produccion?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Plan de producción y mostrador</button> }
+                @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/stock/plan-produccion?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Mandar a producción</button> }
                 <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/ordenes-produccion")'>Órdenes de producción</button>
                 <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/obrador")'>Obrador</button>
             </span>

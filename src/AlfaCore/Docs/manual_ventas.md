@@ -71,7 +71,7 @@ Para usar esta pantalla hace falta el permiso **Reclamo de saldos**.
 
 ## Pedidos y producción
 
-En **Ventas → Pedidos y producción** está el día completo en una sola pantalla. Elegí fecha, turno y sector arriba, y recorré los pasos: **Caja** (pedidos nuevos y su seña), **Planificar** (cuánto falta preparar por sector), **Preparar** (comandas, pedidos internos y cierre), **Reunir** los bultos y **Entregar**.
+En **Ventas → Pedidos y producción** está el día completo en una sola pantalla. Elegí fecha, turno y sector arriba, y recorré los pasos: **Planificar** (cuánto falta preparar por sector y el botón **Mandar a producción**, que abre el plan del día para generar las órdenes), **Preparar** (comandas, pedidos internos y cierre), **Reunir** los bultos y **Entregar**.
 
 El **Tablero** muestra lo pendiente con su estado, el saldo a cobrar y el próximo paso de cada pedido. Tocá el número para ver el detalle.
 

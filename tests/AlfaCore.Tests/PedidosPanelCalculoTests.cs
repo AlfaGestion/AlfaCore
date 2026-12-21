@@ -44,8 +44,8 @@ public sealed class PedidosPanelCalculoTests
         Assert.Equal(3, items.Count);
         Assert.True(items.Single(x => x.Pedido.Id == 1).Vencido);
         Assert.False(items.Single(x => x.Pedido.Id == 2).Vencido);
-        Assert.Equal((5, "Cobrar saldo"), PedidosPanelCalculo.ProximoPaso(items.Single(x => x.Pedido.Id == 2)));
-        Assert.Equal((5, "Entregar"), PedidosPanelCalculo.ProximoPaso(items.Single(x => x.Pedido.Id == 3)));
+        Assert.Equal((4, "Cobrar saldo"), PedidosPanelCalculo.ProximoPaso(items.Single(x => x.Pedido.Id == 2)));
+        Assert.Equal((4, "Entregar"), PedidosPanelCalculo.ProximoPaso(items.Single(x => x.Pedido.Id == 3)));
     }
 
     [Fact]

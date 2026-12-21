@@ -38,13 +38,13 @@ public static class PedidosPanelCalculo
         _ => "Entregado"
     };
 
-    /// <summary>Número del paso (1 Caja, 2 Planificar, 3 Preparar, 4 Reunir, 5 Entregar) y qué hay que hacer.</summary>
+    /// <summary>Número del paso (1 Planificar, 2 Preparar, 3 Reunir, 4 Entregar) y qué hay que hacer.</summary>
     public static (int Paso, string Accion) ProximoPaso(PedidoPanelItem i) => i.Estado switch
     {
-        PedidoPanelEstado.Nuevo => (2, "Planificar"),
-        PedidoPanelEstado.EnPreparacion => (3, "Ver preparación"),
-        PedidoPanelEstado.ListoParaReunir => (4, "Reunir bultos"),
-        PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos => (5, i.Pedido.Saldo > 0m ? "Cobrar saldo" : "Entregar"),
+        PedidoPanelEstado.Nuevo => (1, "Mandar a producción"),
+        PedidoPanelEstado.EnPreparacion => (2, "Ver preparación"),
+        PedidoPanelEstado.ListoParaReunir => (3, "Reunir bultos"),
+        PedidoPanelEstado.Listo or PedidoPanelEstado.BultosReunidos => (4, i.Pedido.Saldo > 0m ? "Cobrar saldo" : "Entregar"),
         _ => (0, "")
     };
 
