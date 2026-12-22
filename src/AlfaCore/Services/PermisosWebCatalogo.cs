@@ -109,8 +109,22 @@ public static class PermisosWebCatalogo
         new(PuntoVentaComprobanteNotaPedido, PuntoVentaComprobantes, "NP · Nota de pedido",
             "Habilita Nota de pedido en el Punto de Venta.", false, PermisoWebAlmacen.Tareas),
         new(PuntoVentaComprobanteRemito, PuntoVentaComprobantes, "RM · Remito interno",
-            "Habilita Remito interno en el Punto de Venta.", false, PermisoWebAlmacen.Tareas)
+            "Habilita Remito interno en el Punto de Venta.", false, PermisoWebAlmacen.Tareas),
+        .. VentasAnulacionReglas.TiposSoportados.Select(tc => new PermisoWebAccion(
+            VentasAnulacionReglas.ClavePermiso(tc), VentasAnulacionReglas.MenuKey, VentasAnulacionNombre(tc),
+            $"Permite anular comprobantes {tc} en Ventas → Anulación de comprobantes.", false, PermisoWebAlmacen.Tareas))
     ];
+
+    private static string VentasAnulacionNombre(string tc) => tc switch
+    {
+        "FC" => "FC · Anular facturas",
+        "NC" => "NC · Anular notas de crédito",
+        "ND" => "ND · Anular notas de débito",
+        "RM" => "RM · Anular remitos",
+        "CB" => "CB · Anular cobranzas",
+        "CBCT" => "CBCT · Anular cobranzas contado",
+        _ => $"{tc} · Anular"
+    };
 
     private static readonly Dictionary<string, PermisoWebAccion> PorClave =
         Acciones.ToDictionary(a => a.Clave, StringComparer.OrdinalIgnoreCase);

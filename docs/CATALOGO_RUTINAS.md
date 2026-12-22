@@ -1284,6 +1284,14 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS`, `VT_CLIENTES`, `VT_PROVEEDORES`, `TA_USUARIOS` (IdVendedor, AdminCentral), `TA_CONFIGURACION` (`CONSULTA-<TIPO>-COLUMNAS`, `TopConsArt`, `UsaConsultaLIKE`).
 - Observaciones: el armado del SQL (`VentanaConsultaSql`) es sin base de datos y usa lista blanca de columnas; probado en `VentanaConsultaSqlTests`. `VendedorDelUsuarioAsync` también lo usa la búsqueda rápida de clientes de la carga de comprobantes. No es el Diseñador de Consultas (`ConsultasService`). Ver `docs/modulos/ventana-consulta.md`.
 
+### VentasAnulacionService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/VentasAnulacionService.cs`, `src/AlfaCore/Models/VentasAnulacionReglas.cs`, `src/AlfaCore/Components/Pages/VentasAnulacion.razor`
+- Propósito: Ventas → Anulación de comprobantes (FC no electrónicas, NC, ND, RM, CB, CBCT), port de FrmAnulCpteVta.frm (V_MV_ANULACIONES) del Alfa Gestión: revisión previa con las validaciones del legacy y anulación en una sola transacción (asiento en cero o contraasiento con `ComprobanteCNAnulaciones`, aplicaciones, stock, origen, anticipos y tablas auxiliares).
+- Datos que usa: `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `MV_ASIENTOS`, `MV_APLICACION`, `V_MV_STOCK`, `V_MV_CPTE_ELECTRONICOS`, `V_ChequesEnCartera`, `VT_CUENTAS_CONC`, `V_MV_CpteAcciones`, `ALFACORE_VENTA_ANULACION` y, si existen, bonos, mutuales, reservas, comandas, tareas y tropas.
+- Observaciones: permisos `D60-ANULACION` (pantalla) y `D60-ANULACION-<TC>` por tipo (update `2026-12-22-002`). Numera el contraasiento con `NumeracionAsiento`. Reglas y textos probados en `VentasAnulacionReglasTests`. Ver `docs/modulos/ventas-anulacion.md`.
+
 ### ContabilidadIvaPosicion
 
 - Tipo: Page

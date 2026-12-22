@@ -1,0 +1,348 @@
+@page "/ventas/anulacion"
+@page "/{idweb}/{idbase:int}/ventas/anulacion"
+@using AlfaCore.Models
+@using AlfaCore.Services
+@inject IVentasAnulacionService Service
+@inject ISessionService Sessions
+@inject IAppUserSessionService Users
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@implements IDisposable
+
+<PageTitle>Anulación de comprobantes | Alfa Gestión</PageTitle>
+
+@* Ventas → Anulación de comprobantes: port de Anulación del Alfa Gestión (V_MV_ANULACIONES). Se elige el tipo,
+   se busca el comprobante y «Anular…» muestra antes qué lo impide y qué va a pasar. *@
+<div class="gd-page gd an-page">
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+    @if (_contexto is { Tipos.Count: 0 })
+    {
+        <AlfaEmptyState Title="Sin tipos para anular" Message="Tu usuario no tiene permiso para anular ningún tipo de comprobante. Pedilo en Autorización de tareas (Ventas → Anulación de comprobantes)." />
+    }
+    else
+    {
+        <section class="an-filtros" aria-label="Filtros">
+            <AlfaSelect Label="Tipo de comprobante" Value="@_filtro.Tc" ValueChanged="v => CambiarTipoAsync(v)" Options="@TipoOptions" Disabled="@_busy" />
+            <AlfaInput Label="Desde" Type="date" Value="@FechaHtml(_filtro.FechaDesde)" ValueChanged="v => _filtro.FechaDesde = LeerFecha(v)" Disabled="@_busy" />
+            <AlfaInput Label="Hasta" Type="date" Value="@FechaHtml(_filtro.FechaHasta)" ValueChanged="v => _filtro.FechaHasta = LeerFecha(v)" Disabled="@_busy" />
+            <div class="an-filtros__texto" @onkeydown="TeclaBusquedaAsync">
+                <AlfaInput Label="Cliente, cuenta o número" Placeholder="Ej. 0001-00000123 o el nombre del cliente" MaxLength="100"
+                           Value="@_filtro.Busqueda" ValueChanged="v => _filtro.Busqueda = v ?? string.Empty" Disabled="@_busy" />
+            </div>
+            <AlfaCheckbox Value="@_filtro.IncluirAnulados" ValueChanged="v => _filtro.IncluirAnulados = v == true" Disabled="@_busy">Ver anulados</AlfaCheckbox>
+            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-search" Disabled="@_busy" Loading="@_busy" OnClick="_ => BuscarAsync(true)">Buscar</AlfaButton>
+        </section>
+
+        @if (_contexto is { } ctx)
+        {
+            <p class="an-nota">
+                @if (ctx.ComprobanteContraasiento.Length > 0)
+                {
+                    <span>Al anular un comprobante que va al Libro de IVA se genera un contraasiento <strong>@ctx.ComprobanteContraasiento</strong> (ComprobanteCNAnulaciones).</span>
+                }
+                else
+                {
+                    <span>Al anular, el asiento y el Libro de IVA del comprobante quedan en cero (no hay comprobante de contraasiento configurado en ComprobanteCNAnulaciones).</span>
+                }
+                Las facturas electrónicas no se anulan: se cancelan con una nota de crédito.
+            </p>
+        }
+
+        @if (_resultado is { } r)
+        {
+            @if (r.Items.Count == 0)
+            {
+                <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="Sin comprobantes" Message="No hay comprobantes para esos filtros. Probá con otro período, tipo o número." />
+            }
+            else
+            {
+                <section class="an-tabla" aria-label="Comprobantes">
+                    <div class="an-tabla__scroll">
+                        <table class="an-table">
+                            <thead><tr><th>Fecha</th><th>Tipo</th><th>Número</th><th>Cliente</th><th class="an-num">Importe</th><th>Estado</th><th>Acciones</th></tr></thead>
+                            <tbody>
+                            @foreach (var c in r.Items)
+                            {
+                                <tr @key="c.Id" class="@(c.Anulada ? "is-anulada" : null)" @ondblclick="() => _viendo = c">
+                                    <td data-label="Fecha">@c.Fecha?.ToString("dd/MM/yyyy")</td>
+                                    <td data-label="Tipo"><strong>@c.Tc</strong><small>@c.TcDescripcion</small></td>
+                                    <td data-label="Número">@c.Numero</td>
+                                    <td data-label="Cliente">@c.Cliente<small>@c.Cuenta</small></td>
+                                    <td data-label="Importe" class="an-num">@Moneda(c.Importe)</td>
+                                    <td data-label="Estado">
+                                        @if (c.Anulada) { <span class="an-estado an-estado--anulada">Anulada</span> }
+                                        else if (c.Electronico) { <span class="an-estado an-estado--electronico" title="@($"CAE {c.Cae}")">Electrónica</span> }
+                                        else { <span class="an-estado">Vigente</span> }
+                                    </td>
+                                    <td class="an-acciones" @ondblclick:stopPropagation>
+                                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eye" OnClick="_ => _viendo = c">Ver</AlfaButton>
+                                        <AlfaButton Variant="AlfaButtonVariant.Danger" Size="AlfaSize.Sm" Icon="bi bi-x-octagon" Disabled="@(_revisando is not null)"
+                                                    Loading="@(_revisando == c.Id)" OnClick="_ => RevisarAsync(c)">Anular…</AlfaButton>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (r.TotalPages > 1)
+                    {
+                        @* En celular el encabezado oculta la paginación: acá se repite. *@
+                        <nav class="an-paginas" aria-label="Paginación de la lista">
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-chevron-left" Disabled="@(_busy || r.PageNumber <= 1)" OnClick="_ => PaginarAsync(-1)">Anterior</AlfaButton>
+                            <span>Página @r.PageNumber de @r.TotalPages · @r.Total comprobantes</span>
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-chevron-right" Disabled="@(_busy || r.PageNumber >= r.TotalPages)" OnClick="_ => PaginarAsync(1)">Siguiente</AlfaButton>
+                        </nav>
+                    }
+                    <footer class="an-tabla__pie">«Ver» abre el detalle completo (artículos, aplicaciones, asientos e historial). «Anular…» muestra antes qué va a pasar.</footer>
+                </section>
+            }
+        }
+        else if (_busy)
+        {
+            <AlfaEmptyState Title="Buscando comprobantes" Message="Consultando la base activa." />
+        }
+    }
+</div>
+
+<AlfaDialog Open="@(_revision is not null)" Title="@TituloRevision" Size="AlfaDialogSize.Lg" CloseOnBackdrop="false"
+            Description="@DescripcionRevision" ErrorMessage="@_errorAnular" Loading="@_anulando" OnClose="CerrarRevision">
+    <ChildContent>
+        @if (_revision is { } rv)
+        {
+            <div class="an-revision">
+                <dl class="an-revision__datos">
+                    <div><dt>Cliente</dt><dd>@rv.Cliente <small>@rv.Cuenta</small></dd></div>
+                    <div><dt>Fecha</dt><dd>@rv.Fecha?.ToString("dd/MM/yyyy")</dd></div>
+                    <div><dt>Importe</dt><dd>@Moneda(rv.Importe)</dd></div>
+                </dl>
+                @if (rv.Bloqueos.Count > 0)
+                {
+                    <div class="an-revision__bloqueos" role="alert">
+                        <h4><i class="bi bi-slash-circle" aria-hidden="true"></i> No se puede anular</h4>
+                        <ul>@foreach (var b in rv.Bloqueos) { <li>@b</li> }</ul>
+                    </div>
+                }
+                else
+                {
+                    @if (rv.Aplicados.Count > 0)
+                    {
+                        <div class="an-revision__aviso">
+                            <h4><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> El comprobante tiene comprobantes aplicados</h4>
+                            <ul>@foreach (var a in rv.Aplicados) { <li>@a</li> }</ul>
+                            <p>Si lo anulás, esas aplicaciones se borran: los comprobantes de la lista dejan de estar vinculados a este (como en el Alfa Gestión).</p>
+                            <AlfaCheckbox Value="@_aceptaAplicados" ValueChanged="v => _aceptaAplicados = v == true" Disabled="@_anulando">Anular igual</AlfaCheckbox>
+                        </div>
+                    }
+                    <div class="an-revision__pasos">
+                        <h4>Qué va a pasar</h4>
+                        <ol>@foreach (var p in rv.Pasos) { <li>@p</li> }</ol>
+                        <p class="an-revision__final">La anulación no se puede deshacer.</p>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_anulando" OnClick="_ => CerrarRevision()">@(_revision?.SePuedeAnular == true ? "Cancelar" : "Cerrar")</AlfaButton>
+        @if (_revision?.SePuedeAnular == true)
+        {
+            <AlfaButton Variant="AlfaButtonVariant.Danger" Icon="bi bi-x-octagon" Loading="@_anulando"
+                        Disabled="@(_anulando || (_revision.Aplicados.Count > 0 && !_aceptaAplicados))" OnClick="_ => AnularAsync()">Anular comprobante</AlfaButton>
+        }
+    </Footer>
+</AlfaDialog>
+
+<ComprobanteViewerModal Visible="@(_viendo is not null)" Tc="@(_viendo?.Tc ?? string.Empty)" IdComprobante="@(_viendo?.IdComprobante ?? string.Empty)"
+                        IdComplemento="@(_viendo?.IdComplemento ?? 0)" Cliente="@_viendo?.Cliente" Cerrado="() => _viendo = null" />
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly VentasAnulacionFiltro _filtro = new();
+    private bool _buscarDeNuevo;
+    private VentasAnulacionFiltro _filtroAplicado = new();
+    private VentasAnulacionContexto? _contexto;
+    private VentasAnulacionResultado? _resultado;
+    private VentasAnulacionFila? _viendo;
+    private VentasAnulacionRevision? _revision;
+    private int? _revisando;
+    private bool _aceptaAplicados;
+    private bool _anulando;
+    private Guid _operacion;
+    private string? _errorAnular;
+    private AppUiMessage? _feedback;
+    private PageHeaderConfig? _header;
+    private bool _busy;
+    private bool _disposed;
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private IReadOnlyList<AlfaSelectOption> TipoOptions => [new("", "Todos los que puedo anular"),
+        .. (_contexto?.Tipos ?? []).Select(t => new AlfaSelectOption(t.Codigo, t.Descripcion.Length == 0 ? t.Codigo : $"{t.Codigo} · {t.Descripcion}"))];
+
+    private string TituloRevision => _revision is { } r ? $"Anular {r.Tc} {r.Numero}" : "Anular comprobante";
+    private string? DescripcionRevision => _revision is { } r ? (r.TcDescripcion.Length > 0 ? r.TcDescripcion : null) : null;
+
+    protected override void OnInitialized()
+    {
+        _filtro.FechaHasta = DateTime.Today;
+        _filtro.FechaDesde = DateTime.Today.AddDays(-30);
+        Sessions.SessionChanged += ContextChanged;
+        Users.StateChanged += ContextChanged;
+        UpdateHeader();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _busy = true; UpdateHeader();
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var ctx = await UiOps.RunAsync(() => Service.GetContextoAsync(_lifetime.Token), "Anulación de comprobantes", _lifetime.Token);
+            if (_disposed) return;
+            if (!ctx.Success) { _feedback = ctx.Feedback; return; }
+            _contexto = ctx.Value;
+        }
+        finally { _busy = false; }
+        if (_contexto is { Tipos.Count: > 0 }) await BuscarAsync(true);
+        else if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); }
+    }
+
+    private async Task CambiarTipoAsync(string? tc)
+    {
+        _filtro.Tc = tc ?? string.Empty;
+        await BuscarAsync(true);
+    }
+
+    private async Task TeclaBusquedaAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BuscarAsync(true);
+    }
+
+    private async Task BuscarAsync(bool reset)
+    {
+        if (_disposed) return;
+        // Si ya hay una búsqueda en curso (p. ej. Enter justo después de cambiar el tipo), se repite al terminar con los filtros nuevos.
+        if (_busy) { _buscarDeNuevo |= reset; return; }
+        var consulta = reset ? new VentasAnulacionFiltro
+        {
+            Tc = _filtro.Tc, Busqueda = _filtro.Busqueda, FechaDesde = _filtro.FechaDesde, FechaHasta = _filtro.FechaHasta,
+            IncluirAnulados = _filtro.IncluirAnulados, PageSize = _filtro.PageSize, PageNumber = 1
+        } : _filtroAplicado;
+        _busy = true; _feedback = null; UpdateHeader();
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await UiOps.RunAsync(() => Service.BuscarAsync(consulta, _lifetime.Token), "Anulación de comprobantes", _lifetime.Token);
+            if (_disposed) return;
+            if (result.Success) { _resultado = result.Value; _filtroAplicado = consulta; }
+            else _feedback = result.Feedback;
+        }
+        finally
+        {
+            _busy = false;
+            if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); }
+        }
+        if (_buscarDeNuevo && !_disposed) { _buscarDeNuevo = false; await BuscarAsync(true); }
+    }
+
+    private async Task PaginarAsync(int delta)
+    {
+        if (_resultado is null) return;
+        _filtroAplicado.PageNumber = Math.Clamp(_resultado.PageNumber + delta, 1, _resultado.TotalPages);
+        await BuscarAsync(false);
+    }
+
+    private async Task RevisarAsync(VentasAnulacionFila c)
+    {
+        if (_revisando is not null) return;
+        _revisando = c.Id; _feedback = null;
+        try
+        {
+            var result = await UiOps.RunAsync(() => Service.RevisarAsync(c.Tc, c.IdComprobante, _lifetime.Token), "Anulación de comprobantes", _lifetime.Token);
+            if (_disposed) return;
+            if (result.Success)
+            {
+                _revision = result.Value; _aceptaAplicados = false; _errorAnular = null; _operacion = Guid.NewGuid();
+            }
+            else _feedback = result.Feedback;
+        }
+        finally { _revisando = null; }
+    }
+
+    private async Task AnularAsync()
+    {
+        if (_revision is not { SePuedeAnular: true } rv || _anulando) return;
+        _anulando = true; _errorAnular = null;
+        try
+        {
+            var pedido = new VentasAnulacionPedido(rv.Tc, rv.IdComprobante, rv.Huella, _aceptaAplicados, _operacion);
+            var result = await UiOps.RunAsync(() => Service.AnularAsync(pedido, _lifetime.Token), "Anulación de comprobantes", _lifetime.Token);
+            if (_disposed) return;
+            if (result.Success)
+            {
+                _revision = null;
+                _anulando = false;
+                // Primero se refresca la lista (BuscarAsync limpia el aviso) y después se muestra la confirmación.
+                await BuscarAsync(false);
+                if (_disposed) return;
+                _feedback = AppUiMessage.Success("Comprobante anulado", result.Value!.Mensaje);
+                StateHasChanged();
+            }
+            else _errorAnular = result.Feedback is { } f ? (f.HasCode ? $"{f.Message} Código: {f.Code}." : f.Message) : "No se pudo anular el comprobante.";
+        }
+        finally { _anulando = false; }
+    }
+
+    private void CerrarRevision()
+    {
+        if (_anulando) return;
+        _revision = null; _errorAnular = null;
+    }
+
+    private void UpdateHeader() => PageHeader.Set(_header = new PageHeaderConfig
+    {
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Anulación de comprobantes",
+        ShowHistoryNavigation = false,
+        Breadcrumb = ["Ventas", "Anulación de comprobantes"],
+        State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
+        Actions =
+        [
+            new() { Key = "buscar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Disabled = _busy || _contexto is null, OnClick = () => BuscarAsync(false) }
+        ],
+        Pagination = _resultado is { Total: > 0 } r ? new()
+        {
+            PageLabel = $"{r.PageNumber} / {r.TotalPages}", Label = $"{r.Total} comprobantes",
+            HasPrevious = r.PageNumber > 1, HasNext = r.PageNumber < r.TotalPages, Disabled = _busy,
+            OnPrevious = () => PaginarAsync(-1), OnNext = () => PaginarAsync(1)
+        } : null
+    });
+
+    private void ContextChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            _resultado = null; _viendo = null; _revision = null; _contexto = null;
+            await CargarAsync();
+        });
+    }
+
+    private static string Moneda(decimal value) => value.ToString("C2", Culture);
+    private static string? FechaHtml(DateTime? fecha) => fecha?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTime? LeerFecha(string? value) => DateTime.TryParseExact(value, "yyyy-MM-dd",
+        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var fecha) ? fecha : null;
+
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged; Users.StateChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose();
+        if (ReferenceEquals(PageHeader.Current, _header)) PageHeader.Clear();
+    }
+}

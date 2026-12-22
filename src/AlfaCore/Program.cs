@@ -507,6 +507,7 @@ public class Program
         builder.Services.AddScoped<CargaComprobantesEmisionService>();
         builder.Services.AddScoped<ICargaComprobantesService, CargaComprobantesService>();
         builder.Services.AddScoped<IVentanaConsultaService, VentanaConsultaService>();
+        builder.Services.AddScoped<IVentasAnulacionService, VentasAnulacionService>();
         builder.Services.AddScoped<IPortalClienteService, PortalClienteService>();
         builder.Services.AddScoped<IPortalClienteRecuperarClaveService, PortalClienteRecuperarClaveService>();
         builder.Services.AddScoped<IPortalClienteRegistrarEmailService, PortalClienteRegistrarEmailService>();
