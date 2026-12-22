@@ -463,3 +463,24 @@
 @media print {
     .venta-demo-pill { display: none; }
 }
+
+/* Celular: abajo al centro tapaba el botón celeste de la barra de cobro del mostrador (ocupa todo el
+   ancho). Arriba al centro queda entre el logo y el menú. */
+@media (max-width: 768px) {
+    .venta-demo-banner {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        bottom: auto;
+    }
+
+    .venta-demo-pill {
+        top: calc(3px + env(safe-area-inset-top, 0px));
+        bottom: auto;
+        max-width: calc(100vw - 150px);
+        white-space: nowrap;
+    }
+
+    .venta-demo-pill > span:not(.venta-demo-banner__tag) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
