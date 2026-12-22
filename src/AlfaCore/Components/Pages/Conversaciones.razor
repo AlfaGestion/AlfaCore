@@ -2075,15 +2075,35 @@
                                     }
                                     @if (IsOutgoingMessage(message))
                                     {
-                                        @* Mensaje que no llegó: el motivo a la vista (antes solo en el tooltip del ícono). *@
-                                        @if (AlfaCore.Models.WhatsAppOutboundErrorClassifier.ClassifyDeliveryError(message.EstadoEnvio, message.PayloadJson) is { } problemaEnvio)
+                                        @* Mensaje que no llegó: error y código; el detalle exacto está en Auditoría (AUX_ERR). *@
+                                        @if (IsSendError(message))
                                         {
+                                            var errorAuditoriaUrl = GetSendErrorAuditUrl(message);
                                             <div class="message-card__problema" role="note">
                                                 <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-                                                <span>
-                                                    <strong>@problemaEnvio.Title.</strong>
-                                                    @(problemaEnvio.HasSuggestion ? problemaEnvio.Suggestion : problemaEnvio.Message)
+                                                <span class="message-card__problema-texto">
+                                                    <strong>Error al enviar</strong>
+                                                    · Código @AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetDisplayCode(message.PayloadJson)
+                                                    @if (errorAuditoriaUrl is not null)
+                                                    {
+                                                        <text> · </text><a class="message-card__problema-link" href="@errorAuditoriaUrl" target="_blank" rel="noopener" title="Ver el error completo en Auditoría">Error #@AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetIncidentId(message.PayloadJson)</a>
+                                                    }
                                                 </span>
+                                                @if (AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetResentAs(message.PayloadJson) is not null)
+                                                {
+                                                    <span class="message-card__problema-reenviado"><i class="bi bi-check2" aria-hidden="true"></i> Reenviado</span>
+                                                }
+                                                else if (CanResendFailedMessage(message))
+                                                {
+                                                    <button type="button"
+                                                            class="message-card__problema-accion"
+                                                            title="Volver a enviar este mensaje"
+                                                            disabled="@_busyAction"
+                                                            @onclick="() => ResendFailedMessageAsync(message)">
+                                                        <i class="bi @(_resendingMessageId == message.IdMensaje ? "bi-hourglass-split" : "bi-arrow-clockwise")" aria-hidden="true"></i>
+                                                        Reenviar
+                                                    </button>
+                                                }
                                             </div>
                                         }
                                     }
@@ -13851,7 +13871,15 @@
     {
         <span class="message-card__stamp" title="@FormatShortDate(message.FechaHora)">
             <time>@(message.FechaHora == DateTime.MinValue ? "--" : message.FechaHora.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture))</time>
-            @if (IsOutgoingMessage(message))
+            @if (IsOutgoingMessage(message) && GetSendErrorAuditUrl(message) is { } errorUrl)
+            {
+                @* Ícono de error: lleva al detalle del error en Auditoría (pestaña nueva, el chat queda abierto). *@
+                <a class="message-delivery message-delivery--link @GetDeliveryClass(message.EstadoEnvio)" href="@errorUrl" target="_blank" rel="noopener"
+                   title="@GetDeliveryLabel(message) · Tocá para ver el error en Auditoría" aria-label="Ver el error en Auditoría">
+                    <i class="bi @GetDeliveryIcon(message.EstadoEnvio)"></i>
+                </a>
+            }
+            else if (IsOutgoingMessage(message))
             {
                 <span class="message-delivery @GetDeliveryClass(message.EstadoEnvio)" title="@GetDeliveryLabel(message)" aria-label="@GetDeliveryLabel(message.EstadoEnvio)">
                     <i class="bi @GetDeliveryIcon(message.EstadoEnvio)"></i>
@@ -15351,8 +15379,86 @@
     /// </summary>
     private static string GetDeliveryLabel(AlfaCore.Models.ConversacionMensajeDto message)
     {
-        var classified = AlfaCore.Models.WhatsAppOutboundErrorClassifier.ClassifyDeliveryError(message.EstadoEnvio, message.PayloadJson);
-        return classified is null ? GetDeliveryLabel(message.EstadoEnvio) : $"{classified.Title}: {classified.Message}";
+        if (!IsSendError(message))
+            return GetDeliveryLabel(message.EstadoEnvio);
+        var label = $"Error al enviar · Código {AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetDisplayCode(message.PayloadJson)}";
+        return AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetIncidentId(message.PayloadJson) is { } incidentId
+            ? $"{label} · Error #{incidentId}"
+            : label;
+    }
+
+    private static bool IsSendError(AlfaCore.Models.ConversacionMensajeDto message)
+        => string.Equals(message.EstadoEnvio?.Trim(), "ERROR_ENVIO", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Detalle del error en Auditoría, o null si el mensaje no tiene un error registrado (mensajes viejos).</summary>
+    private string? GetSendErrorAuditUrl(AlfaCore.Models.ConversacionMensajeDto message)
+        => IsSendError(message) && AlfaCore.Models.WhatsAppOutboundErrorClassifier.GetIncidentId(message.PayloadJson) is { } incidentId
+            ? RouteContext.BuildRoute($"/auditoria/error/{incidentId}")
+            : null;
+
+    /// <summary>
+    /// Por ahora se reenvían solo textos sin adjuntos (lo mismo valida el servicio), y solo fallas de las
+    /// últimas 24 h: pasado eso WhatsApp exige plantilla y en las conversaciones viejas quedaban botones
+    /// "Reenviar" en mensajes de hace meses.
+    /// </summary>
+    private bool CanResendFailedMessage(AlfaCore.Models.ConversacionMensajeDto message)
+        => IsSendError(message)
+           && IsOutgoingMessage(message)
+           && message.IdMensaje > 0
+           && message.FechaHora >= DateTime.Now.AddHours(-24)
+           && string.Equals(message.MessageType?.Trim(), "TEXT", StringComparison.OrdinalIgnoreCase)
+           && !message.TieneAdjuntos
+           && !string.IsNullOrWhiteSpace(message.Texto)
+           && _selectedConversation is not null;
+
+    private long? _resendingMessageId;
+
+    private async Task ResendFailedMessageAsync(AlfaCore.Models.ConversacionMensajeDto message)
+    {
+        if (_busyAction || _selectedConversation is null || !CanResendFailedMessage(message))
+            return;
+
+        _busyAction = true;
+        _resendingMessageId = message.IdMensaje;
+        _actionMessage = null;
+        _actionError = null;
+        var idConversacion = _selectedConversation.IdConversacion;
+        try
+        {
+            var result = await ConversacionesSvc.ReenviarMensajeFallidoAsync(new ConversacionReenviarMensajeRequest
+            {
+                IdMensaje = message.IdMensaje,
+                IdNumeroWhatsApp = CurrentWhatsAppSendNumeroId,
+                UsarApiMetaPredeterminada = ShouldSendUsingDefaultMetaApi,
+                IdTecnicoAutor = CurrentMessageTechnicianId,
+                UsuarioAccion = CurrentUserNameForAudit,
+                SistemaAccion = CurrentUserSystemForAudit
+            });
+            _actionMessage = GetSendSuccessMessage(result);
+        }
+        catch (Exception ex)
+        {
+            var causeException = ex is AlfaCore.Services.AppUserFacingException { InnerException: { } inner } ? inner : ex;
+            _actionError = AlfaCore.Models.WhatsAppCredentialErrorClassifier.ClassifyCredentialUnavailable(causeException, HostEnvironment.IsProduction()) is { } credentialMessage
+                ? $"{credentialMessage.Title}: {credentialMessage.Message}"
+                : ex.Message;
+        }
+        finally
+        {
+            try
+            {
+                await LoadConversationAsync(idConversacion, showLoading: false, clearActionState: false);
+                await RefreshInboxAsync(showLoading: false, allowSelectionChange: false);
+            }
+            catch (Exception reloadEx)
+            {
+                _actionError ??= $"El reenvío terminó, pero no se pudo actualizar la conversación: {reloadEx.Message}";
+            }
+            _busyAction = false;
+            _resendingMessageId = null;
+            QueueNumeroBlockedFeedbackRefresh();
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private static string InferAudioExtension(string mimeType)

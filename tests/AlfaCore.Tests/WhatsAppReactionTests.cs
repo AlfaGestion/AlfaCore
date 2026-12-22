@@ -38,7 +38,10 @@ public sealed class WhatsAppReactionTests
         var braceIndex = methodBody.IndexOf('{', catchIndex);
         var closeIndex = methodBody.IndexOf('}', braceIndex);
         var catchBlock = methodBody[braceIndex..(closeIndex + 1)];
-        Assert.Contains("throw;", catchBlock, StringComparison.Ordinal);
+        // Desde 2026-12-22 el error se registra en Auditoría ahí mismo y se envuelve con su número; la
+        // excepción real viaja como InnerException (la UI la desenvuelve para clasificarla).
+        Assert.Contains("RegistrarFallaEnvioAsync(", catchBlock, StringComparison.Ordinal);
+        Assert.Contains("throw new AppUserFacingException(\"No se pudo enviar la reacción por WhatsApp.\", incidentId, ex);", catchBlock, StringComparison.Ordinal);
     }
 
     [Fact]

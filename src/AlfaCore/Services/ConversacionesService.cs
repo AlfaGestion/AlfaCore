@@ -2935,9 +2935,10 @@ public sealed partial class ConversacionesService(
                 }
                 catch (Exception ex)
                 {
-                    await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
+                    var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "WhatsAppWeb", ex);
+                    await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                     await RefreshConversationAsync(request.IdConversacion, now, request.Texto.Trim(), token);
-                    throw new InvalidOperationException("No se pudo enviar el mensaje por WhatsApp Web. Quedó marcado con error en la conversación.", ex);
+                    throw new AppUserFacingException("No se pudo enviar el mensaje por WhatsApp Web. Quedó marcado con error en la conversación.", incidentId, ex);
                 }
             }
             else if (!isInternal && whatsAppConfig?.IsConfiguredForSend == true)
@@ -2954,13 +2955,11 @@ public sealed partial class ConversacionesService(
                 }
                 catch (Exception ex)
                 {
-                    await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex, whatsAppConfig.PhoneNumberId), token);
+                    var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "WhatsApp", ex, whatsAppConfig.PhoneNumberId);
+                    await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                     await RefreshConversationAsync(request.IdConversacion, now, request.Texto.Trim(), token);
-                    await _appEvents.LogErrorAsync("Conversaciones", "WhatsAppSend", ex,
-                        "No se pudo enviar el mensaje por WhatsApp.",
-                        new { request.IdConversacion, whatsAppConfig.PhoneNumberId }, AppEventSeverity.Error, token);
 
-                    throw new InvalidOperationException("No se pudo enviar el mensaje por WhatsApp. Qued\u00f3 marcado con error en la conversaci\u00f3n.", ex);
+                    throw new AppUserFacingException("No se pudo enviar el mensaje por WhatsApp. Qued\u00f3 marcado con error en la conversaci\u00f3n.", incidentId, ex);
                 }
             }
             else if (isInstagram && instagramConfig is not null)
@@ -2978,10 +2977,11 @@ public sealed partial class ConversacionesService(
                 }
                 catch (Exception ex)
                 {
-                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
+                    var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "Instagram", ex);
+                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                     await RefreshConversationAsync(request.IdConversacion, now, request.Texto.Trim(), token);
 
-                    throw new InvalidOperationException("No se pudo enviar el mensaje por Instagram. Quedó marcado con error en la conversación.", ex);
+                    throw new AppUserFacingException("No se pudo enviar el mensaje por Instagram. Quedó marcado con error en la conversación.", incidentId, ex);
                 }
             }
 
@@ -3000,10 +3000,11 @@ public sealed partial class ConversacionesService(
                 }
                 catch (Exception ex)
                 {
-                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
+                    var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "Facebook", ex);
+                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                     await RefreshConversationAsync(request.IdConversacion, now, request.Texto.Trim(), token);
 
-                    throw new InvalidOperationException("No se pudo enviar el mensaje por Facebook Messenger. Quedó marcado con error en la conversación.", ex);
+                    throw new AppUserFacingException("No se pudo enviar el mensaje por Facebook Messenger. Quedó marcado con error en la conversación.", incidentId, ex);
                 }
             }
 
@@ -3030,12 +3031,13 @@ public sealed partial class ConversacionesService(
                 }
                 catch (Exception ex)
                 {
-                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
+                    var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "MercadoLibre", ex);
+                    await UpdateInstagramMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                     await RefreshConversationAsync(request.IdConversacion, now, request.Texto.Trim(), token);
 
-                    throw new InvalidOperationException(IsMercadoLibrePackConversation(conversation.IdentificadorExternoConversacion)
+                    throw new AppUserFacingException(IsMercadoLibrePackConversation(conversation.IdentificadorExternoConversacion)
                         ? "No se pudo enviar el mensaje de la venta en Mercado Libre. Quedó marcado con error en la conversación."
-                        : "No se pudo responder la pregunta en Mercado Libre. Quedó marcada con error en la conversación.", ex);
+                        : "No se pudo responder la pregunta en Mercado Libre. Quedó marcada con error en la conversación.", incidentId, ex);
                 }
             }
             if (isInstagram || isFacebook || isMercadoLibre)
@@ -3170,8 +3172,11 @@ public sealed partial class ConversacionesService(
                 // la excepción original, ExecuteLoggedAsync la envuelve igual que a texto/plantillas
                 // (AppUserFacingException con la excepción real como InnerException), así la UI puede
                 // clasificarla con WhatsAppOutboundErrorClassifier en vez de perder el detalle.
-                await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
-                throw;
+                var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "WhatsAppReaccion", ex, config.PhoneNumberId);
+                await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
+                // Ya quedó registrado: se envuelve con el número del error (ExecuteLoggedAsync no lo vuelve a
+                // registrar) y la pantalla sigue clasificando la causa real desde InnerException.
+                throw new AppUserFacingException("No se pudo enviar la reacción por WhatsApp.", incidentId, ex);
             }
 
             await UpdateMessageDeliveryAsync(messageId, sendResult.EstadoEnvio, sendResult.WhatsAppMessageId, sendResult.PayloadJson, token);
@@ -3969,10 +3974,11 @@ public sealed partial class ConversacionesService(
             }
             catch (Exception ex)
             {
-                await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, BuildDeliveryErrorPayload(ex), token);
+                var (errorPayload, incidentId) = await RegistrarFallaEnvioAsync(messageId, request.IdConversacion, "WhatsAppPlantilla", ex, config.PhoneNumberId);
+                await UpdateMessageDeliveryAsync(messageId, "ERROR_ENVIO", string.Empty, errorPayload, token);
                 await RefreshConversationAsync(request.IdConversacion, now, previewText, token);
 
-                throw;
+                throw new AppUserFacingException("No se pudo enviar la plantilla por WhatsApp.", incidentId, ex);
             }
 
             await UpdateMessageDeliveryAsync(messageId, sendResult.EstadoEnvio, sendResult.WhatsAppMessageId, sendResult.PayloadJson, token);
@@ -4674,9 +4680,11 @@ public sealed partial class ConversacionesService(
                 processed++;
             }
 
-            foreach (var status in parsedStatuses)
+            foreach (var parsedStatus in parsedStatuses)
             {
                 request.TraceStage?.Invoke("PROCESSING_STATUSES");
+                // Si Meta no entregó el mensaje, el error exacto queda en Auditoría y su número en el mensaje.
+                var status = await RegistrarRechazoMetaAsync(parsedStatus, token);
                 await UpdateWhatsAppMessageStatusAsync(status, token);
                 await TryFlagPaymentSetupRequiredAsync(currentBaseId, status, token);
                 await TryResolvePaymentSetupIfConfirmedAsync(currentBaseId, status, token);
@@ -18497,13 +18505,15 @@ public sealed partial class ConversacionesService(
         throw new InvalidOperationException($"Meta acept\u00f3 la solicitud de {operation}, pero no devolvi\u00f3 id de mensaje. Respuesta: {responseBody}");
     }
 
-    private static string BuildDeliveryErrorPayload(Exception ex, string? phoneNumberId = null)
+    private static string BuildDeliveryErrorPayload(Exception ex, string? phoneNumberId = null, string? incidentId = null)
         => JsonSerializer.Serialize(new
         {
             Error = ex.GetBaseException().Message,
             Type = ex.GetBaseException().GetType().FullName,
             phone_number_id = phoneNumberId,
-            FechaHora = BusinessNow()
+            FechaHora = BusinessNow(),
+            // Número del error en Auditoría (AUX_ERR): la pantalla lo muestra y lleva al detalle.
+            AuxErrId = IsAuxErrId(incidentId) ? long.Parse(incidentId!, CultureInfo.InvariantCulture) : (long?)null
         });
 
     private static bool ShouldConvertWebmOpusForWhatsApp(byte[] contenido, string mimeType, string nombreArchivo)

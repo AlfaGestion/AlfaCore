@@ -506,6 +506,17 @@ public sealed class ConversacionSendMessageRequest
     public IReadOnlyList<ConversacionBotonRespuesta>? Botones { get; set; }
 }
 
+/// <summary>Reenvío de un mensaje de texto que falló (botón "Reenviar" del mensaje con error).</summary>
+public sealed class ConversacionReenviarMensajeRequest
+{
+    public long IdMensaje { get; set; }
+    public int? IdNumeroWhatsApp { get; set; }
+    public bool UsarApiMetaPredeterminada { get; set; }
+    public string? IdTecnicoAutor { get; set; }
+    public string? UsuarioAccion { get; set; }
+    public string? SistemaAccion { get; set; }
+}
+
 public sealed class ConversacionesInboxPreferenceDto
 {
     public string Canal { get; set; } = "SOCIAL";

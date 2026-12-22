@@ -126,6 +126,83 @@ public static class WhatsAppOutboundErrorClassifier
         }
     }
 
+    /// <summary>Clave del PayloadJson con el ID del error en AUX_ERR (lo graba ConversacionesService al fallar).</summary>
+    public const string IncidentIdKey = "AuxErrId";
+
+    /// <summary>Clave del PayloadJson que marca un mensaje fallido como ya reenviado (con el IdMensaje nuevo).</summary>
+    public const string ResentAsKey = "ReenviadoComo";
+
+    /// <summary>ID del error en AUX_ERR asociado al envío fallido, o null si el mensaje es anterior a este registro.</summary>
+    public static long? GetIncidentId(string? payloadJson)
+        => ReadPositiveLong(payloadJson, IncidentIdKey);
+
+    /// <summary>IdMensaje del reenvío de este mensaje fallido, o null si no se reenvió.</summary>
+    public static long? GetResentAs(string? payloadJson)
+        => ReadPositiveLong(payloadJson, ResentAsKey);
+
+    /// <summary>
+    /// Código corto a mostrar en el mensaje que falló: el número de Meta cuando Meta lo dio (131026,
+    /// 131047...); si no, el tipo de falla técnica (por ejemplo, sin conexión con Meta). El error
+    /// completo queda en Auditoría (AUX_ERR).
+    /// </summary>
+    public static string GetDisplayCode(string? payloadJson)
+    {
+        var (code, _) = ExtractGraphError(payloadJson);
+        if (!string.IsNullOrWhiteSpace(code))
+            return code.Trim();
+
+        var type = ReadString(payloadJson, "Type");
+        if (string.IsNullOrWhiteSpace(type))
+            return "SIN DETALLE";
+
+        var shortType = type[(type.LastIndexOf('.') + 1)..];
+        return shortType switch
+        {
+            "TaskCanceledException" or "TimeoutException" or "OperationCanceledException" => "TIEMPO AGOTADO",
+            "HttpRequestException" or "SocketException" or "IOException" => "SIN CONEXION",
+            _ => shortType.EndsWith("Exception", StringComparison.Ordinal) && shortType.Length > "Exception".Length
+                ? shortType[..^"Exception".Length]
+                : shortType
+        };
+    }
+
+    private static string? ReadString(string? payloadJson, string key)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                   && doc.RootElement.TryGetProperty(key, out var value)
+                   && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static long? ReadPositiveLong(string? payloadJson, string key)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty(key, out var value))
+                return null;
+            var raw = value.ValueKind == JsonValueKind.Number ? value.GetRawText() : value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            return long.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public static bool IsAccountLocked(string? deliveryPayloadJson)
         => string.Equals(ExtractGraphError(deliveryPayloadJson).Code, WhatsAppGraphErrorCodes.AccountLocked, StringComparison.Ordinal);
 

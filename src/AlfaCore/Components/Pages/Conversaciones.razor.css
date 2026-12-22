@@ -3783,6 +3783,67 @@ html[data-theme="light"] .conversation-asistente-toggle.is-pausado {
     margin-top: 1px;
 }
 
+/* Error de envío: código, enlace al error en Auditoría y botón Reenviar (2026-12-22). */
+.message-card__problema-texto {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.message-card__problema-link {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.message-card__problema-link:hover,
+.message-card__problema-link:focus-visible {
+    color: var(--alfa-accent, #3ea6ff);
+}
+
+.message-card__problema-accion {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--alfa-border-default, #333640);
+    border-radius: 6px;
+    background: var(--alfa-bg-surface-raised, #1d2026);
+    color: var(--alfa-text-primary, #f5f5f7);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.message-card__problema-accion:hover:not(:disabled) {
+    border-color: var(--alfa-accent, #3ea6ff);
+}
+
+.message-card__problema-accion:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.message-card__problema-reenviado {
+    flex: 0 0 auto;
+    color: var(--alfa-text-secondary, #a6abb5);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.message-delivery--link {
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.message-delivery--link:hover,
+.message-delivery--link:focus-visible {
+    filter: brightness(1.25);
+    outline: none;
+}
+
 /* Observaciones del cliente/contacto (AlfaDialog, 2026-10-19). */
 .context-notes-dialog__list { display: grid; gap: 12px; margin-top: 14px; }
 .context-notes-dialog__note { min-width: 0; padding: 14px 16px; border: 1px solid var(--alfa-border-default, #333640); border-radius: var(--alfa-radius-md, 8px); background: var(--alfa-bg-surface-raised, #1d2026); }
