@@ -64,7 +64,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-VERSION = "1.1.03"
+VERSION = "1.1.04"
 URL_ARCA = "https://www.arca.gob.ar/landing/default.asp"
 URL_PORTAL_CF = "https://portalcf.cloud.afip.gob.ar/portal/app/"
 TIMEOUT_MS = 30_000
@@ -167,24 +167,37 @@ def iniciar_sesion(page: Page, context: BrowserContext, cuit_login: str, clave: 
     # paso con "Mis comprobantes" en el script de Casa Alberto. Se detecta
     # con expect_page() y, si no abre nada nuevo, se sigue en la misma pagina.
     pagina_login = page
-    try:
-        with context.expect_page(timeout=5_000) as page_info:
-            click_first(
-                page,
-                [
-                    "text=Iniciar sesión",
-                    "text=Iniciar sesion",
-                    "a:has-text('Iniciar sesión')",
-                    "button:has-text('Iniciar sesión')",
-                ],
-                "Iniciar sesion",
-            )
-        pagina_login = page_info.value
-    except PlaywrightTimeoutError:
-        pass
-    esperar_estable(pagina_login)
-    page = pagina_login
-    log.write(f"URL tras click en 'Iniciar sesion': {page.url}")
+    # 2026-12-22: a veces el click en "Iniciar sesion" no navega (la portada todavia no termino de cargar
+    # y el boton no tiene su accion): se quedaba en la portada y fallaba con "No se encontro el campo
+    # CUIT/CUIL". Se espera a que la portada cargue y se reintenta el click hasta 3 veces.
+    campo_login = "input[aria-label*='CUIT'], input[placeholder*='CUIT'], input[type='number'], input[type='text']"
+    for intento in range(1, 4):
+        esperar_estable(page)
+        try:
+            with context.expect_page(timeout=5_000) as page_info:
+                click_first(
+                    page,
+                    [
+                        "text=Iniciar sesión",
+                        "text=Iniciar sesion",
+                        "a:has-text('Iniciar sesión')",
+                        "button:has-text('Iniciar sesión')",
+                    ],
+                    "Iniciar sesion",
+                )
+            pagina_login = page_info.value
+        except PlaywrightTimeoutError:
+            pass
+        esperar_estable(pagina_login)
+        page = pagina_login
+        log.write(f"URL tras click en 'Iniciar sesion' (intento {intento}): {page.url}")
+        try:
+            page.locator(campo_login).first.wait_for(state="visible", timeout=12_000)
+            break
+        except PlaywrightTimeoutError:
+            if intento == 3:
+                break
+            log.write("Todavia no aparece el login de ARCA; se reintenta el click.")
 
     fill_first(
         page,
