@@ -48,7 +48,7 @@ public sealed partial class CompraCargaService(ISessionService sesiones,IAppUser
                 WHERE @admin=1 OR LTRIM(RTRIM(CODIGO))=@unidad ORDER BY CODIGO;
             SELECT LTRIM(RTRIM(IdMotivoCpra)) Codigo,Descripcion FROM dbo.V_TA_MOTIVOCPRA ORDER BY IdMotivoCpra;
             SELECT LTRIM(RTRIM(c.CODIGO)) Codigo,c.DESCRIPCION Descripcion,CONVERT(bit,ISNULL(c.usaCCostos,0)) RequiereCentroCosto FROM dbo.MA_CUENTAS c
-                WHERE ISNULL(c.TITULO,0)=0 AND ISNULL(c.Dada_De_Baja,0)=0 AND ISNULL(c.BLOQUEO,0)=0 AND LTRIM(RTRIM(ISNULL(c.Moneda,''))) IN ('','1')
+                WHERE ISNULL(c.TITULO,0)=0 AND ISNULL(c.Dada_De_Baja,0)=0 AND ISNULL(c.BLOQUEO,0)=0 AND LTRIM(RTRIM(ISNULL(c.Moneda,''))) IN ('','0','1')
                   AND LTRIM(RTRIM(ISNULL(c.MedioDePago,''))) IN ('','RI','RB','RG','RO')
                   AND NOT EXISTS(SELECT 1 FROM dbo.VT_CLIENTES x WHERE x.CODIGO=c.CODIGO)
                   AND NOT EXISTS(SELECT 1 FROM dbo.VT_PROVEEDORES x WHERE x.CODIGO=c.CODIGO) ORDER BY c.DESCRIPCION,c.CODIGO;
