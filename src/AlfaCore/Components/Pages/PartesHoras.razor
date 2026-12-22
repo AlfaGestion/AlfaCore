@@ -573,6 +573,16 @@
                 <h3 class="panel-card__title">Partes registrados</h3>
                 <p class="panel-card__subtitle">@_result.Total registro(s) · Página @_result.PageNumber de @_result.TotalPages</p>
             </div>
+            @if (_seleccion.Count > 0)
+            {
+                <div class="actions">
+                    <strong>@_seleccion.Count seleccionado(s)</strong>
+                    <button type="button" class="btn btn--ghost btn--sm" disabled="@_procesandoLote" @onclick="() => AccionLoteAsync(AccionLote.Aprobar)">Aprobar</button>
+                    <button type="button" class="btn btn--ghost btn--sm" disabled="@_procesandoLote" @onclick="() => PedirConfirmacion(AccionLote.Rechazar, null)">Rechazar</button>
+                    <button type="button" class="btn btn--ghost btn--sm" disabled="@_procesandoLote" @onclick="() => PedirConfirmacion(AccionLote.Anular, null)">Anular</button>
+                    <button type="button" class="btn btn--ghost btn--sm" disabled="@_procesandoLote" @onclick="() => _seleccion.Clear()">Limpiar</button>
+                </div>
+            }
         </div>
 
         @if (_loading)
@@ -589,6 +599,9 @@
                 <table class="data-table usuarios-table" data-sticky-list-header>
                     <thead>
                         <tr>
+                            <th style="width:32px">
+                                <input type="checkbox" title="Seleccionar todos los de la página" checked="@TodosSeleccionados" @onchange="e => AlternarTodos((bool)(e.Value ?? false))" />
+                            </th>
                             <th>Fecha</th>
                             <th>Cliente</th>
                             <th>Ticket</th>
@@ -606,6 +619,9 @@
                         @foreach (var parte in _result.Items)
                         {
                             <tr>
+                                <td>
+                                    <input type="checkbox" checked="@_seleccion.Contains(parte.IdParteHora)" @onchange="e => AlternarUno(parte.IdParteHora, (bool)(e.Value ?? false))" />
+                                </td>
                                 <td>@parte.Fecha.ToString("dd/MM/yyyy")</td>
                                 <td>@parte.ClienteCodigo<br /><small>@parte.ClienteNombre</small></td>
                                 <td>@(string.IsNullOrWhiteSpace(parte.TicketCodigo) ? "-" : parte.TicketCodigo)<br /><small>@parte.TicketTitulo</small></td>
@@ -620,8 +636,8 @@
                                     <div class="actions">
                                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => EditarParteAsync(parte.IdParteHora)">Editar</button>
                                         <button type="button" class="btn btn--ghost btn--sm" @onclick="() => AprobarAsync(parte.IdParteHora)">Aprobar</button>
-                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => RechazarAsync(parte.IdParteHora)">Rechazar</button>
-                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => AnularAsync(parte.IdParteHora)">Anular</button>
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => PedirConfirmacion(AccionLote.Rechazar, parte.IdParteHora)">Rechazar</button>
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => PedirConfirmacion(AccionLote.Anular, parte.IdParteHora)">Anular</button>
                                     </div>
                                 </td>
                             </tr>
@@ -713,6 +729,12 @@
         </div>
     </section>
 </div>
+
+<AlfaConfirmDialog Open="@(_confirmAccion is not null)"
+                   Title="@(_confirmAccion == AccionLote.Anular ? "Anular partes" : "Rechazar partes")"
+                   Message="@TextoConfirmacion"
+                   ConfirmLabel="@(_confirmAccion == AccionLote.Anular ? "Anular" : "Rechazar")" LoadingLabel="Procesando..." Loading="@_procesandoLote"
+                   OnConfirm="ConfirmarAsync" OnCancel="CancelarConfirmacion" />
 
 @code {
     private sealed class ParteHoraLineaForm
@@ -1267,6 +1289,120 @@
         _form.ClienteCodigo = ticket.ClienteCodigo;
         _ticketNumeroBusqueda = ticket.Numero;
         _ticketOptions.Clear();
+    }
+
+    private AccionLote? _confirmAccion;
+    private long? _confirmId;
+
+    private string TextoConfirmacion
+    {
+        get
+        {
+            var verbo = _confirmAccion == AccionLote.Anular ? "anular" : "rechazar";
+            return _confirmId is null
+                ? $"Se van a {verbo} {_seleccion.Count} parte(s) seleccionado(s)."
+                : $"Se va a {verbo} el parte seleccionado.";
+        }
+    }
+
+    private void PedirConfirmacion(AccionLote accion, long? id)
+    {
+        if (id is null && _seleccion.Count == 0)
+            return;
+        _confirmAccion = accion;
+        _confirmId = id;
+    }
+
+    private void CancelarConfirmacion()
+    {
+        _confirmAccion = null;
+        _confirmId = null;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        var accion = _confirmAccion;
+        var id = _confirmId;
+        CancelarConfirmacion();
+        if (accion is null)
+            return;
+
+        if (id is null)
+            await AccionLoteAsync(accion.Value);
+        else if (accion == AccionLote.Anular)
+            await AnularAsync(id.Value);
+        else
+            await RechazarAsync(id.Value);
+    }
+
+    private enum AccionLote { Aprobar, Rechazar, Anular }
+
+    private readonly HashSet<long> _seleccion = new();
+    private bool _procesandoLote;
+
+    private bool TodosSeleccionados
+        => _result.Items.Count > 0 && _result.Items.All(p => _seleccion.Contains(p.IdParteHora));
+
+    private void AlternarUno(long id, bool marcado)
+    {
+        if (marcado) _seleccion.Add(id);
+        else _seleccion.Remove(id);
+    }
+
+    private void AlternarTodos(bool marcado)
+    {
+        foreach (var p in _result.Items)
+        {
+            if (marcado) _seleccion.Add(p.IdParteHora);
+            else _seleccion.Remove(p.IdParteHora);
+        }
+    }
+
+    private async Task AccionLoteAsync(AccionLote accion)
+    {
+        if (_seleccion.Count == 0 || _procesandoLote)
+            return;
+
+        _procesandoLote = true;
+        try
+        {
+            var usuario = AppUserSession.GetCurrentUserName(Environment.UserName);
+            var ids = _seleccion.ToList();
+            var ok = 0;
+            AppUiMessage? primerError = null;
+
+            foreach (var id in ids)
+            {
+                var result = accion switch
+                {
+                    AccionLote.Aprobar => await UiOps.RunAsync(() => PartesSvc.AprobarAsync(id, usuario), "No se pudo aprobar el parte."),
+                    AccionLote.Rechazar => await UiOps.RunAsync(() => PartesSvc.RechazarAsync(id, usuario), "No se pudo rechazar el parte."),
+                    _ => await UiOps.RunAsync(() => PartesSvc.DeleteAsync(id, usuario), "No se pudo anular el parte.")
+                };
+
+                if (result.Success)
+                {
+                    ok++;
+                    _seleccion.Remove(id);
+                }
+                else
+                {
+                    primerError ??= result.Feedback;
+                }
+            }
+
+            var verbo = accion switch { AccionLote.Aprobar => "aprobado(s)", AccionLote.Rechazar => "rechazado(s)", _ => "anulado(s)" };
+            var fallidos = ids.Count - ok;
+            _feedback = fallidos == 0
+                ? AppUiMessage.Success("Acción masiva completa", $"{ok} parte(s) {verbo}.")
+                : AppUiMessage.Warning("Acción masiva con errores", $"{ok} parte(s) {verbo}, {fallidos} no se pudieron procesar (siguen seleccionados).", primerError?.Message ?? "");
+
+            await BuscarAsync();
+        }
+        finally
+        {
+            _procesandoLote = false;
+        }
     }
 
     private async Task AprobarAsync(long id)
