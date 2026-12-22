@@ -41,6 +41,9 @@ public sealed record CompraCargaContexto(IReadOnlyList<CompraCargaOpcion> Unidad
     public IReadOnlyList<CompraCargaOpcion> Depositos {get;init;}=[];
     /// <summary>Cuenta contable del descuento general (TA_CONFIGURACION COMPRAS-CUENTA-DESCUENTO). Vacía: se acredita la cuenta de compra del motivo.</summary>
     public string CuentaDescuento {get;init;}="";
+    /// <summary>Máximo de renglones (artículos y conceptos) de un comprobante (TA_CONFIGURACION COMPRAS-MAX-RENGLONES).</summary>
+    public int MaximoRenglones {get;init;}=CompraCargaContexto.MaximoRenglonesPorDefecto;
+    public const int MaximoRenglonesPorDefecto=500;
 }
 public sealed class CompraCargaTipo
 {

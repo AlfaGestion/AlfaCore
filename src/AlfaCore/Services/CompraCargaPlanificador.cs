@@ -49,7 +49,7 @@ internal static class CompraCargaPlanificador
         if(d.Proveedor.Trim()!=p.Codigo)throw new InvalidOperationException("Volvé a seleccionar el proveedor.");
         if(!c.Unidades.Any(x=>x.Codigo==d.Unidad.Trim()))errores.Add("La unidad de negocio no está autorizada.");
         if(!c.Motivos.Any(x=>x.Codigo==d.Motivo.Trim()))errores.Add("Seleccioná un motivo de compra vigente.");
-        if(d.Lineas.Count is 0 or >100)throw new InvalidOperationException("Ingresá entre 1 y 100 artículos u otros conceptos.");
+        if(d.Lineas.Count==0||d.Lineas.Count>c.MaximoRenglones)throw new InvalidOperationException($"Ingresá entre 1 y {c.MaximoRenglones} artículos u otros conceptos.");
         if(d.Fecha.Year<1900||d.FechaContable.Year<1900||d.Vencimiento.Date<d.Fecha.Date)errores.Add("Revisá las fechas y el vencimiento del comprobante.");
         foreach(var fecha in new[]{d.Fecha.Date,d.FechaContable.Date})
             if(c.Desde is {} desde&&fecha<desde.Date||c.Hasta is {} hasta&&fecha>hasta.Date||c.Cierre is {} cierre&&fecha<=cierre.Date)
@@ -155,7 +155,7 @@ internal static class CompraCargaPlanificador
         if(d.Proveedor.Trim()!=p.Codigo)throw new InvalidOperationException("Volvé a seleccionar el proveedor.");
         if(!c.Unidades.Any(x=>x.Codigo==d.Unidad.Trim()))errores.Add("La unidad de negocio no está autorizada.");
         if(!c.Motivos.Any(x=>x.Codigo==d.Motivo.Trim()))errores.Add("Seleccioná un motivo de compra vigente.");
-        if(d.Lineas.Count is 0 or >100)throw new InvalidOperationException("Ingresá entre 1 y 100 artículos.");
+        if(d.Lineas.Count==0||d.Lineas.Count>c.MaximoRenglones)throw new InvalidOperationException($"Ingresá entre 1 y {c.MaximoRenglones} artículos.");
         if(d.Lineas.Any(l=>l.Articulo.Length==0))errores.Add("Las órdenes de compra y los remitos admiten solamente artículos.");
         if(d.CompraOrigenId is not null||d.DocumentoRecibido is not null||d.NotaFacturaId is not null)errores.Add("Esta carga directa no se vincula con otros comprobantes.");
         if(d.Descuento!=0)errores.Add("Las órdenes de compra y los remitos no admiten descuento general.");

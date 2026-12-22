@@ -16,7 +16,7 @@ public partial class ComprasCarga
     private bool _tecladoIniciando,_mostrarArticulos,_mostrarProveedores;
     private string _nuevoCodigo="",_nuevaCantidad="1",_nuevoCosto="",_textoArticulos="",_textoProveedores="";
     private CompraArticulo? _nuevoArticulo;private decimal? _cantidadModal;
-    private bool NuevaLineaBloqueada=>EdicionBloqueada||_proveedor is null||!PuedeVista||_borrador.CompraOrigenId is not null||_filas.Count>=100;
+    private bool NuevaLineaBloqueada=>EdicionBloqueada||_proveedor is null||!PuedeVista||_borrador.CompraOrigenId is not null||_filas.Count>=(_contexto?.MaximoRenglones??CompraCargaContexto.MaximoRenglonesPorDefecto);
     private IEnumerable<FilaCompra> FilasArticulos=>_filas.Where(f=>f.Articulo.Length>0);
     private IEnumerable<FilaCompra> FilasConceptos=>_filas.Where(f=>f.Articulo.Length==0);
     private static decimal? NumeroGrilla(string? texto)
