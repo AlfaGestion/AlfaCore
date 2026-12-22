@@ -238,9 +238,23 @@
 
     private async Task ImprimirTodasAsync()
     {
+        // Cada sector sale como un bloque completo. El orden se toma de la
+        // configuración de sectores, que ya viene reflejada en Partes de cada pedido.
+        var sectores = (_pedidos ?? [])
+            .SelectMany(p => p.Partes)
+            .Select(x => x.Sector)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        int PosicionSector(string sector)
+        {
+            var posicion = sectores.FindIndex(x => string.Equals(x, sector, StringComparison.CurrentCultureIgnoreCase));
+            return posicion >= 0 ? posicion : int.MaxValue;
+        }
+
         var tickets = Visibles
             .SelectMany(p => PartesVisibles(p).Select(parte => (Pedido: p, Parte: parte)))
-            .OrderBy(x => x.Parte.Sector, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(x => PosicionSector(x.Parte.Sector))
+            .ThenBy(x => x.Parte.Sector, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Pedido.FechaEntrega ?? DateTime.MaxValue)
             .ThenBy(x => x.Pedido.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Pedido.Id)
