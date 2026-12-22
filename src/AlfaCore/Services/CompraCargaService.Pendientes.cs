@@ -46,22 +46,35 @@ public sealed partial class CompraCargaService
             var tipo=(await documentos.GetDocumentTypesAsync(baseEsperada,t)).FirstOrDefault(x=>x.Codigo=="COMPROBANTE_COMPRA")
                 ??throw new InvalidOperationException("Recepción documental no tiene el tipo «Comprobante de compra».");
             var usuario=usuarios.GetCurrentUserName();var pc=Environment.MachineName;var resultado=new List<CompraLecturaArchivo>();
-            var repetidos=(await documentos.FindFilesByHashAsync(archivos.Select(a=>a.ContentHash).Where(h=>h.Length>0).ToList(),baseEsperada,t))
-                .GroupBy(x=>x.ContentHash,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().IdComprobanteRecibido,StringComparer.OrdinalIgnoreCase);
+            var encontrados=await documentos.FindFilesByHashAsync(archivos.Select(a=>a.ContentHash).Where(h=>h.Length>0).ToList(),baseEsperada,t);
+            // Un documento existente solo se reutiliza si es exactamente lo elegido: si tiene otros adjuntos (p. ej. dos facturas
+            // subidas juntas antes), reusarlo mandaría a la IA archivos que no se eligieron y la lectura fallaría siempre.
+            var repetidos=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+            foreach(var g in encontrados.GroupBy(x=>x.IdComprobanteRecibido))
+            {
+                var det=await documentos.GetByIdAsync(g.Key,baseEsperada,t);
+                var activos=det?.Adjuntos.Count(x=>!x.Eliminado)??0;
+                var coinciden=archivos.Count(a=>a.ContentHash.Length>0&&g.Any(x=>string.Equals(x.ContentHash,a.ContentHash,StringComparison.OrdinalIgnoreCase)));
+                if(det is null||activos!=coinciden)continue;
+                foreach(var x in g)repetidos.TryAdd(x.ContentHash,g.Key);
+            }
             var nuevos=archivos.Where(a=>a.ContentHash.Length==0||!repetidos.ContainsKey(a.ContentHash)).ToList();
             var documentosLeer=new List<(long Id,string Archivos,bool Repetido)>();
             foreach(var a in archivos.Where(a=>a.ContentHash.Length>0&&repetidos.ContainsKey(a.ContentHash)))
                 if(documentosLeer.All(d=>d.Id!=repetidos[a.ContentHash]))documentosLeer.Add((repetidos[a.ContentHash],a.NombreArchivo,true));
             if(unSoloComprobante)
             {
-                // Páginas de un mismo comprobante: no se pueden repartir entre un documento existente y uno nuevo.
-                if(documentosLeer.Count>1)throw new InvalidOperationException($"Esos archivos ya están en distintos documentos de Recepción documental (#{string.Join(", #",documentosLeer.Select(d=>d.Id))}). Usalos desde «Desde Recepción».");
-                if(documentosLeer.Count==1&&nuevos.Count>0)throw new InvalidOperationException($"«{documentosLeer[0].Archivos}» ya está en el documento #{documentosLeer[0].Id} de Recepción documental. Quitalo de la selección o usá ese documento desde «Desde Recepción».");
-                if(nuevos.Count>0)
+                // Cada PDF es una factura completa (con todas sus hojas); solo las imágenes sueltas son páginas del mismo comprobante.
+                // Juntar PDFs en un documento superaba el máximo de hojas de la IA y mezclaba facturas distintas.
+                static bool EsPdf(InterfacesCrearAdjuntoRequest a)=>a.NombreArchivo.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase);
+                var grupos=nuevos.Where(EsPdf).Select(a=>new List<InterfacesCrearAdjuntoRequest>{a}).ToList();
+                var imagenes=nuevos.Where(a=>!EsPdf(a)).ToList();
+                if(imagenes.Count>0)grupos.Add(imagenes);
+                foreach(var grupo in grupos)
                 {
                     if(progreso is not null)await progreso("Subiendo a Recepción documental…");
-                    var id=await documentos.CreateAsync(new(){IdTipoDocumento=tipo.IdTipoDocumento,UsuarioAccion=usuario,PcAccion=pc,Adjuntos=nuevos},baseEsperada,t);
-                    documentosLeer.Add((id,string.Join(", ",nuevos.Select(a=>a.NombreArchivo)),false));
+                    var id=await documentos.CreateAsync(new(){IdTipoDocumento=tipo.IdTipoDocumento,UsuarioAccion=usuario,PcAccion=pc,Adjuntos=grupo},baseEsperada,t);
+                    documentosLeer.Add((id,string.Join(", ",grupo.Select(a=>a.NombreArchivo)),false));
                 }
             }
             else if(nuevos.Count>0)
