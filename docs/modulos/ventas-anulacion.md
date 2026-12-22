@@ -70,5 +70,5 @@ Además: historial del comprobante (`V_MV_CpteAcciones`, baja), auditoría de Al
 
 ## Pendiente
 
-- Compras (FCC, NCC, NDC, RMC, PG, OPG, OC…): borrado físico como el legacy, con copia en la auditoría. Sacar el botón Anular del visor de Compras.
+- Compras: hecho en `docs/modulos/compras-anulacion.md` (FCC, NCC, NDC, RMC, RC y PG).
 - Otros tipos de ventas del legacy: TK, TKFC, NP, GF, FP.

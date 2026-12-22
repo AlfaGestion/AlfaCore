@@ -76,17 +76,13 @@
                             @if (f.Web)
                             {
                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-copy" Disabled="_busy" OnClick="_ => IrACarga(false, f.Id)">Copiar</AlfaButton>
-                                @if (!f.Anulada)
-                                {
-                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-x-circle" Disabled="_busy" OnClick="_ => PedirAnulacion(f)">Anular</AlfaButton>
-                                }
                             }
                         </td>
                     </tr>
                 }
                 </tbody>
             </table></div>
-            <footer class="cv-tabla__pie">@(_filas.Count > 500 ? "Se muestran los primeros 500 según el orden elegido; Excel y PDF incluyen el resto. " : $"{_filas.Count} comprobantes. ")Doble clic o «Ver» abre el detalle: artículos, conceptos, historial y asiento. «Mail» y «PDF» están en las órdenes de compra y remitos: marcá varias para mandarlas juntas al proveedor. «Facturar» parte de una OC o un remito; «Copiar» arma una carga nueva.</footer>
+            <footer class="cv-tabla__pie">@(_filas.Count > 500 ? "Se muestran los primeros 500 según el orden elegido; Excel y PDF incluyen el resto. " : $"{_filas.Count} comprobantes. ")Doble clic o «Ver» abre el detalle: artículos, conceptos, historial y asiento. «Mail» y «PDF» están en las órdenes de compra y remitos: marcá varias para mandarlas juntas al proveedor. «Facturar» parte de una OC o un remito; «Copiar» arma una carga nueva. Para anular, usá Compras → Anulación de comprobantes.</footer>
         </section>
     }
     else if (_busy)
@@ -104,13 +100,6 @@
         ConfirmLabel="Enviar" OnConfirm="EnviarLoteAsync" OnCancel="() => _confirmarLote = false" />
 }
 @if (_ver is { } id) { <CompraDocumentoDialog @key="id" CompraId="id" BaseEsperada="_baseCargada" OnClose="() => _ver = null" /> }
-<AlfaDialog Open="@(_anular is not null)" Title="Anular compra" CloseOnBackdrop="false" Loading="_busy" OnClose="CerrarAnulacion">
-    <ChildContent>
-        <p>Se anulará @_anular?.Tipo @_anular?.Comprobante de @_anular?.Nombre. Se conserva la cabecera y el original. No se admite si hay pagos, aplicaciones, mercadería o cierres.</p>
-        <AlfaInput Label="Motivo obligatorio" @bind-Value="_motivo" MaxLength="500" Disabled="_busy" />
-    </ChildContent>
-    <Footer><AlfaButton Disabled="_busy" OnClick="CerrarAnulacion">Cancelar</AlfaButton><AlfaButton Disabled="@(_busy || _motivo.Trim().Length < 5)" Loading="_busy" OnClick="Anular">Confirmar anulación</AlfaButton></Footer>
-</AlfaDialog>
 
 @code {
     private readonly CancellationTokenSource _vida = new();
@@ -122,8 +111,6 @@
     private CompraMailBorrador? _mail;
     private int? _ver, _baseCargada;
     private Guid? _sesion;
-    private CompraConsultaFila? _anular;
-    private string _motivo = "";
     private const int MaximoExportacion = 20000;
     private const string ClaveColumnas = "alfacore.compras.visor.columnas";
     private readonly CompraConsultaFiltro _filtro = FiltroInicial();
@@ -369,15 +356,6 @@
         Nav.NavigateTo(RouteContext.BuildRoute("/compras/carga") + $"?{(facturar ? "origen" : "copiar")}={id}" + (Directo ? "&directo=1" : ""));
         return Task.CompletedTask;
     }
-    private void PedirAnulacion(CompraConsultaFila fila) { _anular = fila; _motivo = ""; _feedback = null; }
-    private void CerrarAnulacion() { if (!_busy) _anular = null; }
-    private Task Anular() => EjecutarAsync(async () =>
-    {
-        if (_anular is null || _sesion is null) return;
-        await Servicio.AnularCompraAsync(_anular.Id, _motivo, _sesion.Value, _baseCargada, _vida.Token);
-        _anular = null; await ConsultarAsync();
-        _feedback = AppUiMessage.Success("Compra anulada", "Se conservó el historial. La compra ya no integra la deuda ni el libro de IVA.");
-    });
 
     private async Task EjecutarAsync(Func<Task> accion)
     {
@@ -418,7 +396,7 @@
     private void CambiarSesion()
     {
         if (Sesiones.GetActiveSession()?.Id == _sesion && TenantDataAccessGuard.IsActiveSessionAuthorized(Sesiones, Usuarios)) return;
-        _vida.Cancel(); _filas = []; _seleccion.Clear(); _mail = null; _ver = null; _anular = null; _contexto = null;
+        _vida.Cancel(); _filas = []; _seleccion.Clear(); _mail = null; _ver = null; _contexto = null;
         _feedback = AppUiMessage.Warning("La sesión cambió", "Volvé a abrir Ver comprobantes en la base activa.");
         _ = InvokeAsync(StateHasChanged);
     }

@@ -238,7 +238,14 @@
 
     private async Task ImprimirTodasAsync()
     {
-        var tickets = Visibles.SelectMany(p => PartesVisibles(p).Select(x => PedidoComandaHtml.Comanda(p, x, _empresa))).ToList();
+        var tickets = Visibles
+            .SelectMany(p => PartesVisibles(p).Select(parte => (Pedido: p, Parte: parte)))
+            .OrderBy(x => x.Parte.Sector, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.Pedido.FechaEntrega ?? DateTime.MaxValue)
+            .ThenBy(x => x.Pedido.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.Pedido.Id)
+            .Select(x => PedidoComandaHtml.Comanda(x.Pedido, x.Parte, _empresa))
+            .ToList();
         await ImprimirAsync(tickets);
     }
 

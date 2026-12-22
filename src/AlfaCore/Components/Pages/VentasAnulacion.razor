@@ -30,7 +30,7 @@
                 <AlfaInput Label="Cliente, cuenta o número" Placeholder="Ej. 0001-00000123 o el nombre del cliente" MaxLength="100"
                            Value="@_filtro.Busqueda" ValueChanged="v => _filtro.Busqueda = v ?? string.Empty" Disabled="@_busy" />
             </div>
-            <AlfaCheckbox Value="@_filtro.IncluirAnulados" ValueChanged="v => _filtro.IncluirAnulados = v == true" Disabled="@_busy">Ver anulados</AlfaCheckbox>
+            <AlfaCheckbox Value="@_filtro.IncluirAnulados" ValueChanged="CambiarAnuladosAsync" Disabled="@_busy">Ver anulados</AlfaCheckbox>
             <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-search" Disabled="@_busy" Loading="@_busy" OnClick="_ => BuscarAsync(true)">Buscar</AlfaButton>
         </section>
 
@@ -216,6 +216,12 @@
     private async Task CambiarTipoAsync(string? tc)
     {
         _filtro.Tc = tc ?? string.Empty;
+        await BuscarAsync(true);
+    }
+
+    private async Task CambiarAnuladosAsync(bool? v)
+    {
+        _filtro.IncluirAnulados = v == true;
         await BuscarAsync(true);
     }
 

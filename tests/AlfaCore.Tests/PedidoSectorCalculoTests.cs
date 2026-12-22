@@ -67,4 +67,18 @@ public sealed class PedidoSectorCalculoTests
         Assert.Equal(3, p.Bultos);
         Assert.False(new PedidoSectorPedido().TodosTerminados);
     }
+
+    [Fact]
+    public void OrdenarPedidos_priorizaSector_yLuegoHoraDeRetiro()
+    {
+        var dia = new DateTime(2026, 12, 24);
+        var pedidos = new[]
+        {
+            new PedidoSectorPedido { Id = 1, IdComprobante = "0001", FechaEntrega = dia.AddHours(9), Partes = [new() { Sector = "Cocina" }] },
+            new PedidoSectorPedido { Id = 2, IdComprobante = "0002", FechaEntrega = dia.AddHours(8), Partes = [new() { Sector = "Panadería" }] },
+            new PedidoSectorPedido { Id = 3, IdComprobante = "0003", FechaEntrega = dia.AddHours(7), Partes = [new() { Sector = "Cocina" }] }
+        };
+
+        Assert.Equal(["0003", "0001", "0002"], PedidoSectorCalculo.OrdenarPedidos(pedidos).Select(x => x.IdComprobante));
+    }
 }

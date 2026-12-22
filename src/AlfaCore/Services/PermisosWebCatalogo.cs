@@ -112,8 +112,22 @@ public static class PermisosWebCatalogo
             "Habilita Remito interno en el Punto de Venta.", false, PermisoWebAlmacen.Tareas),
         .. VentasAnulacionReglas.TiposSoportados.Select(tc => new PermisoWebAccion(
             VentasAnulacionReglas.ClavePermiso(tc), VentasAnulacionReglas.MenuKey, VentasAnulacionNombre(tc),
-            $"Permite anular comprobantes {tc} en Ventas → Anulación de comprobantes.", false, PermisoWebAlmacen.Tareas))
+            $"Permite anular comprobantes {tc} en Ventas → Anulación de comprobantes.", false, PermisoWebAlmacen.Tareas)),
+        .. ComprasAnulacionReglas.TiposSoportados.Select(tc => new PermisoWebAccion(
+            ComprasAnulacionReglas.ClavePermiso(tc), ComprasAnulacionReglas.MenuKey, ComprasAnulacionNombre(tc),
+            $"Permite anular comprobantes {tc} en Compras → Anulación de comprobantes.", false, PermisoWebAlmacen.Tareas))
     ];
+
+    private static string ComprasAnulacionNombre(string tc) => tc switch
+    {
+        "FCC" => "FCC · Anular facturas de compra",
+        "NCC" => "NCC · Anular notas de crédito",
+        "NDC" => "NDC · Anular notas de débito",
+        "RMC" => "RMC · Anular remitos de compra",
+        "RC" => "RC · Anular recibos de proveedores",
+        "PG" => "PG · Anular pagos",
+        _ => $"{tc} · Anular"
+    };
 
     private static string VentasAnulacionNombre(string tc) => tc switch
     {

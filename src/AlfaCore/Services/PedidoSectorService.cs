@@ -222,7 +222,7 @@ public sealed class PedidoSectorService(
                 Internos = internos.Where(x => x.IdCpte == p.Id).Select(x => { x.Turno = PedidoSectorCalculo.Turno(p.FechaEntrega, corte); return x; }).ToList()
             });
         }
-        return lista.OrderBy(x => x.FechaEntrega).ThenBy(x => x.IdComprobante).ToList();
+        return PedidoSectorCalculo.OrdenarPedidos(lista).ToList();
     }
 
     private static async Task<Dictionary<(int, string), PedidoSectorCierre>> LeerCierresAsync(SqlConnection cn, int[] ids, CancellationToken ct)

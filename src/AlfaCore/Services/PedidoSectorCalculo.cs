@@ -54,4 +54,12 @@ public static class PedidoSectorCalculo
         int Posicion(string s) { var i = ordenSectores.ToList().FindIndex(x => string.Equals(x, s, StringComparison.CurrentCultureIgnoreCase)); return i < 0 ? int.MaxValue : i; }
         return partes.Values.OrderBy(p => Posicion(p.Sector)).ThenBy(p => p.Sector, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    /// <summary>Ordena las comandas por el primer sector de preparación y, dentro de él, por hora de retiro.</summary>
+    public static IEnumerable<PedidoSectorPedido> OrdenarPedidos(IEnumerable<PedidoSectorPedido> pedidos)
+        => pedidos
+            .OrderBy(p => p.Partes.FirstOrDefault()?.Sector ?? string.Empty, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(p => p.FechaEntrega ?? DateTime.MaxValue)
+            .ThenBy(p => p.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(p => p.Id);
 }

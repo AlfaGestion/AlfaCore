@@ -1284,6 +1284,22 @@ Criterio aplicado:
 - Datos que usa: `V_MA_ARTICULOS`, `VT_CLIENTES`, `VT_PROVEEDORES`, `TA_USUARIOS` (IdVendedor, AdminCentral), `TA_CONFIGURACION` (`CONSULTA-<TIPO>-COLUMNAS`, `TopConsArt`, `UsaConsultaLIKE`).
 - Observaciones: el armado del SQL (`VentanaConsultaSql`) es sin base de datos y usa lista blanca de columnas; probado en `VentanaConsultaSqlTests`. `VendedorDelUsuarioAsync` también lo usa la búsqueda rápida de clientes de la carga de comprobantes. No es el Diseñador de Consultas (`ConsultasService`). Ver `docs/modulos/ventana-consulta.md`.
 
+### ErrorTriggerLegacy
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ErrorTriggerLegacy.cs`
+- Propósito: sacar de una `SqlException` el mensaje de un trigger del Alfa Gestión (RAISERROR 50000: cierre de compras/ventas/caja, rango operativo, ejercicio cerrado, BLOQUEA_ELIMINACION) sin el error 3609 que agrega SQL Server cuando el trigger hace ROLLBACK.
+- Datos que usa: ninguno.
+- Observaciones: lo usan `VentasAnulacionService` y `ComprasAnulacionService`. Los triggers son `FMT_NODEL` y `MV_Asientos_ValidaFechas` de `MV_ASIENTOS`.
+
+### ComprasAnulacionService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ComprasAnulacionService.cs`, `src/AlfaCore/Models/ComprasAnulacionReglas.cs`, `src/AlfaCore/Components/Pages/ComprasAnulacion.razor`
+- Propósito: Compras → Anulación de comprobantes (FCC, NCC, NDC, RMC, RC, PG), port de la rama de Compras de FrmAnulCpteVta.frm (V_MV_ANULACIONES) del Alfa Gestión: revisión previa con las validaciones del legacy y anulación en una sola transacción. Borra el comprobante como el legacy (los pagos quedan marcados como anulados) y antes guarda una copia en JSON de lo que borra.
+- Datos que usa: `C_MV_CPTE`, `C_MV_CPTEINSUMOS`, `C_MV_CPTETAREAS`, `C_MV_CPTE_OBSERV`, `C_MV_CPTE_PERCEPCIONES`, `V_MV_CPTE` (pagos), `MV_ASIENTOS`, `MV_APLICACION`, `TC_PRINT`, `V_MV_STOCK`, `VT_CUENTAS_CONC`, `VT_PROVEEDORES`, `V_MV_CpteAcciones`, `ALFACORE_COMPRA_ANULACION_COPIA` y, si existe, `MV_VIAJES`.
+- Observaciones: permisos `D50-ANULACION` (pantalla) y `D50-ANULACION-<TC>` por tipo (update `2026-12-22-003`). Reglas y textos probados en `ComprasAnulacionReglasTests`. Ver `docs/modulos/compras-anulacion.md`.
+
 ### VentasAnulacionService
 
 - Tipo: Service

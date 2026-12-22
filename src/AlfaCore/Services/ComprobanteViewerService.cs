@@ -59,6 +59,10 @@ public sealed class ComprobanteViewerService(
                 ? await GetComprasAsync(cn, tcNorm, idNorm, tipoFormato, token, cuenta)
                 : await GetVentasAsync(cn, tcNorm, idNorm, idComplemento, tipoFormato, token);
 
+            // Los pagos a proveedores (PG, OPG, PGFP) son de Compras pero su cabecera vive en V_MV_Cpte, no en C_MV_Cpte.
+            if (dto is null && sistema == "COMPRAS" && TcReciboPagos.Contains(tcNorm))
+                dto = await GetVentasAsync(cn, tcNorm, idNorm, idComplemento, tipoFormato, token);
+
             // Respaldo: TC sin SISTEMA cargado o mal clasificado que igual tiene asiento.
             return dto ?? (string.IsNullOrEmpty(sistema) ? await GetContableAsync(tcNorm, idNorm, token) : null);
         }, "No se pudo cargar el comprobante solicitado.", new { tc, idComprobante, idComplemento, cuenta }, ct);

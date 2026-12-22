@@ -657,10 +657,10 @@ public sealed class VentasAnulacionService(ISessionService sessions, IAppUserSes
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (ReglaException) { throw; }
         catch (AppUserFacingException) { throw; }
-        catch (SqlException ex) when (ex.Number == 50000)
+        catch (SqlException ex) when (ErrorTriggerLegacy.Mensaje(ex) is not null)
         {
             // Triggers del Alfa Gestión (fechas cerradas, bloqueos): el mensaje se muestra tal cual.
-            throw new ReglaException(ex.Message);
+            throw new ReglaException(ErrorTriggerLegacy.Mensaje(ex)!);
         }
         catch (Exception ex)
         {
