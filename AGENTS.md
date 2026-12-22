@@ -1,5 +1,35 @@
 # AGENTS.md
 
+## PARTE DE HORAS OBLIGATORIO (igual que en NMC_CONT_DEV y Soporte)
+
+Todo programador que trabaje en este repositorio con la IA (Claude o Codex) tiene que identificarse
+y decir para quien trabaja, para que se registren las horas.
+
+1. En CADA sesion nueva (tambien despues de /clear), ANTES de cualquier otra cosa, preguntar en una
+   sola pregunta corta: nombre del tecnico (Favio, Marcos, Franco, Alberto, ...) y para que cliente
+   trabaja (y numero de ticket si hay; trabajo propio de Alfa = cliente INTERNO). Si el pedido ya trae
+   esos datos, confirmarlos. No hacer cambios hasta tener el registro.
+2. Cliente por nombre -> buscar el codigo con:
+   `python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/tickets.py clientes "<nombre>"`
+3. Registrarlo:
+   - Claude Code: el hook de `.claude/settings.json` (`.claude/hooks/partes_hook.py`) da el id de
+     sesion y el comando exacto:
+     `python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py iniciar --sesion <id> --tecnico <nombre> --cliente <codigo|INTERNO> [--ticket <numero>]`
+   - Codex (no tiene hooks):
+     `python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py iniciar --origen codex --tecnico <nombre> --cliente <codigo|INTERNO> [--ticket <numero>]`
+     y usar el id `codex-...` que informa como `--sesion` en los comandos siguientes.
+4. Si se pasa a trabajar para otro cliente:
+   `python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py cliente --sesion <id> --cliente <codigo> [--ticket <numero>]`
+5. Al terminar el trabajo de cada cliente (y siempre antes de dar la tarea por terminada):
+   `python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py descripcion --sesion <id> "<que se hizo, 1 o 2 lineas, sin claves>"`
+
+El tiempo lo mide la herramienta sola (no calcularlo ni inventarlo). El parte queda en BORRADOR en
+AlfaCore. Si en el equipo no esta `partes.py` (se busca en la variable `ALFAPARTES_PY` o en la ruta de
+arriba), igual se pregunta tecnico y cliente y se avisa que el parte no se registro. No editar
+`partes.py`, `.claude/settings.json`, `.claude/hooks/` ni `%USERPROFILE%\.alfapartes`.
+
+---
+
 Este proyecto utiliza reglas obligatorias definidas en:
 
 ## Lectura obligatoria (siempre)

@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py *)",
+      "PowerShell(python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py *)",
+      "Bash(python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/tickets.py clientes *)",
+      "PowerShell(python C:/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/tickets.py clientes *)"
+    ],
+    "deny": [
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(//c/NETSISTEMAS/SISTEMAS/NwSistemas/NMC_CONT_DEV/Soporte/herramientas/partes.py)",
+      "Edit(~/.alfapartes/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/partes_hook.py\" inicio", "timeout": 60 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/partes_hook.py\" prompt", "timeout": 15 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/partes_hook.py\" turno", "timeout": 30 } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/partes_hook.py\" fin", "timeout": 30 } ] }
+    ]
+  }
+}

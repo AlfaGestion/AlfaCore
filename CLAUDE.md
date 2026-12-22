@@ -14,6 +14,8 @@
 
 ## Cómo trabajar (obligatorio)
 
+- **Parte de horas:** en cada sesión nueva (también después de /clear), antes de cualquier otra cosa, preguntar nombre del técnico y para qué cliente trabaja (ticket si hay; trabajo propio = INTERNO) y registrarlo con el comando `partes.py iniciar` que da el hook. Al terminar: `partes.py descripcion`. Detalle en la sección PARTE DE HORAS de AGENTS.md.
+
 - Todo lo configurable va en `TA_CONFIGURACION` (clave descriptiva, GRUPO organizativo, valor >150 caracteres a `ValorAux`). Nada hardcodeado. **Nunca** vaciar ni borrar masivamente esa tabla.
 - Rutinas utilitarias reutilizables y centralizadas; no duplicar lógica. Revisar `docs/CATALOGO_RUTINAS.md` antes de crear una.
 - Explicar como consultor, paso a paso, con una recomendación jerarquizada (no listas de opciones sin criterio).
