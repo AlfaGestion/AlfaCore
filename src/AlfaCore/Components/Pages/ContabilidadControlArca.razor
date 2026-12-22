@@ -98,9 +98,13 @@
     @if (_r is { } r)
     {
         @if (r.Aviso is { } aviso) { <AlfaNotification Message="@AppUiMessage.Warning("CUIT del archivo", aviso)" /> }
+        @if (r.HastaArca < r.Hasta && r.SinControlar > 0)
+        {
+            <AlfaNotification Message="@AppUiMessage.Info("Período sin controlar", $"El archivo de ARCA llega hasta el {r.HastaArca:dd/MM/yyyy}. Los {r.SinControlar:N0} comprobantes del sistema posteriores no se marcan como «no está en ARCA»: ARCA todavía no los informa. Descargá de nuevo más adelante para controlarlos.")" />
+        }
         <div class="kpi-grid ca-kpis">
             <KpiCard Titulo="@(r.Recibidos ? "Recibidos (compras)" : "Emitidos (ventas)")" Valor="@($"{r.ComprobantesArca:N0} en ARCA")" Icono="@Icono("bi-cloud-check")"
-                     Descripcion="@($"CUIT {r.CuitArchivo} · {r.Desde:dd/MM/yyyy} al {r.Hasta:dd/MM/yyyy} · {r.ComprobantesSistema:N0} en el sistema")" />
+                     Descripcion="@($"CUIT {r.CuitArchivo} · {r.Desde:dd/MM/yyyy} al {r.HastaArca:dd/MM/yyyy} · {r.ComprobantesSistema:N0} en el sistema")" />
             <KpiCard Titulo="Coinciden" Valor="@r.Cantidad(ControlArcaEstado.Coincide).ToString("N0")" Icono="@Icono("bi-check2-circle")"
                      Descripcion="@($"ARCA {Moneda(r.TotalArca)} · sistema {Moneda(r.TotalSistema)}")" />
             <KpiCard Titulo="Faltan en el sistema" Valor="@r.Cantidad(ControlArcaEstado.FaltaEnSistema).ToString("N0")" Icono="@Icono("bi-exclamation-triangle")"

@@ -81,6 +81,33 @@ public sealed class ControlArcaTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void LoPosteriorAlUltimoDiaDeArcaNoSeInformaComoFaltaEnArca()
+    {
+        // Mes en curso: el archivo llega hasta el 05/10 (día de la descarga) pero el período es el mes entero.
+        const string csv = """
+            Mis Comprobantes Emitidos - CUIT 27228073259
+            Fecha;Tipo;Punto de Venta;Número Desde;Número Hasta;Cód. Autorización;Tipo Doc. Receptor;Nro. Doc. Receptor;Denominación Receptor;Tipo Cambio;Moneda;Neto Gravado Total;Neto No Gravado;Op. Exentas;Otros Tributos;Total IVA;Imp. Total
+            02/10/2026;11 - Factura C;10;100;100;111;CUIT;30111111111;CLIENTE UNO;1;$;0;0;0;0;0;1000
+            05/10/2026;11 - Factura C;10;101;101;112;CUIT;30222222222;CLIENTE DOS;1;$;0;0;0;0;0;2000
+            """;
+        var arca = ControlArcaService.Leer(Encoding.UTF8.GetBytes(csv), "emitidos.csv");
+        var sistema = new List<ControlArcaService.ComprobanteSistema>
+        {
+            new("FC", "C", 10, 100, new(2026, 10, 2), 1000, "30111111111", "CLIENTE UNO", "FC 0010-00000100 C"),
+            new("FC", "C", 10, 101, new(2026, 10, 5), 2000, "30222222222", "CLIENTE DOS", "FC 0010-00000101 C"),
+            new("FC", "C", 10, 99, new(2026, 10, 3), 700, "30999999999", "SIN CAE", "FC 0010-00000099 C"),         // dentro de lo que cubre ARCA
+            new("FC", "C", 10, 102, new(2026, 10, 6), 3000, "30333333333", "POSTERIOR", "FC 0010-00000102 C"),     // ARCA todavía no lo informa
+            new("NC", "C", 10, 5, new(2026, 10, 22), 300, "30333333333", "POSTERIOR", "NC 0010-00000005 C")
+        };
+        var r = ControlArcaService.Comparar(arca, sistema, new(2026, 10, 1), new(2026, 10, 31));
+        Assert.Equal(ControlArcaEstado.FaltaEnArca, r.Filas.Single(f => f.Numero == 99).Estado);
+        Assert.DoesNotContain(r.Filas, f => f.Numero is 102 or 5);
+        Assert.Equal(new DateTime(2026, 10, 5), r.HastaArca);
+        Assert.Equal(2, r.SinControlar);
+        Assert.Equal(3, r.ComprobantesSistema);
+    }
+
+    [Fact]
     public void LoCargadoEnOtraUnidadNoSeInformaComoFaltante()
     {
         var arca = ControlArcaService.Leer(Encoding.UTF8.GetBytes(Csv), "emitidos.csv");

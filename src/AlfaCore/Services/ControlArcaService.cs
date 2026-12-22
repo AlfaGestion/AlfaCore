@@ -467,8 +467,12 @@ public sealed class ControlArcaService(ISessionService sessions, IAppUserSession
             }
             filas.Add(fila);
         }
-        // Del sistema, dentro del período del archivo y sin pareja en ARCA.
-        foreach (var s in sistema.Where(s => !usados.Contains(s) && s.Fecha >= desde && s.Fecha <= hasta && (s.Clase is "FC" or "NC" or "ND")))
+        // ARCA solo informa lo emitido hasta el día de la descarga (y con demora): lo del sistema posterior al último
+        // comprobante del archivo no se puede controlar todavía y no se informa como «no está en ARCA».
+        var hastaArca = arca.Comprobantes.Count > 0 ? arca.Comprobantes.Max(c => c.Fecha).Date : hasta;
+        var corte = hastaArca < hasta ? hastaArca : hasta;
+        // Del sistema, dentro del período que cubre el archivo y sin pareja en ARCA.
+        foreach (var s in sistema.Where(s => !usados.Contains(s) && s.Fecha >= desde && s.Fecha <= corte && (s.Clase is "FC" or "NC" or "ND")))
             filas.Add(new ControlArcaFila
             {
                 Estado = ControlArcaEstado.FaltaEnArca, Clase = s.Clase, Letra = s.Letra, PuntoVenta = s.PuntoVenta, Numero = s.Numero, NumeroHasta = s.Numero,
@@ -477,11 +481,12 @@ public sealed class ControlArcaService(ISessionService sessions, IAppUserSession
             });
         return new ControlArcaResultado
         {
-            Recibidos = arca.Recibidos, Desde = desde, Hasta = hasta,
+            Recibidos = arca.Recibidos, Desde = desde, Hasta = hasta, HastaArca = corte,
+            SinControlar = sistema.Count(s => !usados.Contains(s) && s.Fecha.Date > corte && s.Fecha <= hasta && (s.Clase is "FC" or "NC" or "ND")),
             Filas = filas.OrderBy(f => f.Estado == ControlArcaEstado.Coincide).ThenBy(f => f.Estado).ThenBy(f => f.FechaArca ?? f.FechaSistema).ThenBy(f => f.PuntoVenta).ThenBy(f => f.Numero).ToList(),
-            ComprobantesArca = arca.Comprobantes.Count, ComprobantesSistema = sistema.Count(s => s.Fecha >= desde && s.Fecha <= hasta),
+            ComprobantesArca = arca.Comprobantes.Count, ComprobantesSistema = sistema.Count(s => s.Fecha >= desde && s.Fecha <= corte),
             TotalArca = arca.Comprobantes.Sum(c => c.Clase == "NC" ? -c.TotalPesos : c.TotalPesos),
-            TotalSistema = sistema.Where(s => s.Fecha >= desde && s.Fecha <= hasta).Sum(s => s.Clase == "NC" ? -s.Total : s.Total)
+            TotalSistema = sistema.Where(s => s.Fecha >= desde && s.Fecha <= corte).Sum(s => s.Clase == "NC" ? -s.Total : s.Total)
         };
     }
 

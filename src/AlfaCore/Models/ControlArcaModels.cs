@@ -78,6 +78,10 @@ public sealed class ControlArcaResultado
     public string Emisor { get; set; } = string.Empty;
     public DateTime Desde { get; set; }
     public DateTime Hasta { get; set; }
+    /// <summary>Último día que informa el archivo de ARCA: lo del sistema posterior no se controla.</summary>
+    public DateTime HastaArca { get; set; }
+    /// <summary>Comprobantes del sistema posteriores a <see cref="HastaArca"/> (ARCA todavía no los informa).</summary>
+    public int SinControlar { get; set; }
     public IReadOnlyList<string> Unidades { get; set; } = [];
     /// <summary>Aviso cuando el CUIT del archivo no es el de ninguna unidad de negocio.</summary>
     public string? Aviso { get; set; }
