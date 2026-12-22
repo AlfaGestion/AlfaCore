@@ -16,7 +16,7 @@ public sealed partial class CompraCargaService
         if(d.Proveedor.Length==0)
         {avisos.Add("No se identificó el proveedor: elegilo y volvé a abrir el documento para emparejar los renglones con artículos.");return [];}
         var contexto=await Contexto(c,t);
-        var renglones=await ResolverRenglonesAsync(c,lectura.Items,d.Proveedor,contexto.Unidad,contexto.Depositos.FirstOrDefault()?.Codigo??"",contexto.TasasFiscales.FirstOrDefault(),t);
+        var renglones=await ResolverRenglonesAsync(c,lectura.Items,d.Proveedor,contexto.Unidad,contexto.Depositos.FirstOrDefault()?.Codigo??"",contexto.TasasFiscales.FirstOrDefault(),t,sesiones.GetConnectionString());
         d.Lineas.Clear();
         // Estos avisos hablaban del resumen fiscal que reemplazan los artículos.
         avisos.RemoveAll(a=>a.StartsWith("Se precarga el resumen fiscal",StringComparison.Ordinal)||a.StartsWith("Hay varias alícuotas",StringComparison.Ordinal)||a.StartsWith("La lectura no informa bases fiscales",StringComparison.Ordinal));
