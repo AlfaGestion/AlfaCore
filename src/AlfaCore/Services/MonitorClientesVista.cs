@@ -54,6 +54,31 @@ public static class MonitorClientesVista
             .ToList();
     }
 
+    /// <summary>
+    /// Orden por columna de la vista Backups. <paramref name="columna"/>: "estado" (Crítico, Aviso, Sin datos, OK),
+    /// "diario" (último backup OK) o "nube" (última subida OK). Las fechas vacías van siempre al final.
+    /// Empates: el orden original (peor estado, prioridad, razón social).
+    /// </summary>
+    public static IReadOnlyList<MonitorBackupBaseDto> OrdenarBackups(IReadOnlyList<MonitorBackupBaseDto> lista, string? columna, bool descendente)
+    {
+        ArgumentNullException.ThrowIfNull(lista);
+        return columna switch
+        {
+            "estado" => descendente
+                ? lista.OrderByDescending(x => x.Estado).ToList()
+                : lista.OrderBy(x => x.Estado).ToList(),
+            "diario" => PorFecha(lista, x => x.Base.UltimoBackupOk, descendente),
+            "nube" => PorFecha(lista, x => x.Base.UltimoBackupNubeOk, descendente),
+            _ => lista
+        };
+    }
+
+    private static List<MonitorBackupBaseDto> PorFecha(IReadOnlyList<MonitorBackupBaseDto> lista, Func<MonitorBackupBaseDto, DateTime?> fecha, bool descendente)
+    {
+        var conFecha = lista.OrderBy(x => fecha(x) is null);
+        return (descendente ? conFecha.ThenByDescending(fecha) : conFecha.ThenBy(fecha)).ToList();
+    }
+
     public static bool EsBackup(string? tipoCodigo)
         => string.Equals(tipoCodigo, TipoBackup, StringComparison.OrdinalIgnoreCase)
             || string.Equals(tipoCodigo, TipoBackupNube, StringComparison.OrdinalIgnoreCase);

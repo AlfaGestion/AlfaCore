@@ -120,25 +120,31 @@
                             <table class="mon__table mon__table--backups">
                                 <thead>
                                     <tr>
-                                        <th>Estado</th>
+                                        <th aria-sort="@AriaOrdenBk("estado")">@BotonOrdenBk("estado", "Estado")</th>
                                         <th>Cliente</th>
                                         <th>Base</th>
-                                        <th>Backup diario</th>
-                                        <th>En la nube</th>
+                                        <th aria-sort="@AriaOrdenBk("diario")">@BotonOrdenBk("diario", "Backup diario")</th>
+                                        <th aria-sort="@AriaOrdenBk("nube")">@BotonOrdenBk("nube", "En la nube")</th>
                                         <th>Detalle</th>
                                         <th><span class="visually-hidden">Seguimiento</span></th>
                                     </tr>
                                 </thead>
-                                @foreach (var grupo in new[] { (Titulo: "Con problemas", Lista: conProblemas), (Titulo: "OK", Lista: okBackups) })
+                                @* Sin orden: grupos "Con problemas" y "OK". Con orden por columna: una sola lista ordenada. *@
+                                @foreach (var grupo in _ordenBk is null
+                                    ? new[] { (Titulo: "Con problemas", Lista: (IReadOnlyList<MonitorBackupBaseDto>)conProblemas), (Titulo: "OK", Lista: (IReadOnlyList<MonitorBackupBaseDto>)okBackups) }
+                                    : new[] { (Titulo: string.Empty, Lista: MonitorClientesVista.OrdenarBackups(backups, _ordenBk, _ordenBkDesc)) })
                                 {
                                     if (grupo.Lista.Count == 0)
                                     {
                                         continue;
                                     }
                                     <tbody>
-                                        <tr class="mon__grupo">
-                                            <th colspan="7" scope="colgroup">@grupo.Titulo (@grupo.Lista.Count)</th>
-                                        </tr>
+                                        @if (!string.IsNullOrEmpty(grupo.Titulo))
+                                        {
+                                            <tr class="mon__grupo">
+                                                <th colspan="7" scope="colgroup">@grupo.Titulo (@grupo.Lista.Count)</th>
+                                            </tr>
+                                        }
                                         @foreach (var x in grupo.Lista)
                                         {
                                             var b = x.Base;
@@ -958,6 +964,36 @@
     // No usa los filtros de Estado ni de Control (se ocultan); sí Prioridad y Buscar.
     private IReadOnlyList<MonitorBackupBaseDto> BackupsFiltrados
         => MonitorClientesVista.Backups(FilasSinFiltroEstado(conControl: false));
+
+    // Orden por columna en la vista Backups (2026-12-22, pedido de soporte): cada clic alterna
+    // ascendente → descendente → sin orden. Estado ascendente = Crítico, Aviso, Sin datos, OK.
+    private string? _ordenBk;
+    private bool _ordenBkDesc;
+
+    private void AlternarOrdenBk(string columna)
+    {
+        if (_ordenBk != columna)
+        {
+            _ordenBk = columna;
+            _ordenBkDesc = false;
+        }
+        else if (!_ordenBkDesc)
+            _ordenBkDesc = true;
+        else
+            _ordenBk = null;
+    }
+
+    private string AriaOrdenBk(string columna)
+        => _ordenBk != columna ? "none" : _ordenBkDesc ? "descending" : "ascending";
+
+    private RenderFragment BotonOrdenBk(string columna, string titulo) => __builder =>
+    {
+        var activa = _ordenBk == columna;
+        var siguiente = !activa ? "ascendente" : !_ordenBkDesc ? "descendente" : "sin orden";
+        <button type="button" class="mon__sort @(activa ? "is-active" : null)" title="@($"Ordenar por {titulo.ToLowerInvariant()}: {siguiente}")" @onclick="() => AlternarOrdenBk(columna)">
+            @titulo <span aria-hidden="true">@(!activa ? "↕" : _ordenBkDesc ? "↓" : "↑")</span>
+        </button>
+    };
 
     private static string DesgloseBackups(IReadOnlyList<MonitorBackupBaseDto> conProblemas)
     {

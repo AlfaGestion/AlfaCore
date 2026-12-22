@@ -125,3 +125,40 @@ public class MonitorClientesVistaBackupsTests
         Assert.Equal(MonitorEstado.Ok, lista[2].Estado);
     }
 }
+
+public class MonitorClientesVistaOrdenBackupsTests
+{
+    private static MonitorBackupBaseDto B(int id, MonitorEstado estado, DateTime? diario, DateTime? nube = null)
+        => new() { Base = new MonitorBaseResumenDto { IdOrigen = id, UltimoBackupOk = diario, UltimoBackupNubeOk = nube }, Estado = estado };
+
+    private static readonly DateTime D = new(2026, 12, 22);
+
+    private static readonly IReadOnlyList<MonitorBackupBaseDto> Lista =
+    [
+        B(1, MonitorEstado.SinDatos, D.AddDays(-3), D.AddDays(-1)),
+        B(2, MonitorEstado.Ok, D, null),
+        B(3, MonitorEstado.Critico, null, D.AddDays(-5)),
+        B(4, MonitorEstado.Aviso, D.AddDays(-1), D),
+    ];
+
+    private static int[] Ids(IReadOnlyList<MonitorBackupBaseDto> l) => l.Select(x => x.Base.IdOrigen).ToArray();
+
+    [Fact]
+    public void Estado_ascendente_es_del_peor_al_mejor_y_descendente_al_reves()
+    {
+        Assert.Equal(new[] { 3, 4, 1, 2 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, "estado", false)));
+        Assert.Equal(new[] { 2, 1, 4, 3 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, "estado", true)));
+    }
+
+    [Fact]
+    public void Fechas_ordenan_y_las_vacias_van_al_final()
+    {
+        Assert.Equal(new[] { 1, 4, 2, 3 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, "diario", false)));
+        Assert.Equal(new[] { 2, 4, 1, 3 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, "diario", true)));
+        Assert.Equal(new[] { 4, 1, 3, 2 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, "nube", true)));
+    }
+
+    [Fact]
+    public void Sin_columna_deja_el_orden_original()
+        => Assert.Equal(new[] { 1, 2, 3, 4 }, Ids(MonitorClientesVista.OrdenarBackups(Lista, null, false)));
+}

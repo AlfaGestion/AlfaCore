@@ -46,6 +46,10 @@ datos). Primero el grupo **Con problemas** y abajo **OK**. El estado de la base 
 detalle y el menú de seguimiento son los de ese control. En esta vista se ocultan los filtros Estado y Control;
 Prioridad y Buscar siguen. Regla en `MonitorClientesVista.Backups`.
 
+Orden por columna (22/12/2026): **Estado**, **Backup diario** y **En la nube** se ordenan con un clic
+(ascendente → descendente → sin orden). Estado ascendente = Crítico, Aviso, Sin datos, OK; las fechas vacías
+van siempre al final. Con un orden activo la lista es una sola (sin los grupos). `MonitorClientesVista.OrdenarBackups`.
+
 **Sin datos** = el Timer del cliente no reporta, así que no se sabe si el backup diario se hizo: a revisar.
 Desde el 22/12/2026 `BACKUP_NUBE` y `DISCO` **no** pasan a Sin datos cuando el Timer no reporta: los informa
 EM_Backup directo a `ALFA_CENTRAL.ALFACORE_BACKUPS_CONTROL`, así que se evalúan igual con su propio dato
