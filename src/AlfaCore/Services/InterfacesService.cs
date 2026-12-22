@@ -2949,6 +2949,23 @@ public sealed partial class InterfacesService(
         _ = NormalizeCompraIaSettings(await interfacesConfigService.GetCompraIaSettingsAsync(ct));
     }
 
+    /// <summary>Deja guardado el emparejamiento con el maestro para que abrir el documento desde Compras sea inmediato. No espera ni propaga errores.</summary>
+    private void PrecalentarEmparejamiento(InterfacesCompraIaResultadoDto lectura, string cadenaConexion)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await CompraCargaService.PrecalentarCandidatosAsync(cadenaConexion, lectura, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                try { await _appEvents.LogErrorAsync("Interfaces", "PrecalentarEmparejamiento", ex, "No se pudo adelantar el emparejamiento de artículos."); }
+                catch { }
+            }
+        });
+    }
+
     private static List<InterfacesAdjuntoDto> GetEligibleCompraAttachments(InterfacesDetalleDto detail)
     {
         if (!string.Equals(detail.TipoDocumentoCodigo, "COMPROBANTE_COMPRA", StringComparison.OrdinalIgnoreCase))
@@ -3033,6 +3050,9 @@ public sealed partial class InterfacesService(
             var saved = queueId.HasValue
                 ? await GetCompraDetectionByQueueIdInternalAsync(cn, queueId.Value, ct)
                 : await GetCompraDetectionInternalAsync(cn, idComprobanteRecibido, ct);
+
+            if (saved is { Items.Count: > 0 } && saved.Estado is "PROCESADO" or "SIN_PROVEEDOR")
+                PrecalentarEmparejamiento(saved, ConnectionString);
 
             return saved ?? throw new InvalidOperationException("No se pudo recuperar la detección guardada.");
         }

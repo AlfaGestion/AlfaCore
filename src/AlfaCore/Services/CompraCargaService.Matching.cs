@@ -14,9 +14,22 @@ public sealed partial class CompraCargaService
     private const int PuntajeCodigo=100,PuntajeCodigoEnDescripcion=70,PuntajeDescripcionMaximo=80,PuntajeCostoMaximo=20,PuntajeDescripcionMinimo=35,MaximoCandidatos=20;
 
     private const int ConexionesParalelasMatching=6;
-    private static readonly TimeSpan VigenciaCacheCandidatos=TimeSpan.FromMinutes(15);
+    internal const string ClaveVigenciaCache="COMPRAS-IA-CACHE-CANDIDATOS-MIN";
+    private const int VigenciaCacheMinutosPorDefecto=240;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,(DateTime Hasta,List<FilaCandidato> Filas)> CacheCandidatos=new();
-    /// <summary>Tras un alta de artículo los candidatos guardados quedan viejos: se descartan.</summary>
+    /// <summary>
+    /// Deja hecho el emparejamiento de los renglones recién leídos: corre las búsquedas contra el maestro y las guarda, así «Desde Recepción»
+    /// abre al instante. No bloquea al que lee (se lanza aparte) y un fallo acá no afecta a la lectura: al abrir se hace igual.
+    /// </summary>
+    internal static async Task PrecalentarCandidatosAsync(string cadenaConexion,InterfacesCompraIaResultadoDto lectura,CancellationToken ct)
+    {
+        var proveedor=(lectura.CuentaContable??"").Trim();
+        if(string.IsNullOrWhiteSpace(cadenaConexion)||proveedor.Length==0||lectura.Items.Count==0)return;
+        await using var cn=new SqlConnection(cadenaConexion);await cn.OpenAsync(ct);
+        await ResolverRenglonesAsync(cn,lectura.Items,proveedor,"","",0m,ct,cadenaConexion);
+    }
+
+    /// <summary>Tras un alta o cambio de artículo los candidatos guardados quedan viejos: se descartan.</summary>
     internal static void InvalidarCacheCandidatos()=>CacheCandidatos.Clear();
 
     private sealed class FilaCandidato
@@ -120,11 +133,12 @@ public sealed partial class CompraCargaService
     internal static async Task<List<CompraRenglonResuelto>> ResolverRenglonesAsync(SqlConnection c,IReadOnlyList<InterfacesCompraIaDetalleItemDto> items,string proveedor,string unidad,string deposito,decimal tasaPorDefecto,CancellationToken t,string? cadenaConexion=null)
     {
         proveedor=(proveedor??"").Trim();
-        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto,ClaveProveedorInter],t);
+        var config=await ConfiguracionAsync(c,[ClaveVigenciaCache,"SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto,ClaveProveedorInter],t);
         var interdeposito=proveedor.Length>0&&string.Equals(config.GetValueOrDefault(ClaveProveedorInter)?.Trim(),proveedor,StringComparison.OrdinalIgnoreCase);
         var minimo=int.TryParse(config.GetValueOrDefault("SCOREBUSQUEDAARTICULO"),out var m)&&m>0?m:PuntajeMinimoPorDefecto;
         var desvioCosto=NumeroIa(config.GetValueOrDefault(ClaveDesvioCosto)) is {} dc&&dc>1?dc:DesvioCostoPorDefecto;
         var unidadBulto=config.GetValueOrDefault(ClaveUnidadBulto) is {Length:>0} ub?ub:"BL";
+        var vigenciaCache=TimeSpan.FromMinutes(int.TryParse(config.GetValueOrDefault(ClaveVigenciaCache),out var vc)&&vc>0?vc:VigenciaCacheMinutosPorDefecto);
         var proveedores=new List<string>();
         if(proveedor.Length>0)proveedores.Add(proveedor);
         proveedores.AddRange(ProveedoresAsociados(config.GetValueOrDefault("PROVEEDORESASOCIADOS_"+proveedor)));
@@ -169,8 +183,8 @@ public sealed partial class CompraCargaService
                 filas=(await cn.QueryAsync<FilaCandidato>(Cmd(sql,p,t))).AsList();
                 if(filas.Count>0)break;
             }
-            if(CacheCandidatos.Count>5000)CacheCandidatos.Clear();
-            CacheCandidatos[clave]=(DateTime.UtcNow+VigenciaCacheCandidatos,filas);
+            if(CacheCandidatos.Count>20000)CacheCandidatos.Clear();
+            CacheCandidatos[clave]=(DateTime.UtcNow+vigenciaCache,filas);
             buscados[i]=filas;
         }
         var paralelo=string.IsNullOrWhiteSpace(cadenaConexion)?1:Math.Min(ConexionesParalelasMatching,porBuscar.Count);
