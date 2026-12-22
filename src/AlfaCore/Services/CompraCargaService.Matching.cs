@@ -13,6 +13,25 @@ public sealed partial class CompraCargaService
     internal const int PuntajeMinimoPorDefecto=60;
     private const int PuntajeCodigo=100,PuntajeCodigoEnDescripcion=70,PuntajeDescripcionMaximo=80,PuntajeCostoMaximo=20,PuntajeDescripcionMinimo=35,MaximoCandidatos=20;
 
+    private const int ConexionesParalelasMatching=6;
+    internal const string ClaveVigenciaCache="COMPRAS-IA-CACHE-CANDIDATOS-MIN";
+    private const int VigenciaCacheMinutosPorDefecto=240;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,(DateTime Hasta,List<FilaCandidato> Filas)> CacheCandidatos=new();
+    /// <summary>
+    /// Deja hecho el emparejamiento de los renglones recién leídos: corre las búsquedas contra el maestro y las guarda, así «Desde Recepción»
+    /// abre al instante. No bloquea al que lee (se lanza aparte) y un fallo acá no afecta a la lectura: al abrir se hace igual.
+    /// </summary>
+    internal static async Task PrecalentarCandidatosAsync(string cadenaConexion,InterfacesCompraIaResultadoDto lectura,CancellationToken ct)
+    {
+        var proveedor=(lectura.CuentaContable??"").Trim();
+        if(string.IsNullOrWhiteSpace(cadenaConexion)||proveedor.Length==0||lectura.Items.Count==0)return;
+        await using var cn=new SqlConnection(cadenaConexion);await cn.OpenAsync(ct);
+        await ResolverRenglonesAsync(cn,lectura.Items,proveedor,"","",0m,ct,cadenaConexion);
+    }
+
+    /// <summary>Tras un alta o cambio de artículo los candidatos guardados quedan viejos: se descartan.</summary>
+    internal static void InvalidarCacheCandidatos()=>CacheCandidatos.Clear();
+
     private sealed class FilaCandidato
     {
         public string IdArticulo{get;set;}="";
@@ -111,14 +130,15 @@ public sealed partial class CompraCargaService
     /// (alias del proveedor en una consulta, una por renglón para los candidatos y una sola lectura de todos los artículos), para que
     /// siga siendo ágil aunque el servidor SQL esté lejos.
     /// </summary>
-    internal static async Task<List<CompraRenglonResuelto>> ResolverRenglonesAsync(SqlConnection c,IReadOnlyList<InterfacesCompraIaDetalleItemDto> items,string proveedor,string unidad,string deposito,decimal tasaPorDefecto,CancellationToken t)
+    internal static async Task<List<CompraRenglonResuelto>> ResolverRenglonesAsync(SqlConnection c,IReadOnlyList<InterfacesCompraIaDetalleItemDto> items,string proveedor,string unidad,string deposito,decimal tasaPorDefecto,CancellationToken t,string? cadenaConexion=null)
     {
         proveedor=(proveedor??"").Trim();
-        var config=await ConfiguracionAsync(c,["SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto,ClaveProveedorInter],t);
+        var config=await ConfiguracionAsync(c,[ClaveVigenciaCache,"SCOREBUSQUEDAARTICULO","PROVEEDORESASOCIADOS_"+proveedor,ClaveDesvioCosto,ClaveUnidadBulto,ClaveProveedorInter],t);
         var interdeposito=proveedor.Length>0&&string.Equals(config.GetValueOrDefault(ClaveProveedorInter)?.Trim(),proveedor,StringComparison.OrdinalIgnoreCase);
         var minimo=int.TryParse(config.GetValueOrDefault("SCOREBUSQUEDAARTICULO"),out var m)&&m>0?m:PuntajeMinimoPorDefecto;
         var desvioCosto=NumeroIa(config.GetValueOrDefault(ClaveDesvioCosto)) is {} dc&&dc>1?dc:DesvioCostoPorDefecto;
         var unidadBulto=config.GetValueOrDefault(ClaveUnidadBulto) is {Length:>0} ub?ub:"BL";
+        var vigenciaCache=TimeSpan.FromMinutes(int.TryParse(config.GetValueOrDefault(ClaveVigenciaCache),out var vc)&&vc>0?vc:VigenciaCacheMinutosPorDefecto);
         var proveedores=new List<string>();
         if(proveedor.Length>0)proveedores.Add(proveedor);
         proveedores.AddRange(ProveedoresAsociados(config.GetValueOrDefault("PROVEEDORESASOCIADOS_"+proveedor)));
@@ -129,6 +149,7 @@ public sealed partial class CompraCargaService
             :(await c.QueryAsync<AliasProveedor>(Cmd($"SELECT LTRIM(RTRIM(P.IDARTICULO)) Id,{Normalizado("P.IDARTICULOPROVEEDOR")} Cod FROM dbo.V_MA_PRECIOS P WITH(NOLOCK) WHERE P.TipoLista='C' AND LTRIM(RTRIM(ISNULL(P.CUENTAPROVEEDOR,''))) IN @provs AND LTRIM(RTRIM(ISNULL(P.IDARTICULOPROVEEDOR,'')))<>'';",new{provs},t)))
                 .ToLookup(x=>x.Cod,x=>x.Id,StringComparer.Ordinal);
         var resultado=new List<CompraRenglonResuelto>();var trabajo=new List<(CompraRenglonResuelto R,List<FilaCandidato> Filas)>();
+        var porBuscar=new List<(CompraRenglonResuelto R,IReadOnlyList<string> Palabras,string[] AliasIds)>();
         foreach(var it in items.OrderBy(i=>i.NroRenglon))
         {
             t.ThrowIfCancellationRequested();
@@ -143,16 +164,45 @@ public sealed partial class CompraCargaService
             var palabras=CompraArticuloTexto.Palabras(r.Descripcion);var cod=CompraArticuloTexto.NormalizarCodigo(r.CodigoProveedor);
             if(cod.Length==0&&palabras.Count==0){r.Motivo="El renglón no tiene código ni descripción utilizables.";continue;}
             var aliasIds=cod.Length==0||cod=="*"?[]:alias[cod].Distinct().ToArray();
+            porBuscar.Add((r,palabras,aliasIds));
+        }
+        // Una consulta por renglón (dos si la primera no encuentra nada) sobre todo el maestro: en serie una factura de 350 renglones tardaba minutos.
+        // Se reparten en varias conexiones y el resultado se recuerda unos minutos para que reabrir el mismo documento sea inmediato.
+        var origenCache=c.DataSource+"|"+c.Database;
+        var buscados=new List<FilaCandidato>[porBuscar.Count];
+        async Task BuscarAsync(int i,SqlConnection cn)
+        {
+            var (r,palabras,aliasIds)=porBuscar[i];
+            var clave=string.Join("\u0001",origenCache,string.Join(",",provs),r.CodigoProveedor,r.Descripcion,r.CostoLeido.ToString(CultureInfo.InvariantCulture),interdeposito,string.Join(",",aliasIds));
+            if(CacheCandidatos.TryGetValue(clave,out var guardado)&&guardado.Hasta>DateTime.UtcNow){buscados[i]=guardado.Filas;return;}
             var filas=new List<FilaCandidato>();
             // Primero lo normal; si no aparece ningún candidato, vale cualquiera de las palabras (FiltroLikeDescripcionArticuloAuto del legacy).
             foreach(var amplia in new[]{false,true})
             {
                 var (sql,p)=ConsultaCandidatos(r.CodigoProveedor,palabras,CompraArticuloTexto.PalabraClave(r.Descripcion),provs,r.CostoLeido,amplia,aliasIds,true,interdeposito);
-                filas=(await c.QueryAsync<FilaCandidato>(Cmd(sql,p,t))).AsList();
+                filas=(await cn.QueryAsync<FilaCandidato>(Cmd(sql,p,t))).AsList();
                 if(filas.Count>0)break;
             }
-            if(filas.Count==0){r.Motivo="No hay artículos parecidos en el maestro.";continue;}
-            trabajo.Add((r,filas));
+            if(CacheCandidatos.Count>20000)CacheCandidatos.Clear();
+            CacheCandidatos[clave]=(DateTime.UtcNow+vigenciaCache,filas);
+            buscados[i]=filas;
+        }
+        var paralelo=string.IsNullOrWhiteSpace(cadenaConexion)?1:Math.Min(ConexionesParalelasMatching,porBuscar.Count);
+        if(paralelo<=1)
+            for(var i=0;i<porBuscar.Count;i++){t.ThrowIfCancellationRequested();await BuscarAsync(i,c);}
+        else
+        {
+            var cola=new System.Collections.Concurrent.ConcurrentQueue<int>(Enumerable.Range(0,porBuscar.Count));
+            await Task.WhenAll(Enumerable.Range(0,paralelo).Select(async _=>
+            {
+                await using var cn=new SqlConnection(cadenaConexion);await cn.OpenAsync(t);
+                while(cola.TryDequeue(out var i)){t.ThrowIfCancellationRequested();await BuscarAsync(i,cn);}
+            }));
+        }
+        for(var i=0;i<porBuscar.Count;i++)
+        {
+            if(buscados[i].Count==0){porBuscar[i].R.Motivo="No hay artículos parecidos en el maestro.";continue;}
+            trabajo.Add((porBuscar[i].R,buscados[i]));
         }
         var articulos=new Dictionary<string,CompraArticulo>(StringComparer.OrdinalIgnoreCase);
         foreach(var tanda in trabajo.SelectMany(x=>x.Filas.Select(f=>f.IdArticulo)).Distinct().Chunk(100))

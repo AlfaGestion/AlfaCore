@@ -405,7 +405,13 @@ public sealed partial class ArticulosService(
         => (await GuardarConCascadaAsync(request, ct)).Codigo;
 
     public Task<ArticuloGuardadoResultado> GuardarConCascadaAsync(ArticuloSaveRequest request, CancellationToken ct = default)
-        => ExecuteLoggedAsync("Save", token => GuardarCoreAsync(request, simular: false, token), "No se pudo guardar el artículo.", ct);
+        => ExecuteLoggedAsync("Save", async token =>
+        {
+            var resultado = await GuardarCoreAsync(request, simular: false, token);
+            // Las búsquedas de artículos de Compras guardadas ya no reflejan el maestro.
+            CompraCargaService.InvalidarCacheCandidatos();
+            return resultado;
+        }, "No se pudo guardar el artículo.", ct);
 
     /// <summary>Corre el grabado completo (con la cascada de costos) y lo deshace: muestra qué productos cambiarían.</summary>
     public Task<ArticuloCascadaResultado> PrevisualizarCascadaAsync(ArticuloSaveRequest request, CancellationToken ct = default)

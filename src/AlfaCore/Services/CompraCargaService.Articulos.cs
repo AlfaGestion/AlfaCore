@@ -69,6 +69,14 @@ public sealed partial class CompraCargaService
 
     internal static async Task<List<CompraArticulo>> LeerArticulosAsync(SqlConnection c,string texto,string unidad,string deposito,string[] codigos,CancellationToken ct,SqlTransaction? tx=null,decimal tasaPorDefecto=0,string proveedor="",bool conStock=true,string[]? proveedoresBusqueda=null)
     {
+        // La consulta devuelve como máximo 100 filas: una factura con más artículos perdía los demás y se los informaba como "no disponibles".
+        if(codigos.Length>100)
+        {
+            var todos=new List<CompraArticulo>();
+            foreach(var tanda in codigos.Distinct().Chunk(100))
+                todos.AddRange(await LeerArticulosAsync(c,texto,unidad,deposito,tanda,ct,tx,tasaPorDefecto,proveedor,conStock,proveedoresBusqueda));
+            return todos;
+        }
         // Búsqueda por texto (F5): también por el código que les dan el proveedor y sus asociados, en la ficha o en su lista de compra,
         // y primero los artículos de esos proveedores (FrmBuscarArticuloCompra del legacy).
         var provs=proveedoresBusqueda is {Length:>0}?proveedoresBusqueda:SinProveedores;

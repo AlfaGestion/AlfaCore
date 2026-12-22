@@ -314,7 +314,8 @@ public sealed class InterfacesConfigService(
                 WorkDir = !string.IsNullOrWhiteSpace(servidor.ComprasWorkDir)?servidor.ComprasWorkDir:ReadValue(values, "INTERFACESIACOMPRASWORKDIR", defaultWorkDir).Trim(),
                 WorkerHabilitado = !string.Equals(ReadValue(values, "INTERFACESIACOMPRASWORKERHABILITADO", "SI"), "NO", StringComparison.OrdinalIgnoreCase),
                 WorkerMaxParalelo = ParsePositiveInt(ReadValue(values, "INTERFACESIACOMPRASWORKERMAXPARALELO", "1"), 1),
-                WorkerIntervaloSegundos = ParsePositiveInt(ReadValue(values, "INTERFACESIACOMPRASWORKERINTERVALOSEGUNDOS", "10"), 10)
+                WorkerIntervaloSegundos = ParsePositiveInt(ReadValue(values, "INTERFACESIACOMPRASWORKERINTERVALOSEGUNDOS", "10"), 10),
+                LectorTimeoutMinutos = ParsePositiveInt(ReadValue(values, "INTERFACESIACOMPRASTIMEOUTMINUTOS", "10"), 10)
             };
         }, "No se pudo cargar la configuración de lectura automática de compras.", ct);
 
@@ -509,7 +510,8 @@ public sealed class InterfacesConfigService(
             WorkDir = workDir,
             WorkerHabilitado = settings.WorkerHabilitado,
             WorkerMaxParalelo = Math.Max(1, settings.WorkerMaxParalelo),
-            WorkerIntervaloSegundos = Math.Max(3, settings.WorkerIntervaloSegundos)
+            WorkerIntervaloSegundos = Math.Max(3, settings.WorkerIntervaloSegundos),
+            LectorTimeoutMinutos = Math.Max(1, settings.LectorTimeoutMinutos)
         };
     }
 

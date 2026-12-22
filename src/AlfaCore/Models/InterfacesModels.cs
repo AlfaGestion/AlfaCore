@@ -89,6 +89,8 @@ public sealed class InterfacesCompraIaSettingsDto
     public bool WorkerHabilitado { get; set; } = true;
     public int WorkerMaxParalelo { get; set; } = 1;
     public int WorkerIntervaloSegundos { get; set; } = 10;
+    /// <summary>Máximo que se espera al lector de facturas por documento (TA_CONFIGURACION: InterfacesIaComprasTimeoutMinutos).</summary>
+    public int LectorTimeoutMinutos { get; set; } = 10;
 }
 
 public sealed class InterfacesCompraIaProbeResultDto

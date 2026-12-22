@@ -82,6 +82,7 @@ public sealed partial class CompraCargaService
             var codigo=await articulos.SaveAsync(solicitud,t);
             var creado=(await LeerArticulosAsync(c,"",contexto.Unidad,contexto.Depositos.FirstOrDefault()?.Codigo??"",[codigo.Trim()],t,null,contexto.TasasFiscales.FirstOrDefault(),conStock:false)).FirstOrDefault()
                 ??throw new InvalidOperationException("El artículo se creó pero no está disponible para la compra. Buscalo en el maestro de artículos.");
+            InvalidarCacheCandidatos();
             return creado;
         },ct);
 
