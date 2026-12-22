@@ -74,4 +74,17 @@ public class PartesHorasInformeTests
         Assert.True(PartesHorasInformeExportador.Excel(vacio).Length > 1000);
         Assert.True(PartesHorasInformeExportador.Pdf(vacio).Length > 500);
     }
+
+    [Fact]
+    public void GeneraConsumoEnExcelYPdf()
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        List<ParteHoraResumenClienteDto> clientes =
+        [
+            new() { ClienteCodigo = "100", ClienteNombre = "Uno", MinutosTrabajados = 205, MinutosFacturables = 169, MinutosIncluidos = 120, ToleranciaMinutos = 10, Tickets = 3 },
+            new() { ClienteCodigo = "200", ClienteNombre = "Dos", MinutosTrabajados = 30, MinutosExcedentes = 30, CostoInterno = 1500.5m }
+        ];
+        Assert.True(PartesHorasInformeExportador.ConsumoExcel(clientes, "Del 01/12/2026 al 22/12/2026").Length > 1000);
+        Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(PartesHorasInformeExportador.ConsumoPdf(clientes, "Del 01/12/2026 al 22/12/2026"), 0, 4));
+    }
 }

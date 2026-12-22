@@ -567,83 +567,6 @@
         </Footer>
     </AlfaDialog>
 
-    @* Informe de horas por cliente o por técnico, en PDF o Excel. *@
-    <AlfaDialog Open="@_showInforme"
-                Title="Informe de horas"
-                Description="Horas por cliente o por técnico, agrupadas por día, semana, mes o año."
-                Size="AlfaDialogSize.Lg"
-                Loading="@_generandoInforme"
-                ErrorMessage="@_informeError"
-                OnClose="() => _showInforme = false">
-        <ChildContent>
-            <div class="partes-dialog__grid">
-                <div class="field">
-                    <label>Informe</label>
-                    <select @bind="_informe.Tipo">
-                        <option value="@ParteHoraInformeTipo.Cliente">Por cliente</option>
-                        <option value="@ParteHoraInformeTipo.Tecnico">Por técnico / usuario</option>
-                    </select>
-                </div>
-                @if (_informe.Tipo == ParteHoraInformeTipo.Cliente)
-                {
-                    <div class="field">
-                        <label>Cliente (código o nombre)</label>
-                        <input type="text" list="informe-clientes" value="@_informe.ClienteCodigo" @oninput="BuscarClientesInformeAsync" placeholder="Escribí para buscar" />
-                        <datalist id="informe-clientes">
-                            @foreach (var c in _informeClientes)
-                            {
-                                <option value="@c.Codigo.Trim()">@c.Titulo</option>
-                            }
-                        </datalist>
-                    </div>
-                }
-                else
-                {
-                    <div class="field">
-                        <label>Técnico / usuario</label>
-                        <select @bind="_informe.IdTecnico">
-                            <option value="">Elegir...</option>
-                            @foreach (var t in _lookups.Tecnicos)
-                            {
-                                <option value="@t.Codigo">@t.Titulo</option>
-                            }
-                        </select>
-                    </div>
-                }
-                <div class="field">
-                    <label>Desde</label>
-                    <InputDate @bind-Value="_informe.Desde" />
-                </div>
-                <div class="field">
-                    <label>Hasta</label>
-                    <InputDate @bind-Value="_informe.Hasta" />
-                </div>
-                <div class="field">
-                    <label>Agrupar</label>
-                    <select @bind="_informe.Agrupacion">
-                        <option value="@ParteHoraInformeAgrupacion.Dia">Por día</option>
-                        <option value="@ParteHoraInformeAgrupacion.Semana">Por semana</option>
-                        <option value="@ParteHoraInformeAgrupacion.Mes">Por mes</option>
-                        <option value="@ParteHoraInformeAgrupacion.Anio">Por año</option>
-                    </select>
-                </div>
-                <div class="field">
-                    <label>Partes incluidos</label>
-                    <select @bind="_informe.Estados">
-                        <option value="@ParteHoraInformeEstados.SinRechazados">Todos menos los rechazados</option>
-                        <option value="@ParteHoraInformeEstados.Aprobados">Solo aprobados</option>
-                        <option value="@ParteHoraInformeEstados.Todos">Todos, incluso rechazados</option>
-                    </select>
-                </div>
-            </div>
-        </ChildContent>
-        <Footer>
-            <button type="button" class="btn btn--ghost" @onclick="() => _showInforme = false" disabled="@_generandoInforme">Cerrar</button>
-            <button type="button" class="btn btn--ghost" @onclick="() => GenerarInformeAsync(false)" disabled="@_generandoInforme"><i class="bi bi-file-earmark-excel"></i> Excel</button>
-            <button type="button" class="btn btn--primary" @onclick="() => GenerarInformeAsync(true)" disabled="@_generandoInforme"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
-        </Footer>
-    </AlfaDialog>
-
     <AlfaTabs Items="Solapas" ActiveKey="@_solapa" ActiveKeyChanged="@((string? k) => _solapa = k ?? SolapaPartes)" AriaLabel="Secciones de partes de horas" />
 
     @if (_solapa == SolapaPartes)
@@ -737,7 +660,7 @@
         </div>
     </section>
     }
-    else
+    else if (_solapa == SolapaConsumo)
     {
     <section class="panel-card">
         <div class="panel-card__header">
@@ -811,6 +734,197 @@
             <button type="button" class="btn btn--primary" @onclick="GuardarConfigClienteAsync">Guardar bolsa</button>
         </div>
     </section>
+    }
+    else
+    {
+    <section class="panel-card">
+        <div class="panel-card__header">
+            <div>
+                <h3 class="panel-card__title">Informe de horas</h3>
+                <p class="panel-card__subtitle">Horas por cliente o por técnico, agrupadas por día, semana, mes o año. Excel y PDF están arriba, en los botones de acciones.</p>
+            </div>
+        </div>
+        <div class="partes-dialog__grid">
+            <div class="field">
+                <label>Informe</label>
+                <select @bind="_informe.Tipo">
+                    <option value="@ParteHoraInformeTipo.Cliente">Por cliente</option>
+                    <option value="@ParteHoraInformeTipo.Tecnico">Por técnico / usuario</option>
+                </select>
+            </div>
+            @if (_informe.Tipo == ParteHoraInformeTipo.Cliente)
+            {
+                <div class="field">
+                    <label>Cliente (código o nombre)</label>
+                    <input type="text" list="informe-clientes" value="@_informe.ClienteCodigo" @oninput="BuscarClientesInformeAsync" placeholder="Escribí para buscar" />
+                    <datalist id="informe-clientes">
+                        @foreach (var c in _informeClientes)
+                        {
+                            <option value="@c.Codigo.Trim()">@c.Titulo</option>
+                        }
+                    </datalist>
+                </div>
+            }
+            else
+            {
+                <div class="field">
+                    <label>Técnico / usuario</label>
+                    <select @bind="_informe.IdTecnico">
+                        <option value="">Elegir...</option>
+                        @foreach (var t in _lookups.Tecnicos)
+                        {
+                            <option value="@t.Codigo">@t.Titulo</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="field">
+                <label>Desde</label>
+                <InputDate @bind-Value="_informe.Desde" />
+            </div>
+            <div class="field">
+                <label>Hasta</label>
+                <InputDate @bind-Value="_informe.Hasta" />
+            </div>
+            <div class="field">
+                <label>Agrupar</label>
+                <select @bind="_informe.Agrupacion">
+                    <option value="@ParteHoraInformeAgrupacion.Dia">Por día</option>
+                    <option value="@ParteHoraInformeAgrupacion.Semana">Por semana</option>
+                    <option value="@ParteHoraInformeAgrupacion.Mes">Por mes</option>
+                    <option value="@ParteHoraInformeAgrupacion.Anio">Por año</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Partes incluidos</label>
+                <select @bind="_informe.Estados">
+                    <option value="@ParteHoraInformeEstados.SinRechazados">Todos menos los rechazados</option>
+                    <option value="@ParteHoraInformeEstados.Aprobados">Solo aprobados</option>
+                    <option value="@ParteHoraInformeEstados.Todos">Todos, incluso rechazados</option>
+                </select>
+            </div>
+        </div>
+        <div class="actions">
+            <button type="button" class="btn btn--primary" @onclick="GenerarInformeAsync" disabled="@_generandoInforme">
+                <i class="bi bi-search"></i> @(_generandoInforme ? "Generando..." : "Ver informe")
+            </button>
+        </div>
+    </section>
+
+    @if (_informeError.Length > 0)
+    {
+        <div class="usuarios-empty">@_informeError</div>
+    }
+    else if (_informeResultado is { } inf)
+    {
+        <section class="panel-card">
+            <div class="panel-card__header">
+                <div>
+                    <h3 class="panel-card__title">@inf.Titulo · @inf.Sujeto</h3>
+                    <p class="panel-card__subtitle">@inf.Periodo · @inf.AgrupacionTexto · @inf.EstadosTexto</p>
+                </div>
+            </div>
+            @if (inf.Partes == 0)
+            {
+                <div class="usuarios-empty">No hay partes de horas para ese período y esos filtros.</div>
+            }
+            else
+            {
+                <div class="usuarios-table-wrap">
+                    <table class="data-table usuarios-table">
+                        <thead>
+                            <tr><th>Período</th><th>Partes</th><th>Horas</th><th>Facturables</th><th>Excedente</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var per in inf.Periodos)
+                            {
+                                <tr>
+                                    <td>@per.Etiqueta</td>
+                                    <td>@per.Partes.Count</td>
+                                    <td>@FormatMinutes(per.Minutos)</td>
+                                    <td>@FormatMinutes(per.MinutosFacturables)</td>
+                                    <td>@FormatMinutes(per.MinutosExcedentes)</td>
+                                </tr>
+                            }
+                            <tr>
+                                <td><strong>Total</strong></td>
+                                <td><strong>@inf.Partes</strong></td>
+                                <td><strong>@FormatMinutes(inf.Minutos)</strong></td>
+                                <td><strong>@FormatMinutes(inf.MinutosFacturables)</strong></td>
+                                <td><strong>@FormatMinutes(inf.MinutosExcedentes)</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (inf.Desglose.Count > 1)
+                {
+                    <h4 class="panel-card__title" style="margin-top:16px">@inf.DesgloseTitulo</h4>
+                    <div class="usuarios-table-wrap">
+                        <table class="data-table usuarios-table">
+                            <thead>
+                                <tr><th>@PartesHorasInformeExportador.QuienTitulo(inf)</th><th>Partes</th><th>Horas</th><th>Facturables</th><th>Excedente</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var d in inf.Desglose)
+                                {
+                                    <tr>
+                                        <td>@d.Etiqueta</td>
+                                        <td>@d.Partes</td>
+                                        <td>@FormatMinutes(d.Minutos)</td>
+                                        <td>@FormatMinutes(d.MinutosFacturables)</td>
+                                        <td>@FormatMinutes(d.MinutosExcedentes)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <h4 class="panel-card__title" style="margin-top:16px">Detalle</h4>
+                <div class="usuarios-table-wrap">
+                    <table class="data-table usuarios-table">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>@PartesHorasInformeExportador.QuienTitulo(inf)</th>
+                                <th>Ticket</th>
+                                <th>Tipo</th>
+                                <th>Tarea</th>
+                                <th>Horas</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var per in inf.Periodos)
+                            {
+                                <tr>
+                                    <td colspan="5"><strong>@per.Etiqueta</strong></td>
+                                    <td colspan="2"><strong>@FormatMinutes(per.Minutos)</strong></td>
+                                </tr>
+                                @foreach (var p in per.Partes)
+                                {
+                                    <tr>
+                                        <td>@p.Fecha.ToString("dd/MM/yyyy")</td>
+                                        <td>@PartesHorasInformeExportador.Quien(inf, p)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(p.TicketCodigo) ? "-" : p.TicketCodigo)</td>
+                                        <td>@LabelTipo(p.TipoTrabajo)</td>
+                                        <td>@p.Descripcion</td>
+                                        <td>@FormatMinutes(p.Minutos)</td>
+                                        <td>@LabelEstado(p.Estado)</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (inf.Truncado)
+                {
+                    <div class="usuarios-empty">El informe se cortó en el máximo de partes; achicá el período para ver el resto.</div>
+                }
+            }
+        </section>
+    }
     }
 </div>
 
@@ -1011,7 +1125,7 @@
 
     // Estado que muestra la barra superior (acciones habilitadas, buscador): si cambia, se
     // republica el header después del render de la página.
-    private string HeaderSnapshot() => string.Join('|', _loading, _filtersExpanded, _quickSearch, _filters.ClienteCodigo, _filters.IdTecnico, _filters.Origen, _filters.SoloFacturables, _filters.SoloExcedentes, _filters.FechaDesde, _filters.FechaHasta, _lookups.Tecnicos.Count);
+    private string HeaderSnapshot() => string.Join('|', _loading, _filtersExpanded, _quickSearch, _filters.ClienteCodigo, _filters.IdTecnico, _filters.Origen, _filters.SoloFacturables, _filters.SoloExcedentes, _filters.FechaDesde, _filters.FechaHasta, _lookups.Tecnicos.Count, _solapa, _informeResultado is not null, _exportando);
 
     protected override void OnInitialized() => UpdatePageHeader();
 
@@ -1049,15 +1163,6 @@
                 },
                 new PageHeaderAction
                 {
-                    Key = "informe",
-                    Label = "Informe de horas",
-                    Icon = "bi-file-earmark-bar-graph",
-                    Style = PageHeaderActionStyle.Ghost,
-                    Disabled = false,
-                    OnClick = () => InvokeAsync(() => { AbrirInforme(); StateHasChanged(); })
-                },
-                new PageHeaderAction
-                {
                     Key = "recargar",
                     Label = "Recargar",
                     Icon = "bi-arrow-clockwise",
@@ -1065,6 +1170,7 @@
                     Disabled = _loading,
                     OnClick = () => InvokeAsync(async () => { await RecargarAsync(); StateHasChanged(); })
                 },
+                .. ExportActions(),
             ],
             Search = new PageHeaderSearchConfig(),
             SearchContent = RenderPartesSearch(),
@@ -1430,27 +1536,86 @@
 
     private const string SolapaPartes = "partes";
     private const string SolapaConsumo = "consumo";
+    private const string SolapaInforme = "informe";
     private string _solapa = SolapaPartes;
-    private static readonly IReadOnlyList<AlfaTabItem> Solapas = [new(SolapaPartes, "Partes registrados"), new(SolapaConsumo, "Consumo y bolsa de horas")];
+    private static readonly IReadOnlyList<AlfaTabItem> Solapas = [new(SolapaPartes, "Partes registrados"), new(SolapaConsumo, "Consumo y bolsa de horas"), new(SolapaInforme, "Informe de horas")];
 
-    private bool _showInforme;
     private bool _generandoInforme;
+    private bool _exportando;
     private string _informeError = string.Empty;
-    private ParteHoraInformeRequest _informe = new();
+    private ParteHoraInformeRequest _informe = new()
+    {
+        Desde = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
+        Hasta = DateTime.Today
+    };
+    private ParteHoraInformeRequest? _informeGenerado;
+    private ParteHoraInforme? _informeResultado;
     private IReadOnlyList<ParteHoraLookupOptionDto> _informeClientes = [];
 
-    private void AbrirInforme()
+    // Excel y PDF viven arriba, con los botones de acciones, y exportan lo que se ve en la solapa activa.
+    private IEnumerable<PageHeaderAction> ExportActions()
     {
-        _informeError = string.Empty;
-        _informe = new ParteHoraInformeRequest
+        if (_solapa == SolapaPartes)
+            yield break;
+
+        var disabled = _exportando || _generandoInforme || (_solapa == SolapaInforme && _informeResultado is null);
+        var titulo = _solapa == SolapaInforme && _informeResultado is null ? "Primero tocá «Ver informe»" : string.Empty;
+        yield return new PageHeaderAction
         {
-            Tipo = ParteHoraInformeTipo.Cliente,
-            ClienteCodigo = _filters.ClienteCodigo,
-            IdTecnico = _filters.IdTecnico,
-            Desde = _filters.FechaDesde ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
-            Hasta = _filters.FechaHasta ?? DateTime.Today
+            Key = "exportar-excel",
+            Label = "Excel",
+            Icon = "bi-file-earmark-excel",
+            Title = titulo,
+            Style = PageHeaderActionStyle.Ghost,
+            Disabled = disabled,
+            OnClick = () => InvokeAsync(async () => { await ExportarAsync(false); StateHasChanged(); })
         };
-        _showInforme = true;
+        yield return new PageHeaderAction
+        {
+            Key = "exportar-pdf",
+            Label = "PDF",
+            Icon = "bi-file-earmark-pdf",
+            Title = titulo,
+            Style = PageHeaderActionStyle.Ghost,
+            Disabled = disabled,
+            OnClick = () => InvokeAsync(async () => { await ExportarAsync(true); StateHasChanged(); })
+        };
+    }
+
+    private async Task ExportarAsync(bool pdf)
+    {
+        if (_exportando)
+            return;
+
+        _exportando = true;
+        try
+        {
+            AppUiOperationResult<ParteHoraArchivo> result;
+            if (_solapa == SolapaInforme)
+            {
+                if (_informeGenerado is null)
+                    return;
+                var request = _informeGenerado;
+                result = await UiOps.RunAsync(() => PartesSvc.ExportarInformeAsync(request, pdf), "No se pudo exportar el informe de horas.");
+            }
+            else
+            {
+                result = await UiOps.RunAsync(() => PartesSvc.ExportarConsumoAsync(_filters, pdf), "No se pudo exportar el consumo de horas.");
+            }
+
+            if (!result.Success || result.Value is null)
+            {
+                _feedback = result.Feedback;
+                return;
+            }
+
+            var archivo = result.Value;
+            await JS.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(archivo.Contenido), archivo.Tipo, archivo.Nombre);
+        }
+        finally
+        {
+            _exportando = false;
+        }
     }
 
     private async Task BuscarClientesInformeAsync(ChangeEventArgs e)
@@ -1464,21 +1629,33 @@
             _informeClientes = result.Value;
     }
 
-    private async Task GenerarInformeAsync(bool pdf)
+    private async Task GenerarInformeAsync()
     {
         _informeError = string.Empty;
         _generandoInforme = true;
         try
         {
-            var result = await UiOps.RunAsync(() => PartesSvc.ExportarInformeAsync(_informe, pdf), "No se pudo generar el informe de horas.");
+            var request = new ParteHoraInformeRequest
+            {
+                Tipo = _informe.Tipo,
+                ClienteCodigo = _informe.ClienteCodigo,
+                IdTecnico = _informe.IdTecnico,
+                Desde = _informe.Desde,
+                Hasta = _informe.Hasta,
+                Agrupacion = _informe.Agrupacion,
+                Estados = _informe.Estados
+            };
+            var result = await UiOps.RunAsync(() => PartesSvc.ObtenerInformeAsync(request), "No se pudo generar el informe de horas.");
             if (!result.Success || result.Value is null)
             {
+                _informeResultado = null;
+                _informeGenerado = null;
                 _informeError = result.Feedback?.Message ?? "No se pudo generar el informe de horas.";
                 return;
             }
 
-            var archivo = result.Value;
-            await JS.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(archivo.Contenido), archivo.Tipo, archivo.Nombre);
+            _informeGenerado = request;
+            _informeResultado = result.Value;
         }
         finally
         {

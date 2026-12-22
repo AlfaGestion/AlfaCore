@@ -112,8 +112,8 @@ internal static class PartesHorasInformeExportador
         };
     }
 
-    private static string Quien(ParteHoraInforme i, ParteHoraGridItemDto p) => i.Tipo == ParteHoraInformeTipo.Tecnico ? Cliente(p) : Tecnico(p);
-    private static string QuienTitulo(ParteHoraInforme i) => i.Tipo == ParteHoraInformeTipo.Tecnico ? "Cliente" : "Técnico";
+    internal static string Quien(ParteHoraInforme i, ParteHoraGridItemDto p) => i.Tipo == ParteHoraInformeTipo.Tecnico ? Cliente(p) : Tecnico(p);
+    internal static string QuienTitulo(ParteHoraInforme i) => i.Tipo == ParteHoraInformeTipo.Tecnico ? "Cliente" : "Técnico";
     private static string Tarea(ParteHoraGridItemDto p) => (p.Descripcion ?? string.Empty).Trim();
     private static string Ticket(ParteHoraGridItemDto p) => string.IsNullOrWhiteSpace(p.TicketCodigo) ? "" : p.TicketCodigo.Trim();
 
@@ -329,6 +329,100 @@ internal static class PartesHorasInformeExportador
                     });
                 }
                 if (Pie(i).Length > 0) c.Item().PaddingTop(8).Text(Pie(i)).FontColor(Colors.Red.Darken2);
+            });
+            page.Footer().AlignRight().Text(x => { x.Span("Página "); x.CurrentPageNumber(); x.Span(" de "); x.TotalPages(); });
+        })).GeneratePdf();
+    }
+
+    // ── Consumo por cliente (control de la bolsa de horas)
+
+    private static int Incluido(ParteHoraResumenClienteDto c) => c.MinutosIncluidos + c.ToleranciaMinutos;
+
+    internal static byte[] ConsumoExcel(IReadOnlyList<ParteHoraResumenClienteDto> clientes, string periodo)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Consumo");
+        ws.Cell(1, 1).Value = "Consumo de horas por cliente";
+        ws.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
+        ws.Cell(2, 1).Value = $"{periodo} · generado el {DateTime.Now:dd/MM/yyyy HH:mm}";
+        ws.Cell(2, 1).Style.Font.SetFontColor(XLColor.Gray);
+
+        string[] cab = ["Código", "Cliente", "Trabajado", "Facturable", "Incluido en la bolsa", "Excedente", "Costo interno", "Tickets"];
+        for (var c = 0; c < cab.Length; c++) ws.Cell(4, c + 1).Value = cab[c];
+        ws.Range(4, 1, 4, cab.Length).Style.Font.SetBold().Font.SetFontColor(XLColor.White).Fill.SetBackgroundColor(XLColor.FromHtml("#1F3A5F"));
+        var row = 5;
+        foreach (var c in clientes)
+        {
+            ws.Cell(row, 1).Value = c.ClienteCodigo.Trim();
+            ws.Cell(row, 2).Value = c.ClienteNombre.Trim();
+            ws.Cell(row, 3).Value = Horas(c.MinutosTrabajados);
+            ws.Cell(row, 4).Value = Horas(c.MinutosFacturables);
+            ws.Cell(row, 5).Value = Horas(Incluido(c));
+            ws.Cell(row, 6).Value = Horas(c.MinutosExcedentes);
+            ws.Cell(row, 7).Value = c.CostoInterno;
+            ws.Cell(row, 8).Value = c.Tickets;
+            ws.Range(row, 3, row, 6).Style.NumberFormat.Format = "#,##0.00";
+            ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0.00";
+            row++;
+        }
+        ws.Cell(row, 2).Value = "Total";
+        ws.Cell(row, 3).Value = Horas(clientes.Sum(c => c.MinutosTrabajados));
+        ws.Cell(row, 4).Value = Horas(clientes.Sum(c => c.MinutosFacturables));
+        ws.Cell(row, 6).Value = Horas(clientes.Sum(c => c.MinutosExcedentes));
+        ws.Cell(row, 7).Value = clientes.Sum(c => c.CostoInterno);
+        ws.Cell(row, 8).Value = clientes.Sum(c => c.Tickets);
+        ws.Range(row, 3, row, 7).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(row, 1, row, cab.Length).Style.Font.SetBold().Border.SetTopBorder(XLBorderStyleValues.Thin);
+        ws.Range(4, 1, row - 1, cab.Length).SetAutoFilter();
+        ws.SheetView.FreezeRows(4);
+        ws.Columns().AdjustToContents(8, 50);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    internal static byte[] ConsumoPdf(IReadOnlyList<ParteHoraResumenClienteDto> clientes, string periodo)
+    {
+        IContainer Celda(IContainer x) => x.BorderTop(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(2).PaddingHorizontal(3);
+        IContainer Total(IContainer x) => x.BorderTop(1).BorderColor(Colors.Grey.Darken2).PaddingVertical(3).PaddingHorizontal(3);
+        static IContainer Cab(IContainer x) => x.Background(Colors.Blue.Darken4).PaddingVertical(3).PaddingHorizontal(3);
+        return Document.Create(doc => doc.Page(page =>
+        {
+            page.Size(PageSizes.A4.Landscape());
+            page.Margin(28);
+            page.DefaultTextStyle(x => x.FontSize(8.5f));
+            page.Header().PaddingBottom(8).Column(c =>
+            {
+                c.Item().Text("Consumo de horas por cliente").FontSize(15).Bold();
+                c.Item().Text(periodo).FontColor(Colors.Grey.Darken2);
+                c.Item().Text($"Generado el {DateTime.Now:dd/MM/yyyy HH:mm}").FontColor(Colors.Grey.Darken1);
+            });
+            page.Content().Table(t =>
+            {
+                t.ColumnsDefinition(cd => { cd.RelativeColumn(4); cd.ConstantColumn(62); cd.ConstantColumn(62); cd.ConstantColumn(72); cd.ConstantColumn(62); cd.ConstantColumn(72); cd.ConstantColumn(44); });
+                t.Header(h =>
+                {
+                    h.Cell().Element(Cab).Text("Cliente").FontColor(Colors.White).Bold();
+                    foreach (var tx in new[] { "Trabajado", "Facturable", "Incluido", "Excedente", "Costo interno", "Tickets" })
+                        h.Cell().Element(Cab).AlignRight().Text(tx).FontColor(Colors.White).Bold();
+                });
+                foreach (var c in clientes)
+                {
+                    t.Cell().Element(Celda).Text($"{c.ClienteCodigo.Trim()} · {c.ClienteNombre.Trim()}");
+                    t.Cell().Element(Celda).AlignRight().Text(FormatoMinutos(c.MinutosTrabajados));
+                    t.Cell().Element(Celda).AlignRight().Text(FormatoMinutos(c.MinutosFacturables));
+                    t.Cell().Element(Celda).AlignRight().Text(FormatoMinutos(Incluido(c)));
+                    t.Cell().Element(Celda).AlignRight().Text(FormatoMinutos(c.MinutosExcedentes));
+                    t.Cell().Element(Celda).AlignRight().Text(c.CostoInterno.ToString("N2", Ar));
+                    t.Cell().Element(Celda).AlignRight().Text(c.Tickets.ToString(Ar));
+                }
+                t.Cell().Element(Total).Text("Total").Bold();
+                t.Cell().Element(Total).AlignRight().Text(FormatoMinutos(clientes.Sum(c => c.MinutosTrabajados))).Bold();
+                t.Cell().Element(Total).AlignRight().Text(FormatoMinutos(clientes.Sum(c => c.MinutosFacturables))).Bold();
+                t.Cell().Element(Total).Text("");
+                t.Cell().Element(Total).AlignRight().Text(FormatoMinutos(clientes.Sum(c => c.MinutosExcedentes))).Bold();
+                t.Cell().Element(Total).AlignRight().Text(clientes.Sum(c => c.CostoInterno).ToString("N2", Ar)).Bold();
+                t.Cell().Element(Total).AlignRight().Text(clientes.Sum(c => c.Tickets).ToString(Ar)).Bold();
             });
             page.Footer().AlignRight().Text(x => { x.Span("Página "); x.CurrentPageNumber(); x.Span(" de "); x.TotalPages(); });
         })).GeneratePdf();

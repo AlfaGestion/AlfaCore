@@ -209,10 +209,10 @@ public sealed class PartesHorasService(
     private const int MaximoInforme = 10000;
 
     /// <summary>
-    /// Informe de horas por cliente o por técnico, agrupado por día/semana/mes/año, en PDF o Excel.
+    /// Arma el informe de horas por cliente o por técnico (agrupado por día/semana/mes/año).
     /// Lee todos los partes del período (sin anulados) y filtra por estado en memoria.
     /// </summary>
-    public async Task<ParteHoraArchivo> ExportarInformeAsync(ParteHoraInformeRequest request, bool pdf, CancellationToken ct = default)
+    public async Task<ParteHoraInforme> ObtenerInformeAsync(ParteHoraInformeRequest request, CancellationToken ct = default)
     {
         request ??= new ParteHoraInformeRequest();
         var porCliente = request.Tipo == ParteHoraInformeTipo.Cliente;
@@ -252,11 +252,35 @@ public sealed class PartesHorasService(
             ? (primero is null ? codigo : $"{primero.ClienteCodigo.Trim()} · {primero.ClienteNombre.Trim()}")
             : (primero is null ? codigo : (string.IsNullOrWhiteSpace(primero.TecnicoNombre) ? primero.Usuario : primero.TecnicoNombre).Trim());
 
-        var informe = PartesHorasInformeExportador.Armar(request, sujeto, partes, truncado);
+        return PartesHorasInformeExportador.Armar(request, sujeto, partes, truncado);
+    }
+
+    public async Task<ParteHoraArchivo> ExportarInformeAsync(ParteHoraInformeRequest request, bool pdf, CancellationToken ct = default)
+    {
+        var informe = await ObtenerInformeAsync(request, ct);
+        var porCliente = request.Tipo == ParteHoraInformeTipo.Cliente;
+        var codigo = (porCliente ? request.ClienteCodigo : request.IdTecnico).Trim();
         var nombre = $"horas_{(porCliente ? "cliente" : "tecnico")}_{codigo.Replace(' ', '_')}_{request.Desde:yyyyMMdd}_{request.Hasta:yyyyMMdd}";
         return pdf
             ? new ParteHoraArchivo(PartesHorasInformeExportador.Pdf(informe), nombre + ".pdf", "application/pdf")
             : new ParteHoraArchivo(PartesHorasInformeExportador.Excel(informe), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+
+    /// <summary>Consumo por cliente (trabajado, facturable, incluido en la bolsa, excedente) del período filtrado, en PDF o Excel.</summary>
+    public async Task<ParteHoraArchivo> ExportarConsumoAsync(PartesHorasFilters filters, bool pdf, CancellationToken ct = default)
+    {
+        filters ??= new PartesHorasFilters();
+        var dashboard = await GetDashboardAsync(filters, ct);
+        if (dashboard.Clientes.Count == 0)
+            throw new InvalidOperationException("No hay consumo de horas para exportar con esos filtros.");
+
+        var desde = filters.FechaDesde ?? DateTime.Today;
+        var hasta = filters.FechaHasta ?? DateTime.Today;
+        var periodo = $"Del {desde:dd/MM/yyyy} al {hasta:dd/MM/yyyy}";
+        var nombre = $"consumo_horas_{desde:yyyyMMdd}_{hasta:yyyyMMdd}";
+        return pdf
+            ? new ParteHoraArchivo(PartesHorasInformeExportador.ConsumoPdf(dashboard.Clientes, periodo), nombre + ".pdf", "application/pdf")
+            : new ParteHoraArchivo(PartesHorasInformeExportador.ConsumoExcel(dashboard.Clientes, periodo), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 
     public Task<ParteHoraDashboardDto> GetDashboardAsync(PartesHorasFilters filters, CancellationToken ct = default)

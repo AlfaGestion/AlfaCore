@@ -8,6 +8,8 @@ public interface IPartesHorasService
     Task<ParteHoraDetailDto?> GetByIdAsync(long idParteHora, CancellationToken ct = default);
     Task<long> SaveAsync(ParteHoraSaveRequest request, CancellationToken ct = default);
     Task DeleteAsync(long idParteHora, string usuarioAccion, CancellationToken ct = default);
+    Task<ParteHoraInforme> ObtenerInformeAsync(ParteHoraInformeRequest request, CancellationToken ct = default);
+    Task<ParteHoraArchivo> ExportarConsumoAsync(PartesHorasFilters filters, bool pdf, CancellationToken ct = default);
     Task<ParteHoraArchivo> ExportarInformeAsync(ParteHoraInformeRequest request, bool pdf, CancellationToken ct = default);
     Task<ParteHoraDashboardDto> GetDashboardAsync(PartesHorasFilters filters, CancellationToken ct = default);
     Task<ParteHoraLookupDto> GetLookupsAsync(CancellationToken ct = default);
