@@ -322,3 +322,14 @@ public sealed class MonitorBaseResumenDto
     /// <summary>Sus controles, de peor a mejor.</summary>
     public IReadOnlyList<MonitorFilaDto> Filas { get; init; } = [];
 }
+
+/// <summary>Vista "Backups" del monitor (2026-12-22): una base con backup configurado (BACKUP y/o BACKUP_NUBE),
+/// con el peor estado entre sus backups y la fila que lo explica.</summary>
+public sealed class MonitorBackupBaseDto
+{
+    public MonitorBaseResumenDto Base { get; init; } = new();
+    public MonitorEstado Estado { get; init; }
+
+    /// <summary>El control de backup en peor estado (el que se muestra en el detalle y el menú de seguimiento).</summary>
+    public MonitorFilaDto Peor { get; init; } = new();
+}

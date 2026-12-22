@@ -37,6 +37,22 @@ estado de sus controles, el **último backup correcto** (control `BACKUP`) y la 
   texto oculto "Acciones" de los encabezados escapaba del recorte de la tabla y ensanchaba la página en el
   celular.
 
+### Vista "Backups" (22/12/2026)
+
+Pedido de soporte: ver en una sola lista todas las bases con backup configurado, las OK y las que fallaron.
+**Vista → Backups** lista cada base que tiene el control `BACKUP` y/o `BACKUP_NUBE`, sin importar el estado,
+con la cuenta arriba ("45 bases con backup · 5 OK · 40 con problemas", desglosado en críticos, avisos y sin
+datos). Primero el grupo **Con problemas** y abajo **OK**. El estado de la base es el peor de sus dos backups; el
+detalle y el menú de seguimiento son los de ese control. En esta vista se ocultan los filtros Estado y Control;
+Prioridad y Buscar siguen. Regla en `MonitorClientesVista.Backups`.
+
+**Sin datos** = el Timer del cliente no reporta, así que no se sabe si el backup diario se hizo: a revisar.
+Desde el 22/12/2026 `BACKUP_NUBE` y `DISCO` **no** pasan a Sin datos cuando el Timer no reporta: los informa
+EM_Backup directo a `ALFA_CENTRAL.ALFACORE_BACKUPS_CONTROL`, así que se evalúan igual con su propio dato
+(`MonitorClientesService.TieneFuentePropia`). Antes un backup subido bien quedaba tapado como Sin datos.
+Efecto en los avisos al chat: una subida a la nube en crítico de un cliente cuyo Timer no reporta ahora
+también se avisa (antes solo se avisaba el Reporte del sistema).
+
 ### Doble barra de desplazamiento (arreglado 17/12/2026)
 
 Con muchas alertas la ventana entera se desplazaba además del contenido y no se llegaba a las últimas filas.

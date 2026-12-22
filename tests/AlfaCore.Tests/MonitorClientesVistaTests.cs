@@ -92,3 +92,36 @@ public class MonitorClientesVistaTests
         Assert.True(libres[0].TienePendientesSinTomar);
     }
 }
+
+public class MonitorClientesVistaBackupsTests
+{
+    private static readonly DateTime Ahora = new(2026, 12, 22, 10, 0, 0);
+
+    private static MonitorFilaDto Fila(int origen, string tipo, MonitorEstado estado, string prioridad = "1", string razon = "CLIENTE")
+        => new()
+        {
+            IdOrigen = origen, ClienteCodigo = $"C{origen}", RazonSocial = razon, PrioridadCodigo = prioridad,
+            DbServidor = "S", DbNombre = "B", UltimoReporte = Ahora, TipoCodigo = tipo, TipoNombre = tipo, Estado = estado
+        };
+
+    [Fact]
+    public void Lista_solo_bases_con_backup_problemas_primero_y_ok_al_final()
+    {
+        var filas = new[]
+        {
+            Fila(1, "BACKUP", MonitorEstado.Ok), Fila(1, "BACKUP_NUBE", MonitorEstado.Ok), Fila(1, "REPORTE", MonitorEstado.Critico),
+            Fila(2, "BACKUP", MonitorEstado.SinDatos),
+            Fila(3, "BACKUP_NUBE", MonitorEstado.Critico, prioridad: "2"), Fila(3, "BACKUP", MonitorEstado.Ok, prioridad: "2"),
+            Fila(4, "REPORTE", MonitorEstado.Ok), Fila(4, "TAREA", MonitorEstado.Critico),
+        };
+
+        var lista = MonitorClientesVista.Backups(filas);
+
+        Assert.Equal(new[] { 3, 2, 1 }, lista.Select(b => b.Base.IdOrigen).ToArray());
+        Assert.Equal(MonitorEstado.Critico, lista[0].Estado);
+        Assert.Equal("BACKUP_NUBE", lista[0].Peor.TipoCodigo);
+        Assert.Equal(MonitorEstado.SinDatos, lista[1].Estado);
+        // El reporte en crítico no cuenta: sus backups están bien.
+        Assert.Equal(MonitorEstado.Ok, lista[2].Estado);
+    }
+}

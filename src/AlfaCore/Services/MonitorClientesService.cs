@@ -949,6 +949,11 @@ public sealed class MonitorClientesService(
         public decimal? TotalGB { get; init; }
     }
 
+    /// <summary>Controles cuyo dato no depende del reporte del Timer (lo informa EM_Backup a ALFA_CENTRAL).</summary>
+    internal static bool TieneFuentePropia(string tipoCodigo)
+        => string.Equals(tipoCodigo, TipoBackupNube, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tipoCodigo, TipoDisco, StringComparison.OrdinalIgnoreCase);
+
     internal static IReadOnlyList<MonitorFilaDto> Evaluar(
         DateTime ahora,
         IReadOnlyList<MonitorTipoControlDto> tipos,
@@ -991,7 +996,10 @@ public sealed class MonitorClientesService(
 
                 MonitorEstado estado;
                 string motivo;
-                if (reporteVencido)
+                // BACKUP_NUBE y DISCO no los manda el Timer: los informa EM_Backup a ALFA_CENTRAL (2026-12-22).
+                // Aunque el Timer no reporte, ese dato es real y se evalúa igual: un backup que sí se subió
+                // no tiene que quedar tapado como "Sin datos".
+                if (reporteVencido && !TieneFuentePropia(tipo.Codigo))
                 {
                     estado = MonitorEstado.SinDatos;
                     motivo = "Sin datos nuevos: el sistema no está reportando";

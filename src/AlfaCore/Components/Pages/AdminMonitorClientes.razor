@@ -72,11 +72,17 @@
             </section>
 
             <section class="mon__card">
-                <div class="mon__filtros">
-                    <AlfaSelect Id="mon-vista" Label="Vista" Options="VistaOptions" Value="@_vista" ValueChanged="@((string? v) => { _vista = v == "base" ? "base" : "control"; _baseAbierta = null; })" />
-                    <AlfaSelect Id="mon-estado" Label="Estado" Options="EstadoOptions" Value="@_filtroEstado" ValueChanged="@((string? v) => _filtroEstado = v ?? "problemas")" />
+                <div class="mon__filtros @(_vista == "backups" ? "mon__filtros--backups" : null)">
+                    <AlfaSelect Id="mon-vista" Label="Vista" Options="VistaOptions" Value="@_vista" ValueChanged="@((string? v) => { _vista = v is "base" or "backups" ? v : "control"; _baseAbierta = null; })" />
+                    @if (_vista != "backups")
+                    {
+                        <AlfaSelect Id="mon-estado" Label="Estado" Options="EstadoOptions" Value="@_filtroEstado" ValueChanged="@((string? v) => _filtroEstado = v ?? "problemas")" />
+                    }
                     <AlfaSelect Id="mon-prioridad" Label="Prioridad" Options="PrioridadOptions" Value="@_filtroPrioridad" ValueChanged="@((string? v) => _filtroPrioridad = v ?? string.Empty)" />
-                    <AlfaSelect Id="mon-control" Label="Control" Options="ControlOptions" Value="@_filtroControl" ValueChanged="@((string? v) => _filtroControl = v ?? string.Empty)" />
+                    @if (_vista != "backups")
+                    {
+                        <AlfaSelect Id="mon-control" Label="Control" Options="ControlOptions" Value="@_filtroControl" ValueChanged="@((string? v) => _filtroControl = v ?? string.Empty)" />
+                    }
                     <AlfaInput Id="mon-buscar" Label="Buscar" Placeholder="Cliente, código, base o equipo" Value="@_buscar" ValueChanged="@((string? v) => _buscar = v ?? string.Empty)" />
                 </div>
 
@@ -88,6 +94,110 @@
                 @if (_tablero.Filas.Count == 0)
                 {
                     <AlfaEmptyState Title="Todavía no reporta ningún sistema" Message="Los datos aparecen cuando el Timer de un cliente manda su primer reporte a AlfaCore." />
+                }
+                else if (_vista == "backups")
+                {
+                    var backups = BackupsFiltrados;
+                    var conProblemas = backups.Where(x => x.Estado != MonitorEstado.Ok).ToList();
+                    var okBackups = backups.Where(x => x.Estado == MonitorEstado.Ok).ToList();
+                    <div class="mon__backups-resumen" role="status">
+                        <strong>@(backups.Count == 1 ? "1 base con backup" : $"{backups.Count} bases con backup")</strong>
+                        <span class="mon__backups-cuenta mon__backups-cuenta--ok"><span class="mon__punto mon__punto--ok" aria-hidden="true"></span>@okBackups.Count OK</span>
+                        <span class="mon__backups-cuenta mon__backups-cuenta--mal"><span class="mon__punto mon__punto--critico" aria-hidden="true"></span>@conProblemas.Count con problemas</span>
+                        @if (conProblemas.Count > 0)
+                        {
+                            <small>@DesgloseBackups(conProblemas)</small>
+                        }
+                    </div>
+                    <p class="mon__hint">Todas las bases que tienen backup diario o backup en la nube, sin importar el estado. Una base está OK si sus dos backups lo están. <strong>Sin datos</strong> = el sistema del cliente no está reportando y no se sabe si el backup diario se hizo: tomalo como a revisar.</p>
+                    @if (backups.Count == 0)
+                    {
+                        <AlfaEmptyState Title="Sin resultados" Message="Ninguna base con backup coincide con la búsqueda." />
+                    }
+                    else
+                    {
+                        <div class="mon__table-wrap">
+                            <table class="mon__table mon__table--backups">
+                                <thead>
+                                    <tr>
+                                        <th>Estado</th>
+                                        <th>Cliente</th>
+                                        <th>Base</th>
+                                        <th>Backup diario</th>
+                                        <th>En la nube</th>
+                                        <th>Detalle</th>
+                                        <th><span class="visually-hidden">Seguimiento</span></th>
+                                    </tr>
+                                </thead>
+                                @foreach (var grupo in new[] { (Titulo: "Con problemas", Lista: conProblemas), (Titulo: "OK", Lista: okBackups) })
+                                {
+                                    if (grupo.Lista.Count == 0)
+                                    {
+                                        continue;
+                                    }
+                                    <tbody>
+                                        <tr class="mon__grupo">
+                                            <th colspan="7" scope="colgroup">@grupo.Titulo (@grupo.Lista.Count)</th>
+                                        </tr>
+                                        @foreach (var x in grupo.Lista)
+                                        {
+                                            var b = x.Base;
+                                            var f = x.Peor;
+                                            <tr class="mon__row mon__row--@EstadoClase(x.Estado)">
+                                                <td class="is-nowrap"><AlfaTag Tone="@EstadoTone(x.Estado)">@EstadoTexto(x.Estado)</AlfaTag></td>
+                                                <td>
+                                                    <div class="mon__cliente">
+                                                        @if (!string.IsNullOrEmpty(b.PrioridadCodigo))
+                                                        {
+                                                            <span class="mon__prio mon__prio--@PrioridadClase(b.PrioridadCodigo)" title="@($"Prioridad P{b.PrioridadCodigo} · {b.PrioridadDescripcion}")">P@(b.PrioridadCodigo)</span>
+                                                        }
+                                                        <span>
+                                                            <strong>@b.RazonSocial</strong>
+                                                            <small>@b.ClienteCodigo</small>
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span>@b.DbNombre</span>
+                                                    <small>@b.DbServidor@(string.IsNullOrWhiteSpace(b.HostCliente) ? string.Empty : $" · {b.HostCliente}")</small>
+                                                </td>
+                                                <td class="is-nowrap">@BackupCelda(b.EstadoBackup, b.UltimoBackupOk)</td>
+                                                <td class="is-nowrap">@BackupCelda(b.EstadoBackupNube, b.UltimoBackupNubeOk)</td>
+                                                <td>
+                                                    @if (x.Estado == MonitorEstado.Ok)
+                                                    {
+                                                        <span class="mon__muted">@f.Motivo</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@f.TipoNombre: @f.Motivo</span>
+                                                        @if (!string.IsNullOrWhiteSpace(f.Mensaje))
+                                                        {
+                                                            <small>@f.Mensaje</small>
+                                                        }
+                                                    }
+                                                    @if (f.Tomado)
+                                                    {
+                                                        <AlfaTag Tone="AlfaTagTone.Accent">Tomado: @f.TomadoPor</AlfaTag>
+                                                    }
+                                                    @if (f.Silenciado && f.SilenciadoHasta is { } hastaBk)
+                                                    {
+                                                        <AlfaTag Tone="AlfaTagTone.Neutral">Silenciado hasta @hastaBk.ToString("dd/MM HH:mm", Es)</AlfaTag>
+                                                    }
+                                                </td>
+                                                <td class="is-nowrap">
+                                                    @if (f.Estado != MonitorEstado.Ok || f.Tomado || f.Silenciado || !string.IsNullOrWhiteSpace(f.Nota))
+                                                    {
+                                                        <AlfaActionMenu Items="@MenuFila(f)" TriggerLabel="Seguimiento" MenuLabel="Seguimiento de la alerta" Disabled="@_guardando" />
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                }
+                            </table>
+                        </div>
+                    }
                 }
                 else if (_vista == "base")
                 {
@@ -814,7 +924,7 @@
     }
 
     // Prioridad, control y búsqueda: los comparten las dos vistas. El estado se filtra aparte en cada una.
-    private IEnumerable<MonitorFilaDto> FilasSinFiltroEstado()
+    private IEnumerable<MonitorFilaDto> FilasSinFiltroEstado(bool conControl = true)
     {
         IEnumerable<MonitorFilaDto> q = _tablero?.Filas ?? [];
         if (!string.IsNullOrEmpty(_filtroPrioridad))
@@ -822,7 +932,7 @@
             var prioridades = _filtroPrioridad.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             q = q.Where(f => prioridades.Contains(f.PrioridadCodigo, StringComparer.OrdinalIgnoreCase));
         }
-        if (!string.IsNullOrEmpty(_filtroControl))
+        if (conControl && !string.IsNullOrEmpty(_filtroControl))
             q = q.Where(f => string.Equals(f.TipoCodigo, _filtroControl, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(_buscar))
         {
@@ -840,8 +950,26 @@
     private static readonly IReadOnlyList<AlfaSelectOption> VistaOptions =
     [
         new("control", "Por control"),
-        new("base", "Por cliente")
+        new("base", "Por cliente"),
+        new("backups", "Backups")
     ];
+
+    // Vista "Backups" (2026-12-22): todas las bases con backup configurado, OK y con problemas en una sola lista.
+    // No usa los filtros de Estado ni de Control (se ocultan); sí Prioridad y Buscar.
+    private IReadOnlyList<MonitorBackupBaseDto> BackupsFiltrados
+        => MonitorClientesVista.Backups(FilasSinFiltroEstado(conControl: false));
+
+    private static string DesgloseBackups(IReadOnlyList<MonitorBackupBaseDto> conProblemas)
+    {
+        var partes = new List<string>();
+        var criticos = conProblemas.Count(x => x.Estado == MonitorEstado.Critico);
+        var avisos = conProblemas.Count(x => x.Estado == MonitorEstado.Aviso);
+        var sinDatos = conProblemas.Count(x => x.Estado == MonitorEstado.SinDatos);
+        if (criticos > 0) partes.Add(criticos == 1 ? "1 crítico" : $"{criticos} críticos");
+        if (avisos > 0) partes.Add(avisos == 1 ? "1 aviso" : $"{avisos} avisos");
+        if (sinDatos > 0) partes.Add($"{sinDatos} sin datos");
+        return string.Join(" · ", partes);
+    }
 
     private IReadOnlyList<MonitorBaseResumenDto> BasesFiltradas
     {

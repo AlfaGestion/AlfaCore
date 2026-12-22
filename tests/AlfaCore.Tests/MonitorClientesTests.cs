@@ -191,6 +191,26 @@ public sealed class MonitorClientesTests
     }
 
     [Fact]
+    public void SistemaQueNoReporta_BackupEnLaNubeSeEvaluaIgual()
+    {
+        var tipos = Tipos.Append(new MonitorTipoControlDto
+        {
+            Codigo = "BACKUP_NUBE", Nombre = "Backup en la nube", Medida = "EDAD", AvisoMinutos = 1560, CriticoMinutos = 2160, Orden = 45, Activo = true
+        }).ToList();
+        var origen = new[] { Origen(1, "112010001", "1", Ahora.AddDays(-2)) };
+
+        var filas = MonitorClientesService.Evaluar(Ahora, tipos, [], origen,
+        [
+            Estado("BACKUP_NUBE", "", Ahora.AddHours(-3), "OK"),
+            Estado("BACKUP", "", Ahora.AddHours(-3), "OK")
+        ]);
+
+        Assert.Equal(MonitorEstado.Critico, filas.Single(f => f.TipoCodigo == "REPORTE").Estado);
+        Assert.Equal(MonitorEstado.Ok, filas.Single(f => f.TipoCodigo == "BACKUP_NUBE").Estado);
+        Assert.Equal(MonitorEstado.SinDatos, filas.Single(f => f.TipoCodigo == "BACKUP").Estado);
+    }
+
+    [Fact]
     public void LimitePropioDelCliente_ReemplazaAlDelTipo_YDesactivadoNoSeMuestra()
     {
         var filas = Evaluar(

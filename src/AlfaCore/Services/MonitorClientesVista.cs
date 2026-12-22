@@ -29,6 +29,35 @@ public static class MonitorClientesVista
             .ToList();
     }
 
+    /// <summary>
+    /// Vista "Backups" (2026-12-22): todas las bases que tienen backup configurado (BACKUP o BACKUP_NUBE),
+    /// con el peor estado entre esos dos controles. Primero las que tienen problemas (crítico, aviso, sin datos),
+    /// después las OK; dentro de cada grupo, por prioridad, razón social y base.
+    /// </summary>
+    public static IReadOnlyList<MonitorBackupBaseDto> Backups(IEnumerable<MonitorFilaDto> filas)
+    {
+        ArgumentNullException.ThrowIfNull(filas);
+
+        return AgruparPorBase(filas)
+            .Select(b => (Base: b, Peor: b.Filas
+                .Where(f => EsBackup(f.TipoCodigo))
+                .OrderBy(f => f.Estado)
+                .ThenBy(f => f.TipoOrden)
+                .FirstOrDefault()))
+            .Where(x => x.Peor is not null)
+            .Select(x => new MonitorBackupBaseDto { Base = x.Base, Estado = x.Peor!.Estado, Peor = x.Peor })
+            .OrderBy(x => x.Estado == MonitorEstado.Ok)
+            .ThenBy(x => x.Estado)
+            .ThenBy(x => int.TryParse(x.Base.PrioridadCodigo, out var n) ? n : int.MaxValue)
+            .ThenBy(x => x.Base.RazonSocial, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.Base.DbNombre, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    public static bool EsBackup(string? tipoCodigo)
+        => string.Equals(tipoCodigo, TipoBackup, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(tipoCodigo, TipoBackupNube, StringComparison.OrdinalIgnoreCase);
+
     private static MonitorBaseResumenDto Resumir(IGrouping<int, MonitorFilaDto> g)
     {
         var filas = g.OrderBy(f => f.Estado).ThenBy(f => f.TipoOrden).ThenBy(f => f.Destino, StringComparer.OrdinalIgnoreCase).ToList();
