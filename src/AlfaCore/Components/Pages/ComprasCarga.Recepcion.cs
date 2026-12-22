@@ -31,7 +31,7 @@ public partial class ComprasCarga
     {
         _resultadosLectura=[];_progresoLectura="";
         _pendientes=await Servicio.PendientesRecepcionAsync(_baseCargada,ct);
-        _importadasPendientes=await Servicio.ImportadasPendientesAsync(_baseCargada,ct);_mostrarRecepcion=true;
+        _verOmitidas=false;_omisionPendiente=null;await RefrescarImportadasAsync(ct);_mostrarRecepcion=true;
     });
     private void CerrarRecepcion(){if(!_leyendoArchivos)_mostrarRecepcion=false;}
 
@@ -73,6 +73,14 @@ public partial class ComprasCarga
                 var leidos=_resultadosLectura.Where(r=>r.Leido).ToList();
                 if(unSoloComprobante)
                 {
+                    // Varios PDFs = varias facturas: cada una quedó como su propio documento y se cargan de a una.
+                    if(_resultadosLectura.Count>1)
+                    {
+                        _pendientes=await Servicio.PendientesRecepcionAsync(_baseCargada,ct);await RefrescarImportadasAsync(ct);
+                        _mostrarRecepcion=true;
+                        _feedback=AppUiMessage.Info("Son varias facturas",$"Se subieron {_resultadosLectura.Count} documentos distintos (un PDF es una factura). Elegí cuál cargar primero.");
+                        return;
+                    }
                     if(leidos.Count==1)await AplicarDocumentoAsync(leidos[0].Documento,ct);
                     else _feedback=AppUiMessage.Warning("No se pudo leer el comprobante",
                         string.Join(" ",_resultadosLectura.Select(r=>r.Mensaje).Where(m=>m.Length>0).DefaultIfEmpty("La IA no pudo leer el documento."))+" Quedó en Recepción documental para reintentarlo.");

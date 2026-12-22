@@ -55,19 +55,59 @@ public sealed partial class CompraCargaService
         return existente;
     }
 
-    /// <summary>Importadas de ARCA que todavía esperan su comprobante físico: las más recientes primero.</summary>
-    public Task<IReadOnlyList<CompraImportadaPendiente>> ImportadasPendientesAsync(int? baseEsperada=null,CancellationToken ct=default)
+    /// <summary>Importadas de ARCA que todavía esperan su comprobante físico: las más recientes primero. Con <paramref name="omitidas"/> lista las que se marcaron para no completar.</summary>
+    public Task<IReadOnlyList<CompraImportadaPendiente>> ImportadasPendientesAsync(int? baseEsperada=null,CancellationToken ct=default,bool omitidas=false)
         =>Ejecutar<IReadOnlyList<CompraImportadaPendiente>>(baseEsperada,"ImportadasPendientes",async(c,t)=>
         {
             var contexto=await Contexto(c,t);
             var unidades=contexto.Unidades.Select(u=>u.Codigo.Trim()).ToArray();
             if(unidades.Length==0)return [];
-            return (await c.QueryAsync<CompraImportadaPendiente>(Cmd("""
-                SELECT TOP(200) f.ID Id,LTRIM(RTRIM(f.TC)) Tipo,LTRIM(RTRIM(f.IDCOMPROBANTE)) Comprobante,LTRIM(RTRIM(f.CUENTA)) Cuenta,ISNULL(LTRIM(RTRIM(f.NOMBRE)),'') Proveedor,f.FECHA Fecha,f.IMPORTE Total
-                FROM dbo.C_MV_CPTE f WHERE LTRIM(RTRIM(ISNULL(f.USUARIO,'')))=@usuario AND ISNULL(f.ANULADA,0)=0 AND LTRIM(RTRIM(f.TC)) IN ('FCC','NCC','NDC')
-                  AND (LTRIM(RTRIM(ISNULL(f.UNEGOCIO,'')))='' OR LTRIM(RTRIM(f.UNEGOCIO)) IN @unidades)
+            return (await c.QueryAsync<CompraImportadaPendiente>(Cmd(ImportadasBaseSql+"""
+                  AND (CASE WHEN o.CompraId IS NULL THEN 0 ELSE 1 END)=@omitidas
                 ORDER BY f.FECHA DESC,f.ID DESC;
-                """,new{usuario=UsuarioImportacionArca,unidades},t))).AsList();
+                """,new{usuario=UsuarioImportacionArca,unidades,omitidas=omitidas?1:0},t))).AsList();
+        },ct);
+
+    private const string ImportadasBaseSql="""
+        SELECT TOP(200) f.ID Id,LTRIM(RTRIM(f.TC)) Tipo,LTRIM(RTRIM(f.IDCOMPROBANTE)) Comprobante,LTRIM(RTRIM(f.CUENTA)) Cuenta,ISNULL(LTRIM(RTRIM(f.NOMBRE)),'') Proveedor,f.FECHA Fecha,f.IMPORTE Total,
+          CONVERT(bit,CASE WHEN o.CompraId IS NULL THEN 0 ELSE 1 END) Omitida
+        FROM dbo.C_MV_CPTE f LEFT JOIN dbo.ALFACORE_COMPRA_ARCA_OMITIDA o ON o.CompraId=f.ID
+        WHERE LTRIM(RTRIM(ISNULL(f.USUARIO,'')))=@usuario AND ISNULL(f.ANULADA,0)=0 AND LTRIM(RTRIM(f.TC)) IN ('FCC','NCC','NDC')
+          AND (LTRIM(RTRIM(ISNULL(f.UNEGOCIO,'')))='' OR LTRIM(RTRIM(f.UNEGOCIO)) IN @unidades)
+        """;
+
+    /// <summary>Marca importadas como omitidas (no se tocan la compra ni el asiento). Con <paramref name="hasta"/> omite todas las pendientes anteriores a esa fecha. Devuelve cuántas se marcaron.</summary>
+    public Task<int> OmitirImportadasAsync(IReadOnlyList<int> ids,DateTime? hasta,int? baseEsperada=null,CancellationToken ct=default)
+        =>Ejecutar(baseEsperada,"OmitirImportadas",async(c,t)=>
+        {
+            if(hasta is null&&ids.Count==0)throw new InvalidOperationException("Elegí qué importaciones omitir.");
+            var contexto=await Contexto(c,t);
+            var unidades=contexto.Unidades.Select(u=>u.Codigo.Trim()).ToArray();
+            if(unidades.Length==0)return 0;
+            // Solo pendientes reales de importación: nunca una compra cargada a mano ni de otra unidad.
+            var n=await c.ExecuteAsync(Cmd("""
+                INSERT INTO dbo.ALFACORE_COMPRA_ARCA_OMITIDA(CompraId,FechaHora,Usuario)
+                SELECT f.ID,GETDATE(),@quien
+                FROM dbo.C_MV_CPTE f
+                WHERE LTRIM(RTRIM(ISNULL(f.USUARIO,'')))=@usuario AND ISNULL(f.ANULADA,0)=0 AND LTRIM(RTRIM(f.TC)) IN ('FCC','NCC','NDC')
+                  AND (LTRIM(RTRIM(ISNULL(f.UNEGOCIO,'')))='' OR LTRIM(RTRIM(f.UNEGOCIO)) IN @unidades)
+                  AND ((@hasta IS NOT NULL AND f.FECHA<@hasta) OR f.ID IN @ids)
+                  AND NOT EXISTS(SELECT 1 FROM dbo.ALFACORE_COMPRA_ARCA_OMITIDA x WHERE x.CompraId=f.ID);
+                """,new{usuario=UsuarioImportacionArca,unidades,hasta,ids=ids.Count==0?new[]{0}:ids.ToArray(),quien=usuarios.GetCurrentUserName()},t));
+            await eventos.LogAuditAsync("CargaCompras","OmitirImportadasArca","ALFACORE_COMPRA_ARCA_OMITIDA",hasta is null?string.Join(",",ids):$"<{hasta:yyyy-MM-dd}",
+                $"Importadas de ARCA omitidas de la lista de pendientes: {n}.",new{Cantidad=n,Hasta=hasta,Ids=ids},t);
+            return n;
+        },ct);
+
+    /// <summary>Saca la marca de omitida: vuelven a figurar como pendientes de completar.</summary>
+    public Task<int> RestaurarImportadasAsync(IReadOnlyList<int> ids,int? baseEsperada=null,CancellationToken ct=default)
+        =>Ejecutar(baseEsperada,"RestaurarImportadas",async(c,t)=>
+        {
+            if(ids.Count==0)return 0;
+            var n=await c.ExecuteAsync(Cmd("DELETE FROM dbo.ALFACORE_COMPRA_ARCA_OMITIDA WHERE CompraId IN @ids;",new{ids=ids.ToArray()},t));
+            await eventos.LogAuditAsync("CargaCompras","RestaurarImportadasArca","ALFACORE_COMPRA_ARCA_OMITIDA",string.Join(",",ids),
+                $"Importadas de ARCA devueltas a pendientes: {n}.",new{Cantidad=n,Ids=ids},t);
+            return n;
         },ct);
 
     /// <summary>Borrador con la cabecera de la importación (proveedor, tipo, número, fecha, total) listo para cargar el detalle del comprobante.</summary>

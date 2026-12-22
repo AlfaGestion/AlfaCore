@@ -8,6 +8,30 @@ namespace AlfaCore.Components.Pages;
 public partial class ComprasCarga
 {
     private IReadOnlyList<CompraImportadaPendiente> _importadasPendientes=[];
+    private bool _verOmitidas;
+    private string _omitirHasta="";
+    /// <summary>Omisión esperando confirmación: ids sueltos o todas las anteriores a una fecha.</summary>
+    private (string Mensaje,int[] Ids,DateTime? Hasta)? _omisionPendiente;
+    private async Task RefrescarImportadasAsync(CancellationToken ct)=>_importadasPendientes=await Servicio.ImportadasPendientesAsync(_baseCargada,ct,_verOmitidas);
+    private Task AlternarOmitidas(bool ver)=>Operar(async ct=>{_verOmitidas=ver;await RefrescarImportadasAsync(ct);});
+    private void PedirOmitir(CompraImportadaPendiente p)=>_omisionPendiente=($"Se va a omitir {p.Tipo} {p.Comprobante} de {p.Proveedor}. La compra y su asiento quedan como vinieron de ARCA; solo deja de figurar como pendiente.",[p.Id],null);
+    private void PedirOmitirHasta()
+    {
+        if(!DateTime.TryParse(_omitirHasta,out var hasta)){_feedback=AppUiMessage.Warning("Elegí una fecha","Indicá la fecha: se omiten las pendientes anteriores a ella.");return;}
+        var n=_importadasPendientes.Count(i=>i.Fecha<hasta.Date);
+        _omisionPendiente=($"Se van a omitir todas las importaciones de ARCA pendientes anteriores al {hasta:dd/MM/yyyy}{(n>0?$" (al menos {n} de las que ves en la lista)":"")}. La compra y su asiento quedan como vinieron de ARCA.",[],hasta.Date);
+    }
+    private Task ConfirmarOmision()=>Operar(async ct=>
+    {
+        if(_omisionPendiente is not {} o)return;
+        var n=await Servicio.OmitirImportadasAsync(o.Ids,o.Hasta,_baseCargada,ct);
+        _omisionPendiente=null;await RefrescarImportadasAsync(ct);
+        _feedback=AppUiMessage.Success("Importaciones omitidas",$"{n} importación(es) de ARCA dejaron de figurar como pendientes. Podés verlas y devolverlas con «Ver omitidas».");
+    });
+    private Task Restaurar(CompraImportadaPendiente p)=>Operar(async ct=>
+    {
+        await Servicio.RestaurarImportadasAsync([p.Id],_baseCargada,ct);await RefrescarImportadasAsync(ct);
+    });
     private CompraExistente? _importadaArca,_existenteAviso;
 
     private decimal? IvaCarga=>_vista?.Bases.Sum(b=>b.Iva);

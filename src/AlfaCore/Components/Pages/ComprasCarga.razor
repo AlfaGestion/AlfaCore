@@ -398,13 +398,28 @@
         @foreach(var p in _pendientes){<tr><td>@p.Fecha.ToString("dd/MM/yyyy HH:mm")</td><td>@p.Proveedor</td><td>@p.Tipo @p.Comprobante</td><td>@p.Archivo</td><td>@p.Estado</td><td class="numero">@(p.Total is {} t?Dinero(t):"")</td><td><AlfaButton Disabled="@(_busy||!p.TieneLectura)" OnClick="()=>UsarPendiente(p)">Usar</AlfaButton></td></tr>}
         </tbody></table></div>
         @if(_pendientes.Count==0){<p>No hay documentos pendientes de confirmar.</p>}
-        <strong>Importados de ARCA pendientes de completar (@_importadasPendientes.Count)</strong>
-        <p>Comprobantes que llegaron por la importación de ARCA y todavía no tienen su detalle. Al completarlos se reemplaza la importación; los importes tienen que coincidir.</p>
+        <strong>@(_verOmitidas?"Importados de ARCA omitidos":"Importados de ARCA pendientes de completar") (@_importadasPendientes.Count)</strong>
+        @if(_verOmitidas){<p>Estas importaciones se marcaron para no completarlas. La compra y el asiento siguen como vinieron de ARCA; «Volver a pendientes» las devuelve a la lista.</p>}
+        else{<p>Comprobantes que llegaron por la importación de ARCA y todavía no tienen su detalle. Al completarlos se reemplaza la importación; los importes tienen que coincidir. Los que no querés cargar los podés omitir.</p>}
+        <div style="display:flex;gap:.75rem;align-items:flex-end;flex-wrap:wrap">
+            <AlfaCheckbox Value="_verOmitidas" ValueChanged="v=>AlternarOmitidas(v==true)" Disabled="_busy">Ver omitidas</AlfaCheckbox>
+            @if(!_verOmitidas)
+            {
+                <AlfaInput Label="Omitir las anteriores a" Type="date" Value="@_omitirHasta" ValueChanged="v=>_omitirHasta=v??string.Empty" Disabled="_busy" />
+                <AlfaButton Disabled="@(_busy||_omitirHasta.Length==0)" OnClick="PedirOmitirHasta">Omitir anteriores</AlfaButton>
+            }
+        </div>
         <div class="compra-carga-scroll"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Comprobante</th><th>Total</th><th></th></tr></thead><tbody>
-        @foreach(var imp in _importadasPendientes){<tr><td>@imp.Fecha.ToString("dd/MM/yyyy")</td><td>@imp.Proveedor</td><td>@imp.Tipo @imp.Comprobante</td><td class="numero">@Dinero(imp.Total)</td><td><AlfaButton Disabled="_busy" OnClick="()=>UsarImportada(imp)">Completar</AlfaButton></td></tr>}
+        @foreach(var imp in _importadasPendientes){<tr><td>@imp.Fecha.ToString("dd/MM/yyyy")</td><td>@imp.Proveedor</td><td>@imp.Tipo @imp.Comprobante</td><td class="numero">@Dinero(imp.Total)</td><td>
+            @if(_verOmitidas){<AlfaButton Disabled="_busy" OnClick="()=>Restaurar(imp)">Volver a pendientes</AlfaButton>}
+            else{<AlfaButton Disabled="_busy" OnClick="()=>UsarImportada(imp)">Completar</AlfaButton><AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="_busy" OnClick="()=>PedirOmitir(imp)">Omitir</AlfaButton>}</td></tr>}
         </tbody></table></div>
-        @if(_importadasPendientes.Count==0){<p>No hay importaciones de ARCA pendientes.</p>}
+        @if(_importadasPendientes.Count==0){<p>@(_verOmitidas?"No hay importaciones omitidas.":"No hay importaciones de ARCA pendientes.")</p>}
     </ChildContent><Footer><AlfaButton Disabled="_leyendoArchivos" OnClick="CerrarRecepcion">Cerrar</AlfaButton></Footer>
+</AlfaDialog>
+<AlfaDialog Open="_omisionPendiente is not null" Title="Omitir importación de ARCA" Size="AlfaDialogSize.Md" CloseOnBackdrop="false" Loading="_busy" OnClose="()=>_omisionPendiente=null">
+    <ChildContent><p>@_omisionPendiente?.Mensaje</p></ChildContent>
+    <Footer><AlfaButton Variant="AlfaButtonVariant.Secondary" Disabled="_busy" OnClick="()=>_omisionPendiente=null">Cancelar</AlfaButton><AlfaButton Variant="AlfaButtonVariant.Primary" Disabled="_busy" OnClick="ConfirmarOmision">Omitir</AlfaButton></Footer>
 </AlfaDialog>
 <AlfaDialog Open="_documentoSinTipo is not null" Title="¿Qué comprobante es?" Size="AlfaDialogSize.Md" CloseOnBackdrop="false" Loading="_busy" OnClose="CancelarTipoDocumento">
     <ChildContent>

@@ -282,6 +282,8 @@ public sealed class CompraImportadaPendiente
     public string Proveedor {get;set;}="";
     public DateTime Fecha {get;set;}
     public decimal Total {get;set;}
+    /// <summary>Marcada para no completarla: no aparece entre las pendientes, pero se puede volver a pendientes.</summary>
+    public bool Omitida {get;set;}
 }
 
 /// <summary>Configuración de la carga por proveedor (solapa "Configuración" del legacy FrmPersonalizarCompra; mismas claves de TA_CONFIGURACION).</summary>
