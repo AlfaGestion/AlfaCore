@@ -24,19 +24,25 @@ public sealed class MercadoPagoPointPosService(
 
     public async Task<PaymentResult> CobrarAsync(decimal importe, string externalReference, Action<string> onStatusChanged, CancellationToken ct = default, int idPuntoVenta = 0, string? terminalId = null, AlfaCore.Models.PuntoVentaPaymentMethodDto? medio = null)
     {
-        var options = await configService.ResolveOptionsForPuntoVentaAsync(idPuntoVenta, ct)
-            ?? throw new InvalidOperationException("Mercado Pago Point no está configurado para esta base (falta el Access Token).");
-
-        if (!string.IsNullOrWhiteSpace(terminalId))
-            options.TerminalId = terminalId.Trim();
-
+        MercadoPagoPointOptions options;
         try
         {
+            options = await configService.ResolveOptionsForPuntoVentaAsync(idPuntoVenta, ct)
+                ?? throw new InvalidOperationException("Mercado Pago Point no está configurado para esta base (falta el Access Token).");
+
+            if (!string.IsNullOrWhiteSpace(terminalId))
+                options.TerminalId = terminalId.Trim();
+
+            if (string.IsNullOrWhiteSpace(options.TerminalId))
+                throw new InvalidOperationException("Esta caja no tiene un lector Point asignado. Asignale uno en Ventas → Configuración → Mercado Pago Point → Terminales Point. No se envió la orden.");
+
             options.Validate();
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            throw new InvalidOperationException(ex.Message, ex);
+            await appEvents.LogErrorAsync(ModuleName, "PrepararCobro", ex, "No se pudo preparar el cobro Point.",
+                new { externalReference, idPuntoVenta, importe, Codigo = medio?.Codigo, CodigoOpcional = medio?.CodigoOpcional }, ct: ct);
+            throw;
         }
 
         var tipoMedio = options.Medios?.Resolver(medio?.Codigo, medio?.CodigoOpcional);
@@ -47,7 +53,24 @@ public sealed class MercadoPagoPointPosService(
 
         try
         {
-            var result = await controller.RunAsync(interaction, ct);
+            PaymentResult result;
+            try
+            {
+                result = await controller.RunAsync(interaction, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                await appEvents.LogErrorAsync(ModuleName, "ConsultarCobro", ex, "No se pudo confirmar el estado del cobro Point.",
+                    new { externalReference, interaction.IdOrderMp, importe, tipoMedio }, ct: ct);
+                throw;
+            }
+            if (result.ResultCode == ResultadoPago.Error && result.Status != "canceled")
+            {
+                await appEvents.LogErrorAsync(ModuleName, result.Error is null ? "ResultadoCobro" : "CrearOrden",
+                    result.Error ?? new MercadoPagoException(result.Message), "Mercado Pago Point no confirmó el cobro.",
+                    new { externalReference, result.OrderId, importe, tipoMedio, result.Status, result.StatusDetail,
+                        HttpStatus = (result.Error as MercadoPagoException)?.StatusCode }, ct: ct);
+            }
             await PersistirResultadoFinalAsync(interaction.IdOrderMp, externalReference, importe, result, ct);
 
             await appEvents.LogAuditAsync(ModuleName, "Cobrar", "MP_POINT_ORDENES", interaction.IdOrderMp ?? externalReference,

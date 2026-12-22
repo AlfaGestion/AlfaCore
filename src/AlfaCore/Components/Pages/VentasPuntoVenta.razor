@@ -2981,6 +2981,9 @@
     }
 
     .pos-point-overlay__detail {
+        overflow-wrap: anywhere;
+        max-height: 28vh;
+        overflow-y: auto;
         color: #dbeafe;
         line-height: 1.45;
     }
@@ -8157,7 +8160,7 @@
                     {
                         <strong class="pos-point-overlay__title">@(_mpPointFueCancelado ? "Pago cancelado" : "No se pudo completar el pago")</strong>
                         <strong class="pos-point-overlay__amount">@FmtMoney(_mpImportePointPendiente)</strong>
-                        <span class="pos-point-overlay__detail">@(_mpPointFueCancelado ? "La operación fue cancelada. Podés reintentar o cancelar." : "Verificá el lector y podés reintentar la operación.")</span>
+                        <span class="pos-point-overlay__detail" role="alert">@_chargeError</span>
                     }
                     else
                     {
@@ -14385,7 +14388,11 @@
         if (string.IsNullOrWhiteSpace(texto))
             return "No se pudo completar el cobro con Mercado Pago Point. Verificá la terminal e intentá nuevamente.";
 
-        return $"No se pudo completar el cobro con Mercado Pago Point. {texto}";
+        if (texto.StartsWith('<') || texto.StartsWith('{') || texto.StartsWith('[')
+            || normalizado.Contains("bearer ") || normalizado.Contains("app_usr-"))
+            return "No se pudo interpretar la respuesta de Mercado Pago. Verificá el estado del cobro antes de reintentar.";
+
+        return texto.Length > 400 ? texto[..400] + "…" : texto;
     }
 
     private static string EstadoPointVisible(string? estado)

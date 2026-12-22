@@ -2,6 +2,7 @@ namespace AlfaCore.Services.MercadoPagoPoint.Models;
 
 public sealed class PaymentResult
 {
+    internal Exception? Error { get; init; }
     public ResultadoPago ResultCode { get; set; }
     public string? OrderId { get; set; }
     public string? Status { get; set; }

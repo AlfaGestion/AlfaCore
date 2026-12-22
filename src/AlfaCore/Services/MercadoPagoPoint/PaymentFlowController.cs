@@ -78,7 +78,7 @@ public sealed class PaymentFlowController(
                     logger.LogError(ex, "Error al crear order para external_reference={ExternalReference}.", externalReference);
                     var createDecision = await interaction.PromptFailureAsync("No se pudo crear la orden.\n\nMotivo:\n" + ex.Message);
                     if (createDecision == FailureDecision.Cancel)
-                        return CreateResult(ResultadoPago.Error, null, ex.Message, false, "error");
+                        return CreateResult(ResultadoPago.Error, null, ex.Message, false, "error", ex);
 
                     continue;
                 }
@@ -118,7 +118,8 @@ public sealed class PaymentFlowController(
             {
                 var retryDecision = await interaction.PromptFailureAsync("No se pudo completar el pago.\n\nMotivo:\n" + waitOutcome.LastKnownOrder?.Status);
                 if (retryDecision == FailureDecision.Cancel)
-                    return CreateResult(ResultadoPago.Error, waitOutcome.LastKnownOrder, "No se pudo completar el pago.", false);
+                    return CreateResult(ResultadoPago.Error, waitOutcome.LastKnownOrder,
+                        MensajeEstadoFinal(waitOutcome.LastKnownOrder), false);
 
                 continue;
             }
@@ -224,9 +225,23 @@ public sealed class PaymentFlowController(
         return CreateResult(ResultadoPago.Cancelado, latest, "Operación cancelada por el usuario", false, "canceled");
     }
 
-    private static PaymentResult CreateResult(ResultadoPago code, Order? order, string message, bool approved, string? fallbackStatus = null)
+    internal static string MensajeEstadoFinal(Order? order)
+    {
+        var motivo = order?.Status?.Trim().ToLowerInvariant() switch
+        {
+            "failed" => "Mercado Pago informó que el pago falló.",
+            "canceled" => "Mercado Pago canceló la orden.",
+            "refunded" => "Mercado Pago informó que el pago fue devuelto.",
+            _ => "Mercado Pago no confirmó el pago."
+        };
+        return string.IsNullOrWhiteSpace(order?.StatusDetail) ? motivo : $"{motivo} Detalle: {order.StatusDetail.Trim()}";
+    }
+
+    private static PaymentResult CreateResult(ResultadoPago code, Order? order, string message, bool approved,
+        string? fallbackStatus = null, Exception? error = null)
         => new()
         {
+            Error = error,
             ResultCode = code,
             OrderId = order?.Id,
             Status = order?.Status ?? fallbackStatus,
@@ -238,7 +253,7 @@ public sealed class PaymentFlowController(
             PaymentMethodId = approved ? order?.PaymentMethodId ?? string.Empty : string.Empty,
             Installments = approved ? order?.Installments ?? 0 : 0,
             ApprovedAmount = approved ? order?.ApprovedAmount ?? 0d : 0d,
-            StatusDetail = approved ? order?.StatusDetail ?? string.Empty : string.Empty,
+            StatusDetail = order?.StatusDetail ?? string.Empty,
             RawResponse = approved ? order?.Raw?.ToJsonString() ?? string.Empty : string.Empty
         };
 

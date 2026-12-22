@@ -7,6 +7,16 @@ namespace AlfaCore.Tests;
 public class MercadoPagoPointMediosTests
 {
     [Theory]
+    [InlineData("failed", "rejected_by_issuer", "rejected_by_issuer")]
+    [InlineData("refunded", "", "devuelto")]
+    [InlineData("canceled", "", "canceló")]
+    public void MuestraMotivoFinal(string estado, string detalle, string esperado)
+    {
+        var mensaje = PaymentFlowController.MensajeEstadoFinal(new() { Status = estado, StatusDetail = detalle });
+        Assert.Contains(esperado, mensaje);
+    }
+
+    [Theory]
     [InlineData("SI", "100", " Q1 ", "qr")]
     [InlineData("si", "101", "t2", "debit_card")]
     [InlineData("SI", " T2 ", "", "debit_card")]
