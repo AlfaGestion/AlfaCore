@@ -206,6 +206,59 @@ public sealed class PartesHorasService(
                 """, new { IdParteHora = idParteHora, Usuario = NormalizeUser(usuarioAccion) }, cancellationToken: token));
         }, "No se pudo borrar el parte de horas.", ct);
 
+    private const int MaximoInforme = 10000;
+
+    /// <summary>
+    /// Informe de horas por cliente o por técnico, agrupado por día/semana/mes/año, en PDF o Excel.
+    /// Lee todos los partes del período (sin anulados) y filtra por estado en memoria.
+    /// </summary>
+    public async Task<ParteHoraArchivo> ExportarInformeAsync(ParteHoraInformeRequest request, bool pdf, CancellationToken ct = default)
+    {
+        request ??= new ParteHoraInformeRequest();
+        var porCliente = request.Tipo == ParteHoraInformeTipo.Cliente;
+        var codigo = (porCliente ? request.ClienteCodigo : request.IdTecnico)?.Trim() ?? string.Empty;
+        if (codigo.Length == 0)
+            throw new InvalidOperationException(porCliente ? "Elegí el cliente del informe." : "Elegí el técnico del informe.");
+        if (request.Hasta.Date < request.Desde.Date)
+            throw new InvalidOperationException("La fecha \"Hasta\" no puede ser anterior a \"Desde\".");
+
+        var filtros = new PartesHorasFilters
+        {
+            FechaDesde = request.Desde.Date,
+            FechaHasta = request.Hasta.Date,
+            ClienteCodigo = porCliente ? codigo : string.Empty,
+            IdTecnico = porCliente ? string.Empty : codigo,
+            PageSize = 200
+        };
+
+        var partes = new List<ParteHoraGridItemDto>();
+        var truncado = false;
+        for (var pagina = 1; ; pagina++)
+        {
+            filtros.PageNumber = pagina;
+            var r = await SearchAsync(filtros, ct);
+            partes.AddRange(r.Items);
+            if (partes.Count >= r.Total || r.Items.Count == 0)
+                break;
+            if (partes.Count >= MaximoInforme)
+            {
+                truncado = true;
+                break;
+            }
+        }
+
+        var primero = partes.FirstOrDefault();
+        var sujeto = porCliente
+            ? (primero is null ? codigo : $"{primero.ClienteCodigo.Trim()} · {primero.ClienteNombre.Trim()}")
+            : (primero is null ? codigo : (string.IsNullOrWhiteSpace(primero.TecnicoNombre) ? primero.Usuario : primero.TecnicoNombre).Trim());
+
+        var informe = PartesHorasInformeExportador.Armar(request, sujeto, partes, truncado);
+        var nombre = $"horas_{(porCliente ? "cliente" : "tecnico")}_{codigo.Replace(' ', '_')}_{request.Desde:yyyyMMdd}_{request.Hasta:yyyyMMdd}";
+        return pdf
+            ? new ParteHoraArchivo(PartesHorasInformeExportador.Pdf(informe), nombre + ".pdf", "application/pdf")
+            : new ParteHoraArchivo(PartesHorasInformeExportador.Excel(informe), nombre + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+
     public Task<ParteHoraDashboardDto> GetDashboardAsync(PartesHorasFilters filters, CancellationToken ct = default)
         => ExecuteLoggedAsync("Dashboard", async token =>
         {

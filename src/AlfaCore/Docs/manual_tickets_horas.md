@@ -149,13 +149,60 @@ Se entra desde el menú, en **Partes de horas**. Arriba se ven los totales del p
 
 También se carga desde el ticket (solapa **Partes de horas** → [[bi:stopwatch]] **Cargar parte de horas**) o al cerrar una conversación.
 
+### Estados de un parte
+
+Cada parte está en uno de estos estados (columna **Estado**):
+
+- **Borrador**: cargado pero todavía sin revisar. Es el estado de los partes que genera solo una sesión de IA de soporte o desarrollo (columna **Origen**: *Claude* o *Codex*). Mientras siga en Borrador, si la sesión de IA manda de nuevo el mismo parte, se actualiza; una vez aprobado o rechazado ya no se pisa.
+- **Presentado**: el técnico lo cargó a conciencia desde un ticket o desde una conversación y espera la revisión del responsable.
+- **Aprobado**: el responsable lo revisó y lo dio por bueno.
+- **Rechazado**: el responsable lo revisó y no lo aceptó.
+
+**Borrador** y **Presentado** son los partes **pendientes de revisión** (el recuadro **Pendientes** de arriba los cuenta) y son los únicos que se pueden modificar con **Editar**.
+
+La columna **Origen** dice de dónde vino el parte: **Manual** (cargado en AlfaCore), **Conversación** (generado al atender una conversación), **Claude**, **Codex** o **IA** (generado por una sesión de IA). Pasá el mouse sobre el origen para ver la explicación.
+
 ### Consultar y aprobar partes
 
-En **Partes registrados** se ven los partes del período. Para filtrar, usá el buscador de arriba (**Buscar por cliente o número de ticket**) y la flecha de su derecha (fechas, cliente, técnico, facturables, excedentes); después **Aplicar**.
+En **Partes registrados** se ven los partes del período, de a una página por vez. Para filtrar, usá el buscador de arriba (**Buscar por cliente o número de ticket**) y la flecha de su derecha (fechas, cliente, técnico, estado, facturables, excedentes); después **Aplicar**. Para revisar, lo más cómodo es filtrar por estado **Borrador** o **Presentado**.
 
-En cada parte, en **Acciones**: **Editar**, **Aprobar**, **Rechazar** o **Anular**.
+En cada parte, en **Acciones**:
+
+- **Editar**: abre el parte para corregirlo.
+- **Aprobar**: pasa el parte a Aprobado.
+- **Rechazar**: pasa el parte a Rechazado. Pide confirmación.
+- **Anular**: da de baja el parte y deja de aparecer en la lista. Pide confirmación.
+
+### Aprobar, rechazar o anular varios partes a la vez
+
+1. En la tabla, marcá la casilla a la izquierda de cada parte que quieras. La casilla del título marca (o desmarca) todos los de la página.
+2. Arriba de la tabla, al lado de **Partes registrados**, aparece la barra con la cantidad de partes seleccionados y los botones **Aprobar**, **Rechazar**, **Anular** y **Limpiar** (saca la selección).
+3. Tocá la acción. **Rechazar** y **Anular** piden confirmación: leé la cantidad y tocá el botón del diálogo, o **Cancelar** para no hacer nada.
+4. Al terminar aparece un resumen, por ejemplo «12 parte(s) aprobado(s)». Si alguno no se pudo procesar, el aviso dice cuántos fueron y esos quedan marcados para que puedas reintentar.
+
+Tené en cuenta:
+
+- «Todos» marca solo los partes de la **página que estás viendo**. La selección se mantiene al cambiar de página, así que podés marcar partes en varias páginas y aplicar la acción una sola vez.
+- Cada parte se procesa por separado, igual que con los botones de cada fila.
+
+### Informe de horas (PDF y Excel)
+
+Para sacar las horas de un cliente o de un técnico en un período:
+
+1. Arriba, tocá [[bi:file-earmark-bar-graph]] **Informe de horas**.
+2. En **Informe** elegí **Por cliente** o **Por técnico / usuario**, y después el cliente (escribí el código o parte del nombre y elegí de la lista) o el técnico.
+3. Completá **Desde** y **Hasta**.
+4. En **Agrupar** elegí **Por día**, **Por semana** (de lunes a domingo), **Por mes** o **Por año**.
+5. En **Partes incluidos** elegí **Todos menos los rechazados** (la opción inicial), **Solo aprobados** o **Todos, incluso rechazados**. Los partes anulados nunca entran.
+6. Tocá [[bi:file-earmark-pdf]] **PDF** o [[bi:file-earmark-excel]] **Excel**: se descarga el archivo.
+
+El informe trae un resumen de horas por período (con **Partes**, **Horas**, **Facturables** y **Excedente**), un segundo resumen (por técnico en el informe de un cliente, por cliente en el de un técnico) y el detalle de cada parte: fecha, ticket, tipo, tarea, horas y estado. El PDF muestra las horas como «3h 30m» y agrupa el detalle con un subtotal por período; el Excel las trae en decimal (3,50) para poder sumarlas, con el detalle en una hoja aparte lista para filtrar.
+
+Al abrir la ventana toma el cliente, el técnico y las fechas que tengas filtrados en la pantalla.
 
 ### Consumo y bolsa de horas por cliente
+
+Está en la solapa **Consumo y bolsa de horas**, debajo de los totales (la otra solapa, **Partes registrados**, es la tabla de partes).
 
 - **Consumo por cliente** muestra, por cliente, las horas **Trabajado**, **Facturable**, **Incluido** y **Excedente** del período.
 - **Bolsa mensual por cliente**: elegí el **Cliente**, cargá las **Horas incluidas** por mes y la **Tolerancia minutos**, marcá **Activa** y tocá **Guardar bolsa**. Las horas que pasan la bolsa se marcan como excedente.

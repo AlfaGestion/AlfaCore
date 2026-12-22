@@ -567,6 +567,87 @@
         </Footer>
     </AlfaDialog>
 
+    @* Informe de horas por cliente o por técnico, en PDF o Excel. *@
+    <AlfaDialog Open="@_showInforme"
+                Title="Informe de horas"
+                Description="Horas por cliente o por técnico, agrupadas por día, semana, mes o año."
+                Size="AlfaDialogSize.Lg"
+                Loading="@_generandoInforme"
+                ErrorMessage="@_informeError"
+                OnClose="() => _showInforme = false">
+        <ChildContent>
+            <div class="partes-dialog__grid">
+                <div class="field">
+                    <label>Informe</label>
+                    <select @bind="_informe.Tipo">
+                        <option value="@ParteHoraInformeTipo.Cliente">Por cliente</option>
+                        <option value="@ParteHoraInformeTipo.Tecnico">Por técnico / usuario</option>
+                    </select>
+                </div>
+                @if (_informe.Tipo == ParteHoraInformeTipo.Cliente)
+                {
+                    <div class="field">
+                        <label>Cliente (código o nombre)</label>
+                        <input type="text" list="informe-clientes" value="@_informe.ClienteCodigo" @oninput="BuscarClientesInformeAsync" placeholder="Escribí para buscar" />
+                        <datalist id="informe-clientes">
+                            @foreach (var c in _informeClientes)
+                            {
+                                <option value="@c.Codigo.Trim()">@c.Titulo</option>
+                            }
+                        </datalist>
+                    </div>
+                }
+                else
+                {
+                    <div class="field">
+                        <label>Técnico / usuario</label>
+                        <select @bind="_informe.IdTecnico">
+                            <option value="">Elegir...</option>
+                            @foreach (var t in _lookups.Tecnicos)
+                            {
+                                <option value="@t.Codigo">@t.Titulo</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="field">
+                    <label>Desde</label>
+                    <InputDate @bind-Value="_informe.Desde" />
+                </div>
+                <div class="field">
+                    <label>Hasta</label>
+                    <InputDate @bind-Value="_informe.Hasta" />
+                </div>
+                <div class="field">
+                    <label>Agrupar</label>
+                    <select @bind="_informe.Agrupacion">
+                        <option value="@ParteHoraInformeAgrupacion.Dia">Por día</option>
+                        <option value="@ParteHoraInformeAgrupacion.Semana">Por semana</option>
+                        <option value="@ParteHoraInformeAgrupacion.Mes">Por mes</option>
+                        <option value="@ParteHoraInformeAgrupacion.Anio">Por año</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Partes incluidos</label>
+                    <select @bind="_informe.Estados">
+                        <option value="@ParteHoraInformeEstados.SinRechazados">Todos menos los rechazados</option>
+                        <option value="@ParteHoraInformeEstados.Aprobados">Solo aprobados</option>
+                        <option value="@ParteHoraInformeEstados.Todos">Todos, incluso rechazados</option>
+                    </select>
+                </div>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn--ghost" @onclick="() => _showInforme = false" disabled="@_generandoInforme">Cerrar</button>
+            <button type="button" class="btn btn--ghost" @onclick="() => GenerarInformeAsync(false)" disabled="@_generandoInforme"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+            <button type="button" class="btn btn--primary" @onclick="() => GenerarInformeAsync(true)" disabled="@_generandoInforme"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+        </Footer>
+    </AlfaDialog>
+
+    <AlfaTabs Items="Solapas" ActiveKey="@_solapa" ActiveKeyChanged="@((string? k) => _solapa = k ?? SolapaPartes)" AriaLabel="Secciones de partes de horas" />
+
+    @if (_solapa == SolapaPartes)
+    {
     <section class="panel-card">
         <div class="panel-card__header">
             <div>
@@ -655,7 +736,9 @@
             </div>
         </div>
     </section>
-
+    }
+    else
+    {
     <section class="panel-card">
         <div class="panel-card__header">
             <div>
@@ -728,6 +811,7 @@
             <button type="button" class="btn btn--primary" @onclick="GuardarConfigClienteAsync">Guardar bolsa</button>
         </div>
     </section>
+    }
 </div>
 
 <AlfaConfirmDialog Open="@(_confirmAccion is not null)"
@@ -962,6 +1046,15 @@
                     Style = PageHeaderActionStyle.Primary,
                     Disabled = false,
                     OnClick = () => InvokeAsync(() => { NuevoParte(); StateHasChanged(); })
+                },
+                new PageHeaderAction
+                {
+                    Key = "informe",
+                    Label = "Informe de horas",
+                    Icon = "bi-file-earmark-bar-graph",
+                    Style = PageHeaderActionStyle.Ghost,
+                    Disabled = false,
+                    OnClick = () => InvokeAsync(() => { AbrirInforme(); StateHasChanged(); })
                 },
                 new PageHeaderAction
                 {
@@ -1333,6 +1426,64 @@
             await AnularAsync(id.Value);
         else
             await RechazarAsync(id.Value);
+    }
+
+    private const string SolapaPartes = "partes";
+    private const string SolapaConsumo = "consumo";
+    private string _solapa = SolapaPartes;
+    private static readonly IReadOnlyList<AlfaTabItem> Solapas = [new(SolapaPartes, "Partes registrados"), new(SolapaConsumo, "Consumo y bolsa de horas")];
+
+    private bool _showInforme;
+    private bool _generandoInforme;
+    private string _informeError = string.Empty;
+    private ParteHoraInformeRequest _informe = new();
+    private IReadOnlyList<ParteHoraLookupOptionDto> _informeClientes = [];
+
+    private void AbrirInforme()
+    {
+        _informeError = string.Empty;
+        _informe = new ParteHoraInformeRequest
+        {
+            Tipo = ParteHoraInformeTipo.Cliente,
+            ClienteCodigo = _filters.ClienteCodigo,
+            IdTecnico = _filters.IdTecnico,
+            Desde = _filters.FechaDesde ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
+            Hasta = _filters.FechaHasta ?? DateTime.Today
+        };
+        _showInforme = true;
+    }
+
+    private async Task BuscarClientesInformeAsync(ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString() ?? string.Empty;
+        _informe.ClienteCodigo = texto;
+        if (texto.Trim().Length < 2)
+            return;
+        var result = await UiOps.RunAsync(() => PartesSvc.SearchClientesAsync(texto), "No se pudieron buscar clientes.");
+        if (result.Success && result.Value is not null)
+            _informeClientes = result.Value;
+    }
+
+    private async Task GenerarInformeAsync(bool pdf)
+    {
+        _informeError = string.Empty;
+        _generandoInforme = true;
+        try
+        {
+            var result = await UiOps.RunAsync(() => PartesSvc.ExportarInformeAsync(_informe, pdf), "No se pudo generar el informe de horas.");
+            if (!result.Success || result.Value is null)
+            {
+                _informeError = result.Feedback?.Message ?? "No se pudo generar el informe de horas.";
+                return;
+            }
+
+            var archivo = result.Value;
+            await JS.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(archivo.Contenido), archivo.Tipo, archivo.Nombre);
+        }
+        finally
+        {
+            _generandoInforme = false;
+        }
     }
 
     private enum AccionLote { Aprobar, Rechazar, Anular }
