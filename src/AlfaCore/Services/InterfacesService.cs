@@ -27,7 +27,6 @@ public sealed partial class InterfacesService(
     private const string ConfigGroup = "INTERFACES";
     private const string ViewConfigPrefix = "USUVIEW-INTERFACES-";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
-    private static readonly TimeSpan ReaderProcessTimeout = TimeSpan.FromMinutes(3);
 
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
         ? sessionService.GetConnectionString()
@@ -3653,7 +3652,8 @@ public sealed partial class InterfacesService(
         {
             PythonExe = settings.PythonExe,
             ScriptPath = settings.ScriptPath,
-            WorkingDirectory = workDir
+            WorkingDirectory = workDir,
+            TimeoutMinutos = Math.Max(1, settings.LectorTimeoutMinutos)
         };
     }
 
@@ -3743,7 +3743,8 @@ public sealed partial class InterfacesService(
         // (InterfacesCompraIaWorkerHostedService) procesa TODAS las bases en un unico loop secuencial,
         // un solo documento colgado en cualquier base congela el procesamiento automatico de todas las
         // demas, sin loguear ningun error (no esta fallando, esta esperando indefinidamente).
-        var readerDeadline = DateTime.UtcNow.Add(ReaderProcessTimeout);
+        var readerTimeout = TimeSpan.FromMinutes(Math.Max(1, settings.TimeoutMinutos));
+        var readerDeadline = DateTime.UtcNow.Add(readerTimeout);
 
         while (!process.HasExited)
         {
@@ -3771,7 +3772,7 @@ public sealed partial class InterfacesService(
                 {
                 }
 
-                throw new TimeoutException($"El lector automático de facturas no respondió en {ReaderProcessTimeout.TotalMinutes:0} minutos y se canceló.");
+                throw new TimeoutException($"El lector automático de facturas no respondió en {readerTimeout.TotalMinutes:0} minutos y se canceló. Si el documento tiene muchas hojas, subí el valor de InterfacesIaComprasTimeoutMinutos en la configuración.");
             }
         }
 
@@ -4996,6 +4997,7 @@ public sealed partial class InterfacesService(
         public string PythonExe { get; init; } = string.Empty;
         public string ScriptPath { get; init; } = string.Empty;
         public string WorkingDirectory { get; init; } = string.Empty;
+        public int TimeoutMinutos { get; init; } = 10;
     }
 
     private sealed class InterfacesCompraIaPayload
