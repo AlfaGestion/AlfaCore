@@ -47,18 +47,29 @@ public static class CargaComprobantesVencidos
     public static IReadOnlyList<Vencido> Filtrar(IEnumerable<Vencido> filas) =>
         filas.Where(x => x.Saldo > SaldoMinimo).ToList();
 
-    /// <summary>Texto para el operador: motivo del bloqueo y hasta 20 comprobantes con su saldo.</summary>
-    public static string Mensaje(IReadOnlyList<Vencido> vencidos)
+    /// <summary>
+    /// Texto para el operador: por qué no se puede facturar, cuánto se debe, el detalle (hasta 20 comprobantes con su
+    /// antigüedad) y qué hacer. <paramref name="hoy"/> solo existe para poder probar los días de atraso.
+    /// </summary>
+    public static string Mensaje(IReadOnlyList<Vencido> vencidos, DateTime? hoy = null)
     {
         var cultura = CultureInfo.GetCultureInfo("es-AR");
-        var sb = new StringBuilder("No puede facturar: el cliente tiene comprobantes vencidos.");
+        var fechaHoy = (hoy ?? DateTime.Today).Date;
+        var total = vencidos.Sum(x => x.Saldo);
+        var sb = new StringBuilder();
+        sb.Append(vencidos.Count == 1
+            ? "No se puede facturar: el cliente tiene 1 comprobante impago vencido hace más de 7 días"
+            : $"No se puede facturar: el cliente tiene {vencidos.Count} comprobantes impagos vencidos hace más de 7 días");
+        sb.Append($" (saldo adeudado $ {total.ToString("N2", cultura)}).");
         foreach (var v in vencidos.Take(MaximoListados))
         {
-            sb.Append('\n').Append($"{v.Tc.Trim()} {v.Sucursal.Trim()}-{v.Numero.Trim()}{v.Letra.Trim()}");
-            if (v.Vencimiento is { } fecha) sb.Append($" · vence {fecha:dd/MM/yyyy}");
-            sb.Append($" · importe {v.Importe.ToString("N2", cultura)} · saldo {v.Saldo.ToString("N2", cultura)}");
+            sb.Append("\n• ").Append($"{v.Tc.Trim()} {v.Sucursal.Trim()}-{v.Numero.Trim()}{v.Letra.Trim()}");
+            if (v.Vencimiento is { } fecha)
+                sb.Append($": venció el {fecha:dd/MM/yyyy} (hace {Math.Max(0, (fechaHoy - fecha.Date).Days)} días)");
+            sb.Append($", saldo $ {v.Saldo.ToString("N2", cultura)}");
         }
         if (vencidos.Count > MaximoListados) sb.Append($"\nSe muestran los primeros {MaximoListados}.");
+        sb.Append("\nCobrá esos comprobantes o autorizá la excepción en la ficha del cliente (Permite facturar comprobantes impagos vencidos).");
         return sb.ToString();
     }
 }

@@ -20,11 +20,13 @@ public sealed class CargaComprobantesVencidosTests
     [Fact]
     public void MensajeListaElComprobanteConImporteYSaldo()
     {
-        var texto = CargaComprobantesVencidos.Mensaje([V(18937.6m)]);
-        Assert.Contains("No puede facturar", texto);
+        var texto = CargaComprobantesVencidos.Mensaje([V(18937.6m)], new DateTime(2026, 12, 23));
+        Assert.Contains("No se puede facturar: el cliente tiene 1 comprobante impago vencido", texto);
         Assert.Contains("FP 0001-00000325X", texto);
         Assert.Contains("15/08/2026", texto);
-        Assert.Contains("18.937,60", texto);
+        Assert.Contains("hace 130 días", texto);
+        Assert.Contains("$ 18.937,60", texto);
+        Assert.Contains("autorizá la excepción", texto);
     }
 
     [Fact]
