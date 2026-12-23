@@ -156,6 +156,7 @@ public class Program
                 WebRootPath = selectedWebRoot
             });
 
+        ArcaModoEmision.ServidoresDePrueba = builder.Configuration.GetSection("Arca:ServidoresDePrueba").Get<string[]>() ?? [];
         var startupConnectionString = StartupConnectionResolver.Resolve(args, builder.Configuration);
 
         string? ResolveStaticAsset(string relativePath)

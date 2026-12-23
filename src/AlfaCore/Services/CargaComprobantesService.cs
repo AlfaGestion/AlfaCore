@@ -23,7 +23,7 @@ public sealed partial class CargaComprobantesService(
         {
             if (!ctx.AdminCentral && unidad.Trim() != ctx.UnidadNegocio)
                 throw new CargaComprobantesReglaException("La unidad de negocio no pertenece al usuario actual.");
-            var esPrueba = ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService));
+            var esPrueba = ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService));
             // Las de AlfaCore y, en una base real, también las de Alfa Gestión con CAE (últimos 18 meses).
             return (await cn.QueryAsync<CargaComprobantesOpcionFiltro>(new CommandDefinition($"""
                 SELECT TOP(30) CONVERT(nvarchar(15),f.Id) Codigo,
@@ -218,7 +218,7 @@ public sealed partial class CargaComprobantesService(
             if (resultado?.Estado != "GRABADA" || string.IsNullOrWhiteSpace(resultado.Comprobante))
                 throw new CargaComprobantesReglaException("La factura todavía no tiene grabación comercial completa.");
             var documento = await documents.RenderAsync(resultado.Tc, resultado.Comprobante, resultado.UnidadNegocio, token);
-            if (!ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService)))
+            if (!ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService)))
                 return await pdf.GenerateAsync(documento.Html, documento.Footer, token);
             var html = documento.Html.Replace("</head>", "<style>.ventas-homologacion{position:fixed;top:2px;left:0;right:0;text-align:center;font-size:10px;font-weight:bold;color:#a00;z-index:9999}</style></head>", StringComparison.OrdinalIgnoreCase)
                 .Replace("</body>", "<div class='ventas-homologacion'>HOMOLOGACIÓN · COMPROBANTE DE PRUEBA · SIN VALIDEZ FISCAL</div></body>", StringComparison.OrdinalIgnoreCase);
@@ -343,7 +343,7 @@ public sealed partial class CargaComprobantesService(
                 resultado.Estado switch
                 {
                     "GRABADA" when resultado.Tc == "FP" => "Proforma grabada (sin CAE, no va a ARCA); se actualizó la última factura y las cuotas. Más adelante se podrá convertir en factura electrónica.",
-                    "GRABADA" => comoProforma ? "El cliente ya tenía una factura emitida hoy: no se generó la proforma." : (resultado.Cae is { Length: > 0 } && !ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService))
+                    "GRABADA" => comoProforma ? "El cliente ya tenía una factura emitida hoy: no se generó la proforma." : (resultado.Cae is { Length: > 0 } && !ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService))
                         ? "Factura emitida con CAE; se actualizó la última factura y las cuotas."
                         : "Factura grabada en homologación; se actualizó la última factura y las cuotas."),
                     "RECHAZADA" => resultado.Mensaje is { Length: > 0 } m ? m : $"ARCA rechazó el comprobante. {CargaComprobantesRechazos.NadaGrabado}",

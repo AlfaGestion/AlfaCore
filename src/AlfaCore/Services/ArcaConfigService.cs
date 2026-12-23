@@ -39,7 +39,7 @@ public sealed class ArcaConfigService(
 
             // Base de prueba o demo: siempre homologación, con los servicios oficiales de homologación,
             // aunque la configuración guardada diga otra cosa.
-            var esBasePrueba = ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService));
+            var esBasePrueba = ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService));
             var ambiente = !esBasePrueba && string.Equals(ReadValue(global, "ARCA_AMBIENTE", "HOMOLOGACION"), "PRODUCCION", StringComparison.OrdinalIgnoreCase)
                 ? ArcaAmbiente.Produccion
                 : ArcaAmbiente.Homologacion;
@@ -214,7 +214,7 @@ public sealed class ArcaConfigService(
             var certGlobal = await ReadCertificadoNombresAsync(cn, ClaveGlobal, token);
             var certPadron = await ReadCertificadoNombresAsync(cn, "PADRON", token);
 
-            var esBasePrueba = ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService));
+            var esBasePrueba = ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService));
             var dto = new ArcaConfiguracionGeneralDto
             {
                 UsaFacturacionElectronica = string.Equals(ReadValue(global, "USAFCELECTRONICA", "NO"), "SI", StringComparison.OrdinalIgnoreCase),
@@ -286,7 +286,7 @@ public sealed class ArcaConfigService(
             await cn.OpenAsync(token);
             var detailColumn = await ResolveDetailColumnAsync(cn, token);
             // Base de prueba o demo: el ambiente queda siempre en homologación y sin emisión real.
-            if (ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService)))
+            if (ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService)))
             {
                 dto.Ambiente = "HOMOLOGACION";
                 dto.EmisionRealAlfaCore = false;

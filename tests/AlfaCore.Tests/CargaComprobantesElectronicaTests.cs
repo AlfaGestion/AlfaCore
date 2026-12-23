@@ -41,6 +41,25 @@ public sealed class CargaComprobantesElectronicaTests
     public void BaseDePruebaSeReconocePorElNombre(string nombre, bool esPrueba)
         => Assert.Equal(esPrueba, ArcaModoEmision.EsBasePrueba(nombre));
 
+    [Theory]
+    [InlineData("10.8.0.10", true)]
+    [InlineData("tcp:10.8.0.10,1433", true)]
+    [InlineData("server-alfavb6\\SQLEXPRESS", true)]
+    [InlineData("10.8.0.31", false)]
+    [InlineData("", false)]
+    public void ServidorDeProgramacionConfiguradoEsBaseDePrueba(string servidor, bool esPrueba)
+    {
+        var antes = ArcaModoEmision.ServidoresDePrueba;
+        try
+        {
+            ArcaModoEmision.ServidoresDePrueba = ["10.8.0.10", "SERVER-ALFAVB6"];
+            Assert.Equal(esPrueba, ArcaModoEmision.EsServidorDePrueba(servidor));
+            ArcaModoEmision.ServidoresDePrueba = [];
+            Assert.False(ArcaModoEmision.EsServidorDePrueba(servidor));
+        }
+        finally { ArcaModoEmision.ServidoresDePrueba = antes; }
+    }
+
     [Fact]
     public void BaseRealEmiteSoloEnProduccionYConLaEmisionHabilitada()
     {

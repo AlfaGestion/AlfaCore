@@ -58,7 +58,7 @@ public sealed class CargaComprobantesAsociadoPreparador
     public async Task<(ArcaComprobanteAsociadoDto Fiscal, string Comprobante, string Huella, decimal Saldo)> PrepararAsync(
         SqlConnection cn, CargaComprobantesDirecta draft, CargaComprobantesOrigen origen, DateTime fecha, CancellationToken ct, SqlTransaction? tx)
     {
-        var esPrueba = ArcaModoEmision.EsBasePrueba(cn.Database);
+        var esPrueba = ArcaModoEmision.EsBasePrueba(cn);
         var proforma = draft.Tc == "NCFP";
         var tcFactura = CargaComprobantesTipos.TcAsociado(draft.Tc);
         var factura = await cn.QuerySingleOrDefaultAsync<Factura>(new CommandDefinition((proforma ? SqlProforma : SqlFactura) + """
