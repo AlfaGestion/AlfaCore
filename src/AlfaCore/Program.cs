@@ -665,6 +665,7 @@ builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja>();
             builder.Services.AddHostedService<BillingHostedService>();
             builder.Services.AddHostedService<CalendarioRecordatoriosHostedService>();
             builder.Services.AddHostedService<RecordatoriosHostedService>();
+            builder.Services.AddHostedService<McpLlaveComunHostedService>();
             builder.Services.AddHostedService<ConversacionesAutoCierreHostedService>();
             builder.Services.AddHostedService<ConversacionesProgramadosHostedService>();
             builder.Services.AddHostedService<TicketsAvisosHostedService>();

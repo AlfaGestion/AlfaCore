@@ -20,6 +20,8 @@ public interface ICentralMcpService
     Task<McpHabilitacionResultadoDto> HabilitarBaseAutoservicioAsync(int idBase, string usuario, CancellationToken ct = default);
     Task DeshabilitarBaseAsync(int idBase, CancellationToken ct = default);
     Task<McpLlaveComunResultadoDto> PasarALlaveComunAsync(CancellationToken ct = default);
+    /// <summary>Lo mismo, sin usuario (lo llama el servidor al arrancar). Null si este servidor no tiene la llave común.</summary>
+    Task<McpLlaveComunResultadoDto?> PasarALlaveComunAlArrancarAsync(CancellationToken ct = default);
     Task<McpAccesosGuardadosDto> GuardarAccesosAsync(string usuario, string idCliente, IReadOnlyCollection<int> idBases, bool invitar, CancellationToken ct = default);
 }
 
@@ -446,7 +448,20 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
             EnsureAdmin();
             if (ClaveBaseMcp.LlaveComun() is null)
                 throw new InvalidOperationException($"Este servidor no tiene cargada la variable {ClaveBaseMcp.VariableLlaveComun}: cargala, reiniciá y volvé a intentar.");
+            return await PasarALlaveComunCoreAsync(siempreAuditar: true, ct);
+        }, ct);
 
+    public Task<McpLlaveComunResultadoDto?> PasarALlaveComunAlArrancarAsync(CancellationToken ct = default)
+        => LoggedAsync<McpLlaveComunResultadoDto?>("PasarALlaveComunAlArrancar", async () =>
+        {
+            if (ClaveBaseMcp.LlaveComun() is null) return null;
+            await using (var cn = new SqlConnection(CentralCs))
+                if (!await EsquemaListoAsync(cn, ct)) return null;
+            return await PasarALlaveComunCoreAsync(siempreAuditar: false, ct);
+        }, ct);
+
+    private async Task<McpLlaveComunResultadoDto> PasarALlaveComunCoreAsync(bool siempreAuditar, CancellationToken ct)
+        {
             await using var cn = new SqlConnection(CentralCs);
             await RequireEsquemaAsync(cn, ct);
             var filas = (await cn.QueryAsync<(int IdBase, string ClaveCifrada)>(new CommandDefinition(
@@ -474,11 +489,12 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
             var conLlaveComun = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
                 $"SELECT COUNT(*) FROM dbo.MCP_BASE WHERE ClaveCifrada LIKE '{ClaveBaseMcp.PrefijoAes}%';", cancellationToken: ct));
 
-            await events.LogAuditAsync("Central", "McpPasarALlaveComun", "MCP_BASE", Environment.MachineName,
-                $"Claves pasadas a la llave común desde {Environment.MachineName}: {pasadas.Count}. De otro servidor: {deOtroServidor.Count}.",
-                new { Pasadas = pasadas, DeOtroServidor = deOtroServidor, ConLlaveComun = conLlaveComun }, ct);
+            if (siempreAuditar || pasadas.Count > 0)
+                await events.LogAuditAsync("Central", "McpPasarALlaveComun", "MCP_BASE", Environment.MachineName,
+                    $"Claves pasadas a la llave común desde {Environment.MachineName}: {pasadas.Count}. De otro servidor: {deOtroServidor.Count}.",
+                    new { Pasadas = pasadas, DeOtroServidor = deOtroServidor, ConLlaveComun = conLlaveComun }, ct);
             return new McpLlaveComunResultadoDto(Environment.MachineName, pasadas, deOtroServidor, conLlaveComun);
-        }, ct);
+        }
 
     private async Task<T> LoggedAsync<T>(string action, Func<Task<T>> operation, CancellationToken ct)
     {
