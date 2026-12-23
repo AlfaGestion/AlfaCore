@@ -16,19 +16,20 @@ public static class PedidoSectorDocumentRenderer
         var size = paper.Size == "Ticket80" ? "80mm auto" : paper.Size;
         var margin = $"{Mm(paper.MarginTopMm)} {Mm(paper.MarginRightMm)} {Mm(paper.MarginBottomMm)} {Mm(paper.MarginLeftMm)}";
         var sb = new StringBuilder("<!doctype html><html lang='es'><head><meta charset='utf-8'><style>")
-            .Append("@page{size:").Append(size).Append(";margin:").Append(margin).Append("}")
-            .Append("*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#111;font-size:10.5px}")
-            .Append(".t{width:100%;page-break-after:always}.t:last-child{page-break-after:auto}.c{text-align:center}")
-            .Append(".company{font-size:15px;font-weight:800;margin-bottom:2mm}.title{font-size:12px;font-weight:800;text-transform:uppercase}")
-            .Append(".meta{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm;margin:2mm 0}.number{font-size:20px;font-weight:800}")
-            .Append(".muted{color:#555}.line{border-top:1px dashed #555;margin:3mm 0}.qr{width:24mm;height:24mm}")
-            .Append(".card{border:1px solid #111;padding:2mm;margin:3mm 0}.items{width:100%;border-collapse:collapse;margin:3mm 0}")
-            .Append(".items th{border-bottom:1px solid #111;text-align:left;padding:1mm}.items td{padding:1.5mm 0;vertical-align:top;border-bottom:1px dotted #aaa}")
-            .Append(".right{text-align:right}.box{border:1.5px solid #111;padding:2mm;margin:3mm 0;font-weight:700}.footer{text-align:center;color:#555;font-size:9px;margin-top:4mm}")
+            .Append(Estilos(template, size, margin))
             .Append("</style></head><body>");
         foreach (var ticket in tickets)
             sb.Append("<main class='t'>").Append(ticket).Append("</main>");
         return sb.Append("</body></html>").ToString();
+    }
+
+    /// <summary>Fragmento visible dentro del diseñador, sin depender del srcdoc del iframe.</summary>
+    public static string VistaPrevia(string ticket, DocumentTemplateDefinition template)
+    {
+        var size = template.Paper.Size == "Ticket80" ? "80mm auto" : template.Paper.Size;
+        var margin = $"{Mm(template.Paper.MarginTopMm)} {Mm(template.Paper.MarginRightMm)} {Mm(template.Paper.MarginBottomMm)} {Mm(template.Paper.MarginLeftMm)}";
+        return "<style>" + Estilos(template, size, margin) + ".preview-surface{padding:12px;background:#e5e7eb;min-height:100%;}.preview-surface .t{width:min(100%,80mm);min-height:110mm;margin:0 auto;padding:3mm;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.18);}</style>"
+            + "<div class='preview-surface'><main class='t'>" + ticket + "</main></div>";
     }
 
     public static string Comanda(DocumentTemplateDefinition template, PedidoSectorPedido pedido, PedidoSectorParte parte, string empresa)
@@ -167,6 +168,16 @@ public static class PedidoSectorDocumentRenderer
     private static string Num(decimal value) => value.ToString("#,##0.##", Cultura);
     private static string Unidad(string value) => value.Trim() is "" or "1" ? "un." : value.Trim().ToLowerInvariant();
     private static string Mm(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "mm";
+    private static string Estilos(DocumentTemplateDefinition template, string size, string margin)
+        => "@page{size:" + size + ";margin:" + margin + "}"
+            + "*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#111;font-size:10.5px}"
+            + ".t{width:100%;page-break-after:always}.t:last-child{page-break-after:auto}.c{text-align:center}"
+            + ".company{font-size:15px;font-weight:800;margin-bottom:2mm}.title{font-size:12px;font-weight:800;text-transform:uppercase}"
+            + ".meta{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm;margin:2mm 0}.number{font-size:20px;font-weight:800}"
+            + ".muted{color:#555}.line{border-top:1px dashed #555;margin:3mm 0}.qr{width:24mm;height:24mm}"
+            + ".card{border:1px solid #111;padding:2mm;margin:3mm 0}.items{width:100%;border-collapse:collapse;margin:3mm 0}"
+            + ".items th{border-bottom:1px solid #111;text-align:left;padding:1mm}.items td{padding:1.5mm 0;vertical-align:top;border-bottom:1px dotted #aaa}"
+            + ".right{text-align:right}.box{border:1.5px solid #111;padding:2mm;margin:3mm 0;font-weight:700}.footer{text-align:center;color:#555;font-size:9px;margin-top:4mm}";
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
     private static string Qr(string text)
     {

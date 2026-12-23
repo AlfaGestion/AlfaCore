@@ -359,7 +359,7 @@
                         <button class="btn btn--ghost" @onclick="PreviewProduccionAsync" disabled="@_busy"><i class="bi bi-eye"></i> Actualizar vista previa</button>
                     </div>
                     @if (_previewHtml is null) { <p class="muted">La vista previa usa una comanda de ejemplo y respeta los cambios actuales.</p> }
-                    else { <iframe class="document-designer__frame" srcdoc="@_previewHtml" title="Vista previa de Producción"></iframe> }
+                    else { <div class="document-designer__inline-preview">@((MarkupString)_previewHtml)</div> }
                 }
                 else
                 {
@@ -838,7 +838,7 @@
             TiposDocumentoCore.ReunionBultosSector => PedidoSectorDocumentRenderer.ReunionBultos(plantilla, pedido, "AlfaCore Demo"),
             _ => PedidoSectorDocumentRenderer.Comanda(plantilla, pedido, pedido.Partes[0], "AlfaCore Demo")
         };
-        _previewHtml = PedidoSectorDocumentRenderer.Documento([contenido], plantilla, "AlfaCore Demo");
+        _previewHtml = PedidoSectorDocumentRenderer.VistaPrevia(contenido, plantilla);
         _vistaAuto = true;
         _message = "Vista previa de Producción generada con los cambios actuales.";
         return Task.CompletedTask;

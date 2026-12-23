@@ -299,6 +299,15 @@
     background: #fff;
 }
 
+.document-designer__inline-preview {
+    flex: 1 1 auto;
+    min-height: 58vh;
+    overflow: auto;
+    border: 1px solid var(--alfa-border, #cbd5e1);
+    border-radius: var(--alfa-radius-sm, .5rem);
+    background: #e5e7eb;
+}
+
 .document-designer__notice {
     padding: .7rem .9rem;
     border-radius: var(--alfa-radius-sm, .5rem);
