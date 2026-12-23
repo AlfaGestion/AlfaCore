@@ -40,25 +40,34 @@
         </label>
         <label>Tipo de documento
             <select @bind="_tipoDocumento" @bind:after="TipoDocumentoChangedAsync">
-                <option value="@TiposDocumentoCore.Cotizacion">Cotización</option>
-                <option value="@TiposDocumentoCore.NotaPedido">Nota de pedido</option>
-                <option value="@TiposDocumentoCore.RemitoR">Remito R</option>
-                <option value="@TiposDocumentoCore.RemitoX">Remito X</option>
-                <option value="@TiposDocumentoCore.CobranzaA">Cobranza A</option>
-                <option value="@TiposDocumentoCore.CobranzaB">Cobranza B</option>
-                <option value="@TiposDocumentoCore.CobranzaC">Cobranza C</option>
-                <option value="@TiposDocumentoCore.CobranzaX">Cobranza X</option>
-                <option value="@TiposDocumentoCore.CobranzaProforma">Factura proforma (letra X)</option>
-                <option value="@TiposDocumentoCore.CobranzaContado">Cobranza contado (CBCT)</option>
-                <option value="@TiposDocumentoCore.OrdenPago">Orden de pago (OPG)</option>
-                <option value="@TiposDocumentoCore.PagoProforma">Pago proforma (PGFP)</option>
-                <option value="@TiposDocumentoCore.InformeTrabajo">Informe de trabajo (tickets)</option>
-                <option value="@TiposDocumentoCore.ComandaSector">Comanda por sector</option>
-                <option value="@TiposDocumentoCore.PedidoInternoSector">Pedido interno</option>
-                <option value="@TiposDocumentoCore.ReunionBultosSector">Reunión de bultos</option>
-                @foreach (var tipo in TiposDocumentoCore.Fiscales)
+                @if (SoloProduccion)
                 {
-                    <option value="@tipo.Tipo">@TiposDocumentoCore.NombreDe(tipo.Tipo)</option>
+                    <option value="@TiposDocumentoCore.ComandaSector">Comanda por sector</option>
+                    <option value="@TiposDocumentoCore.PedidoInternoSector">Pedido interno</option>
+                    <option value="@TiposDocumentoCore.ReunionBultosSector">Reunión de bultos</option>
+                }
+                else
+                {
+                    <option value="@TiposDocumentoCore.Cotizacion">Cotización</option>
+                    <option value="@TiposDocumentoCore.NotaPedido">Nota de pedido</option>
+                    <option value="@TiposDocumentoCore.RemitoR">Remito R</option>
+                    <option value="@TiposDocumentoCore.RemitoX">Remito X</option>
+                    <option value="@TiposDocumentoCore.CobranzaA">Cobranza A</option>
+                    <option value="@TiposDocumentoCore.CobranzaB">Cobranza B</option>
+                    <option value="@TiposDocumentoCore.CobranzaC">Cobranza C</option>
+                    <option value="@TiposDocumentoCore.CobranzaX">Cobranza X</option>
+                    <option value="@TiposDocumentoCore.CobranzaProforma">Factura proforma (letra X)</option>
+                    <option value="@TiposDocumentoCore.CobranzaContado">Cobranza contado (CBCT)</option>
+                    <option value="@TiposDocumentoCore.OrdenPago">Orden de pago (OPG)</option>
+                    <option value="@TiposDocumentoCore.PagoProforma">Pago proforma (PGFP)</option>
+                    <option value="@TiposDocumentoCore.InformeTrabajo">Informe de trabajo (tickets)</option>
+                    <option value="@TiposDocumentoCore.ComandaSector">Comanda por sector</option>
+                    <option value="@TiposDocumentoCore.PedidoInternoSector">Pedido interno</option>
+                    <option value="@TiposDocumentoCore.ReunionBultosSector">Reunión de bultos</option>
+                    @foreach (var tipo in TiposDocumentoCore.Fiscales)
+                    {
+                        <option value="@tipo.Tipo">@TiposDocumentoCore.NombreDe(tipo.Tipo)</option>
+                    }
                 }
             </select>
         </label>
@@ -394,6 +403,8 @@
     public long? IdVersion { get; set; }
     [SupplyParameterFromQuery(Name = "tipo")]
     public string? TipoInicial { get; set; }
+    [SupplyParameterFromQuery(Name = "grupo")]
+    public string? GrupoInicial { get; set; }
 
     private readonly List<DocumentTemplateDto> _templates = [];
     private IReadOnlyList<UnidadNegocioOptionDto> _unidades = [];
@@ -440,6 +451,7 @@
     private bool EsOrdenPago => TiposDocumentoCore.EsOrdenPago(_tipoDocumento);
     private bool EsInformeTrabajo => TiposDocumentoCore.EsInformeTrabajo(_tipoDocumento);
     private bool EsProduccionDocumento => _tipoDocumento is TiposDocumentoCore.ComandaSector or TiposDocumentoCore.PedidoInternoSector or TiposDocumentoCore.ReunionBultosSector;
+    private bool SoloProduccion => string.Equals(GrupoInicial?.Trim(), "produccion", StringComparison.OrdinalIgnoreCase);
     private DocumentBlockDefinition? FormaPagoBlock => _draft.Definition.Blocks.FirstOrDefault(x => x.Type.Equals(TiposBloqueDocumento.FormaPago, StringComparison.OrdinalIgnoreCase));
     private DocumentBlockDefinition? MediosPagoBlock => _draft.Definition.Blocks.FirstOrDefault(x => x.Type.Equals(TiposBloqueDocumento.MediosPago, StringComparison.OrdinalIgnoreCase));
     private bool EsNotaPedido => TiposDocumentoCore.EsNotaPedido(_tipoDocumento);
@@ -447,10 +459,10 @@
     protected override async Task OnInitializedAsync()
     {
         _canEditSystemTemplate = await TemplateSvc.CanEditSystemTemplatesAsync();
-        UpdatePageHeader();
         if (!string.IsNullOrWhiteSpace(TipoInicial)
             && TiposDocumentoCore.Todos.Any(x => string.Equals(x, TipoInicial.Trim(), StringComparison.OrdinalIgnoreCase)))
             _tipoDocumento = TiposDocumentoCore.Todos.First(x => string.Equals(x, TipoInicial.Trim(), StringComparison.OrdinalIgnoreCase));
+        UpdatePageHeader();
         _unidades = await TemplateSvc.GetUnidadesNegocioAsync();
         var list = await CotizSvc.GetListAsync(new CotizacionListFiltersDto { PageSize = 20 });
         _cotizaciones = list.Items;
@@ -513,8 +525,8 @@
 
         PageHeader.Set(_pageHeaderPublicado = new PageHeaderConfig
         {
-            Title = "Diseñador de comprobantes",
-            Breadcrumb = ["Utilidades", "Documentos"],
+            Title = SoloProduccion ? "Editar formatos de comandas" : "Diseñador de comprobantes",
+            Breadcrumb = SoloProduccion ? ["Ventas", "Comandas por sector", "Formatos"] : ["Utilidades", "Documentos"],
             State = _busy ? PageHeaderState.Loading : PageHeaderState.Editing,
             ShellMode = PageHeaderShellMode.AlfaDesignPilot,
             TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildDocumentos(RouteContext, Nav, "disenador"),
