@@ -122,7 +122,7 @@ public static class PedidoSectorDocumentRenderer
     {
         var columns = block.Columns.Where(x => x.Visible).ToList();
         sb.Append("<table class='items'").Append(Style(block)).Append("><thead><tr>");
-        foreach (var c in columns) sb.Append("<th class='").Append(c.Align.Equals("right", StringComparison.OrdinalIgnoreCase) ? "right" : string.Empty).Append("'").Append(Font(c)).Append('>').Append(H(c.Title)).Append("</th>");
+        foreach (var c in columns) sb.Append("<th class='").Append(c.Align.Equals("right", StringComparison.OrdinalIgnoreCase) ? "right" : string.Empty).Append("'").Append(CellStyle(c)).Append('>').Append(H(c.Title)).Append("</th>");
         sb.Append("</tr></thead><tbody>");
         foreach (var line in lines)
         {
@@ -130,7 +130,7 @@ public static class PedidoSectorDocumentRenderer
             foreach (var c in columns)
             {
                 var value = c.Field.ToUpperInvariant() switch { "CANTIDAD" => Num(line.Cantidad) + " " + Unidad(line.Unidad), "UNIDAD" => Unidad(line.Unidad), "CODIGO" => line.Articulo, _ => line.Descripcion };
-                sb.Append("<td class='").Append(c.Align.Equals("right", StringComparison.OrdinalIgnoreCase) ? "right" : string.Empty).Append("'").Append(Font(c)).Append('>').Append(H(value)).Append("</td>");
+                sb.Append("<td class='").Append(c.Align.Equals("right", StringComparison.OrdinalIgnoreCase) ? "right" : string.Empty).Append("'").Append(CellStyle(c)).Append('>').Append(H(value)).Append("</td>");
             }
             sb.Append("</tr>");
         }
@@ -157,9 +157,11 @@ public static class PedidoSectorDocumentRenderer
         if (!string.IsNullOrWhiteSpace(block.Align)) css.Append("text-align:").Append(block.Align).Append(';');
         return css.Length == 0 ? string.Empty : " style=\"" + css + "\"";
     }
-    private static string Font(DocumentItemColumnDefinition column)
+    private static string CellStyle(DocumentItemColumnDefinition column)
     {
         var css = new StringBuilder();
+        if (column.WidthPercent > 0) css.Append("width:").Append(column.WidthPercent.ToString(CultureInfo.InvariantCulture)).Append("%;");
+        css.Append(column.Align.Equals("right", StringComparison.OrdinalIgnoreCase) ? "padding-right:2mm;" : "padding-left:2mm;");
         if (column.FontSizePt is { } size && size > 0) css.Append("font-size:").Append(size.ToString(CultureInfo.InvariantCulture)).Append("pt;");
         if (column.Bold) css.Append("font-weight:700;");
         return css.Length == 0 ? string.Empty : " style=\"" + css + "\"";
@@ -175,7 +177,7 @@ public static class PedidoSectorDocumentRenderer
             + ".company{font-size:15px;font-weight:800;margin-bottom:2mm}.title{font-size:12px;font-weight:800;text-transform:uppercase}"
             + ".meta{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm;margin:2mm 0}.number{font-size:20px;font-weight:800}"
             + ".muted{color:#555}.line{border-top:1px dashed #555;margin:3mm 0}.qr{width:24mm;height:24mm}"
-            + ".card{border:1px solid #111;padding:2mm;margin:3mm 0}.items{width:100%;border-collapse:collapse;margin:3mm 0}"
+            + ".card{border:1px solid #111;padding:2mm;margin:3mm 0}.items{width:100%;table-layout:fixed;border-collapse:collapse;margin:3mm 0}"
             + ".items th{border-bottom:1px solid #111;text-align:left;padding:1mm}.items td{padding:1.5mm 0;vertical-align:top;border-bottom:1px dotted #aaa}"
             + ".right{text-align:right}.box{border:1.5px solid #111;padding:2mm;margin:3mm 0;font-weight:700}.footer{text-align:center;color:#555;font-size:9px;margin-top:4mm}";
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
