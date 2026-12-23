@@ -186,6 +186,8 @@ public sealed class CargaComprobantesDirectaPreparador
         origen.Tc = CargaComprobantesTipos.EsProforma(draft.Tc) ? draft.Tc : "DIRECTA"; origen.Moneda = "1"; origen.DatosCalculoDisponibles = true;
         origen.UnidadNegocio = draft.UnidadNegocio.Trim(); origen.Deposito = draft.Deposito.Trim();
         origen.Lista = pricing.UsaListas ? pricing.IdLista : ""; origen.Observaciones = draft.Observaciones; origen.Lineas = lineas;
+        // Descuento final (porcentaje o importe): se reparte en los renglones; pide el permiso V_Descuentos del usuario.
+        CargaComprobantesDescuentoFinal.Aplicar(draft, origen, ctx);
         return (origen, pricing);
     }
 

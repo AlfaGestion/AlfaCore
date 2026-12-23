@@ -277,7 +277,24 @@
             {
                 <span>Neto @Dinero(_draft.Lineas.Sum(NetoLinea))</span>
                 <span>IVA @Dinero(_draft.Lineas.Sum(x => TotalLinea(x) - NetoLinea(x)))</span>
-                <span class="directa-pie__total">Total <strong>@Dinero(_draft.Lineas.Sum(TotalLinea))</strong> <small>estimado · validá para confirmarlo</small></span>
+                @if (DescuentoEstimado > 0) { <span>Descuento final -@Dinero(DescuentoEstimado)</span> }
+                <span class="directa-pie__total">Total <strong>@Dinero(TotalEstimado)</strong> <small>estimado · validá para confirmarlo</small></span>
+            }
+            @if (PuedeDescuentoFinal)
+            {
+                @* Descuento final de todo el comprobante (para redondear o bonificar); un campo anula al otro. *@
+                <span class="directa-pie__dto" aria-label="Descuento final">
+                    <label>Desc. final %
+                        <input id="cd-dto-final-pct" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en porcentaje"
+                               placeholder="@(_draft.DescuentoFinalImporte is > 0 && TotalBruto > 0 ? Num(decimal.Round(_draft.DescuentoFinalImporte.Value / TotalBruto * 100m, 2)) : "0")"
+                               value="@(_draft.DescuentoFinalPorcentaje is > 0 ? Num(_draft.DescuentoFinalPorcentaje.Value) : "")" disabled="@Bloqueado"
+                               @onchange="e => DescuentoPorcentajeChanged(e.Value?.ToString())" /></label>
+                    <label>Desc. final $
+                        <input id="cd-dto-final-imp" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en pesos"
+                               placeholder="@(_draft.DescuentoFinalPorcentaje is > 0 ? Num(DescuentoEstimado) : "0,00")"
+                               value="@(_draft.DescuentoFinalImporte is > 0 ? Num(_draft.DescuentoFinalImporte.Value) : "")" disabled="@Bloqueado"
+                               @onchange="e => DescuentoImporteChanged(e.Value?.ToString())" /></label>
+                </span>
             }
             @if (!PortalMode && _contexto?.Pantalla.MuestraImagen == true)
             {
@@ -285,52 +302,6 @@
                     OnClick="() => _imagenOculta = !_imagenOculta" />
             }
         </section>
-
-        @if (EsContado)
-        {
-            @* Venta de contado: los medios de pago generan la cobranza con la factura (como el POS). *@
-            <section class="directa-conceptos" aria-label="Cobranza de contado">
-                <header class="directa-conceptos__titulo">
-                    <h3>Cobranza de contado</h3>
-                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus-circle"
-                                Disabled="@(Bloqueado || _mediosPago.Count == 0)" OnClick="_ => AgregarPago()">Agregar medio de pago</AlfaButton>
-                </header>
-                @if (_mediosPago.Count == 0)
-                {
-                    <p class="directa-help">No hay medios de pago configurados (cuentas con medio de pago en el plan de cuentas).</p>
-                }
-                else
-                {
-                    <table class="directa-table directa-table--conceptos">
-                        <thead><tr><th>Medio de pago</th><th class="num col-total">Importe</th><th class="col-acc"></th></tr></thead>
-                        <tbody>
-                            @for (var i = 0; i < _draft.Pagos.Count; i++)
-                            {
-                                var pago = _draft.Pagos[i];
-                                var indice = i;
-                                <tr>
-                                    <td>
-                                        <select class="directa-cell directa-cell--texto" aria-label="@($"Medio de pago {indice + 1}")" disabled="@Bloqueado"
-                                                @onchange="e => Cambiar(() => pago.CodigoMedioPago = e.Value?.ToString() ?? string.Empty)">
-                                            @foreach (var medio in _mediosPago)
-                                            {
-                                                <option value="@medio.Codigo" selected="@(medio.Codigo == pago.CodigoMedioPago)">@medio.Descripcion</option>
-                                            }
-                                        </select>
-                                    </td>
-                                    <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Importe medio de pago {indice + 1}")"
-                                        placeholder="@(_draft.Pagos.Count == 1 ? "Total" : "")" value="@(pago.Importe == 0 ? "" : Num(pago.Importe))" disabled="@Bloqueado"
-                                        @onchange="e => Cambiar(() => pago.Importe = ParseNumero(e.Value?.ToString()) ?? 0)" /></td>
-                                    <td class="col-acc"><AlfaIconButton Icon="bi-trash" Label="Quitar medio de pago" Disabled="@(Bloqueado || _draft.Pagos.Count == 1)"
-                                        OnClick="() => Cambiar(() => _draft.Pagos.Remove(pago))" /></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                    <p class="directa-help">@TextoCobranza</p>
-                }
-            </section>
-        }
 
         @if (_plan is { } p)
         {
@@ -365,6 +336,11 @@
             : "Se solicitará CAE y se grabarán comprobante, artículos, stock y asiento en la base de homologación.") : DescripcionNoElectronico(confirmacion))"
         ConfirmLabel="@(confirmacion.EsElectronico ? "Emitir y grabar" : "Grabar")" OnConfirm="GrabarAsync" OnCancel="() => _confirmar = false" />
 }
+@if (_cobroAbierto && _plan is { } cobro)
+{
+    <CargaComprobantesCobroDialog Open="true" Total="@cobro.Liquidacion.Total" Eyebrow="@($"{cobro.Tc} {cobro.Letra} · {_clienteResumen?.RazonSocial}")"
+        Medios="_mediosPago" Inicial="_draft.Pagos" Busy="_busy" OnConfirm="CobrarYGrabarAsync" OnCancel="CancelarCobro" />
+}
 @if (_confirmarSalida)
 {
     <AlfaConfirmDialog Open="true" Title="Salir de la carga directa" Message="El borrador sin emitir se perderá."
@@ -386,7 +362,7 @@
     private CargaComprobantesGrabacionResultado? _resultado;
     private AppUiMessage? _feedback;
     private Guid _operacion = Guid.NewGuid();
-    private bool _busy, _intento, _confirmar, _confirmarSalida, _disposed;
+    private bool _busy, _intento, _confirmar, _confirmarSalida, _cobroAbierto, _disposed;
     private bool _mostrarClientes, _nuevoCliente;
     private int _contextVersion;
     private readonly CancellationTokenSource _lifetime = new();
@@ -753,7 +729,7 @@
     private void Cambiar(Action change)
     {
         if (Bloqueado) return;
-        change(); _plan = null; _feedback = null; UpdateHeader();
+        change(); _plan = null; _cobroAbierto = false; _feedback = null; UpdateHeader();
         _ = GuardarBorradorAsync();
         _ = RefrescarPreciosListaAsync();
     }
@@ -767,29 +743,24 @@
         if (!EsContado) { _draft.Pagos.Clear(); return; }
         if (_draft.Pagos.Count == 0 && _mediosPago.Count > 0) _draft.Pagos.Add(new() { CodigoMedioPago = _mediosPago[0].Codigo });
     }
-    private void AgregarPago()
+    private decimal TotalACobrar => _plan?.Liquidacion.Total ?? TotalEstimado;
+
+    // ---- Descuento final (porcentaje o importe sobre el total; para redondear o bonificar) ----
+    private bool PuedeDescuentoFinal => !PortalMode && _contexto?.DescuentoFinalUsuario == true && _draft.Tc != "RM" && _draft.Lineas.Count > 0;
+    private decimal TotalBruto => decimal.Round(_draft.Lineas.Sum(TotalLinea), 2);
+    private decimal DescuentoEstimado => _draft.DescuentoFinalImporte is > 0 ? Math.Min(_draft.DescuentoFinalImporte.Value, TotalBruto)
+        : _draft.DescuentoFinalPorcentaje is > 0 ? decimal.Round(TotalBruto * _draft.DescuentoFinalPorcentaje.Value / 100m, 2) : 0;
+    private decimal TotalEstimado => TotalBruto - DescuentoEstimado;
+    private void DescuentoPorcentajeChanged(string? valor) => Cambiar(() =>
     {
-        if (_mediosPago.Count == 0) return;
-        Cambiar(() =>
-        {
-            // El primero deja de ser "el total": se le fija lo que falta para que la suma cierre.
-            if (_draft.Pagos.Count == 1 && _draft.Pagos[0].Importe == 0) _draft.Pagos[0].Importe = TotalACobrar;
-            _draft.Pagos.Add(new() { CodigoMedioPago = _mediosPago[0].Codigo, Importe = Math.Max(0, TotalACobrar - _draft.Pagos.Sum(x => x.Importe)) });
-        });
-    }
-    private decimal TotalACobrar => _plan?.Liquidacion.Total ?? decimal.Round(_draft.Lineas.Sum(TotalLinea), 2);
-    private string TextoCobranza
+        var n = ParseNumero(valor);
+        _draft.DescuentoFinalPorcentaje = n > 0 ? n : null; _draft.DescuentoFinalImporte = null;
+    });
+    private void DescuentoImporteChanged(string? valor) => Cambiar(() =>
     {
-        get
-        {
-            var total = TotalACobrar;
-            var cobrado = _draft.Pagos.Count == 1 && _draft.Pagos[0].Importe == 0 ? total : _draft.Pagos.Sum(x => x.Importe);
-            var diferencia = total - cobrado;
-            return $"Total a cobrar {Dinero(total)}{(_plan is null ? " (estimado)" : "")} · Medios {Dinero(cobrado)}"
-                + (diferencia == 0 ? "" : diferencia > 0 ? $" · Falta {Dinero(diferencia)}" : $" · Sobra {Dinero(-diferencia)}")
-                + " · Se graba la cobranza con el comprobante.";
-        }
-    }
+        var n = ParseNumero(valor);
+        _draft.DescuentoFinalImporte = n > 0 ? n : null; _draft.DescuentoFinalPorcentaje = null;
+    });
 
     // ---- Lista de precios de los renglones (ofertas, tramos por cantidad y detalle de clases) ----
     private CargaComprobantesPreciosInfo? _preciosLista;
@@ -1137,7 +1108,7 @@
     [JSInvokable]
     public Task GrabarDesdeTeclado() => InvokeAsync(async () =>
     {
-        if (_busquedaAbierta || _consultaClientesAbierta) return;
+        if (_busquedaAbierta || _consultaClientesAbierta || _cobroAbierto || _confirmar) return;
         var acciones = PageHeader.Current?.Actions ?? [];
         var accion = acciones.FirstOrDefault(a => a.Key == "grabar" && !a.Disabled && a.OnClick is not null);
         if (accion?.OnClick is { } click) await click();
@@ -1228,9 +1199,25 @@
     {
         await ValidarAsync();
         if (_disposed || _plan is not { } plan) return;
+        // Venta de contado: se abre el cobro (medios de pago) con el total ya validado, como el POS y Alfa Gestión.
+        if (EsContado) { _cobroAbierto = true; await InvokeAsync(StateHasChanged); return; }
+        await ContinuarGrabacionAsync(plan);
+    }
+    private async Task ContinuarGrabacionAsync(CargaComprobantesPlanGrabacion plan)
+    {
         if (plan.EsElectronico) { _confirmar = true; await InvokeAsync(StateHasChanged); }
         else await GrabarAsync();
     }
+    // Con los medios elegidos se valida de nuevo (la huella del plan incluye la cobranza) y recién ahí se graba.
+    private async Task CobrarYGrabarAsync(List<CargaComprobantesPago> pagos)
+    {
+        _cobroAbierto = false;
+        _draft.Pagos.Clear(); _draft.Pagos.AddRange(pagos);
+        await ValidarAsync();
+        if (_disposed || _plan is not { } plan) return;
+        await ContinuarGrabacionAsync(plan);
+    }
+    private void CancelarCobro() => _cobroAbierto = false;
     private Task GrabarAsync()
     {
         _confirmar = false;

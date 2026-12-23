@@ -1,0 +1,144 @@
+@using System.Globalization
+@using AlfaCore.Models
+@using AlfaCore.Components.Shared.AlfaDesign
+
+@* Cobro de una venta de contado al grabar: total a cobrar, medios de pago con su importe y lo que falta.
+   Como el POS y la ventana de totales de Alfa Gestión. Los medios deben sumar exactamente el total. *@
+<AlfaDialog Open="Open" Title="Cobro de contado" Eyebrow="@Eyebrow" Size="AlfaDialogSize.Md" CloseOnBackdrop="false"
+            Loading="Busy" ErrorMessage="@Error" OnClose="Cancelar">
+    <ChildContent>
+        <div class="cobro" @onkeydown="Tecla">
+            <div class="cobro__resumen">
+                <div class="cobro__dato cobro__dato--total"><span>Total a cobrar</span><strong>@Dinero(Total)</strong></div>
+                <div class="cobro__dato"><span>Medios cargados</span><strong>@Dinero(Cobrado)</strong></div>
+                <div class="@($"cobro__dato {(Falta == 0 ? "cobro__dato--ok" : "cobro__dato--falta")}")">
+                    <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? "Falta" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
+                </div>
+            </div>
+
+            @if (Medios.Count == 0)
+            {
+                <p class="cobro__ayuda">No hay medios de pago configurados (cuentas con medio de pago en el plan de cuentas).</p>
+            }
+            else
+            {
+                <table class="cobro__tabla">
+                    <thead><tr><th>Medio de pago</th><th class="num">Importe</th><th></th></tr></thead>
+                    <tbody>
+                        @for (var i = 0; i < _filas.Count; i++)
+                        {
+                            var fila = _filas[i];
+                            var indice = i;
+                            <tr @key="fila">
+                                <td>
+                                    <select class="cobro__campo" aria-label="@($"Medio de pago {indice + 1}")" disabled="@Busy"
+                                            @onchange="e => fila.Codigo = e.Value?.ToString() ?? string.Empty">
+                                        @foreach (var medio in Medios)
+                                        {
+                                            <option value="@medio.Codigo" selected="@(medio.Codigo == fila.Codigo)">@medio.Descripcion</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td class="num">
+                                    <input class="cobro__campo cobro__campo--importe" inputmode="decimal" aria-label="@($"Importe {indice + 1}")"
+                                           value="@fila.Importe" disabled="@Busy" @ref="_refImporte[indice]"
+                                           @onchange="e => { fila.Importe = e.Value?.ToString() ?? string.Empty; }" />
+                                </td>
+                                <td class="cobro__acc">
+                                    <AlfaIconButton Icon="bi-trash" Label="Quitar medio de pago" Disabled="@(Busy || _filas.Count == 1)"
+                                                    OnClick="() => _filas.Remove(fila)" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="cobro__agregar">
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus-circle" Disabled="@(Busy || _filas.Count >= 20)"
+                                OnClick="_ => AgregarFila()">Agregar medio de pago</AlfaButton>
+                </div>
+            }
+            <p class="cobro__ayuda">Los medios tienen que sumar exactamente el total. F2 cobra y graba.</p>
+        </div>
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="Busy" OnClick="_ => Cancelar()">Volver</AlfaButton>
+        <AlfaButton Icon="bi bi-check2-circle" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">Cobrar y grabar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public decimal Total { get; set; }
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public IReadOnlyList<CargaComprobantesOpcionFiltro> Medios { get; set; } = [];
+    /// <summary>Medios con los que arranca (los de la carga anterior); si no cubren el total se parte de un solo medio con el total.</summary>
+    [Parameter] public IReadOnlyList<CargaComprobantesPago> Inicial { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<List<CargaComprobantesPago>> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private sealed class Fila { public string Codigo { get; set; } = ""; public string Importe { get; set; } = ""; }
+    private readonly List<Fila> _filas = [];
+    private ElementReference[] _refImporte = new ElementReference[21];
+    private bool _inicializado, _enfocar;
+
+    protected override void OnParametersSet()
+    {
+        if (!Open) { _inicializado = false; return; }
+        if (_inicializado) return;
+        _inicializado = true; _enfocar = true;
+        _filas.Clear();
+        if (Inicial.Count > 1 && Inicial.Sum(x => x.Importe) == Total)
+            foreach (var pago in Inicial) _filas.Add(new() { Codigo = pago.CodigoMedioPago, Importe = Texto(pago.Importe) });
+        else if (Medios.Count > 0)
+        {
+            var preferido = Inicial.Count == 1 && Medios.Any(m => m.Codigo == Inicial[0].CodigoMedioPago) ? Inicial[0].CodigoMedioPago : Medios[0].Codigo;
+            _filas.Add(new() { Codigo = preferido, Importe = Texto(Total) });
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enfocar || !Open || _filas.Count == 0) return;
+        _enfocar = false;
+        try { await _refImporte[0].FocusAsync(); } catch (Exception) { /* el diálogo se está abriendo: el foco no es crítico */ }
+    }
+
+    private decimal Cobrado => _filas.Sum(x => Parsear(x.Importe) ?? 0);
+    private decimal Falta => decimal.Round(Total - Cobrado, 2);
+    private bool PuedeCobrar => _filas.Count > 0 && Falta == 0 && _filas.All(x => x.Codigo.Length > 0 && Parsear(x.Importe) is > 0);
+
+    private void AgregarFila()
+    {
+        if (Medios.Count == 0) return;
+        _filas.Add(new() { Codigo = Medios[0].Codigo, Importe = Falta > 0 ? Texto(Falta) : "" });
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (!PuedeCobrar) return;
+        await OnConfirm.InvokeAsync(_filas.Select(x => new CargaComprobantesPago { CodigoMedioPago = x.Codigo, Importe = Parsear(x.Importe)!.Value }).ToList());
+    }
+
+    private Task Cancelar() => OnCancel.InvokeAsync();
+
+    private async Task Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "F2") await ConfirmarAsync();
+    }
+
+    private static string Texto(decimal importe) => importe.ToString("0.##", Ar);
+    private static string Dinero(decimal importe) => "$ " + importe.ToString("N2", Ar);
+
+    /// <summary>Acepta 1234,56 / 1.234,56 / 1234.56; null si no es un número.</summary>
+    private static decimal? Parsear(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto)) return null;
+        var t = texto.Trim().Replace(" ", "").Replace("$", "");
+        t = t.Contains(',') ? t.Replace(".", "").Replace(",", ".") : t;
+        return decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? decimal.Round(v, 2) : null;
+    }
+}

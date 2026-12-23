@@ -26,6 +26,15 @@ public sealed class CargaComprobantesDirecta
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Vendedor { get; set; }
     public List<CargaComprobantesDirectaLinea> Lineas { get; set; } = [];
+    /// <summary>
+    /// Descuento final sobre todo el comprobante, en porcentaje (para redondear o bonificar). Se reparte entre los renglones
+    /// como un descuento adicional, así IVA y asiento cierran solos. Lo gobierna el permiso V_Descuentos del usuario.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? DescuentoFinalPorcentaje { get; set; }
+    /// <summary>Descuento final como importe sobre el total con IVA; si viene, manda sobre el porcentaje.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? DescuentoFinalImporte { get; set; }
     /// <summary>Medios de pago de una venta de contado (condición de venta con 0 días); vacío en cuenta corriente.</summary>
     public List<CargaComprobantesPago> Pagos { get; set; } = [];
     /// <summary>

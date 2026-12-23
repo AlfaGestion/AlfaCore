@@ -57,7 +57,8 @@ Si cambiás una cantidad, un precio o el talonario después de simular, hay que 
    - [[bi:trash]] **Quitar línea** lo saca.
    El encabezado (cliente, tipo, fecha…) y los totales quedan fijos mientras recorrés la lista. La columna **Dto. %**, el selector de **Lista de precios** y el orden en que se recorre el encabezado dependen de la configuración (ver abajo).
 4. Para cobrar algo que no es un artículo, en **Otros conceptos** tocá [[bi:plus-circle]] **Agregar concepto** y completá **Detalle**, **Importe sin IVA** o **No gravado**.
-5. Si la condición de venta es de contado, en **Cobranza de contado** tocá [[bi:plus-circle]] **Agregar medio de pago** y cargá el **Medio de pago** y el **Importe**.
+5. Para redondear o bonificar, en el pie cargá el **Desc. final %** o el **Desc. final $** (uno anula al otro). Con importe, el total queda exacto. Lo puede usar quien tenga el permiso de descuentos (Autorización de tareas) y se reparte entre los renglones, así el IVA y el asiento cierran.
+   Si la condición de venta es de contado, al grabar se abre **Cobro de contado**: elegí el **Medio de pago** y el **Importe** de cada uno (podés [[bi:plus-circle]] **Agregar medio de pago**); tienen que sumar exactamente el total. F2 cobra y graba.
 6. Escribí las **Observaciones** si hace falta.
 7. Tocá **Emitir** (o **Grabar proforma**, o **Grabar**, o la tecla F2). El sistema valida y graba en un solo paso: si algo está mal, muestra el motivo y no graba nada. Si es un comprobante electrónico, antes pide confirmar (la ventana dice **Confirmar comprobante REAL** si es de producción).
 8. Tocá [[bi:file-earmark-pdf]] **PDF** para bajarlo o [[bi:plus-lg]] **Nuevo comprobante** para hacer otro.

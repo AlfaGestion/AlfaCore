@@ -66,6 +66,11 @@ public sealed class CargaComprobantesRepository
             contexto.VerProformaUsuario = await cn.ExecuteScalarAsync<bool?>(new CommandDefinition(
                 "SELECT TOP (1) CONVERT(bit,ISNULL(VerProforma,1)) FROM dbo.TA_USUARIOS WHERE UPPER(LTRIM(RTRIM(NOMBRE)))=UPPER(@Usuario);",
                 new { Usuario = contexto.Usuario }, transaction, cancellationToken: ct)) ?? true;
+        // Permiso de descuentos (Autorización de tareas → V_Descuentos): habilita el descuento final de la carga, como FrmMvVTotales.
+        if (await cn.ExecuteScalarAsync<int?>(new CommandDefinition("SELECT COL_LENGTH(N'dbo.TA_USUARIOS',N'V_Descuentos');", transaction: transaction, cancellationToken: ct)) is not null)
+            contexto.DescuentoFinalUsuario = await cn.ExecuteScalarAsync<bool?>(new CommandDefinition(
+                "SELECT TOP (1) CONVERT(bit,ISNULL(V_Descuentos,1)) FROM dbo.TA_USUARIOS WHERE UPPER(LTRIM(RTRIM(NOMBRE)))=UPPER(@Usuario);",
+                new { Usuario = contexto.Usuario }, transaction, cancellationToken: ct)) ?? true;
         if (!contexto.AdminCentral && contexto.UnidadNegocio.Length == 0)
             throw new CargaComprobantesReglaException("El usuario debe tener una unidad de negocio para consultar documentos.");
         contexto.Talonarios = (await cn.QueryAsync<CargaComprobantesTalonario>(new CommandDefinition("""

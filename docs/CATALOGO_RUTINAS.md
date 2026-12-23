@@ -1458,6 +1458,22 @@ Criterio aplicado:
 - Datos que usa: `NW_ComprobantesVencidos`, `VE_CPTES_IMPAGOS`, `V_TA_Cpra_Vta`, `MA_CLAVEPIN`.
 - Observaciones: la usa `CargaComprobantesPlanificador` al validar y al grabar. La condición de venta se pasa con `CodigoPk.Format(…, 4)` (sin relleno el procedimiento no la encuentra y no bloquea). Tests en `CargaComprobantesVencidosTests`.
 
+### CargaComprobantesDescuentoFinal
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CargaComprobantesDescuentoFinal.cs`
+- Propósito: descuento final de la carga de ventas (porcentaje o importe sobre el total con IVA) para bonificar o redondear. Como `FrmMvVTotales` del legacy (PorcentDescuento / ImpDescuento, permiso `V_Descuentos`), pero repartido en los renglones (el legacy también lo hace para el comprobante electrónico), así IVA por alícuota, libro, asiento y CAE cierran sin cuenta de descuentos. Con importe, corrige el porcentaje hasta que el total quede exacto.
+- Datos que usa: `TA_USUARIOS.V_Descuentos` (vía el contexto de la carga).
+- Observaciones: la llama `CargaComprobantesDirectaPreparador` al armar los renglones. Tests en `CargaComprobantesDescuentoFinalTests`. Desvío conocido: no guarda el descuento en cabecera (`mDescuento`/`mImporteDescuento` del legacy), queda en el descuento de cada renglón.
+
+### CargaComprobantesCobroDialog
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/CargaComprobantesCobroDialog.razor`
+- Propósito: diálogo de cobro de una venta de contado al grabar (como el POS y Alfa Gestión): total a cobrar, medios de pago con importe, lo que falta; los medios deben sumar exacto el total. F2 cobra y graba.
+- Datos que usa: ninguno (recibe los medios y el total por parámetros).
+- Observaciones: la usa `VentasCargaDirecta.razor`; al confirmar la pantalla valida de nuevo porque la huella del plan incluye la cobranza.
+
 ### CargaComprobantesCodigoParser
 
 - Tipo: Service

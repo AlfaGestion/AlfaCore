@@ -1,0 +1,17 @@
+.cobro { display: flex; flex-direction: column; gap: 1rem; }
+.cobro__resumen { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: .75rem; }
+.cobro__dato { display: flex; flex-direction: column; gap: .15rem; padding: .6rem .8rem; border: 1px solid var(--alfa-border, rgba(255,255,255,.12)); border-radius: 10px; }
+.cobro__dato span { font-size: .75rem; opacity: .75; }
+.cobro__dato strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.cobro__dato--total strong { font-size: 1.6rem; }
+.cobro__dato--ok strong { color: #3fb950; }
+.cobro__dato--falta strong { color: #e5a93d; }
+.cobro__tabla { width: 100%; border-collapse: collapse; }
+.cobro__tabla th { text-align: left; font-size: .75rem; font-weight: 600; opacity: .75; padding: .25rem .4rem; }
+.cobro__tabla td { padding: .25rem .4rem; }
+.cobro__tabla .num { text-align: right; width: 11rem; }
+.cobro__acc { width: 2.5rem; }
+.cobro__campo { width: 100%; padding: .45rem .6rem; border-radius: 8px; border: 1px solid var(--alfa-border, rgba(255,255,255,.18)); background: var(--alfa-surface-2, rgba(255,255,255,.04)); color: inherit; font: inherit; }
+.cobro__campo--importe { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cobro__agregar { display: flex; }
+.cobro__ayuda { margin: 0; font-size: .8rem; opacity: .75; }

@@ -260,6 +260,8 @@ public sealed class CargaComprobantesContexto
     public bool UsaFacturaProforma { get; set; }
     /// <summary>TA_USUARIOS.VerProforma: el usuario puede cargar proformas (sin la columna o sin dato, sí).</summary>
     public bool VerProformaUsuario { get; set; } = true;
+    /// <summary>TA_USUARIOS.V_Descuentos: el usuario puede dar un descuento final (sin la columna o sin dato, sí).</summary>
+    public bool DescuentoFinalUsuario { get; set; } = true;
     public bool RobaIvaProforma { get; set; }
     public bool ProformaSinRegistracion { get; set; }
     public bool ArtExentoANoGrav { get; set; }

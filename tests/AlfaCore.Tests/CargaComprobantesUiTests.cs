@@ -208,13 +208,10 @@ public sealed class CargaComprobantesUiTests
             Assert.Contains("Lista 0001 · AUTOSERVICIO", html);
             Assert.Contains("Costo: $ 60,00", html);
             Assert.Contains("Margen s/costo: 50%", html); // 100 neto - 10% = 90 sobre costo 60
-            // Cliente de contado: un medio (efectivo) por el total; al agregar otro, la suma sigue cerrando.
-            Assert.Contains("Cobranza de contado", html);
+            // Cliente de contado: arranca con un medio (efectivo) sin importe = el total; el cobro se pide en un diálogo al grabar.
+            Assert.DoesNotContain("Cobranza de contado", html);
             var pago = Assert.Single(draft.Pagos);
             Assert.Equal(("111010001", 0m), (pago.CodigoMedioPago, pago.Importe));
-            Invoke(page, "AgregarPago");
-            Assert.Equal(2, draft.Pagos.Count);
-            Assert.Equal((decimal)page.GetType().GetProperty("TotalACobrar", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!, draft.Pagos.Sum(x => x.Importe));
             Invoke(page, "TipoChanged", "PR");
             Assert.Empty(draft.Pagos); // presupuesto: sin cobranza
         });

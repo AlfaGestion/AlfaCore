@@ -103,3 +103,6 @@
 .directa-pie__img img { width: 64px; height: 64px; object-fit: contain; border-radius: var(--alfa-radius-4, 4px);
     background: var(--alfa-bg-input, #1d2027); border: 1px solid var(--alfa-border-default); }
 .directa-pie__img figcaption { font-size: 12px; color: var(--alfa-text-secondary, #a6abb5); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.directa-pie__dto { display: inline-flex; gap: 12px; align-items: flex-end; }
+.directa-pie__dto label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--alfa-text-secondary, #a6abb5); }
+.directa-cell--dto { width: 88px; text-align: right; }
