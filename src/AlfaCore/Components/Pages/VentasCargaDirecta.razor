@@ -10,6 +10,7 @@
 @inject IAppUserSessionService Users
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
+@inject IServiceProvider Servicios
 @inject ICatalogosClienteSessionService CatalogoClienteSession
 @inject IPortalClienteService PortalClienteSvc
 @inject ICentralBasesService CentralBasesSvc
@@ -28,38 +29,11 @@
     }
     @if (_contexto is not null)
     {
-        @* Encabezado como en Alfa: primero el cliente; unidad de negocio arrastra depósito y talonario (2026-10-22). *@
+        @* Encabezado como en Alfa: primero el cliente; unidad de negocio arrastra depósito y talonario (2026-10-22).
+           El orden de ingreso sale de TA_CONFIGURACION (Sec_*, como ObtieneTabIndex del legacy) y la lista de precios solo
+           se muestra si la base usa listas. Queda fijo arriba mientras se scrollea la grilla. *@
         <section class="directa-fields" aria-label="Datos de la factura">
-            @if (PortalMode)
-            {
-                <AlfaInput Label="Cliente" Value="@_clienteTexto" Disabled="true" Class="directa-cliente" />
-            }
-            else
-            {
-                <AlfaLookup TItem="CargaComprobantesOpcionFiltro" Label="Cliente" Placeholder="Código, nombre o documento" Class="directa-cliente"
-                    MinimumCharacters="1" @bind-SearchText="_clienteTexto" SelectedItem="_cliente" SelectedItemChanged="ClienteChanged" Disabled="@Bloqueado"
-                    SearchFunc="Service.BuscarClientesDirectaAsync" ItemKey="x => x.Codigo">
-                    <ItemTemplate Context="c">@c.Codigo · @c.Descripcion@(c.Grupo == ClienteBloqueado ? " · BLOQUEADO" : "")</ItemTemplate>
-                </AlfaLookup>
-            }
-            <AlfaSelect Label="Tipo de comprobante" Value="@_draft.Tc" ValueChanged="TipoChanged" Disabled="@(PortalMode || Bloqueado)"
-                Options="@TiposComprobante" />
-            <AlfaSelect Label="Unidad de negocio" Value="@_draft.UnidadNegocio" ValueChanged="UnidadChanged" Disabled="@(PortalMode || Bloqueado)"
-                Options="@_contexto.UnidadesNegocio.Select(x => new AlfaSelectOption(x.Codigo, x.Descripcion)).ToList()" Placeholder="Elegí una unidad" />
-            <AlfaSelect Label="Depósito" Value="@_draft.Deposito" ValueChanged="v => Cambiar(() => _draft.Deposito = v ?? string.Empty)" Disabled="@(PortalMode || Bloqueado)"
-                Options="@Depositos" Placeholder="Elegí un depósito" />
-            <AlfaSelect Label="Talonario" Value="@_talonario" ValueChanged="v => Cambiar(() => _talonario = v)" Disabled="@(PortalMode || Bloqueado)"
-                Options="@Talonarios" Placeholder="Elegí un talonario" />
-            <AlfaSelect Label="Lista de precios" Value="@ListaSeleccionada" ValueChanged="ListaChanged"
-                Disabled="@(PortalMode || Bloqueado || !Editable || !_contexto.PuedeCambiarLista)" Options="@ListasPrecio" Placeholder="@ListaDelCliente" />
-            <AlfaSelect Label="Clase de precio" Value="@_draft.ClasePrecio?.ToString()" ValueChanged="ClaseChanged"
-                Disabled="@(PortalMode || Bloqueado || !Editable || !_contexto.PuedeCambiarClase)"
-                Options="@_contexto.ClasesPrecio.Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList()" Placeholder="@ClaseDelCliente" />
-            <AlfaInput Type="date" Label="Fecha" Value="@((_draft.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
-                ValueChanged="FechaChanged" Disabled="@(PortalMode || Bloqueado)"
-                HelpText="@(CargaComprobantesTipos.EsElectronico(_draft.Tc) ? "Electrónicos: hasta 5 días antes o después de hoy." : null)" />
-            <AlfaSelect Label="Vendedor" Value="@_draft.Vendedor" ValueChanged="v => Cambiar(() => _draft.Vendedor = string.IsNullOrEmpty(v) ? null : v)"
-                Disabled="@(PortalMode || Bloqueado)" Options="@Vendedores" Placeholder="@VendedorDelCliente" />
+            @foreach (var campo in CamposCabecera()) { @campo }
         </section>
         @if (_clienteResumen is { } cr)
         {
@@ -107,7 +81,8 @@
                         {
                             <th class="num col-cant">Bultos</th>
                         }
-                        <th class="num col-precio">Precio neto</th><th class="num col-dto">Dto. %</th>
+                        <th class="num col-precio">Precio neto</th>
+                        @if (MostrarDto) { <th class="num col-dto">Dto. %</th> }
                         <th class="num col-iva">IVA %</th><th class="num col-total">Total</th><th class="col-acc"></th>
                     </tr>
                 </thead>
@@ -119,7 +94,7 @@
                         var art = _articulos.GetValueOrDefault(item.Articulo);
                         @* La clave es la línea, no el código: un pedido o presupuesto puede traer el mismo artículo en dos
                            renglones y una @key repetida tira abajo la pantalla (2026-12-18). *@
-                        <tr @key="item">
+                        <tr @key="item" class="@(ReferenceEquals(item, _editando) ? "directa-editando" : null)">
                             <td class="col-n">@(i + 1)</td>
                             <td class="col-cod">@item.Articulo</td>
                             <td>
@@ -139,8 +114,11 @@
                             }
                             <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Precio neto {item.Articulo}")" value="@Num(PrecioNeto(item))"
                                 @onchange="e => PrecioChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || !PuedeEditarPrecio)" /></td>
-                            <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Descuento {item.Articulo}")" value="@Num(DescuentoLinea(item))" title="@(item.Descuento is null && DescuentoLinea(item) > 0 ? "Descuento automático por cantidad (lista de precios)" : null)"
-                                @onchange="e => DescuentoChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || !Editable || _contexto?.PuedeEditarDescuento != true)" /></td>
+                            @if (MostrarDto)
+                            {
+                                <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Descuento {item.Articulo}")" value="@Num(DescuentoLinea(item))" title="@(item.Descuento is null && DescuentoLinea(item) > 0 ? "Descuento automático por cantidad (lista de precios)" : null)"
+                                    @onchange="e => DescuentoChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || !PuedeEditarDescuento)" /></td>
+                            }
                             <td class="num">@((art?.TasaIva ?? 0).ToString("0.##", Ar))</td>
                             <td class="num">@Dinero(TotalLinea(item))</td>
                             <td class="col-acc">
@@ -154,14 +132,17 @@
                                     <AlfaIconButton Icon="bi-tags" Label="Precios de la lista"
                                         OnClick="() => _detallePrecios = _detallePrecios == item.Articulo ? null : item.Articulo" />
                                 }
-                                <AlfaIconButton Icon="bi-trash" Label="Quitar línea" Disabled="@Bloqueado" OnClick="() => Cambiar(() => _draft.Lineas.Remove(item))" />
+                                <AlfaIconButton Icon="bi-pencil" Label="Editar línea: carga sus datos en la fila de ingreso" Disabled="@(Bloqueado || item.Bultos.HasValue)"
+                                    OnClick="() => EditarLineaAsync(item)" />
+                                <AlfaIconButton Icon="bi-trash" Label="Quitar línea" Disabled="@Bloqueado"
+                                    OnClick="() => Cambiar(() => { _draft.Lineas.Remove(item); if (ReferenceEquals(item, _editando)) LimpiarNuevaLinea(); })" />
                             </td>
                         </tr>
                         @if (_detallePrecios == item.Articulo && FilaLista(item) is { } fl && _preciosLista is { } info)
                         {
                             <tr class="directa-detalle">
                                 <td></td>
-                                <td colspan="@(PortalMode ? 8 : 9)">
+                                <td colspan="@(Columnas - 1)">
                                     <div class="directa-detalle__precios">
                                         <span class="directa-muted">Lista @info.Lista@(info.ListaNombre.Length > 0 ? $" · {info.ListaNombre}" : "") · @(fl.ConIva ? "precios con IVA" : "precios sin IVA")</span>
                                         @foreach (var c in ClasesDetalle(info, fl))
@@ -192,14 +173,15 @@
                         }
                     }
                     <tr class="directa-nueva">
-                        <td class="col-n">@(lineasArticulo.Count + 1)</td>
+                        <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
                         <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
                             value="@_nuevoCodigo" @oninput="e => { _nuevoCodigo = e.Value?.ToString() ?? string.Empty; _nuevoArticulo = null; }"
-                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" /></td>
+                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" readonly="@(_editando is not null)" /></td>
                         <td class="directa-nueva__desc">
                             @if (_nuevoArticulo is { } na) { @na.Descripcion }
                             else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
-                            else { <span class="directa-muted">Código o código de barras y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
+                            else { <span class="directa-muted">Código, código de barras o de balanza y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
+                            @if (_editando is not null) { <span class="directa-muted"> · Editando: Enter guarda el cambio, Esc cancela</span> }
                         </td>
                         <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
                             @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
@@ -210,7 +192,12 @@
                         <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
                             @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
                             disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarPrecio)" /></td>
-                        <td></td>
+                        @if (MostrarDto)
+                        {
+                            <td class="num"><input id="cd-dto" class="directa-cell" inputmode="decimal" aria-label="Descuento %" value="@_nuevoDto"
+                                @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
+                                disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
+                        }
                         <td class="num">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
                         <td></td>
                         <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
@@ -267,6 +254,14 @@
         </section>
 
         <section class="directa-pie" aria-label="@(_plan is null ? "Totales" : "Liquidación validada")">
+            @if (MostrarImagen && _imagenCodigo is not null)
+            {
+                <figure class="directa-pie__img">
+                    @if (!string.IsNullOrEmpty(_imagenUrl)) { <img src="@_imagenUrl" alt="" onerror="this.style.visibility='hidden'" /> }
+                    else { <span class="directa-muted">Sin imagen</span> }
+                    <figcaption>@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)</figcaption>
+                </figure>
+            }
             <span>Ítems: <strong>@_draft.Lineas.Count(x => !x.EsConcepto)</strong></span>
             <span>Cantidad: <strong>@Num(_draft.Lineas.Where(x => !x.EsConcepto).Sum(x => x.Cantidad))</strong></span>
             @if (_draft.Lineas.Any(x => x.EsConcepto)) { <span>Conceptos: <strong>@_draft.Lineas.Count(x => x.EsConcepto)</strong></span> }
@@ -283,6 +278,11 @@
                 <span>Neto @Dinero(_draft.Lineas.Sum(NetoLinea))</span>
                 <span>IVA @Dinero(_draft.Lineas.Sum(x => TotalLinea(x) - NetoLinea(x)))</span>
                 <span class="directa-pie__total">Total <strong>@Dinero(_draft.Lineas.Sum(TotalLinea))</strong> <small>estimado · validá para confirmarlo</small></span>
+            }
+            @if (!PortalMode && _contexto?.Pantalla.MuestraImagen == true)
+            {
+                <AlfaIconButton Icon="@(_imagenOculta ? "bi-image" : "bi-image-fill")" Label="@(_imagenOculta ? "Mostrar la imagen del artículo" : "Ocultar la imagen del artículo")"
+                    OnClick="() => _imagenOculta = !_imagenOculta" />
             }
         </section>
 
@@ -408,8 +408,31 @@
            && (!idbase.HasValue || cliente.IdBase == idbase.Value);
 
     // Línea nueva (al pie de la grilla).
-    private string _nuevoCodigo = "", _nuevoCantidad = "1", _nuevoPrecio = "";
+    private string _nuevoCodigo = "", _nuevoCantidad = "1", _nuevoPrecio = "", _nuevoDto = "";
     private CrmCotizacionArticuloDto? _nuevoArticulo;
+    /// <summary>Renglón que se está editando en la fila de ingreso (null = línea nueva).</summary>
+    private CargaComprobantesDirectaLinea? _editando;
+
+    // Imagen del artículo que se carga o edita (VentasMuestraImagenArticulo), como el panel de imagen del legacy.
+    private string? _imagenCodigo, _imagenUrl;
+    private bool _imagenOculta;
+    private readonly Dictionary<string, string> _imagenes = new(StringComparer.OrdinalIgnoreCase);
+    private bool MostrarImagen => !PortalMode && _contexto?.Pantalla.MuestraImagen == true && !_imagenOculta;
+    private async Task MostrarImagenDeAsync(string codigo)
+    {
+        if (!MostrarImagen) return;
+        _imagenCodigo = codigo;
+        if (!_imagenes.TryGetValue(codigo, out var url))
+        {
+            // Se resuelve recién acá: solo hace falta si la imagen está activada (VentasMuestraImagenArticulo).
+            try { url = Servicios.GetService(typeof(IArticulosService)) is IArticulosService svc ? await svc.GetImagenUrlAsync(codigo, ct: _lifetime.Token) : string.Empty; }
+            catch { url = string.Empty; }
+            _imagenes[codigo] = url;
+        }
+        if (_disposed || _imagenCodigo != codigo) return;
+        _imagenUrl = url;
+        await InvokeAsync(StateHasChanged);
+    }
 
     // Ventana de consulta (F4) de artículos y de clientes.
     private bool _busquedaAbierta, _consultaClientesAbierta;
@@ -437,7 +460,12 @@
             ? $"Se grabarán {CargaComprobantesTipos.Descripcion(plan.Tc).ToLowerInvariant()}, artículos{stock} y asiento. No se solicita CAE ni se afecta el libro de IVA."
             : $"Se grabarán {CargaComprobantesTipos.Descripcion(plan.Tc).ToLowerInvariant()} y artículos{stock}. No genera asiento, cuenta corriente, CAE ni libro de IVA.";
     }
-    private bool PuedeEditarPrecio => Editable && _contexto?.PuedeEditarPrecio == true;
+    private CargaComprobantesPantalla Pantalla => _contexto?.Pantalla ?? new();
+    private bool PuedeEditarPrecio => Editable && _contexto?.PuedeEditarPrecio == true && Pantalla.ModificaPrecio;
+    private bool PuedeEditarDescuento => Editable && _contexto?.PuedeEditarDescuento == true && Pantalla.ModificaDescuento;
+    // V_DescuentoPorArticulos=SI muestra la columna; también si algún renglón ya trae descuento (el total lo incluye).
+    private bool MostrarDto => Pantalla.DescuentoPorRenglon || _draft.Lineas.Any(x => !x.EsConcepto && (x.Descuento is > 0 || DescuentoLinea(x) > 0));
+    private int Columnas => 8 + (PortalMode ? 0 : 1) + (MostrarDto ? 1 : 0);
     private const string ListaMaestro = "__MAESTRO";
     private string? ListaSeleccionada => _draft.ListaPrecio is null ? null : _draft.ListaPrecio.Length == 0 ? ListaMaestro : _draft.ListaPrecio;
     // Retail: el maestro tiene costos, no se ofrece vender sin lista.
@@ -885,6 +913,55 @@
         _mostrarClientes = false;
     }
 
+
+    // ---- Cabecera: campos en el orden de ingreso configurado (Sec_*), como ObtieneTabIndex del legacy ----
+    private IEnumerable<RenderFragment> CamposCabecera()
+    {
+        var orden = Pantalla.Orden;
+        var campos = new List<(string Clave, RenderFragment Fragmento)>
+        {
+            ("CUENTA", CampoCliente), ("Cpte", CampoTipo), ("UNEGOCIO", CampoUnidad), ("IDDEPOSITO", CampoDeposito),
+            ("TALONARIO", CampoTalonario), ("IDLISTA", CampoLista), ("CLASEPR", CampoClase), ("Fecha", CampoFecha), ("IdVendedor", CampoVendedor)
+        };
+        // Sin Sec_ el campo conserva su lugar natural (1..9); con Sec_ se ubica en esa posición.
+        if (!Pantalla.UsaListas) campos.RemoveAll(x => x.Clave == "IDLISTA");
+        return campos.Select((c, i) => (c, i))
+            .OrderBy(x => orden.TryGetValue(x.c.Clave, out var n) ? n : x.i + 1).ThenBy(x => x.i)
+            .Select(x => x.c.Fragmento).ToList();
+    }
+    private RenderFragment CampoCliente => @<text>
+        @if (PortalMode)
+        {
+            <AlfaInput Label="Cliente" Value="@_clienteTexto" Disabled="true" Class="directa-cliente" />
+        }
+        else
+        {
+            <AlfaLookup TItem="CargaComprobantesOpcionFiltro" Label="Cliente" Placeholder="Código, nombre o documento" Class="directa-cliente"
+                MinimumCharacters="1" @bind-SearchText="_clienteTexto" SelectedItem="_cliente" SelectedItemChanged="ClienteChanged" Disabled="@Bloqueado"
+                SearchFunc="Service.BuscarClientesDirectaAsync" ItemKey="x => x.Codigo">
+                <ItemTemplate Context="c">@c.Codigo · @c.Descripcion@(c.Grupo == ClienteBloqueado ? " · BLOQUEADO" : "")</ItemTemplate>
+            </AlfaLookup>
+        }
+    </text>;
+    private RenderFragment CampoTipo => @<AlfaSelect Label="Tipo de comprobante" Value="@_draft.Tc" ValueChanged="TipoChanged" Disabled="@(PortalMode || Bloqueado)"
+        Options="@TiposComprobante" />;
+    private RenderFragment CampoUnidad => @<AlfaSelect Label="Unidad de negocio" Value="@_draft.UnidadNegocio" ValueChanged="UnidadChanged" Disabled="@(PortalMode || Bloqueado)"
+        Options="@_contexto!.UnidadesNegocio.Select(x => new AlfaSelectOption(x.Codigo, x.Descripcion)).ToList()" Placeholder="Elegí una unidad" />;
+    private RenderFragment CampoDeposito => @<AlfaSelect Label="Depósito" Value="@_draft.Deposito" ValueChanged="v => Cambiar(() => _draft.Deposito = v ?? string.Empty)" Disabled="@(PortalMode || Bloqueado)"
+        Options="@Depositos" Placeholder="Elegí un depósito" />;
+    private RenderFragment CampoTalonario => @<AlfaSelect Label="Talonario" Value="@_talonario" ValueChanged="v => Cambiar(() => _talonario = v)" Disabled="@(PortalMode || Bloqueado)"
+        Options="@Talonarios" Placeholder="Elegí un talonario" />;
+    private RenderFragment CampoLista => @<AlfaSelect Label="Lista de precios" Value="@ListaSeleccionada" ValueChanged="ListaChanged"
+        Disabled="@(PortalMode || Bloqueado || !Editable || !_contexto!.PuedeCambiarLista)" Options="@ListasPrecio" Placeholder="@ListaDelCliente" />;
+    private RenderFragment CampoClase => @<AlfaSelect Label="Clase de precio" Value="@_draft.ClasePrecio?.ToString()" ValueChanged="ClaseChanged"
+        Disabled="@(PortalMode || Bloqueado || !Editable || !_contexto!.PuedeCambiarClase)"
+        Options="@_contexto!.ClasesPrecio.Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList()" Placeholder="@ClaseDelCliente" />;
+    private RenderFragment CampoFecha => @<AlfaInput Type="date" Label="Fecha" Value="@((_draft.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+        ValueChanged="FechaChanged" Disabled="@(PortalMode || Bloqueado)"
+        HelpText="@(CargaComprobantesTipos.EsElectronico(_draft.Tc) ? "Electrónicos: hasta 5 días antes o después de hoy." : null)" />;
+    private RenderFragment CampoVendedor => @<AlfaSelect Label="Vendedor" Value="@_draft.Vendedor" ValueChanged="v => Cambiar(() => _draft.Vendedor = string.IsNullOrEmpty(v) ? null : v)"
+        Disabled="@(PortalMode || Bloqueado)" Options="@Vendedores" Placeholder="@VendedorDelCliente" />;
+
     // ---- Grilla de artículos ----
     private Task<IReadOnlyList<CrmCotizacionArticuloDto>> BuscarArticulos(string texto, CancellationToken ct)
         => Service.BuscarArticulosDirectaAsync(new CargaComprobantesDirecta {
@@ -895,50 +972,85 @@
 
     private async Task CodigoKeyDown(KeyboardEventArgs e)
     {
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
         if (!Avanza(e) || NuevaLineaBloqueada) return;
-        var (cantidad, texto) = SepararCantidad(_nuevoCodigo);
-        if (texto.Length == 0) return;
-        if (_nuevoArticulo is not null && cantidad is null) { await FocoAsync("cd-cantidad"); return; }
+        // Como Alfa (ExisteArticulo): "cantidad*código", código de barras y código de balanza (TIPOEAN).
+        var candidatos = CargaComprobantesCodigoParser.Interpretar(_nuevoCodigo, Pantalla.TipoEan, Pantalla.DecimalesEan);
+        if (candidatos.Count == 0) return;
+        if (_nuevoArticulo is not null && candidatos[0].Cantidad is null) { await FocoAsync("cd-cantidad"); return; }
         try
         {
-            // Como el POS: código o código de barras exacto trae el artículo; "cantidad*código" lo agrega directo.
-            var exacto = await Service.GetArticuloPorCodigoDirectaAsync(new CargaComprobantesDirecta {
-                Cliente = _draft.Cliente, Tc = _draft.Tc, ListaPrecio = _draft.ListaPrecio, ClasePrecio = _draft.ClasePrecio, Fecha = _draft.Fecha }, texto, _lifetime.Token);
-            if (exacto is not null)
+            var directa = new CargaComprobantesDirecta {
+                Cliente = _draft.Cliente, Tc = _draft.Tc, ListaPrecio = _draft.ListaPrecio, ClasePrecio = _draft.ClasePrecio, Fecha = _draft.Fecha };
+            // Se prueba tal cual (artículo o código de barras exacto) y después decodificado como balanza.
+            foreach (var candidato in candidatos)
             {
-                await PrepararNuevaLineaAsync(exacto);
-                if (cantidad is { } c) { _nuevoCantidad = Num(c); await AgregarNuevaLineaAsync(); }
+                var exacto = await Service.GetArticuloPorCodigoDirectaAsync(directa, candidato.Codigo, _lifetime.Token);
+                if (exacto is null) continue;
+                await PrepararNuevaLineaAsync(exacto, candidato.Precio);
+                if (candidato.Cantidad is { } c) { _nuevoCantidad = Num(c); await AgregarNuevaLineaAsync(); }
                 return;
             }
             // Como Alfa: lo escrito que no es un código pasa a la ventana de consulta como primer filtro.
-            await AbrirConsultaArticulosAsync(texto);
+            await AbrirConsultaArticulosAsync(candidatos[0].Codigo);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _feedback = AppUiMessage.Error("No se pudo buscar el artículo", ex is CargaComprobantesReglaException ? ex.Message : "Volvé a intentar.");
         }
     }
-    // "3*7791234567890" o "1,5*826": lo anterior al asterisco es la cantidad (como el POS).
-    private static (decimal? Cantidad, string Codigo) SepararCantidad(string? entrada)
+    private async Task CantidadKeyDown(KeyboardEventArgs e)
     {
-        var raw = (entrada ?? "").Trim();
-        var i = raw.IndexOf('*');
-        if (i > 0 && i < raw.Length - 1 && ParseNumero(raw[..i].Trim()) is { } c && c > 0)
-            return (c, raw[(i + 1)..].Trim());
-        return (null, raw);
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
+        if (!Avanza(e)) return;
+        // Como Alfa: se pasa por el precio si falta, si el artículo lo pide (CodPidePrecio) o si ConfirmaPrecio=SI.
+        var pidePrecio = Pantalla.CodigoPidePrecio.Length > 0 && Igual(_nuevoArticulo?.IdArticulo, Pantalla.CodigoPidePrecio);
+        if (PuedeEditarPrecio && (_editando is not null || Pantalla.ConfirmaPrecio || pidePrecio || (ParseNumero(_nuevoPrecio) ?? 0) == 0)) await FocoAsync("cd-precio");
+        else if (PasaPorDescuento) await FocoAsync("cd-dto");
+        else await AgregarNuevaLineaAsync();
     }
-    private Task CantidadKeyDown(KeyboardEventArgs e)
+    private async Task PrecioKeyDown(KeyboardEventArgs e)
     {
-        if (!Avanza(e)) return Task.CompletedTask;
-        return PuedeEditarPrecio ? FocoAsync("cd-precio") : AgregarNuevaLineaAsync();
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
+        if (!Avanza(e)) return;
+        if (PasaPorDescuento) await FocoAsync("cd-dto"); else await AgregarNuevaLineaAsync();
     }
-    private Task PrecioKeyDown(KeyboardEventArgs e) => Avanza(e) ? AgregarNuevaLineaAsync() : Task.CompletedTask;
+    private async Task DtoKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
+        if (Avanza(e)) await AgregarNuevaLineaAsync();
+    }
+    private bool PasaPorDescuento => MostrarDto && PuedeEditarDescuento && (_editando is not null || Pantalla.ConfirmaPrecio);
 
-    private async Task PrepararNuevaLineaAsync(CrmCotizacionArticuloDto articulo)
+    private async Task PrepararNuevaLineaAsync(CrmCotizacionArticuloDto articulo, decimal? precioBalanza = null)
     {
-        _nuevoArticulo = articulo; _nuevoCodigo = articulo.IdArticulo; _nuevoCantidad = "1";
-        _nuevoPrecio = Num(articulo.PrecioUnitarioNeto); _feedback = null;
+        _nuevoArticulo = articulo; _nuevoCodigo = articulo.IdArticulo; _nuevoCantidad = "1"; _nuevoDto = ""; _feedback = null;
+        // El precio embebido en un código de balanza manda; si la base trabaja con precios finales viene con IVA.
+        _nuevoPrecio = Num(precioBalanza is { } p
+            ? decimal.Round(_contexto?.PreciosFinales == true ? p / (1 + articulo.TasaIva / 100m) : p, 4)
+            : articulo.PrecioUnitarioNeto);
+        _ = MostrarImagenDeAsync(articulo.IdArticulo);
         await FocoAsync("cd-cantidad");
+    }
+    // Edita un renglón cargado: sus datos suben a la fila de ingreso; Enter lo reemplaza en su lugar, Esc cancela.
+    private async Task EditarLineaAsync(CargaComprobantesDirectaLinea item)
+    {
+        if (Bloqueado || item.EsConcepto || item.Bultos.HasValue) return;
+        if (!_articulos.TryGetValue(item.Articulo, out var a))
+        {
+            _feedback = AppUiMessage.Warning("No se puede editar", $"No tengo los datos del artículo {item.Articulo}: quitá el renglón y volvé a cargarlo.");
+            return;
+        }
+        _editando = item; _nuevoArticulo = a; _nuevoCodigo = item.Articulo; _nuevoCantidad = Num(item.Cantidad);
+        _nuevoPrecio = Num(PrecioNeto(item)); _nuevoDto = item.Descuento is { } d ? Num(d) : ""; _feedback = null;
+        _ = MostrarImagenDeAsync(a.IdArticulo);
+        await FocoAsync("cd-cantidad");
+    }
+    private async Task CancelarEntradaAsync()
+    {
+        if (_editando is null && _nuevoArticulo is null && _nuevoCodigo.Length == 0) return;
+        LimpiarNuevaLinea();
+        await FocoAsync("cd-codigo");
     }
     private async Task AgregarNuevaLineaAsync()
     {
@@ -950,16 +1062,30 @@
             await FocoAsync("cd-cantidad"); return;
         }
         var precio = PuedeEditarPrecio ? ParseNumero(_nuevoPrecio) : null;
+        var descuento = MostrarDto && PuedeEditarDescuento ? ParseNumero(_nuevoDto) : null;
+        var editando = _editando is not null && _draft.Lineas.Contains(_editando) ? _editando : null;
         Cambiar(() =>
         {
             _articulos[a.IdArticulo] = a;
-            var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
-            if (existente is not null) existente.Cantidad += cantidad.Value;
-            else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value });
-            var linea = existente ?? _draft.Lineas[^1];
-            if (precio is { } pr && pr >= 0 && pr != a.PrecioUnitarioNeto) linea.PrecioUnitarioNeto = pr;
+            CargaComprobantesDirectaLinea linea;
+            if (editando is not null)
+            {
+                linea = editando; linea.Cantidad = cantidad.Value;
+                if (PuedeEditarPrecio) linea.PrecioUnitarioNeto = precio is { } pe && pe >= 0 && pe != a.PrecioUnitarioNeto ? pe : null;
+                if (MostrarDto && PuedeEditarDescuento) linea.Descuento = descuento is { } de && de >= 0 ? de : null;
+            }
+            else
+            {
+                var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
+                if (existente is not null) existente.Cantidad += cantidad.Value;
+                else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value });
+                linea = existente ?? _draft.Lineas[^1];
+                if (precio is { } pr && pr >= 0 && pr != a.PrecioUnitarioNeto) linea.PrecioUnitarioNeto = pr;
+                if (descuento is { } dn && dn >= 0) linea.Descuento = dn;
+            }
             LimpiarNuevaLinea();
         });
+        // La fila de ingreso queda al pie y conserva el foco; la grilla sube sola (el navegador la lleva a la vista).
         await FocoAsync("cd-codigo");
     }
     // Agrega una unidad del artículo (o suma una si ya está cargado).
@@ -974,7 +1100,7 @@
             else _draft.Lineas.Add(new() { Articulo = a.IdArticulo });
         });
     }
-    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; }
+    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; _nuevoDto = ""; _editando = null; }
 
     private void CantidadChanged(CargaComprobantesDirectaLinea item, string? value) => Cambiar(() => item.Cantidad = ParseNumero(value) ?? 0);
     private void BultosChanged(CargaComprobantesDirectaLinea item, string? value)
@@ -982,7 +1108,7 @@
     private void PrecioChanged(CargaComprobantesDirectaLinea item, string? value)
     { if (PuedeEditarPrecio) Cambiar(() => item.PrecioUnitarioNeto = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
     private void DescuentoChanged(CargaComprobantesDirectaLinea item, string? value)
-    { if (Editable && _contexto?.PuedeEditarDescuento == true) Cambiar(() => item.Descuento = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
+    { if (PuedeEditarDescuento) Cambiar(() => item.Descuento = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
 
     private decimal PrecioNeto(CargaComprobantesDirectaLinea item)
         => item.EsConcepto ? item.PrecioUnitarioNeto ?? 0 : item.PrecioUnitarioNeto ?? _articulos.GetValueOrDefault(item.Articulo)?.PrecioUnitarioNeto ?? 0;

@@ -269,6 +269,36 @@ public sealed class CargaComprobantesContexto
     public IReadOnlyList<CargaComprobantesOpcionFiltro> Zonas { get; set; } = [];
     public IReadOnlyList<CargaComprobantesOpcionFiltro> UnidadesNegocio { get; set; } = [];
     public IReadOnlyList<CargaComprobantesOpcionFiltro> Depositos { get; set; } = [];
+    /// <summary>Comportamiento de la pantalla de carga directa según TA_CONFIGURACION (como Alfa Gestión).</summary>
+    public CargaComprobantesPantalla Pantalla { get; set; } = new();
+}
+
+/// <summary>
+/// Opciones de la pantalla de carga que en Alfa Gestión se configuran en TA_CONFIGURACION
+/// (V_mv_vta.frm / ClsCmnCptes.InicializaGrids / ObtieneTabIndex). Todo se lee en un solo lugar.
+/// </summary>
+public sealed class CargaComprobantesPantalla
+{
+    /// <summary>V_DescuentoPorArticulos=SI: se muestra la columna % Dto. del renglón.</summary>
+    public bool DescuentoPorRenglon { get; set; }
+    /// <summary>VentasModificaDescuento: además del permiso del usuario, la base debe permitir editarlo.</summary>
+    public bool ModificaDescuento { get; set; } = true;
+    /// <summary>VentasModificaPrecio (solo NO lo bloquea, como el legacy cuando la clave existe).</summary>
+    public bool ModificaPrecio { get; set; } = true;
+    /// <summary>UsaListasDePrecios=SI: se muestra el selector de lista de precios.</summary>
+    public bool UsaListas { get; set; }
+    /// <summary>ConfirmaPrecio=SI: después de la cantidad siempre se pasa por el precio.</summary>
+    public bool ConfirmaPrecio { get; set; }
+    /// <summary>CodPidePrecio: código de artículo que obliga a ingresar el precio.</summary>
+    public string CodigoPidePrecio { get; set; } = string.Empty;
+    /// <summary>TIPOEAN: plantilla del código de balanza (ej. 0CCCCCPPPPPP). Vacío = sin interpretación.</summary>
+    public string TipoEan { get; set; } = string.Empty;
+    /// <summary>DECIMALESEAN: 0 a 4, divisor del importe/peso embebido en el código de balanza.</summary>
+    public int DecimalesEan { get; set; }
+    /// <summary>VentasMuestraImagenArticulo=SI: panel con la imagen del artículo que se carga o edita.</summary>
+    public bool MuestraImagen { get; set; }
+    /// <summary>Posición de ingreso (Sec_*, 1 = primero; 0 = orden natural) por campo de la cabecera.</summary>
+    public IReadOnlyDictionary<string, int> Orden { get; set; } = new Dictionary<string, int>();
 }
 
 public sealed class CargaComprobantesOpcionFiltro

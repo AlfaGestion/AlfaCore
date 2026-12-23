@@ -1450,6 +1450,22 @@ Criterio aplicado:
 
 ## Ventas — Carga de Comprobantes
 
+### CargaComprobantesCodigoParser
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CargaComprobantesCodigoParser.cs`
+- Propósito: interpreta lo tipeado en el campo Código de la carga de ventas como Alfa Gestión (`ModGlobal.bas` `ExisteArticulo`): `cantidad*código`, código de barras y código de balanza según la plantilla `TIPOEAN` y `DECIMALESEAN` (unas 20 plantillas, signo "-" = cantidad negativa). Devuelve candidatos en orden (tal cual, después decodificado) para que el llamador los pruebe contra la base.
+- Datos que usa: ninguno (no toca la base).
+- Observaciones: la usa `VentasCargaDirecta.razor`. Tests en `CargaComprobantesCodigoParserTests`. Hay copias parciales de `SepararCantidad` en `ComprasCarga` y `StockMovimientos` que podrían migrar a esta rutina. Desvío conocido: en la plantilla `CCCCCCQQQQQ` el legacy multiplica el código por el signo; acá el signo va a la cantidad.
+
+### CargaComprobantesPantallaConfig
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CargaComprobantesPantallaConfig.cs` (modelo `CargaComprobantesPantalla`, expuesto en `CargaComprobantesContexto.Pantalla`)
+- Propósito: lee de `TA_CONFIGURACION` las opciones que gobiernan la pantalla de carga directa: columna % Dto (`V_DescuentoPorArticulos`), edición de precio/descuento (`VentasModificaPrecio`, `VentasModificaDescuento`), selector de lista (`UsaListasDePrecios`), pasar por el precio (`ConfirmaPrecio`, `CodPidePrecio`), balanza (`TIPOEAN`, `DECIMALESEAN`), imagen del artículo (`VentasMuestraImagenArticulo`) y orden de ingreso de la cabecera (`Sec_Cpte`, `Sec_CUENTA`, `Sec_Fecha`, `Sec_IDLISTA`, `Sec_CLASEPR`, `Sec_IDDEPOSITO`, `Sec_IdVendedor`).
+- Datos que usa: `TA_CONFIGURACION`.
+- Observaciones: se editan desde Ventas > Configuración (`ConfiguracionCargaComprobantesService.Definiciones`). `Parsear` es puro y está probado. Solo un NO explícito bloquea editar precio/descuento. Sin implementar todavía: lista y depósito por renglón, `Sec_Articulos`/`Sec_Otros`.
+
 ### CargaComprobantesService
 
 - Tipo: Service

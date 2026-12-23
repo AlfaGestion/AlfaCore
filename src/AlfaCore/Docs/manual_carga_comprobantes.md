@@ -45,10 +45,17 @@ Si cambiás una cantidad, un precio o el talonario después de simular, hay que 
    - **Cliente**: escribí código, nombre o CUIT y elegí con las flechas y Enter. También está [[bi:search]] **Buscar cliente** arriba. Si no existe, [[bi:person-plus]] **Nuevo cliente / CUIT** lo da de alta consultando ARCA. [[bi:person-lines-fill]] **Ver / editar cliente** abre su ficha.
    - **Tipo de comprobante** (factura electrónica, nota de crédito, nota de débito, proforma…).
    - **Unidad de negocio**, **Depósito**, **Talonario**, **Lista de precios**, **Clase de precio**, **Fecha** y **Vendedor**.
-3. Cargá los artículos: escribí el **Código del artículo** o tocá [[bi:search]] (**Buscar artículo**, también con la tecla F5). En cada renglón ajustá **Cantidad** (o **Bultos**), **Precio neto** y **Dto. %**. En cada renglón:
+3. Cargá los artículos en la **fila de ingreso**, que queda siempre al pie de la lista y conserva el foco; lo cargado sube solo. Escribí en **Código**:
+   - el código del artículo o su código de barras;
+   - `cantidad*código` (por ejemplo `3*7791234567890` o `1,5*826`), que lo agrega directo con esa cantidad;
+   - un código de balanza (si la base tiene el formato cargado en **Códigos y balanza**): toma el artículo y el peso o importe del código;
+   - o tocá [[bi:search]] (**Buscar artículo**, también con la tecla F4). Si lo escrito no es un código, se abre la consulta con ese texto.
+   Con Enter o Tab pasás a **Cantidad** y, si hace falta (precio en cero, **Pasar siempre por el precio** o un artículo que pide precio), a **Precio neto**. En cada renglón cargado:
+   - [[bi:pencil]] **Editar línea** sube sus datos a la fila de ingreso: Enter guarda el cambio en su lugar y Esc cancela.
    - [[bi:tags]] **Precios de la lista** muestra los precios de ese artículo.
    - [[bi:arrow-counterclockwise]] **Restablecer precio y descuento** vuelve a los de la lista.
    - [[bi:trash]] **Quitar línea** lo saca.
+   El encabezado (cliente, tipo, fecha…) y los totales quedan fijos mientras recorrés la lista. La columna **Dto. %**, el selector de **Lista de precios** y el orden en que se recorre el encabezado dependen de la configuración (ver abajo).
 4. Para cobrar algo que no es un artículo, en **Otros conceptos** tocá [[bi:plus-circle]] **Agregar concepto** y completá **Detalle**, **Importe sin IVA** o **No gravado**.
 5. Si la condición de venta es de contado, en **Cobranza de contado** tocá [[bi:plus-circle]] **Agregar medio de pago** y cargá el **Medio de pago** y el **Importe**.
 6. Escribí las **Observaciones** si hace falta.
@@ -157,6 +164,9 @@ Los parámetros están en **Ventas → Configuración**, solapa **Carga de compr
 
 - **Exigir lista de precios** y **Permitir cambiar clase de precio**.
 - **Artículos exentos en columna Exento**: cómo se informan en el libro de IVA.
+- **Pantalla de carga**: **Mostrar % de descuento por renglón**, permitir editar precio o descuento, **Pasar siempre por el precio**, y **Mostrar imagen del artículo que se carga** (muestra la foto junto a los totales; se puede ocultar con el botón [[bi:image-fill]]).
+- **Códigos y balanza**: **Formato del código de balanza** (por ejemplo `0CCCCCPPPPPP`: C = código, P = peso, Q = cantidad, T = importe) y **Decimales del importe/peso**.
+- **Orden de ingreso**: posición 1 a 99 de cada campo del encabezado (cliente, tipo, fecha, lista, clase, depósito, vendedor), como en Alfa Gestión; con 0 conserva su lugar. La lista de precios solo aparece si la base usa listas de precios.
 
 La factura electrónica (certificado, punto de venta, ambiente) está en la solapa **Facturación electrónica** y el texto del mail en **Mail de facturación**, donde también se elige el número de WhatsApp que envía, la plantilla predeterminada y un **celular de prueba** (si lo cargás, todos los WhatsApp de comprobantes van a ese número y no a los clientes). Los permisos para cambiar precios o descuentos se dan en **Usuarios**. Talonarios y puntos de venta se configuran en **Archivos → Tablas → Tabla de comprobantes**.
 

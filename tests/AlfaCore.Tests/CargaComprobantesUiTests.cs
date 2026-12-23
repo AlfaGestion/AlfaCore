@@ -444,7 +444,7 @@ public sealed class CargaComprobantesUiTests
         private readonly CargaComprobantesContexto _context = new()
         {
             PuedeEditarPrecio = true, PuedeEditarDescuento = true,
-            PuedeCambiarLista = true, PuedeCambiarClase = true,
+            PuedeCambiarLista = true, PuedeCambiarClase = true, Pantalla = new() { UsaListas = true, DescuentoPorRenglon = true },
             ListasPrecio = [new() { Codigo = "3", Descripcion = "Mayorista" }],
             ClasesPrecio = [new() { Codigo = "4", Descripcion = "Venta" }, new() { Codigo = "5", Descripcion = "Oferta" }],
             UnidadNegocio = "4", UnidadesNegocio = [new() { Codigo = "4", Descripcion = "Distribuidora" }],

@@ -60,6 +60,7 @@ public sealed class CargaComprobantesRepository
         if (!int.TryParse(valores.GetValueOrDefault("CANTIDADDECIMALESVENTAS"), out var decimales) || decimales <= 0)
             int.TryParse(valores.GetValueOrDefault("CANTIDADDECIMALES"), out decimales);
         contexto.Decimales = decimales > 0 ? Math.Clamp(decimales, 1, 4) : 2;
+        contexto.Pantalla = await CargaComprobantesPantallaConfig.LeerAsync(cn, transaction, ct);
         if (!contexto.AdminCentral && contexto.UnidadNegocio.Length == 0)
             throw new CargaComprobantesReglaException("El usuario debe tener una unidad de negocio para consultar documentos.");
         contexto.Talonarios = (await cn.QueryAsync<CargaComprobantesTalonario>(new CommandDefinition("""
