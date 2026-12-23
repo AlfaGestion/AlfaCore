@@ -2336,6 +2336,21 @@
         overflow-y: auto;
     }
 
+    .pos-delivery-confirm-modal { width: min(520px, calc(100vw - 2rem)); }
+    .pos-delivery-confirm-modal__notice {
+        display: flex;
+        align-items: flex-start;
+        gap: .65rem;
+        margin: 0 1.25rem 1rem;
+        padding: .8rem .9rem;
+        border: 1px solid color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--color-primary) 12%, var(--color-panel));
+        color: var(--color-text);
+        line-height: 1.4;
+    }
+    .pos-delivery-confirm-modal__notice i { color: var(--color-primary); font-size: 1.1rem; }
+
     /* ── Ingresos/Egresos ───────────────────────────── */
     .pos-cashinout__body {
         display: flex;
@@ -9667,6 +9682,28 @@
     </section>
 }
 
+@if (_pedidoEntregaConfirmacion is not null)
+{
+    <button type="button" class="pos-item-modal-backdrop" aria-label="Cerrar confirmación de entrega" @onclick="CancelarEntregaDesdeListado"></button>
+    <section class="pos-panel-modal pos-delivery-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirmar entrega">
+        <div class="pos-settings-modal__header">
+            <div>
+                <h3>Confirmar entrega</h3>
+                <p>¿Confirmás que el pedido <strong>@_pedidoEntregaConfirmacion.IdComprobante</strong> ya fue entregado?</p>
+            </div>
+            <button type="button" class="pos-settings-modal__close" @onclick="CancelarEntregaDesdeListado">X</button>
+        </div>
+        <div class="pos-delivery-confirm-modal__notice">
+            <i class="bi bi-info-circle"></i>
+            <span>Al confirmar, el pedido quedará finalizado y ya no podrá editarse.</span>
+        </div>
+        <div class="pos-settings-modal__actions">
+            <button type="button" class="pos-settings-modal__ghost" @onclick="CancelarEntregaDesdeListado">Cancelar</button>
+            <button type="button" class="pos-settings-modal__save" @onclick="ConfirmarEntregaDesdeListadoAsync" disabled="@_npAnticiposLoading">Confirmar entrega</button>
+        </div>
+    </section>
+}
+
 @if (_showClaveCancelarModal)
 {
     <button type="button" class="pos-item-modal-backdrop" aria-label="Cerrar ingreso de clave" @onclick="CerrarModalClaveCancelar"></button>
@@ -10157,6 +10194,7 @@
     private bool _showReprintModal;
     private bool _showClearCartConfirm;
     private bool _showCloseModuleConfirm;
+    private PuntoVentaNpResumenDto? _pedidoEntregaConfirmacion;
     // Nota de crédito (NC / NCFP): el comprobante origen es obligatorio.
     private bool _showNcOrigenModal;
     private bool _ncOrigenBuscando;
@@ -12988,20 +13026,30 @@
         }
     }
 
-    private async Task MarcarPedidoEntregadoDesdeListadoAsync(PuntoVentaNpResumenDto pedido)
+    private Task MarcarPedidoEntregadoDesdeListadoAsync(PuntoVentaNpResumenDto pedido)
     {
         if (!pedido.Facturada || _npAnticiposLoading)
+            return Task.CompletedTask;
+
+        _pedidoEntregaConfirmacion = pedido;
+        return Task.CompletedTask;
+    }
+
+    private void CancelarEntregaDesdeListado()
+        => _pedidoEntregaConfirmacion = null;
+
+    private async Task ConfirmarEntregaDesdeListadoAsync()
+    {
+        var pedido = _pedidoEntregaConfirmacion;
+        if (pedido is null || _npAnticiposLoading)
             return;
 
         try
         {
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var confirmar = await Js.InvokeAsync<bool>("confirm", $"¿Confirmás que el pedido {pedido.IdComprobante} ya fue entregado?\n\nAl aceptar, el pedido quedará finalizado y ya no podrá editarse.");
-            if (!confirmar)
-                return;
-
             await AnticiposSvc.MarcarEntregadaAsync(pedido.Id, AppUserSession.GetCurrentUserName(string.Empty));
+            _pedidoEntregaConfirmacion = null;
             _chargeSuccess = $"Pedido {pedido.IdComprobante} marcado como entregado y finalizado.";
             await BuscarEncargosAsync();
         }
@@ -13501,7 +13549,7 @@
             return _corteXSaving ? Task.CompletedTask : ConfirmarCorteXAsync();
         // Con una ventana que no graba nada, F2 no tiene que accionar lo que quedó detrás.
         if (_showClienteModal || _showPublicQrModal || _showReprintModal || _showNpWhatsApp || _showNpAnticiposModal
-            || _showCashDetailModal || _showClearCartConfirm || _showCloseModuleConfirm || _showNcOrigenModal
+            || _showCashDetailModal || _showClearCartConfirm || _showCloseModuleConfirm || _pedidoEntregaConfirmacion is not null || _showNcOrigenModal
             || _showSaldosPorCajaModal || _botonOpciones is not null || _mostrarGrupos || _mostrarVista || _mostrarCopiaBotonera)
             return Task.CompletedTask;
         return _pedidoContexto is not null && !EsCierrePedido
@@ -13537,6 +13585,8 @@
             CloseClearCartConfirm();
         else if (_showCloseModuleConfirm)
             CloseCloseModuleConfirm();
+        else if (_pedidoEntregaConfirmacion is not null)
+            CancelarEntregaDesdeListado();
         else if (_showReprintModal)
             CloseReprintModal();
         else if (_showSettingsModal)
