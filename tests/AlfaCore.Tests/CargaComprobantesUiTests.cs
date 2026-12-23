@@ -73,34 +73,34 @@ public sealed class CargaComprobantesUiTests
             page.GetType().GetField("_talonario", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "2");
             var draft = (CargaComprobantesDirecta)page.GetType().GetField("_draft", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
             draft.Deposito = "1";
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
-            Assert.Contains("Liquidación validada", System.Net.WebUtility.HtmlDecode(root.ToHtmlString())); Assert.False(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
+            await InvokeAsync(page, "ValidarAsync");
+            Assert.Contains("Liquidación validada", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
             Invoke(page, "PrecioChanged", draft.Lineas[0], "90");
             Invoke(page, "DescuentoChanged", draft.Lineas[0], "5");
-            Assert.True(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
+            Assert.Null(page.GetType().GetField("_plan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)); // el cambio invalida la validación; Grabar la repite
             fake.FallarDirecta = true;
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
-            Assert.True(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
+            await InvokeAsync(page, "ValidarAsync");
+            Assert.Null(page.GetType().GetField("_plan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)); // el cambio invalida la validación; Grabar la repite
             Assert.Single(draft.Lineas); Assert.Equal(1m, draft.Lineas[0].Cantidad);
             Assert.Equal(90m, draft.Lineas[0].PrecioUnitarioNeto); Assert.Equal(5m, draft.Lineas[0].Descuento);
             Assert.Contains("Validación directa rechazada", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
             fake.FallarDirecta = false;
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
+            await InvokeAsync(page, "ValidarAsync");
             Invoke(page, "CantidadChanged", draft.Lineas[0], "2");
-            Assert.True(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
+            Assert.Null(page.GetType().GetField("_plan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)); // el cambio invalida la validación; Grabar la repite
+            await InvokeAsync(page, "ValidarAsync");
             fake.FallarGrabacionDirecta = true;
             await InvokeAsync(page, "GrabarAsync");
             Assert.True(header.Current.Actions.SingleOrDefault(x => x.Key == "grabar")?.Disabled ?? true); // tras emitir, "Emitir" ya no se ofrece
             await header.Current.Actions.Single(x => x.Key == "recuperar").OnClick!();
             Assert.Equal(2m, Assert.Single(draft.Lineas).Cantidad);
-            Assert.False(header.Current.Actions.Single(x => x.Key == "validar").Disabled);
+            Assert.False(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
             fake.FallarGrabacionDirecta = false;
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
+            await InvokeAsync(page, "ValidarAsync");
             Invoke(page, "ListaChanged", "3");
             Assert.Equal("3", draft.ListaPrecio);
             Assert.Null(draft.Lineas[0].PrecioUnitarioNeto); Assert.Null(draft.Lineas[0].Descuento);
-            Assert.True(header.Current.Actions.Single(x => x.Key == "grabar").Disabled);
+            Assert.Null(page.GetType().GetField("_plan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)); // el cambio invalida la validación; Grabar la repite
             Invoke(page, "ClaseChanged", "5"); Assert.Equal(5, draft.ClasePrecio);
             await InvokeAsync(page, "BuscarArticulos", "resma", CancellationToken.None);
             Assert.Equal("3", fake.BusquedaPrecios!.ListaPrecio); Assert.Equal(5, fake.BusquedaPrecios.ClasePrecio);
@@ -109,7 +109,7 @@ public sealed class CargaComprobantesUiTests
             Invoke(page, "TipoChanged", "NC"); Assert.Null(draft.ClasePrecio); Assert.Null(draft.ListaPrecio);
             Invoke(page, "TipoChanged", "FC");
             page.GetType().GetField("_talonario", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "2");
-            await header.Current.Actions.Single(x => x.Key == "validar").OnClick!();
+            await InvokeAsync(page, "ValidarAsync");
             directHtml = root.ToHtmlString();
             await InvokeAsync(page, "GrabarAsync");
             Assert.Equal(1, fake.DirectasGrabadas); Assert.Contains("Comprobante grabado", root.ToHtmlString());

@@ -59,11 +59,10 @@ Si cambiás una cantidad, un precio o el talonario después de simular, hay que 
 4. Para cobrar algo que no es un artículo, en **Otros conceptos** tocá [[bi:plus-circle]] **Agregar concepto** y completá **Detalle**, **Importe sin IVA** o **No gravado**.
 5. Si la condición de venta es de contado, en **Cobranza de contado** tocá [[bi:plus-circle]] **Agregar medio de pago** y cargá el **Medio de pago** y el **Importe**.
 6. Escribí las **Observaciones** si hace falta.
-7. Tocá [[bi:check2-square]] **Validar** (arriba). Revisá el neto, el IVA, el total y el vencimiento. Todavía no se graba nada.
-8. Tocá **Emitir** (o **Grabar proforma**, o **Grabar**) y confirmá. Si es un comprobante electrónico real, la ventana dice **Confirmar comprobante REAL**.
-9. Tocá [[bi:file-earmark-pdf]] **PDF** para bajarlo o [[bi:plus-lg]] **Nuevo comprobante** para hacer otro.
+7. Tocá **Emitir** (o **Grabar proforma**, o **Grabar**, o la tecla F2). El sistema valida y graba en un solo paso: si algo está mal, muestra el motivo y no graba nada. Si es un comprobante electrónico, antes pide confirmar (la ventana dice **Confirmar comprobante REAL** si es de producción).
+8. Tocá [[bi:file-earmark-pdf]] **PDF** para bajarlo o [[bi:plus-lg]] **Nuevo comprobante** para hacer otro.
 
-Si cambiás cualquier dato después de validar, hay que **Validar** otra vez.
+Los controles (precios, descuentos, stock, cuentas) se hacen al tocar **Grabar**; no hace falta un paso aparte.
 
 ### Precio, descuento y bultos
 
@@ -76,7 +75,7 @@ Si cambiás cualquier dato después de validar, hay que **Validar** otra vez.
 1. En el comprobante directo, elegí el **Tipo de comprobante** **Nota de crédito electrónica** o **Nota de débito electrónica**.
 2. Elegí la **Factura asociada** (del mismo cliente y unidad de negocio).
 3. En una nota de crédito, agregá los artículos que se devuelven y sus cantidades: se usan los precios de la factura y no se puede acreditar más de lo facturado. Con [[bi:arrow-down-circle]] **Traer conceptos de la factura** se copian sus otros conceptos para ajustar el importe.
-4. **Validar** y **Emitir** como en la factura.
+4. **Emitir** como en la factura (valida y graba).
 
 La nota de crédito devuelve el stock e invierte el asiento y el IVA. La nota de débito usa los precios actuales del cliente.
 
@@ -84,7 +83,7 @@ La nota de crédito devuelve el stock e invierte el asiento y el IVA. La nota de
 
 Una factura electrónica que ya tiene CAE **no se borra ni se anula**: ARCA no lo permite. Para dejarla sin efecto se hace una **nota de crédito** por lo que hay que devolver: por el total si toda la venta estuvo mal, o solo por los artículos que se devuelven o se cobraron de más.
 
-- **Desde acá:** en el comprobante directo elegí el Tipo **Nota de crédito electrónica**, la **Factura asociada** y los artículos (ver *Notas de crédito y débito*). **Validar** y **Emitir**.
+- **Desde acá:** en el comprobante directo elegí el Tipo **Nota de crédito electrónica**, la **Factura asociada** y los artículos (ver *Notas de crédito y débito*). **Emitir** (valida y graba).
 - **Desde el punto de venta:** menú ☰ → **Nota de crédito (NC)** y elegí la venta a corregir (ver el manual del Punto de Venta).
 
 Si la factura salió con un dato equivocado (cliente, CUIT, precio), hacé la nota de crédito por el total y después una factura nueva bien hecha.
@@ -95,7 +94,7 @@ Una **factura proforma** (sin CAE) se corrige igual, con una **nota de crédito 
 
 ## Factura proforma
 
-En el comprobante directo, elegí **Factura proforma**. No pide CAE ni entra al libro de IVA, pero sí genera asiento y mueve stock según el talonario. Después de **Validar**, tocá **Grabar proforma**. El PDF se baja desde la carga o desde el historial.
+En el comprobante directo, elegí **Factura proforma**. No pide CAE ni entra al libro de IVA, pero sí genera asiento y mueve stock según el talonario. Tocá **Grabar proforma** (valida y graba). El PDF se baja desde la carga o desde el historial.
 
 ## Facturación automática
 
