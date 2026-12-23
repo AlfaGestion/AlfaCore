@@ -390,6 +390,11 @@ public sealed partial class CargaComprobantesService(
                 WHERE LTRIM(RTRIM(cl.CODIGO)) = @Cliente;
                 """, new { Cliente = cliente.Trim() }, cancellationToken: token));
             if (resumen is null) return null;
+            // Reparto/acopio por defecto del cliente (FCC_Sin_OC), si la base tiene la columna.
+            resumen.IncluirEnReparto = await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                IF COL_LENGTH('dbo.MA_CUENTASADIC','FCC_Sin_OC') IS NULL SELECT CONVERT(bit,0);
+                ELSE EXEC sp_executesql N'SELECT CONVERT(bit,ISNULL(MAX(CONVERT(int,FCC_Sin_OC)),0)) FROM dbo.MA_CUENTASADIC WHERE LTRIM(RTRIM(CODIGO))=@C', N'@C varchar(20)', @C=@Cliente;
+                """, new { Cliente = cliente.Trim() }, cancellationToken: token));
             // Lista y clase que le corresponden (las mismas que usa la carga cuando queda "Del cliente").
             var pricing = await new ArticuloPrecioResolverService().ResolveContextAsync(cn, cliente.Trim(), token);
             // Retail: clase de venta fija y lista por defecto si el cliente no tiene.

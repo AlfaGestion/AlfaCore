@@ -1,13 +1,24 @@
 .directa-page { display: flex; flex-direction: column; gap: var(--alfa-space-16, 16px); padding: var(--alfa-space-24, 24px); min-width: 0; font-size: var(--alfa-font-body, 13px); }
-/* Encabezado como en Alfa: el cliente primero y más ancho. */
-.directa-fields { display: grid; grid-template-columns: minmax(280px, 2fr) repeat(4, minmax(140px, 1fr)); gap: var(--alfa-space-12, 12px); align-items: end;
-    /* Fijo arriba mientras se scrollea la grilla: el cliente, la lista y la fecha siempre a la vista. */
-    position: sticky; top: 0; z-index: 5; background: var(--alfa-bg-page, var(--alfa-bg-surface)); padding: 8px 0; box-shadow: 0 6px 8px -8px rgba(0, 0, 0, .55); }
-.directa-fields ::deep .directa-cliente { grid-column: span 1; }
+/* Encabezado compacto: tipo y cliente siempre a la vista, el resto en solapas plegables. Fijo arriba al scrollear la grilla. */
+.directa-head { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 8px;
+    border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); background: var(--alfa-bg-surface);
+    box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .6); }
+.directa-head__main { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(280px, 3fr) auto; gap: var(--alfa-space-12, 12px); align-items: end; }
+.directa-reparto { display: inline-flex; align-items: center; gap: 8px; padding-bottom: 8px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.directa-reparto input { width: 16px; height: 16px; accent-color: var(--alfa-accent, #4f9efa); }
+.directa-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--alfa-border-default); }
+.directa-tab { padding: 6px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--alfa-text-secondary, #a6abb5);
+    font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .02em; cursor: pointer; }
+.directa-tab:hover { color: var(--alfa-text-primary, #f5f5f7); }
+.directa-tab.is-active { color: var(--alfa-text-primary, #f5f5f7); border-bottom-color: var(--alfa-accent, #4f9efa); }
+.directa-tab--plegar { margin-left: auto; padding: 6px 10px; }
+.directa-panel[hidden] { display: none; }
+.directa-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--alfa-space-12, 12px); align-items: end; padding: 4px 0 2px; }
+.directa-panel--cliente .directa-cliente-card { margin-top: 0; border: 0; padding: 4px 0; background: transparent; }
 .directa-help { margin: 0; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; }
 .directa-muted { color: var(--alfa-text-secondary, #a6abb5); }
 
-.directa-scroll { overflow-x: auto; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-sm); }
+.directa-scroll { overflow-x: auto; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); }
 .directa-table { width: 100%; min-width: 980px; border-collapse: collapse; }
 .directa-table th, .directa-table td { padding: 6px 8px; border-bottom: 1px solid var(--alfa-border-default); text-align: left; vertical-align: middle; }
 .directa-table th { background: var(--alfa-bg-surface); color: var(--alfa-text-secondary, #a6abb5); font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
@@ -27,7 +38,8 @@
 }
 .directa-cell:focus { outline: 2px solid var(--alfa-accent, #4f9efa); outline-offset: -1px; border-color: transparent; }
 .directa-cell:disabled { opacity: .55; }
-.directa-nueva td { background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 6%, transparent); }
+.directa-nueva td { background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent); border-top: 2px solid color-mix(in srgb, var(--alfa-accent, #4f9efa) 45%, transparent); }
+.directa-table tbody tr:not(.directa-nueva):not(.directa-detalle):hover td { background: color-mix(in srgb, var(--alfa-text-primary, #fff) 4%, transparent); }
 .directa-nueva__desc { min-width: 220px; }
 
 /* Pie con el total, como la barra de Alfa. */
@@ -36,8 +48,8 @@
     position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -6px 8px -8px rgba(0, 0, 0, .55);
     padding: 10px var(--alfa-space-16, 16px); border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-sm);
     background: var(--alfa-bg-surface); font-variant-numeric: tabular-nums; }
-.directa-pie__total { margin-left: auto; font-size: 16px; }
-.directa-pie__total strong { font-size: 22px; }
+.directa-pie__total { margin-left: auto; padding-left: 20px; border-left: 1px solid var(--alfa-border-default); font-size: 14px; }
+.directa-pie__total strong { font-size: 24px; color: var(--alfa-text-primary, #f5f5f7); }
 .directa-pie__total small { display: block; color: var(--alfa-text-secondary, #a6abb5); font-size: 11px; text-align: right; }
 
 /* Búsqueda F5 */
@@ -50,8 +62,8 @@
 .directa-table--busqueda tbody tr { cursor: pointer; }
 .directa-table--busqueda tbody tr.is-active td { background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 22%, transparent); }
 
-@media(max-width: 1200px) { .directa-fields { grid-template-columns: 1fr 1fr; } }
-@media(max-width: 650px) { .directa-fields { grid-template-columns: 1fr; } .directa-pie__total { margin-left: 0; } }
+@media(max-width: 900px) { .directa-head__main { grid-template-columns: 1fr; } }
+@media(max-width: 650px) { .directa-pie__total { margin-left: 0; } }
 
 /* Tarjeta del cliente elegido. */
 .directa-cliente-card {
@@ -94,7 +106,7 @@
 .directa-chip--activa { border-color: var(--alfa-accent, #4f9efa); }
 
 /* Fila de ingreso al pie: al tomar el foco el navegador la deja visible por encima del pie y debajo del encabezado fijo. */
-.directa-nueva td, .directa-nueva .directa-cell { scroll-margin-bottom: 150px; scroll-margin-top: 180px; }
+.directa-nueva td, .directa-nueva .directa-cell { scroll-margin-bottom: 150px; scroll-margin-top: 110px; }
 .directa-editando td { background: color-mix(in srgb, var(--alfa-warning, #f5a524) 14%, transparent); }
 .directa-nueva .directa-cell[readonly] { opacity: .75; }
 

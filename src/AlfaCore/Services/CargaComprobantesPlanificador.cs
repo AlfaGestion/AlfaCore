@@ -85,7 +85,8 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                  'DescargaStockxReparto','NoFacturaVencidos','SS_BloqueoActivo');
             """, transaction: tx, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
         // NoFacturaVencidos ya está incorporado (más abajo, con el cliente resuelto); quedan pendientes reparto y seguridad contable.
-        if (cfg.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI" || cfg.GetValueOrDefault("SS_BLOQUEOACTIVO") == "SI")
+        // El reparto de la carga directa está incorporado (marca "Incluir en reparto/acopio"); el circuito desde origen sigue pendiente.
+        if ((directa is null && cfg.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI") || cfg.GetValueOrDefault("SS_BLOQUEOACTIVO") == "SI")
             throw new CargaComprobantesReglaException("La grabación de este circuito requiere incorporar sus controles de reparto o seguridad contable.");
         foreach (var clave in new[] { "FECHAOPERDESDE", "FECHAOPERHASTA" })
         {
@@ -180,6 +181,11 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             throw new CargaComprobantesReglaException($"La letra {letra} del talonario no tiene numeración en la tabla de comprobantes.");
         // Stock como V_mv_vta: PR/NP no mueven stock; RM solo con DescargaStockRemitos=SI; el resto según el talonario (E/S).
         var mueveStock = directa is null || tcDestino switch { "PR" or "NP" => false, "RM" => contexto.DescargaStockRemitos, _ => true };
+        // Reparto/acopio como V_mv_vta (ChkReparto): visible con UsaModuloRepartos y solo en comprobantes que sacan stock;
+        // FijarEgresoPorReparto lo fuerza. Marcado con DescargaStockxReparto=SI, el stock no se descarga (queda comprometido).
+        var enReparto = directa is not null && contexto.UsaModuloRepartos && tcDestino is "FC" or "FP" or "RM" && !CargaComprobantesTipos.EsCredito(tcDestino)
+            && (contexto.FijarEgresoPorReparto || (directa.IncluirEnReparto ?? false));
+        if (enReparto && contexto.DescargaStockPorReparto) mueveStock = false;
         if (((generaAsiento || directa is null) && tal.DebeHaber != (CargaComprobantesTipos.EsCredito(tcDestino) ? "H" : "D")) ||
             (mueveStock && tal.Stock is not ("E" or "S")) || (directa is null && tal.Stock != "S"))
             throw new CargaComprobantesReglaException("El talonario no tiene un sentido contable/stock compatible con este circuito.");
@@ -269,6 +275,7 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             CuentaInternos = liquidacion.ImpuestosInternos != 0 ? datos.CuentaInternos : null,
             Cobranza = cobranza,
             DescargaStock = directa is not null ? mueveStock : origen.Tc == "NP" || !contexto.DescargaStockRemitos,
+            EnReparto = enReparto,
             MotivoStock = cfg.GetValueOrDefault("MOTIVOSTOCKDEFAULT", "")
         };
         // Snapshot completo de cabecera/detalle y datos de cliente usados por la grabación.

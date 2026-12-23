@@ -46,6 +46,8 @@ public sealed class CargaComprobantesPlanGrabacion
     public string Letra { get; set; } = "";
     public int PuntoVenta { get; set; }
     public bool DescargaStock { get; set; }
+    /// <summary>Incluido en reparto/acopio: V_MV_CPTE.IdReparto = -1 (pendiente de entrega).</summary>
+    public bool EnReparto { get; set; }
     public string MotivoStock { get; set; } = "";
     public string CuentaCliente { get; set; } = "";
     public string CuentaVentas { get; set; } = "";

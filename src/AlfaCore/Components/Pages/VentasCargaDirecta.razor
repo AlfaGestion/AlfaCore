@@ -20,6 +20,8 @@
 <PageTitle>@(PortalMode ? "Nuevo pedido | Portal Cliente" : "Carga directa | AlfaCore")</PageTitle>
 <div class="gd-page gd directa-page">
     <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+    @* Avisa antes de abandonar con renglones sin grabar: menú, Volver del navegador, recargar o cerrar la pestaña. *@
+    @if (!PortalMode) { <NavigationLock OnBeforeInternalNavigation="ProtegerNavegacion" ConfirmExternalNavigation="@HayCargaSinGrabar" /> }
     @if (_busy) { <AlfaNotification Message="@AppUiMessage.Info("Operación en curso", "Esperá a que aparezca el resultado.")" /> }
     @if (_resultado is { } r)
     {
@@ -32,32 +34,60 @@
         @* Encabezado como en Alfa: primero el cliente; unidad de negocio arrastra depósito y talonario (2026-10-22).
            El orden de ingreso sale de TA_CONFIGURACION (Sec_*, como ObtieneTabIndex del legacy) y la lista de precios solo
            se muestra si la base usa listas. Queda fijo arriba mientras se scrollea la grilla. *@
-        <section class="directa-fields" aria-label="Datos de la factura">
-            @foreach (var campo in CamposCabecera()) { @campo }
-        </section>
-        @if (_clienteResumen is { } cr)
-        {
-            @* Tarjeta del cliente (como la ficha de Alfa): los datos que salen en el comprobante y acceso a editarlos. *@
-            <section class="directa-cliente-card" aria-label="Datos del cliente">
-                <div class="directa-cliente-card__datos">
-                    <strong>@cr.RazonSocial</strong>
-                    <span>@cr.DocumentoTipo @cr.Documento · @cr.CondicionIva</span>
-                    <span>@string.Join(" · ", new[] { cr.Domicilio, cr.Localidad, cr.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
-                    <span>@string.Join(" · ", new[] { cr.Telefono, cr.Mail }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
-                </div>
-                <div class="directa-cliente-card__comercial">
-                    <span>Condición: <strong>@(cr.CondicionVenta.Length == 0 ? "—" : cr.CondicionVenta)</strong>@(cr.DiasVencimiento > 0 ? $" ({cr.DiasVencimiento} días)" : "")</span>
-                    <span>Vendedor: <strong>@(cr.VendedorNombre.Length == 0 ? (cr.VendedorCodigo.Length == 0 ? "—" : cr.VendedorCodigo) : cr.VendedorNombre)</strong></span>
-                    @if (cr.LimiteCredito > 0) { <span>Límite de crédito: <strong>@Dinero(cr.LimiteCredito)</strong></span> }
-                    @if (cr.Bloqueado) { <span class="directa-cliente-card__alerta">Cliente bloqueado o dado de baja</span> }
-                </div>
-                @if (!PortalMode)
+        <header class="directa-head">
+            @* Siempre a la vista: tipo y cliente. El resto se agrupa en solapas (clic en la solapa activa para plegar) y libera lugar para el detalle. *@
+            <section class="directa-head__main" aria-label="Datos de la factura">
+                @CampoTipo
+                @CampoCliente
+                @if (MuestraReparto)
                 {
-                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-person-lines-fill" Disabled="@Bloqueado"
-                                OnClick="_ => _fichaClienteAbierta = true">Ver / editar cliente</AlfaButton>
+                    <label class="directa-reparto" title="@(_contexto.DescargaStockPorReparto ? "La mercadería queda pendiente de entrega y no descarga stock: se descarga al entregarla." : "La mercadería queda pendiente de entrega (reparto/acopio).")">
+                        <input type="checkbox" checked="@RepartoMarcado" disabled="@(Bloqueado || _contexto.FijarEgresoPorReparto)"
+                               @onchange="e => Cambiar(() => _draft.IncluirEnReparto = (bool)(e.Value ?? false))" />
+                        <span>Incluir en reparto/acopio</span>
+                    </label>
                 }
             </section>
-        }
+            <nav class="directa-tabs" role="tablist" aria-label="Encabezado del comprobante">
+                @foreach (var (clave, texto) in SolapasCabecera)
+                {
+                    <button type="button" role="tab" tabindex="-1" class="directa-tab @(_cabTab == clave && _cabAbierta ? "is-active" : "")"
+                            aria-selected="@(_cabTab == clave && _cabAbierta)" @onclick="() => ElegirSolapa(clave)">@texto@(clave == "cli" && _clienteResumen is { Bloqueado: true } ? " ⚠" : "")</button>
+                }
+                @if (_cabAbierta) { <button type="button" tabindex="-1" class="directa-tab directa-tab--plegar" title="Plegar el encabezado" @onclick="() => _cabAbierta = false"><i class="bi bi-chevron-up"></i></button> }
+            </nav>
+            <section class="directa-panel directa-fields" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "comp"))">
+                @foreach (var campo in CamposCabecera()) { @campo }
+            </section>
+            <section class="directa-panel directa-panel--cliente" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "cli"))">
+                @if (_clienteResumen is { } cr)
+                {
+            <section class="directa-cliente-card" aria-label="Datos del cliente">
+            <div class="directa-cliente-card__datos">
+                <strong>@cr.RazonSocial</strong>
+                <span>@cr.DocumentoTipo @cr.Documento · @cr.CondicionIva</span>
+                <span>@string.Join(" · ", new[] { cr.Domicilio, cr.Localidad, cr.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
+                <span>@string.Join(" · ", new[] { cr.Telefono, cr.Mail }.Where(x => !string.IsNullOrWhiteSpace(x)))</span>
+            </div>
+            <div class="directa-cliente-card__comercial">
+                <span>Condición: <strong>@(cr.CondicionVenta.Length == 0 ? "—" : cr.CondicionVenta)</strong>@(cr.DiasVencimiento > 0 ? $" ({cr.DiasVencimiento} días)" : "")</span>
+                <span>Vendedor: <strong>@(cr.VendedorNombre.Length == 0 ? (cr.VendedorCodigo.Length == 0 ? "—" : cr.VendedorCodigo) : cr.VendedorNombre)</strong></span>
+                @if (cr.LimiteCredito > 0) { <span>Límite de crédito: <strong>@Dinero(cr.LimiteCredito)</strong></span> }
+                @if (cr.Bloqueado) { <span class="directa-cliente-card__alerta">Cliente bloqueado o dado de baja</span> }
+            </div>
+            @if (!PortalMode)
+            {
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-person-lines-fill" Disabled="@Bloqueado"
+                            OnClick="_ => _fichaClienteAbierta = true">Ver / editar cliente</AlfaButton>
+            }
+        </section>
+                }
+                else { <span class="directa-muted">Elegí el cliente para ver sus datos.</span> }
+            </section>
+            <section class="directa-panel directa-panel--obs" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "obs"))">
+                <AlfaInput Label="Observaciones" Value="@_draft.Observaciones" ValueChanged="v => Cambiar(() => _draft.Observaciones = v ?? string.Empty)" MaxLength="1000" Disabled="@Bloqueado" />
+            </section>
+        </header>
         @if (CargaComprobantesTipos.RequiereAsociado(_draft.Tc))
         {
             <AlfaLookup TItem="CargaComprobantesOpcionFiltro" Label="@(_draft.Tc == "NCFP" ? "Factura proforma asociada" : "Factura asociada")"
@@ -271,6 +301,7 @@
                 @if (pv.Liquidacion.NetoNoGravado != 0) { <span>Exento @Dinero(pv.Liquidacion.NetoNoGravado)</span> }
                 @foreach (var grupo in pv.Liquidacion.Alicuotas) { <span>IVA @grupo.Alicuota.ToString("0.##", Ar)%: @Dinero(grupo.Iva)</span> }
                 @if (pv.Liquidacion.ImpuestosInternos != 0) { <span>Imp. internos @Dinero(pv.Liquidacion.ImpuestosInternos)</span> }
+                @CamposDescuentoFinal
                 <span class="directa-pie__total">Total <strong>@Dinero(pv.Liquidacion.Total)</strong> <small>validado</small></span>
             }
             else
@@ -278,28 +309,12 @@
                 <span>Neto @Dinero(_draft.Lineas.Sum(NetoLinea))</span>
                 <span>IVA @Dinero(_draft.Lineas.Sum(x => TotalLinea(x) - NetoLinea(x)))</span>
                 @if (DescuentoEstimado > 0) { <span>Descuento final -@Dinero(DescuentoEstimado)</span> }
+                @CamposDescuentoFinal
                 <span class="directa-pie__total">Total <strong>@Dinero(TotalEstimado)</strong> <small>estimado · validá para confirmarlo</small></span>
             }
             @if (!PuedeDescuentoFinal && DescuentoClientePct > 0 && _draft.DescuentoFinalPorcentaje is null)
             {
                 <span class="directa-pie__dto-cliente">Descuento del cliente @Num(DescuentoClientePct)% incluido en el total</span>
-            }
-            @if (PuedeDescuentoFinal)
-            {
-                @* Descuento final de todo el comprobante (para redondear o bonificar); un campo anula al otro. *@
-                <span class="directa-pie__dto" aria-label="Descuento final">
-                    <label>Desc. final %
-                        <input id="cd-dto-final-pct" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en porcentaje"
-                               placeholder="@(_draft.DescuentoFinalImporte is > 0 && TotalBruto > 0 ? Num(decimal.Round(_draft.DescuentoFinalImporte.Value / TotalBruto * 100m, 2)) : "0")"
-                               title="@(DescuentoClientePct > 0 && _draft.DescuentoFinalPorcentaje is null && _draft.DescuentoFinalImporte is null ? $"Descuento del cliente: {Num(DescuentoClientePct)}%. Escribí 0 para no aplicarlo." : "")"
-                               value="@(_draft.DescuentoFinalPorcentaje is not null ? Num(_draft.DescuentoFinalPorcentaje.Value) : _draft.DescuentoFinalImporte is > 0 ? "" : DescuentoClientePct > 0 ? Num(DescuentoClientePct) : "")" disabled="@Bloqueado"
-                               @onchange="e => DescuentoPorcentajeChanged(e.Value?.ToString())" /></label>
-                    <label>Desc. final $
-                        <input id="cd-dto-final-imp" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en pesos"
-                               placeholder="@(DescuentoEstimado > 0 && _draft.DescuentoFinalImporte is not > 0 ? Num(DescuentoEstimado) : "0,00")"
-                               value="@(_draft.DescuentoFinalImporte is > 0 ? Num(_draft.DescuentoFinalImporte.Value) : "")" disabled="@Bloqueado"
-                               @onchange="e => DescuentoImporteChanged(e.Value?.ToString())" /></label>
-                </span>
             }
             @if (!PortalMode && _contexto?.Pantalla.MuestraImagen == true)
             {
@@ -314,7 +329,6 @@
                 Vencimiento @p.Vencimiento.ToString("dd/MM/yyyy") · Stock: @(!p.DescargaStock ? "no mueve stock" : p.SignoStock == 1 ? "entrada de artículos" : "salida de artículos") ·
                 @(p.EsElectronico ? "CAE, libro de IVA y asiento" : p.GeneraAsiento ? "asiento, sin libro de IVA ni CAE" : "sin asiento, libro de IVA ni cuenta corriente")</p>
         }
-        <AlfaInput Label="Observaciones" Value="@_draft.Observaciones" ValueChanged="v => Cambiar(() => _draft.Observaciones = v ?? string.Empty)" MaxLength="1000" Disabled="@Bloqueado" />
     }
 </div>
 
@@ -348,8 +362,10 @@
 }
 @if (_confirmarSalida)
 {
-    <AlfaConfirmDialog Open="true" Title="Salir de la carga directa" Message="El borrador sin emitir se perderá."
-        ConfirmLabel="Salir" OnConfirm="Salir" OnCancel="() => _confirmarSalida = false" />
+    <AlfaConfirmDialog Open="true" Title="¿Salir sin grabar el comprobante?"
+        Message="@($"Tenés {_draft.Lineas.Count} renglón(es) cargados que todavía no se grabaron.")"
+        SecondaryMessage="@(_destinoPendiente is null ? "Si salís, el borrador se descarta." : "Si salís, el borrador queda guardado y lo recuperás al volver a esta pantalla.")"
+        ConfirmLabel="Salir sin grabar" OnConfirm="ConfirmarSalidaAsync" OnCancel="CancelarSalida" />
 }
 
 @code {
@@ -828,7 +844,7 @@
             _draft.ListaPrecio = null; _draft.ClasePrecio = null;
             foreach (var a in _articulos.Values) { a.PrecioUnitarioConIva = 0; a.PrecioUnitarioNeto = 0; }
             LimpiarEdiciones(); LimpiarNuevaLinea();
-            _draft.Vendedor = null; _clienteResumen = null; _draft.Pagos.Clear();
+            _draft.Vendedor = null; _clienteResumen = null; _draft.Pagos.Clear(); _draft.IncluirEnReparto = null;
         });
         _ = CargarClienteResumenAsync();
         if (cliente is not null) _ = FocoAsync("cd-codigo");
@@ -897,13 +913,45 @@
     }
 
 
-    // ---- Cabecera: campos en el orden de ingreso configurado (Sec_*), como ObtieneTabIndex del legacy ----
+    // Descuento final de todo el comprobante (para redondear o bonificar); va antes del total. Un campo anula al otro.
+    private RenderFragment CamposDescuentoFinal => @<text>@if (PuedeDescuentoFinal) {
+        <span class="directa-pie__dto" aria-label="Descuento final">
+                    <label>Desc. final %
+                        <input id="cd-dto-final-pct" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en porcentaje"
+                               placeholder="@(_draft.DescuentoFinalImporte is > 0 && TotalBruto > 0 ? Num(decimal.Round(_draft.DescuentoFinalImporte.Value / TotalBruto * 100m, 2)) : "0")"
+                               title="@(DescuentoClientePct > 0 && _draft.DescuentoFinalPorcentaje is null && _draft.DescuentoFinalImporte is null ? $"Descuento del cliente: {Num(DescuentoClientePct)}%. Escribí 0 para no aplicarlo." : "")"
+                               value="@(_draft.DescuentoFinalPorcentaje is not null ? Num(_draft.DescuentoFinalPorcentaje.Value) : _draft.DescuentoFinalImporte is > 0 ? "" : DescuentoClientePct > 0 ? Num(DescuentoClientePct) : "")" disabled="@Bloqueado"
+                               @onchange="e => DescuentoPorcentajeChanged(e.Value?.ToString())" /></label>
+                    <label>Desc. final $
+                        <input id="cd-dto-final-imp" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en pesos"
+                               placeholder="@(DescuentoEstimado > 0 && _draft.DescuentoFinalImporte is not > 0 ? Num(DescuentoEstimado) : "0,00")"
+                               value="@(_draft.DescuentoFinalImporte is > 0 ? Num(_draft.DescuentoFinalImporte.Value) : "")" disabled="@Bloqueado"
+                               @onchange="e => DescuentoImporteChanged(e.Value?.ToString())" /></label>
+                </span>
+    }</text>;
+
+    // ---- Cabecera: tipo y cliente siempre visibles; el resto en solapas ----
+    private string _cabTab = "comp";
+    private bool _cabAbierta = true;
+    private static readonly (string Clave, string Texto)[] SolapasCabecera = [("comp", "Comprobante"), ("cli", "Datos del cliente"), ("obs", "Observaciones")];
+    private void ElegirSolapa(string clave)
+    {
+        // Clic en la solapa activa pliega el encabezado para dejar más lugar al detalle.
+        if (_cabAbierta && _cabTab == clave) { _cabAbierta = false; return; }
+        _cabTab = clave; _cabAbierta = true;
+    }
+
+    // "Incluir en reparto/acopio" (ChkReparto): con UsaModuloRepartos y solo en comprobantes que sacan stock; por defecto el del cliente.
+    private bool MuestraReparto => !PortalMode && _contexto is { UsaModuloRepartos: true } && _draft.Tc is "FC" or "FP" or "RM";
+    private bool RepartoMarcado => _contexto is { FijarEgresoPorReparto: true } || (_draft.IncluirEnReparto ?? _clienteResumen?.IncluirEnReparto ?? false);
+
+    // Campos de la solapa Comprobante en el orden de ingreso configurado (Sec_*), como ObtieneTabIndex del legacy.
     private IEnumerable<RenderFragment> CamposCabecera()
     {
         var orden = Pantalla.Orden;
         var campos = new List<(string Clave, RenderFragment Fragmento)>
         {
-            ("CUENTA", CampoCliente), ("Cpte", CampoTipo), ("UNEGOCIO", CampoUnidad), ("IDDEPOSITO", CampoDeposito),
+            ("UNEGOCIO", CampoUnidad), ("IDDEPOSITO", CampoDeposito),
             ("TALONARIO", CampoTalonario), ("IDLISTA", CampoLista), ("CLASEPR", CampoClase), ("Fecha", CampoFecha), ("IdVendedor", CampoVendedor)
         };
         // Sin Sec_ el campo conserva su lugar natural (1..9); con Sec_ se ubica en esa posición.
@@ -1192,6 +1240,8 @@
         _plan = null;
         var version = _contextVersion;
         if (!int.TryParse(_talonario, out var tal)) throw new CargaComprobantesReglaException("Elegí el talonario.");
+        // El reparto/acopio por defecto es el del cliente: se fija en el borrador antes de validar.
+        _draft.IncluirEnReparto = MuestraReparto ? RepartoMarcado : null;
         var plan = await Service.ValidarDirectaAsync(_draft, tal, _lifetime.Token);
         if (_disposed || version != _contextVersion) return;
         foreach (var linea in plan.Origen.Lineas.Where(x => !x.EsConcepto))
@@ -1298,13 +1348,32 @@
         _draft = new(); _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
         _plan = null; _resultado = null; _feedback = null; _operacion = Guid.NewGuid(); _intento = false; _talonario = null;
     }
+    private string? _destinoPendiente;
+    private bool _salidaLibre;
+    private bool HayCargaSinGrabar => !_disposed && _draft.Lineas.Count > 0 && !_intento && _resultado is not { Estado: "GRABADA" };
+    private async Task ProtegerNavegacion(LocationChangingContext ctx)
+    {
+        if (_salidaLibre || !HayCargaSinGrabar) return;
+        ctx.PreventNavigation();
+        _destinoPendiente = ctx.TargetLocation;
+        _confirmarSalida = true;
+        await InvokeAsync(StateHasChanged);
+    }
+    private void CancelarSalida() { _confirmarSalida = false; _destinoPendiente = null; }
+    private async Task ConfirmarSalidaAsync()
+    {
+        _confirmarSalida = false;
+        if (_destinoPendiente is { } destino) { _destinoPendiente = null; _salidaLibre = true; Navigation.NavigateTo(destino); return; }
+        await Salir();
+    }
     private async Task Volver()
     {
-        if (_draft.Lineas.Count > 0 && !_intento) { _confirmarSalida = true; await InvokeAsync(StateHasChanged); return; }
+        if (HayCargaSinGrabar) { _confirmarSalida = true; await InvokeAsync(StateHasChanged); return; }
         await Salir();
     }
     private async Task Salir()
     {
+        _salidaLibre = true;
         if (!_intento) await BorrarBorradorAsync();
         if (PortalMode)
         {

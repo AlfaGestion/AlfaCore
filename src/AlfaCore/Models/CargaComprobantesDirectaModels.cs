@@ -25,6 +25,12 @@ public sealed class CargaComprobantesDirecta
     /// <summary>Vendedor del comprobante; null = el del cliente.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Vendedor { get; set; }
+    /// <summary>
+    /// "Incluir en reparto/acopio" (ChkReparto de V_mv_vta): la mercadería queda pendiente de entrega (IdReparto = -1).
+    /// Null = el valor por defecto del cliente (FCC_Sin_OC) o el fijado por configuración.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncluirEnReparto { get; set; }
     public List<CargaComprobantesDirectaLinea> Lineas { get; set; } = [];
     /// <summary>
     /// Descuento final sobre todo el comprobante, en porcentaje (para redondear o bonificar). Se reparte entre los renglones
@@ -104,6 +110,8 @@ public sealed class CargaComprobantesClienteResumen
     /// <summary>Descuento (%) del cliente: se ofrece como descuento final de la carga.</summary>
     public decimal Descuento { get; set; }
     public bool Bloqueado { get; set; }
+    /// <summary>MA_CUENTASADIC.FCC_Sin_OC: el cliente entra por defecto en reparto/acopio.</summary>
+    public bool IncluirEnReparto { get; set; }
 }
 
 public sealed record CargaComprobantesPoliticaPrecio(bool PuedeEditarPrecio, bool PuedeEditarDescuento,

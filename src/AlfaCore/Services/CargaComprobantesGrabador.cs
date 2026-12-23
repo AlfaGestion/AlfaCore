@@ -112,6 +112,14 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             FROM {fuenteCabecera};
             SELECT ID FROM @Insertado;
             """, p, tx, cancellationToken: ct));
+        if (plan.EnReparto)
+        {
+            // Reparto/acopio: IdReparto = -1 deja la mercadería pendiente de entrega (V_mv_vta); solo si la base tiene la columna.
+            await cn.ExecuteAsync(new CommandDefinition("""
+                IF COL_LENGTH('dbo.V_MV_CPTE','IdReparto') IS NOT NULL
+                    EXEC sp_executesql N'UPDATE dbo.V_MV_CPTE SET IdReparto=-1 WHERE ID=@Id', N'@Id int', @Id=@Id;
+                """, new { Id = id }, tx, cancellationToken: ct));
+        }
         // AuxCoeficiente es un coeficiente en el detalle comercial (VB6 12431), no la cantidad base de stock.
         var secuencia = 0;
         // Misma escritura de detalle/stock: solo difiere la fuente de los datos de entrada.

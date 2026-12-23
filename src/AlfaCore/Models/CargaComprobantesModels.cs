@@ -252,6 +252,12 @@ public sealed class CargaComprobantesContexto
     public IReadOnlyList<CargaComprobantesOpcionFiltro> ClasesPrecio { get; set; } = [];
     public bool EntregaParcial { get; set; }
     public bool DescargaStockRemitos { get; set; }
+    /// <summary>UsaModuloRepartos: muestra "Incluir en reparto/acopio" en los comprobantes que sacan stock.</summary>
+    public bool UsaModuloRepartos { get; set; }
+    /// <summary>FijarEgresoPorReparto: toda salida de stock va a reparto (tilde fijo).</summary>
+    public bool FijarEgresoPorReparto { get; set; }
+    /// <summary>DescargaStockxReparto: lo marcado en reparto no descarga stock (queda comprometido hasta la entrega).</summary>
+    public bool DescargaStockPorReparto { get; set; }
     public int Decimales { get; set; } = 2;
     public bool PreciosFinales { get; set; }
     public bool PreciosFinalesNeto { get; set; }
