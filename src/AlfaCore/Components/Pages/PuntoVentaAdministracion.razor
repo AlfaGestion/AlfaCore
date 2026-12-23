@@ -262,6 +262,20 @@
     .pv-admin-catalog-modal__move button:disabled { opacity:.35; cursor:default; }
     .pv-admin-catalog-modal__code-input { width:8rem; min-width:6rem; padding:.35rem .45rem; border:1px solid var(--color-border); border-radius:.35rem; background:var(--color-input); color:var(--color-text); font:inherit; }
 
+    /* El editor de grupos se reutiliza fuera del POS: acá también debe ser un modal real. */
+    .pos-boton-dlg__backdrop { position:fixed; inset:0; z-index:31000; background:rgba(0,0,0,.52); }
+    .pos-boton-dlg { position:fixed; z-index:31001; top:50%; left:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; gap:.55rem; width:min(32rem,calc(100vw - 1.5rem)); max-height:calc(100dvh - 2rem); padding:.9rem; border:1px solid var(--color-border); border-radius:12px; background:var(--color-panel); color:var(--color-text); }
+    .pos-boton-dlg header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+    .pos-boton-dlg__acciones { display:flex; gap:.5rem; flex-wrap:wrap; }
+    .pos-boton-dlg input, .pos-boton-dlg select { flex:1; min-height:2.5rem; padding:0 .6rem; border:1px solid var(--color-border); border-radius:8px; background:var(--color-panel); color:inherit; }
+    .pos-boton-dlg__estado { margin:0; font-size:.82rem; color:var(--color-muted); }
+    .pos-grupos { display:grid; flex:1; min-height:0; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:1rem; }
+    .pos-grupos__lista, .pos-grupos__rubros { display:flex; flex-direction:column; gap:.4rem; min-height:0; overflow-y:auto; }
+    .pos-grupos__grupo { display:flex; align-items:center; gap:.5rem; }
+    .pos-grupos__grupo small { min-width:4.5rem; color:var(--color-muted); }
+    .pos-boton-dlg .pos-grupos__grupo input[type=color] { flex:none; width:3.25rem; padding:.15rem; }
+    .pos-grupos__rubros label { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:.5rem; margin:0; font-size:.85rem; }
+
     @@media (max-width: 560px) {
         .pv-admin-catalog-modal__rubros { grid-template-columns: 1fr; }
         .pv-admin-catalog-modal__toolbar { align-items:stretch; flex-direction:column; }
