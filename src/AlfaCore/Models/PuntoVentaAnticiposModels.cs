@@ -36,6 +36,7 @@ public sealed class PuntoVentaNpResumenDto
     public bool TotalAnticiposVerificado { get; init; }
     public string EstadoAnticipos { get; init; } = PuntoVentaAnticiposEstados.Verificado;
     public string EstadoComprobante { get; init; } = string.Empty;
+    public bool Facturada { get; init; }
     public string EstadoProduccion { get; init; } = string.Empty;
     public string EstadoEntrega { get; init; } = string.Empty;
 }
@@ -64,6 +65,7 @@ public sealed class PuntoVentaNpAnticiposDto
     public string Observaciones { get; init; } = string.Empty;
     public decimal ImporteComercial { get; init; }
     public string EstadoComprobante { get; init; } = string.Empty;
+    public bool Facturada { get; init; }
     public IReadOnlyList<PuntoVentaNpCobranzaDto> Cobranzas { get; init; } = [];
     public PuntoVentaNpCobranzaDto? AnticipoAplicable { get; init; }
     public decimal? TotalAnticiposVigentes { get; init; }

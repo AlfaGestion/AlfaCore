@@ -48,6 +48,12 @@ public sealed class PuntoVentaAnticiposService(
                         CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                         CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                         CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
+                        CONVERT(bit, CASE WHEN @TipoComprobante = 'NP' AND NOT EXISTS
+                            (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
+                             WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
+                               AND LTRIM(RTRIM(s.TC)) = @TipoComprobante
+                               AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
+                               AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
                         CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                     FROM dbo.V_MV_CPTE c
                     WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
@@ -86,6 +92,7 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(varchar(20), 'NO_VERIFICADO') AS EstadoAnticipos,
                     CONVERT(varchar(20), CASE WHEN n.Anulada = 1 THEN 'ANULADA' WHEN n.Bloqueada = 1 THEN 'BLOQUEADA'
                         WHEN n.Finalizada = 1 THEN 'FINALIZADA' WHEN n.Cerrada = 1 THEN 'CERRADA' ELSE 'PENDIENTE' END) AS EstadoComprobante,
+                    n.Facturada,
                     CONVERT(varchar(20), CASE WHEN n.Finalizada = 1 THEN 'LISTO' ELSE 'PENDIENTE' END) AS EstadoProduccion,
                     CONVERT(varchar(20), CASE WHEN n.Anulada = 1 THEN 'ANULADA' ELSE 'PENDIENTE' END) AS EstadoEntrega
                 FROM np n
@@ -164,6 +171,7 @@ public sealed class PuntoVentaAnticiposService(
                     TotalAnticiposVigentes = anticiposPorNp.TryGetValue(x.IdComprobante.Trim(), out var anticipo) ? anticipo : null,
                     TotalAnticiposVerificado = anticiposPorNp.ContainsKey(x.IdComprobante.Trim()),
                     EstadoAnticipos = anticiposPorNp.ContainsKey(x.IdComprobante.Trim()) ? "VERIFICADO" : "SIN_SEÑA", EstadoComprobante = x.EstadoComprobante,
+                    Facturada = x.Facturada,
                     EstadoProduccion = x.EstadoProduccion, EstadoEntrega = x.EstadoEntrega
                 }).ToList(),
                 // No se ejecuta COUNT(*) OVER(): F9 debe traer la primera página sin recorrer
@@ -305,6 +313,12 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                     CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
+                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND NOT EXISTS
+                        (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
+                         WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
+                           AND LTRIM(RTRIM(s.TC)) = 'NP'
+                           AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
+                           AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
                 -- Las igualdades directas permiten usar índices; LTRIM solo recorre tablas enteras.
@@ -562,6 +576,7 @@ public sealed class PuntoVentaAnticiposService(
                 Observaciones = cabecera.Observaciones,
                 ImporteComercial = cabecera.ImporteComercial,
                 EstadoComprobante = Estado(cabecera),
+                Facturada = cabecera.Facturada,
                 Cobranzas = resultadoCobranzas,
                 TotalAnticiposVigentes = total.Total,
                 TotalAnticiposVerificado = total.Verificado,
@@ -602,6 +617,12 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                     CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
+                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND NOT EXISTS
+                        (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
+                         WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
+                           AND LTRIM(RTRIM(s.TC)) = 'NP'
+                           AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
+                           AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
                 WHERE LTRIM(RTRIM(c.TC)) = '{tipo}'
@@ -660,6 +681,7 @@ public sealed class PuntoVentaAnticiposService(
                 FechaEntrega = cabecera.FechaEntrega,
                 ImporteComercial = cabecera.ImporteComercial,
                 EstadoComprobante = Estado(cabecera),
+                Facturada = cabecera.Facturada,
                 AnticipoAplicable = anticipo,
                 Items = items
             };
@@ -671,6 +693,39 @@ public sealed class PuntoVentaAnticiposService(
             : cabecera.Finalizada ? "FINALIZADA"
             : cabecera.Cerrada ? "CERRADA"
             : "PENDIENTE";
+
+    public async Task MarcarEntregadaAsync(int id, string usuario, CancellationToken ct = default)
+    {
+        await ExecuteLoggedAsync("MarcarEntregada", async token =>
+        {
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            var comprobante = await cn.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
+                SELECT TOP (1) LTRIM(RTRIM(c.IDCOMPROBANTE))
+                FROM dbo.V_MV_CPTE c
+                WHERE c.ID = @Id AND LTRIM(RTRIM(c.TC)) = 'NP'
+                  AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0 AND ISNULL(c.CERRADA, 0) = 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
+                      WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
+                        AND LTRIM(RTRIM(s.TC)) = 'NP'
+                        AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
+                        AND ISNULL(s.SALDO, 0) > 0);
+                """, new { Id = id }, cancellationToken: token));
+            if (string.IsNullOrWhiteSpace(comprobante))
+                throw new AppUserFacingException("El pedido todavía no está facturado, ya fue entregado o no existe.", string.Empty);
+
+            await cn.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.V_MV_CPTE
+                   SET FINALIZADA = 1, FECHAFINALIZACION = GETDATE()
+                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'NP'
+                   AND ISNULL(FINALIZADA, 0) = 0 AND ISNULL(CERRADA, 0) = 0;
+                """, new { Id = id }, cancellationToken: token));
+            await appEvents.LogAuditAsync(ModuleName, "MarcarEntregada", "V_MV_CPTE", comprobante,
+                $"Pedido {comprobante} marcado como entregado.", new { Id = id, Usuario = (usuario ?? string.Empty).Trim() }, token);
+            return true;
+        }, "No se pudo marcar el pedido como entregado.", ct);
+    }
 
     private sealed class PuntoVentaNpResumenRow
     {
@@ -688,6 +743,7 @@ public sealed class PuntoVentaAnticiposService(
         public bool TotalAnticiposVerificado { get; init; }
         public string EstadoAnticipos { get; init; } = string.Empty;
         public string EstadoComprobante { get; init; } = string.Empty;
+        public bool Facturada { get; init; }
         public string EstadoProduccion { get; init; } = string.Empty;
         public string EstadoEntrega { get; init; } = string.Empty;
         public int Total { get; init; }
@@ -746,6 +802,7 @@ public sealed class PuntoVentaAnticiposService(
         public bool Anulada { get; init; }
         public bool Bloqueada { get; init; }
         public bool Finalizada { get; init; }
+        public bool Facturada { get; init; }
         public bool Cerrada { get; init; }
     }
 

@@ -4171,6 +4171,7 @@
     .pos-encargo-state { display: inline-flex; align-items: center; padding: .22rem .55rem; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .03em; }
     .pos-encargo-state--pending { color: #fbbf24; background: rgba(245, 158, 11, .15); border: 1px solid rgba(245, 158, 11, .3); }
     .pos-encargo-state--closed, .pos-encargo-state--finished { color: #86efac; background: rgba(34, 197, 94, .14); border: 1px solid rgba(34, 197, 94, .28); }
+    .pos-encargo-state--invoiced { color: #93c5fd; background: rgba(59, 130, 246, .16); border: 1px solid rgba(59, 130, 246, .35); }
     .pos-encargo-state--cancelled, .pos-encargo-state--blocked { color: #fca5a5; background: rgba(239, 68, 68, .14); border: 1px solid rgba(239, 68, 68, .28); }
     .pos-encargo-inline-state { color: var(--color-text); font-weight: 600; }
 
@@ -8961,10 +8962,10 @@
                                         <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(encargo.TotalAnticiposVigentes ?? 0m) : PuntoVentaAnticiposEstados.NoVerificado)</td>
                                         <td class="pos-encargos-table__number">@(encargo.TotalAnticiposVerificado ? FmtMoney(Math.Max(encargo.ImporteComercial - (encargo.TotalAnticiposVigentes ?? 0m), 0m)) : PuntoVentaAnticiposEstados.NoVerificado)</td>
                                     }
-                                    <td><span class="pos-encargo-state @EstadoEncargoCss(encargo.EstadoComprobante)">@EstadoEncargoTexto(encargo.EstadoComprobante)</span></td>
+                                    <td><span class="pos-encargo-state @(encargo.Facturada ? "pos-encargo-state--invoiced" : EstadoEncargoCss(encargo.EstadoComprobante))">@(encargo.Facturada ? "FACTURADA ✓" : EstadoEncargoTexto(encargo.EstadoComprobante))</span></td>
                                     <td>@TextoEntregaEncargo(encargo.FechaEntrega)</td>
                                     <td class="pos-encargos-table__actions">
-                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
+                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">@(encargo.Facturada ? "Facturada ✓" : "Facturar")</button>
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
                                     </td>
@@ -8995,7 +8996,7 @@
                     </div>
                     <div class="pos-encargo-summary__status">
                         <span class="pos-encargo-summary__label">Estado</span>
-                        <span class="pos-encargo-status">@np.EstadoComprobante</span>
+                        <span class="pos-encargo-status">@(np.Facturada && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase) ? "FACTURADA ✓" : np.EstadoComprobante)</span>
                     </div>
                     <div class="pos-encargo-summary__metric">
                         <span class="pos-encargo-summary__label">Fecha</span>
@@ -9029,7 +9030,18 @@
                     <button type="button" class="btn btn--secondary" @onclick="() => ImprimirTicketProduccionAsync(np)" disabled="@_npPrinting">
                         <i class="bi bi-card-checklist"></i> Ticket de producción
                     </button>
+                    @if (_npConsultaTipo == "NP" && np.Facturada
+                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(np.EstadoComprobante, "CERRADA", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <button type="button" class="btn btn--primary" @onclick="() => MarcarPedidoEntregadoAsync(np)" disabled="@_npAnticiposLoading">
+                            <i class="bi bi-check2-circle"></i> Marcar entregado y finalizar
+                        </button>
+                        <span>La factura ya está registrada. Al confirmar, el pedido queda finalizado.</span>
+                    }
                     @if (_npConsultaTipo == "NP"
+                        && !np.Facturada
                         && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
@@ -9037,7 +9049,8 @@
                             <i class="bi bi-pencil"></i> Editar pedido
                         </button>
                     }
-                    @if (!string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                    @if (!np.Facturada
+                        && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
                         <button type="button" class="btn btn--primary" @onclick="() => FacturarEncargoDesdeDetalleAsync(np)">
@@ -12933,7 +12946,32 @@
 
     private static bool PuedeFacturarEncargo(PuntoVentaNpResumenDto encargo)
         => !string.Equals(encargo.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
-           && !string.Equals(encargo.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase);
+           && !string.Equals(encargo.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(encargo.EstadoComprobante, "CERRADA", StringComparison.OrdinalIgnoreCase)
+           && !encargo.Facturada;
+
+    private async Task MarcarPedidoEntregadoAsync(PuntoVentaNpAnticiposDto pedido)
+    {
+        if (!pedido.Facturada || _npAnticiposLoading)
+            return;
+
+        try
+        {
+            _npAnticiposLoading = true;
+            _npAnticiposError = null;
+            await AnticiposSvc.MarcarEntregadaAsync(pedido.Id, AppUserSession.GetCurrentUserName(string.Empty));
+            _chargeSuccess = $"Pedido {pedido.IdComprobante} marcado como entregado y finalizado.";
+            await ConsultarNpAnticiposAsync(_npConsultaTipo);
+        }
+        catch (Exception ex)
+        {
+            _npAnticiposError = ex.Message;
+        }
+        finally
+        {
+            _npAnticiposLoading = false;
+        }
+    }
 
     private async Task EditarEncargoDesdeListadoAsync(PuntoVentaNpResumenDto encargo)
     {

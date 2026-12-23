@@ -2349,21 +2349,6 @@ public sealed partial class PuntoVentaService(
                     AND LTRIM(RTRIM(a.TCO_ORIGEN)) = @Tc
                     AND LTRIM(RTRIM(a.IDCOMPROBANTE_ORIGEN)) = LTRIM(RTRIM(o.IDCOMPROBANTE))
               );
-            UPDATE o
-               SET FINALIZADA = 1, FECHAFINALIZACION = GETDATE()
-            FROM dbo.V_MV_CPTE o
-            WHERE o.ID = @NotaPedidoId
-              AND LTRIM(RTRIM(o.TC)) = @Tc
-              AND NOT EXISTS
-              (
-                  SELECT 1
-                  FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
-                  -- Igualdad directa además de la normalizada: la base busca solo este pedido y no toda la historia.
-                  WHERE s.TC = o.TC AND s.IDCOMPROBANTE = o.IDCOMPROBANTE
-                    AND LTRIM(RTRIM(s.TC)) = @Tc
-                    AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(o.IDCOMPROBANTE))
-                    AND ISNULL(s.SALDO, 0) > 0
-              );
             """, new { FacturaId = factura.IdComprobante, NotaPedidoId = request.IdNotaPedidoOrigen, Tc = tcOrigen }, cancellationToken: ct));
     }
 
