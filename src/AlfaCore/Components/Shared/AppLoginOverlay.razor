@@ -81,7 +81,7 @@
                                         InputClass="central-login-input auth-input-shell__input"
                                         WrapperClass="auth-input-shell auth-input-shell--user"
                                         IconClass="bi bi-person"
-                                        OnKeyDown="OnKeyDownAsync" />
+                                        OnKeyDown="OnUserNameKeyDownAsync" />
                     </div>
 
                     <div class="auth-field">
@@ -209,6 +209,17 @@
     {
         if (string.Equals(args.Key, "Enter", StringComparison.Ordinal))
             await SubmitAsync();
+    }
+
+    // Enter en Usuario: con la contraseña vacía pasa a Contraseña (Enter = Tab, regla de teclas de AlfaCore).
+    private async Task OnUserNameKeyDownAsync(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
+    {
+        if (string.Equals(args.Key, "Enter", StringComparison.Ordinal) && string.IsNullOrEmpty(Password) && _passwordField is not null)
+        {
+            await _passwordField.FocusAsync();
+            return;
+        }
+        await OnKeyDownAsync(args);
     }
 
     private Task OnRememberCredentialsChangedAsync(ChangeEventArgs args)

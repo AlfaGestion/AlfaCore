@@ -160,7 +160,8 @@
 
                             <div class="auth-field">
                                 <label for="login-password">Contraseña</label>
-                                <AuthInputField Id="login-password"
+                                <AuthInputField @ref="_passwordField"
+                                                Id="login-password"
                                                 Value="@_password"
                                                 ValueChanged="OnPasswordChangedAsync"
                                                 Placeholder="Contraseña"
@@ -297,7 +298,8 @@
 
                             <div class="auth-field">
                                 <label for="login-password">Contraseña</label>
-                                <AuthInputField Id="login-password"
+                                <AuthInputField @ref="_passwordField"
+                                                Id="login-password"
                                                 Value="@_password"
                                                 ValueChanged="OnPasswordChangedAsync"
                                                 Placeholder="Contraseña"
@@ -474,6 +476,7 @@
     private bool _isDarkTheme = true;
     private IReadOnlyList<SessionDto> _legacyBases = [];
     private AuthInputField? _userNameField;
+    private AuthInputField? _passwordField;
     private DotNetObjectReference<Login>? _themeRef;
     private Guid? _editingLegacySessionId;
     private string _legacySessionFormError = string.Empty;
@@ -870,10 +873,18 @@
                && baseId > 0;
     }
 
+    // Enter en Usuario: con la contraseña vacía pasa a Contraseña (Enter = Tab, regla de teclas de AlfaCore);
+    // con la contraseña ya cargada (navegador que la recuerda), ingresa.
     private async Task OnKeyDownAsync(KeyboardEventArgs args)
     {
-        if (string.Equals(args.Key, "Enter", StringComparison.Ordinal))
-            await LoginAsync();
+        if (!string.Equals(args.Key, "Enter", StringComparison.Ordinal))
+            return;
+        if (string.IsNullOrEmpty(_password) && _passwordField is not null)
+        {
+            await _passwordField.FocusAsync();
+            return;
+        }
+        await LoginAsync();
     }
 
     private Task OnUserNameChangedAsync(string value)
