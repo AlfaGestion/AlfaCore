@@ -124,7 +124,12 @@ public sealed partial class CompraCargaService(ISessionService sesiones,IAppUser
         SELECT TOP(30) LTRIM(RTRIM(CODIGO)) Codigo,RAZON_SOCIAL Nombre,ISNULL(NUMERO_DOCUMENTO,'') Documento,
             LTRIM(RTRIM(ISNULL(IVA,''))) CondicionIva,LTRIM(RTRIM(ISNULL(IdMotivoCpra,''))) Motivo,
             LTRIM(RTRIM(ISNULL(CodigoImputacion,''))) Imputacion,CONVERT(bit,ISNULL(ExentoIvaServicios,0)) ExentoServicios,
-            CONVERT(bit,ISNULL(ExentoIVAOtros,0)) ExentoOtros,CONVERT(bit,ISNULL(ExentoIvaArticulos,0)) ExentoArticulos,CONVERT(bit,ISNULL(FCC_Sin_OC,0)) SinOc,LTRIM(RTRIM(ISNULL(Moneda,''))) Moneda
+            CONVERT(bit,ISNULL(ExentoIVAOtros,0)) ExentoOtros,CONVERT(bit,ISNULL(ExentoIvaArticulos,0)) ExentoArticulos,CONVERT(bit,ISNULL(FCC_Sin_OC,0)) SinOc,LTRIM(RTRIM(ISNULL(Moneda,''))) Moneda,
+            CONVERT(decimal(9,4),ISNULL(Descuento,0)) Descuento,
+            ISNULL((SELECT TOP(1) LTRIM(RTRIM(cv.Descripcion)) FROM dbo.V_TA_Cpra_Vta cv WHERE LTRIM(RTRIM(cv.IDCond_Cpra_Vta))=LTRIM(RTRIM(VT_PROVEEDORES.idCond_Cpra_Vta))),'') CondicionPago,
+            ISNULL((SELECT TOP(1) cv.CantidadDias FROM dbo.V_TA_Cpra_Vta cv WHERE LTRIM(RTRIM(cv.IDCond_Cpra_Vta))=LTRIM(RTRIM(VT_PROVEEDORES.idCond_Cpra_Vta))),0) DiasPago,
+            LTRIM(RTRIM(LTRIM(RTRIM(ISNULL(CALLE,'')))+' '+LTRIM(RTRIM(ISNULL(NUMERO,''))))) Domicilio,LTRIM(RTRIM(ISNULL(LOCALIDAD,''))) Localidad,
+            LTRIM(RTRIM(ISNULL(TELEFONO,''))) Telefono,LTRIM(RTRIM(ISNULL(MAIL,''))) Mail
         FROM dbo.VT_PROVEEDORES WHERE ISNULL(TITULO,0)=0 AND ISNULL(Dada_De_Baja,0)=0 AND ISNULL(BLOQUEO,0)=0
           AND ((@codigo<>'' AND LTRIM(RTRIM(CODIGO))=@codigo) OR (@codigo='' AND
                (@texto='' OR ({CoincidePalabra(1)} AND {CoincidePalabra(2)} AND {CoincidePalabra(3)} AND {CoincidePalabra(4)})

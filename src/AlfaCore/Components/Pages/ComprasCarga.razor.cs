@@ -32,7 +32,7 @@ public partial class ComprasCarga
     private PageHeaderConfig? _header;private string _buscarProveedor="",_percIva="0",_percIibb="0",_percGan="0",_totalDocumento="";
     private readonly List<FilaCompra> _filas=[];
     public sealed class FilaCompra {public string Descripcion{get;set;}="";public string Cuenta{get;set;}="";public string Tratamiento{get;set;}="Gravado";public string Neto{get;set;}="";public string Tasa{get;set;}="0";public string Iva{get;set;}="";public string Articulo{get;set;}="";public string UnidadArticulo{get;set;}="";public decimal Cantidad{get;set;}public decimal? CostoUnitario{get;set;}public string ArticuloHuella{get;set;}="";public string? CantidadTexto{get;set;}public string? CostoTexto{get;set;}public string CodigoProveedor{get;set;}="";public decimal UnidadesPorBulto{get;set;}=1;public string Nota{get;set;}="";}
-    public sealed record EdicionCompra(CompraCargaBorrador Borrador,List<FilaCompra> Filas,string PercIva,string PercIibb,string PercGan,string Total,string ImpuestoInterno="0",string NotaAplicar="0",string Descuento="0");
+    public sealed record EdicionCompra(CompraCargaBorrador Borrador,List<FilaCompra> Filas,string PercIva,string PercIibb,string PercGan,string Total,string ImpuestoInterno="0",string NotaAplicar="0",string Descuento="0",string DescuentoPct="");
     private bool Directo=>QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query).TryGetValue("directo",out var v)&&v=="1";
     private IEnumerable<CompraCargaTipo> TiposVisibles=>(_contexto?.Tipos??[]).Where(x=>x.Unidad.Length==0||x.Unidad==_borrador.Unidad)
         .GroupBy(x=>(x.Codigo,x.Talonario)).Select(g=>g.FirstOrDefault(x=>x.Unidad==_borrador.Unidad)??g.First());
@@ -113,7 +113,7 @@ public partial class ComprasCarga
         if(p is null&&_proveedor is null)return Task.CompletedTask;
         Cambiar(()=>{AsignarProveedor(p);if(p is not null){_buscarProveedor=$"{p.Codigo} · {p.Nombre}";if(!EsComercial&&TipoActual?.Letras.Contains(p.CondicionIva=="5"?"C":"A")==true)_borrador.Letra=p.CondicionIva=="5"?"C":"A";}});return p is null?Task.CompletedTask:FocoArticulo("-codigo");
     }
-    private void AsignarProveedor(CompraCargaProveedor? p){_facturaNota=null;_borrador.NotaFacturaId=null;_notaAplicar="0";_proveedor=p;_borrador.Proveedor=p?.Codigo??"";_borrador.Motivo=p?.Motivo.Length>0?p.Motivo:_contexto?.Motivo??"";_vista=null;}
+    private void AsignarProveedor(CompraCargaProveedor? p){if(p?.Descuento>0)_descuentoPct=NumeroTexto(p.Descuento);else if(_descuentoPct.Length>0){_descuentoPct="";_descuento="0";}_facturaNota=null;_borrador.NotaFacturaId=null;_notaAplicar="0";_proveedor=p;_borrador.Proveedor=p?.Codigo??"";_borrador.Motivo=p?.Motivo.Length>0?p.Motivo:_contexto?.Motivo??"";_vista=null;}
     private Task ProveedorCreado(string codigo)=>Operar(async ct=>{
         var proveedor=await Servicio.ProveedorAsync(codigo,_baseCargada,ct);AsignarProveedor(proveedor);_buscarProveedor=proveedor.Nombre;
         _mostrarAltaProveedor=false;_feedback=AppUiMessage.Success("Proveedor seleccionado","Se conservan los conceptos, importes y datos de la compra. La compra no se registró.");
@@ -140,7 +140,15 @@ public partial class ComprasCarga
         }
     }
     private void Cambiar(Action cambio){if(EdicionBloqueada)return;cambio();SincronizarTotal();_operacion=Guid.NewGuid();Header();ProgramarVista();}
-    private void SincronizarTotal(){if(!_totalManual)_totalDocumento=_filas.Count==0?"":NumeroTexto(CompraCargaPlanificador.Moneda(TotalEstimado));}
+    // Descuento general: con porcentaje (el del proveedor por defecto) el importe se recalcula solo sobre el neto de los renglones.
+    private string _descuentoPct="";
+    private void DescuentoPctCambio(string? v)=>Cambiar(()=>{_descuentoPct=(v??"").Trim();if(_descuentoPct.Length==0)_descuento="0";});
+    private void DescuentoImporteCambio(string? v)=>Cambiar(()=>{_descuento=string.IsNullOrWhiteSpace(v)?"0":v;_descuentoPct="";});
+    // Encabezado: proveedor y comprobante siempre a la vista; lo demás en solapas plegables.
+    private string _cabTab="comp";private bool _cabAbierta=true;
+    private static readonly (string Clave,string Texto)[] SolapasCabecera=[("comp","Comprobante"),("prov","Datos del proveedor"),("obs","Observaciones")];
+    private void ElegirSolapa(string clave){if(_cabAbierta&&_cabTab==clave){_cabAbierta=false;return;}_cabTab=clave;_cabAbierta=true;}
+    private void SincronizarTotal(){if(!EsComercial&&NumeroGrilla(_descuentoPct) is >0 and var pct)_descuento=NumeroTexto(CompraCargaPlanificador.Moneda(NetoRenglones*pct/100m));if(!_totalManual)_totalDocumento=_filas.Count==0?"":NumeroTexto(CompraCargaPlanificador.Moneda(TotalEstimado));}
     // Recalcula en segundo plano el asiento y los totales fiscales, sin pedir un paso previo de "revisar".
     private void ProgramarVista()
     {
@@ -220,15 +228,20 @@ public partial class ComprasCarga
     private Task RegistrarCompra()=>Operar(async ct=>{
         if(_vista is null||_sesion is null||_registrada is not null)return;
         _registrada=await Servicio.RegistrarAsync(new(_operacion,_sesion.Value,_borrador,_vista.Huella),_baseCargada,ct);
-        _confirmarRegistro=false;
+        _confirmarRegistro=false;_pagoSolicitud=null;_pagoResultado=null;
         _feedback=EsComercial?AppUiMessage.Success(_borrador.Tipo=="OC"?"Orden de compra registrada":"Remito registrado",$"{_borrador.Tipo} {_registrada.Comprobante} · Total {Dinero(_registrada.Total)}. No genera asiento ni libro de IVA."+(_borrador.Tipo=="RMC"?" El stock ingresó.":" Quedó aprobada y pendiente de recepción o facturación."))
             :AppUiMessage.Success("Compra registrada",$"{_borrador.Tipo} {_registrada.Comprobante} · Asiento {_registrada.Asiento} · Total {Dinero(_registrada.Total)}. Se guardaron comprobante, asiento y datos fiscales.");
+
+        // Proveedor de contado: se ofrece pagar en el momento (la factura ya quedó registrada; si falla, no se pierde nada).
+        if(OfrecePagoContado)
+            try{await PrepararPagoAsync(ct);}
+            catch(Exception ex) when(ex is not OperationCanceledException){_feedback=AppUiMessage.Info("Compra registrada","La factura quedó registrada. No pude preparar el pago de contado; pagala desde Orden de pago.");}
     });
     private Task<IReadOnlyList<CompraCargaService.FacturaNota>> BuscarFacturasNota(string texto,CancellationToken ct)
         =>Servicio.FacturasParaNotaAsync(_borrador.Proveedor,_borrador.Unidad,texto,_baseCargada,ct);
     private Task SeleccionarFacturaNota(CompraCargaService.FacturaNota? factura){Cambiar(()=>{_facturaNota=factura;_borrador.NotaFacturaId=factura?.Id;_notaAplicar=factura is null?"0":_totalDocumento;});return Task.CompletedTask;}
     private Task GuardarBorrador()=>Operar(async ct=>{
-        var json=JsonSerializer.Serialize(new EdicionCompra(_borrador,_filas,_percIva,_percIibb,_percGan,_totalDocumento,_impuestoInterno,_notaAplicar,_descuento));
+        var json=JsonSerializer.Serialize(new EdicionCompra(_borrador,_filas,_percIva,_percIibb,_percGan,_totalDocumento,_impuestoInterno,_notaAplicar,_descuento,_descuentoPct));
         var nombre=$"{_borrador.Tipo} {_borrador.Sucursal}-{_borrador.Numero} · {_proveedor?.Nombre??_borrador.Proveedor}";
         _borradorVersion=await Servicio.GuardarBorradorAsync(_borradorId,_borradorVersion,nombre.Length>160?nombre[..160]:nombre,json,_baseCargada,ct);
         _feedback=AppUiMessage.Success("Borrador guardado","Podés cerrar la pantalla y recuperarlo desde Borradores con este usuario y base. No se registró contabilidad.");
@@ -239,7 +252,7 @@ public partial class ComprasCarga
         var proveedor=edicion.Borrador.Proveedor.Length>0?await Servicio.ProveedorAsync(edicion.Borrador.Proveedor,_baseCargada,ct):null;
         var origen=edicion.Borrador.DocumentoRecibido is {} doc?await Servicio.OrigenAsync(doc,_baseCargada,ct):null;
         _borrador=edicion.Borrador;_borradorId=b.Id;_borradorVersion=b.Version;_filas.Clear();_filas.AddRange(edicion.Filas);
-        _percIva=edicion.PercIva;_percIibb=edicion.PercIibb;_percGan=edicion.PercGan;_totalDocumento=edicion.Total;_totalManual=edicion.Total.Length>0;_impuestoInterno=edicion.ImpuestoInterno;_notaAplicar=edicion.NotaAplicar;_descuento=edicion.Descuento;_facturaNota=null;_buscarFacturaNota=edicion.Borrador.NotaFacturaId is {} asociado?$"Factura asociada #{asociado}":"";
+        _percIva=edicion.PercIva;_percIibb=edicion.PercIibb;_percGan=edicion.PercGan;_totalDocumento=edicion.Total;_totalManual=edicion.Total.Length>0;_impuestoInterno=edicion.ImpuestoInterno;_notaAplicar=edicion.NotaAplicar;_descuento=edicion.Descuento;_descuentoPct=edicion.DescuentoPct;_facturaNota=null;_buscarFacturaNota=edicion.Borrador.NotaFacturaId is {} asociado?$"Factura asociada #{asociado}":"";
         _origen=origen;_proveedor=proveedor;_buscarProveedor=proveedor?.Nombre??"";_vista=null;_operacion=Guid.NewGuid();_identidades.Clear();
         _renglonesPendientes=[];_candidatoElegido.Clear();_importadaArca=null;_existenteAviso=null;
         if(_borrador.ReemplazaImportadaId is not null&&proveedor is not null)AplicarExistente(await Servicio.CompraExistenteAsync(_borrador.Proveedor,_borrador.Tipo,_borrador.Letra,_borrador.Sucursal,_borrador.Numero,_baseCargada,ct));
@@ -290,6 +303,7 @@ public partial class ComprasCarga
             new(){Key="guardar-borrador",Label="Guardar borrador",Icon="bi-save2",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=GuardarBorrador},
             new(){Key="borradores",Label="Borradores",Icon="bi-folder",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=VerBorradores}
         };
+        if(_registrada is not null&&OfrecePagoContado&&PagoPendiente)acciones.Add(new(){Key="pagar",Label="Pagar ahora",Icon="bi-cash-coin",Style=PageHeaderActionStyle.Primary,Disabled=_busy,OnClick=AbrirPagoAsync});
         if(_registrada is not null)acciones.Add(new(){Key="nueva",Label="Nueva compra",Icon="bi-plus",Disabled=_busy,OnClick=()=>{Nav.NavigateTo(RouteContext.BuildRoute("/compras/carga")+(Directo?"?directo=1":""),true);return Task.CompletedTask;}});
         // Solapa "Configuración" del legacy: seguro/utilidad de altas, proveedores asociados, interdepósito y puntaje mínimo.
         acciones.Add(new(){Key="config-proveedor",Label="Configuración del proveedor",Icon="bi-sliders",Priority=PageHeaderActionPriority.Overflow,Disabled=_busy||_proveedor is null,OnClick=()=>{_mostrarConfigProveedor=true;return InvokeAsync(StateHasChanged);}});

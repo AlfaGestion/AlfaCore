@@ -4,12 +4,12 @@
 
 @* Cobro de una venta de contado al grabar: total a cobrar, medios de pago con su importe y lo que falta.
    Como el POS y la ventana de totales de Alfa Gestión. Los medios deben sumar exactamente el total. *@
-<AlfaDialog Open="Open" Title="Cobro de contado" Eyebrow="@Eyebrow" Size="AlfaDialogSize.Md" CloseOnBackdrop="false"
+<AlfaDialog Open="Open" Title="@Titulo" Eyebrow="@Eyebrow" Size="AlfaDialogSize.Md" CloseOnBackdrop="false"
             Loading="Busy" ErrorMessage="@Error" OnClose="Cancelar">
     <ChildContent>
         <div class="cobro" @onkeydown="Tecla">
             <div class="cobro__resumen">
-                <div class="cobro__dato cobro__dato--total"><span>Total a cobrar</span><strong>@Dinero(Total)</strong></div>
+                <div class="cobro__dato cobro__dato--total"><span>@TextoTotal</span><strong>@Dinero(Total)</strong></div>
                 <div class="cobro__dato"><span>Medios cargados</span><strong>@Dinero(Cobrado)</strong></div>
                 <div class="@($"cobro__dato {(Falta == 0 ? "cobro__dato--ok" : "cobro__dato--falta")}")">
                     <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? "Falta" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
@@ -57,12 +57,12 @@
                                 OnClick="_ => AgregarFila()">Agregar medio de pago</AlfaButton>
                 </div>
             }
-            <p class="cobro__ayuda">Los medios tienen que sumar exactamente el total. F2 cobra y graba.</p>
+            <p class="cobro__ayuda">Los medios tienen que sumar exactamente el total. F2 confirma.</p>
         </div>
     </ChildContent>
     <Footer>
-        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="Busy" OnClick="_ => Cancelar()">Volver</AlfaButton>
-        <AlfaButton Icon="bi bi-check2-circle" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">Cobrar y grabar</AlfaButton>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="Busy" OnClick="_ => Cancelar()">@TextoVolver</AlfaButton>
+        <AlfaButton Icon="bi bi-check2-circle" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">@TextoAccion</AlfaButton>
     </Footer>
 </AlfaDialog>
 
@@ -70,6 +70,11 @@
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
 
     [Parameter] public bool Open { get; set; }
+    // Textos: por defecto cobro de una venta; Compras lo reutiliza para pagar al proveedor.
+    [Parameter] public string Titulo { get; set; } = "Cobro de contado";
+    [Parameter] public string TextoTotal { get; set; } = "Total a cobrar";
+    [Parameter] public string TextoAccion { get; set; } = "Cobrar y grabar";
+    [Parameter] public string TextoVolver { get; set; } = "Volver";
     [Parameter] public decimal Total { get; set; }
     [Parameter] public string? Eyebrow { get; set; }
     [Parameter] public IReadOnlyList<CargaComprobantesOpcionFiltro> Medios { get; set; } = [];

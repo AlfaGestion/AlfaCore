@@ -130,15 +130,15 @@ public sealed partial class CompraCargaService
             tasa1=fiscal.Tasas[0],tasa2=fiscal.Tasas[1],tasa3=fiscal.Tasas[2],tasa4=fiscal.Tasas[3],
             impInterno=d.ImpuestoInterno,impInternoFiscal=d.ImpuestoInterno*signoFiscal,percIva=d.PercepcionIva*signoFiscal,percIibb=d.PercepcionIibb*signoFiscal,percGan=d.PercepcionGanancias*signoFiscal,totalFiscal=vista.Total*signoFiscal,
             periodo,mes=d.Fecha.Month,asiento,tipo=CodigoPk.Format(tipo,4),tc=equivalencia.Trim(),liva,
-            cai=d.AutorizacionFiscal.Trim(),venceCai=d.VencimientoAutorizacion?.Date,codigoDgi=string.IsNullOrWhiteSpace(codigoDgi)?null:CodigoPk.Format(codigoDgi,4)});
+            observaciones=(d.Observaciones??"").Trim(),cai=d.AutorizacionFiscal.Trim(),venceCai=d.VencimientoAutorizacion?.Date,codigoDgi=string.IsNullOrWhiteSpace(codigoDgi)?null:CodigoPk.Format(codigoDgi,4)});
         var compra=await cn.ExecuteScalarAsync<int>(Q("""
             INSERT dbo.C_MV_CPTE(TC,IDCOMPROBANTE,CUENTA,FECHA,FechaSubdiario,VENCIMIENTO,NOMBRE,DOMICILIO,LOCALIDAD,CODIGOPOSTAL,
               IDPROVINCIA,TELEFONO,DOCUMENTOTIPO,DOCUMENTONUMERO,CONDICIONIVA,IDCOND_CPRA_VTA,IDMOTIVOCPRAVTA,
               IMPORTE,IMPORTE_S_IVA,ImporteOtrosConceptos,ImporteInsumos,ImporteImpuestosInternos,NetoGravado,NetoNoGravado,ImporteIva,ImporteIva2,AlicIva,AlicIva2,
-              SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,USUARIO,FechaHora_Grabacion,COMENTARIOS)
+              SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,USUARIO,FechaHora_Grabacion,COMENTARIOS,OBSERVACIONES)
             VALUES(@tcOperativo,@id,@cuenta,@fecha,@fechaSub,@vencimiento,@nombre,@domicilio,@Localidad,@Postal,@provincia,@Telefono,
               @docTipo,@documento,@ivaCond,@condicion,@motivo,@total,@neto,@netoOtros,@netoInsumos,@impInterno,@gravadoCab,@noGravadoCab,@iva1Cab,@iva2Cab,@tasa1,@tasa2,
-              @suc,@numero,@letra,@unidad,@moneda,1,@usuario,GETDATE(),N'Compra desde AlfaCore');
+              @suc,@numero,@letra,@unidad,@moneda,1,@usuario,GETDATE(),N'Compra desde AlfaCore',NULLIF(@observaciones,N''));
             SELECT CONVERT(int,SCOPE_IDENTITY());
             """,p));
         foreach(var (linea,i) in vista.Asiento.Select((a,i)=>(a,i)))

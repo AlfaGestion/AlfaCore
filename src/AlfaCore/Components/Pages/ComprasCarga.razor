@@ -4,6 +4,7 @@
 @using AlfaCore.Models
 @using AlfaCore.Services
 @inject CompraCargaService Servicio
+@inject OrdenPagoService Pagos
 @inject IPageHeaderService PageHeader
 @inject IRouteContextService RouteContext
 @inject ISaaSTenantRouteGuard TenantGuard
@@ -43,16 +44,14 @@
                 {
                 <div class="compra-original-plegado"><AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi-file-earmark-text" OnClick="()=>_verOriginal=true">Ver comprobante original</AlfaButton></div>
                 }
-                <section class="panel-card compra-bloque" aria-label="Encabezado del comprobante de compra">
-                    <h2 class="compra-bloque-titulo"><span>1</span> Encabezado</h2>
-                    <div class="compra-carga-campos">
+                <section class="panel-card compra-bloque compra-head" aria-label="Encabezado del comprobante de compra">
+                    @* Siempre a la vista: proveedor, comprobante, número y fecha. El resto va en solapas (clic en la activa para plegar) y deja lugar al detalle. *@
+                    <div class="compra-head__main">
                         <AlfaLookup TItem="CompraCargaProveedor" Label="Proveedor" Placeholder="Escribí código, nombre o CUIT · F4 consulta" MinimumCharacters="0" Class="compra-proveedor"
                             @bind-SearchText="_buscarProveedor" DebounceMilliseconds="100" SelectedItem="_proveedor" SelectedItemChanged="ProveedorChanged"
                             SearchFunc="BuscarProveedores" ItemKey="p=>p.Codigo" Disabled="EdicionBloqueada">
                             <ItemTemplate Context="p">@p.Codigo · @p.Nombre · @p.Documento</ItemTemplate>
                         </AlfaLookup>
-                        <AlfaSelect Label="Depósito de artículos" Value="@_borrador.Deposito" ValueChanged="v=>Cambiar(()=>_borrador.Deposito=v)" Options="@Opciones(contexto.Depositos)" Disabled="@(EdicionBloqueada||_borrador.CompraOrigenId is not null)" />
-                        <AlfaSelect Label="Unidad de negocio" Value="@_borrador.Unidad" ValueChanged="CambiarUnidad" Options="@Opciones(contexto.Unidades)" Disabled="EdicionBloqueada" />
                         <AlfaSelect Label="Comprobante / talonario" Value="@TipoActual?.Clave" ValueChanged="CambiarTipo" Options="TiposComprobantes" Disabled="EdicionBloqueada" />
                         <div class="compra-nrocpte" role="group" aria-label="Número de comprobante">
                             <label>No. comprobante · sucursal, número y letra@(TipoActual is {Letras.Length:>0} t?$" ({t.Letras})":"")</label>
@@ -65,16 +64,45 @@
                         </div>
                         <AlfaInput Label="Fecha del comprobante" Type="date" Value="@FechaTexto(_borrador.Fecha)" ValueChanged="v=>CambiarFecha(v,0)" Disabled="EdicionBloqueada" />
                     </div>
-                    <details class="compra-datos-adicionales"><summary>Datos adicionales · motivo @_borrador.Motivo · vencimiento @_borrador.Vencimiento.ToString("dd/MM/yyyy")</summary><div class="compra-carga-campos">
+                    <nav class="compra-tabs" role="tablist" aria-label="Encabezado de la compra">
+                        @foreach(var (clave,texto) in SolapasCabecera)
+                        {
+                            <button type="button" role="tab" tabindex="-1" class="compra-tab @(_cabTab==clave&&_cabAbierta?"is-active":"")" aria-selected="@(_cabTab==clave&&_cabAbierta)" @onclick="()=>ElegirSolapa(clave)">@texto</button>
+                        }
+                        @if(_cabAbierta){<button type="button" tabindex="-1" class="compra-tab compra-tab--plegar" title="Plegar el encabezado" @onclick="()=>_cabAbierta=false"><i class="bi bi-chevron-up"></i></button>}
+                    </nav>
+                    <div class="compra-panel compra-carga-campos" role="tabpanel" hidden="@(!(_cabAbierta&&_cabTab=="comp"))">
+                        <AlfaSelect Label="Unidad de negocio" Value="@_borrador.Unidad" ValueChanged="CambiarUnidad" Options="@Opciones(contexto.Unidades)" Disabled="EdicionBloqueada" />
+                        <AlfaSelect Label="Depósito de artículos" Value="@_borrador.Deposito" ValueChanged="v=>Cambiar(()=>_borrador.Deposito=v)" Options="@Opciones(contexto.Depositos)" Disabled="@(EdicionBloqueada||_borrador.CompraOrigenId is not null)" />
                         <AlfaSelect Label="Motivo de compra" Value="@_borrador.Motivo" ValueChanged="v=>Cambiar(()=>_borrador.Motivo=v)" Options="@Opciones(contexto.Motivos)" Disabled="EdicionBloqueada" />
                         <AlfaInput Label="Fecha contable / subdiario" Type="date" Value="@FechaTexto(_borrador.FechaContable)" ValueChanged="v=>CambiarFecha(v,1)" Disabled="EdicionBloqueada" />
                         <AlfaInput Label="Vencimiento" Type="date" Value="@FechaTexto(_borrador.Vencimiento)" ValueChanged="v=>CambiarFecha(v,2)" Disabled="EdicionBloqueada" />
                         <AlfaInput Label="CAE / CAI (opcional)" Value="@_borrador.AutorizacionFiscal" ValueChanged="v=>Cambiar(()=>_borrador.AutorizacionFiscal=v??string.Empty)" MaxLength="14" Disabled="EdicionBloqueada" />
                         <AlfaInput Label="Vencimiento CAE / CAI" Type="date" Value="@(_borrador.VencimientoAutorizacion?.ToString("yyyy-MM-dd")??string.Empty)" ValueChanged="v=>Cambiar(()=>_borrador.VencimientoAutorizacion=DateTime.TryParse(v,out var f)?f:null)" Disabled="EdicionBloqueada" />
-                    </div></details>
+                    </div>
+                    <div class="compra-panel compra-proveedor-card" role="tabpanel" hidden="@(!(_cabAbierta&&_cabTab=="prov"))">
+                        @if(_proveedor is {} pv)
+                        {
+                            <div class="compra-proveedor-card__datos">
+                                <strong>@pv.Nombre</strong>
+                                <span>@pv.Documento · Condición IVA @pv.CondicionIva</span>
+                                <span>@string.Join(" · ",new[]{pv.Domicilio,pv.Localidad}.Where(x=>!string.IsNullOrWhiteSpace(x)))</span>
+                                <span>@string.Join(" · ",new[]{pv.Telefono,pv.Mail}.Where(x=>!string.IsNullOrWhiteSpace(x)))</span>
+                            </div>
+                            <div class="compra-proveedor-card__comercial">
+                                <span>Condición de pago: <strong>@(pv.CondicionPago.Length==0?"—":pv.CondicionPago)</strong>@(pv.DiasPago>0?$" ({pv.DiasPago} días)":"")</span>
+                                @if(pv.Descuento>0){<span>Descuento del proveedor: <strong>@NumeroCompacto(pv.Descuento) %</strong></span>}
+                                @if(pv.SinOc){<span>Se carga sin orden de compra</span>}
+                            </div>
+                        }
+                        else{<span class="compra-nota">Elegí el proveedor para ver sus datos.</span>}
+                    </div>
+                    <div class="compra-panel" role="tabpanel" hidden="@(!(_cabAbierta&&_cabTab=="obs"))">
+                        <AlfaInput Label="Observaciones" Value="@_borrador.Observaciones" ValueChanged="v=>Cambiar(()=>_borrador.Observaciones=v??string.Empty)" MaxLength="1000" Disabled="EdicionBloqueada" />
+                    </div>
                     <AlfaFeedbackPanel Message="@AppUiMessage.Info(TipoActual?.Descripcion??"Elegí un comprobante",TipoActual?.Alcance??"No hay un tipo/talonario seleccionado para esta unidad.")" Dismissible="false" />
                     @if(TipoActual?.VistaPreviaDisponible==true&&!PuedeVista){<p role="status">La letra seleccionada está configurada, pero esta etapa solo calcula A/C para servicios y gastos.</p>}
-                    @if(_proveedor is {} proveedor){<p><strong>@proveedor.Nombre</strong> · @proveedor.Documento · Condición IVA @proveedor.CondicionIva</p>@if(_borrador.Tipo=="FCC"&&!proveedor.SinOc&&_borrador.CompraOrigenId is null){<p>Este proveedor requiere orden de compra. Cargá la factura desde Ver comprobantes → Facturar sobre su OC o remito pendiente.</p>}}
+                    @if(_proveedor is {} proveedor&&_borrador.Tipo=="FCC"&&!proveedor.SinOc&&_borrador.CompraOrigenId is null){<p>Este proveedor requiere orden de compra. Cargá la factura desde Ver comprobantes → Facturar sobre su OC o remito pendiente.</p>}
                     @if(_origen is not null)
                     {
                         <AlfaCheckbox Value="@_borrador.ServiciosGastosConfirmados" ValueChanged="v=>Cambiar(()=>_borrador.ServiciosGastosConfirmados=v==true)" Disabled="EdicionBloqueada">Confirmo que los conceptos sin artículo son servicios, gastos o bienes de uso (no mueven stock).</AlfaCheckbox>
@@ -182,7 +210,8 @@
                         <div class="compra-pie-ajustes">
                             @if(!EsComercial)
                             {
-                            <AlfaInput Label="Descuento (neto sin IVA)" Type="number" Step="0.01" Value="@_descuento" ValueChanged="v=>Cambiar(()=>_descuento=v??string.Empty)" Disabled="EdicionBloqueada" HelpText="Bonificación general. Se prorratea por alícuota y descuenta también el IVA." />
+                            <AlfaInput Label="Descuento %" Type="number" Step="0.01" Value="@_descuentoPct" ValueChanged="DescuentoPctCambio" Disabled="EdicionBloqueada" Placeholder="0" HelpText="@(_proveedor?.Descuento>0&&_descuentoPct==NumeroTexto(_proveedor.Descuento)?$"Descuento del proveedor: {NumeroCompacto(_proveedor.Descuento)} %. Borralo para no aplicarlo.":null)" />
+                            <AlfaInput Label="Descuento $ (neto sin IVA)" Type="number" Step="0.01" Value="@_descuento" ValueChanged="DescuentoImporteCambio" Disabled="EdicionBloqueada" HelpText="Bonificación general (o para redondear). Se prorratea por alícuota y descuenta también el IVA. Un campo anula al otro." />
                             <AlfaInput Label="Percepción IVA" Type="number" Step="0.01" Value="@_percIva" ValueChanged="v=>Cambiar(()=>_percIva=v??string.Empty)" Disabled="EdicionBloqueada" />
                             <AlfaInput Label="Percepción Ingresos Brutos" Type="number" Step="0.01" Value="@_percIibb" ValueChanged="v=>Cambiar(()=>_percIibb=v??string.Empty)" Disabled="EdicionBloqueada" />
                             <AlfaInput Label="Percepción Ganancias" Type="number" Step="0.01" Value="@_percGan" ValueChanged="v=>Cambiar(()=>_percGan=v??string.Empty)" Disabled="EdicionBloqueada" />
@@ -294,6 +323,11 @@
 @if(_sesion is {} sesion&&_contexto is {} ctx)
 {
     <ProveedorAltaRapida Open="_mostrarAltaProveedor" Sesion="sesion" BaseEsperada="_baseCargada" MotivoInicial="@_borrador.Motivo" Motivos="ctx.Motivos" Cuentas="ctx.Cuentas" OnSeleccionado="ProveedorCreado" OnClose="CerrarAltaProveedor" />
+}
+@if(_pagoAbierto&&_pagoSolicitud is not null)
+{
+    <CargaComprobantesCobroDialog Open="true" Titulo="Pago de contado" TextoTotal="Total a pagar" TextoAccion="Pagar" TextoVolver="Pagar después"
+        Total="@_pagoTotal" Eyebrow="@_pagoEtiqueta" Medios="_pagoMedios" Busy="_pagoBusy" Error="@_pagoError" OnConfirm="ConfirmarPagoAsync" OnCancel="PagarDespues" />
 }
 <AlfaDialog Open="_confirmarRegistro" Title="@TituloRegistro" Size="AlfaDialogSize.Lg" CloseOnBackdrop="false" Loading="_busy" OnClose="CerrarRegistro">
     <ChildContent>

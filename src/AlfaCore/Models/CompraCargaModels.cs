@@ -19,6 +19,15 @@ public sealed class CompraCargaProveedor
     public bool ExentoArticulos {get;set;}
     public bool SinOc {get;set;}
     public string Moneda {get;set;}="";
+    /// <summary>Descuento (%) pactado con el proveedor (VT_PROVEEDORES.Descuento): se ofrece como descuento general de la factura.</summary>
+    public decimal Descuento {get;set;}
+    public string CondicionPago {get;set;}="";
+    /// <summary>Días de la condición de pago; 0 o menos = contado (se ofrece pagar al registrar).</summary>
+    public int DiasPago {get;set;}
+    public string Domicilio {get;set;}="";
+    public string Localidad {get;set;}="";
+    public string Telefono {get;set;}="";
+    public string Mail {get;set;}="";
 }
 public sealed class CompraCargaRegla
 {
@@ -114,6 +123,8 @@ public sealed class CompraCargaBorrador
     /// <summary>Descuento o bonificación general sobre el neto (sin IVA). Se prorratea por alícuota y reduce también el IVA.</summary>
     public decimal Descuento {get;set;}
     public decimal? TotalDocumento {get;set;}
+    /// <summary>Observaciones libres del comprobante (C_MV_CPTE.OBSERVACIONES).</summary>
+    public string Observaciones {get;set;}="";
     public string AutorizacionFiscal {get;set;}="";
     public DateTime? VencimientoAutorizacion {get;set;}
     public List<CompraCentroCosto> CentrosCosto {get;set;}=[];

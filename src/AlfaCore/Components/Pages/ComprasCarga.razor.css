@@ -90,3 +90,19 @@
 .compra-tipo-opcion:hover:not(:disabled),.compra-tipo-opcion:focus-visible{border-color:var(--alfa-color-primary);background:var(--alfa-bg-subtle)}
 .compra-tipo-opcion small{opacity:.75;line-height:1.3}
 .compra-tipo-opcion:disabled{opacity:.6;cursor:wait}
+
+/* Encabezado compacto con solapas (igual que la carga de Ventas). */
+.compra-head{display:flex;flex-direction:column;gap:8px}
+.compra-head__main{display:grid;grid-template-columns:minmax(280px,3fr) minmax(220px,2fr) auto minmax(150px,1fr);gap:12px;align-items:end}
+.compra-tabs{display:flex;gap:2px;border-bottom:1px solid var(--alfa-border-default)}
+.compra-tab{padding:6px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--alfa-text-secondary);font:inherit;font-size:12px;font-weight:600;letter-spacing:.02em;cursor:pointer}
+.compra-tab:hover{color:var(--alfa-text-primary)}
+.compra-tab.is-active{color:var(--alfa-text-primary);border-bottom-color:var(--alfa-color-primary,#4d9aff)}
+.compra-tab--plegar{margin-left:auto;padding:6px 10px}
+.compra-panel[hidden]{display:none}
+.compra-proveedor-card{display:flex;flex-wrap:wrap;gap:8px 32px;font-size:13px}
+.compra-proveedor-card__datos,.compra-proveedor-card__comercial{display:flex;flex-direction:column;gap:2px;min-width:220px}
+.compra-proveedor-card span{color:var(--alfa-text-secondary)}
+.compra-proveedor-card strong{color:var(--alfa-text-primary)}
+@media(max-width:1000px){.compra-head__main{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.compra-head__main{grid-template-columns:1fr}}
