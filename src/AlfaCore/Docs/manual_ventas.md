@@ -73,6 +73,8 @@ Para usar esta pantalla hace falta el permiso **Reclamo de saldos**.
 
 En **Ventas → Pedidos y producción** está el día completo en una sola pantalla. Elegí fecha, turno y sector arriba, y recorré los pasos: **Mandar a producción** (suma lo que piden los pedidos del día, resta el stock y reparte lo que falta por sector; el botón abre el plan del día para generar las órdenes), **Preparar** (comandas, pedidos internos y cierre), **Reunir** los bultos y **Entregar**. Mandar a producción y preparar se hacen por día, no por pedido. El saldo se cobra en el punto de venta, al elegir el pedido pendiente.
 
+Desde **Producción → Plan de producción** podés abrir **Formatos de comandas**. Allí se editan en un solo lugar los formatos de **Comanda por sector**, **Pedido interno** y **Reunión de bultos**. Los cambios se aplican también a las impresiones de **Comandas por sector**, para mantener todos los comprobantes ordenados y con el mismo diseño.
+
 El **Tablero** muestra lo pendiente con su estado, el saldo a cobrar y qué le falta a cada pedido. Tocá el número para ver el detalle.
 
 ## Preparación de pedidos

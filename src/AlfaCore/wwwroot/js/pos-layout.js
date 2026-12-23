@@ -19,7 +19,7 @@
     function redondear(v) { return Math.round(v * 100) / 100; }
 
     function aplicar(estado) {
-        var escala = Number(estado.escala) || 1;
+        var escala = Number(estado.escala) || 1.2;
         root.style.setProperty('--pos-tile-scale', String(escala));
 
         if (estado.carrito) {
@@ -45,7 +45,7 @@
     }
 
     function sincronizarPanel(estado) {
-        var escala = Number(estado.escala) || 1;
+        var escala = Number(estado.escala) || 1.2;
         document.querySelectorAll('[data-pos-layout="escala"]').forEach(function (el) { el.value = String(escala); });
         document.querySelectorAll('[data-pos-layout-valor]').forEach(function (el) { el.textContent = Math.round(escala * 100) + '%'; });
     }
@@ -73,7 +73,7 @@
         var el = ev.target.closest && ev.target.closest('[data-pos-layout]');
         if (!el || el.tagName === 'INPUT') return;
         var accion = el.getAttribute('data-pos-layout');
-        var actual = Number(leer().escala) || 1;
+        var actual = Number(leer().escala) || 1.2;
         if (accion === 'menos') fijarEscala(actual - ESCALA_PASO);
         else if (accion === 'mas') fijarEscala(actual + ESCALA_PASO);
         else if (accion === 'rubros-arriba') cambiar(function (e) { delete e.rubros; });

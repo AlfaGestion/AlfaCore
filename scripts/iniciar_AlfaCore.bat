@@ -4,6 +4,12 @@ setlocal EnableExtensions
 cd /d "%~dp0..\src\AlfaCore"
 if errorlevel 1 goto :fail
 
+rem Usar siempre el host x64 cuando el script se ejecuta desde un cmd de 32 bits.
+set "DOTNET_EXE=%SystemDrive%\Program Files\dotnet\dotnet.exe"
+if not exist "%DOTNET_EXE%" set "DOTNET_EXE=%ProgramW6432%\dotnet\dotnet.exe"
+if not exist "%DOTNET_EXE%" set "DOTNET_EXE=%ProgramFiles%\dotnet\dotnet.exe"
+if not exist "%DOTNET_EXE%" set "DOTNET_EXE=dotnet"
+
 set "CONFIG_FILE="
 if exist "appsettings.json" set "CONFIG_FILE=appsettings.json"
 
@@ -42,16 +48,16 @@ set "PORT_PID="
 for /f "usebackq delims=" %%I in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = Get-NetTCPConnection -LocalPort %PUERTO% -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if ($p) { $p }" 2^>nul`) do set "PORT_PID=%%I"
 if defined PORT_PID goto :port_busy
 
-dotnet --list-sdks 2>nul | findstr /r "^8\." >nul
+"%DOTNET_EXE%" --list-sdks 2>nul | findstr /r "^8\." >nul
 if errorlevel 1 goto :sdk_missing
 
 rem Evita que VBCSCompiler/MSBuild mantenga bloqueada la DLL de Release
 rem cuando se cerró una instancia anterior de dotnet run.
-dotnet build-server shutdown --vbcscompiler --msbuild 2>nul
+"%DOTNET_EXE%" build-server shutdown --vbcscompiler --msbuild 2>nul
 
 echo Iniciando servidor...
 echo.
-dotnet run --configuration Release --no-launch-profile
+"%DOTNET_EXE%" run --configuration Release --no-launch-profile
 set "EXITCODE=%ERRORLEVEL%"
 
 if "%EXITCODE%"=="0" goto :end
@@ -103,7 +109,7 @@ echo Descarga oficial:
 echo https://dotnet.microsoft.com/download/dotnet/8.0
 echo.
 echo Estado actual detectado:
-dotnet --info
+"%DOTNET_EXE%" --info
 echo ===============================================
 pause
 

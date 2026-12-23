@@ -6556,7 +6556,9 @@
     html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__text strong,
     html body .pos-catalog__articles .pos-product.pos-product--color .pos-product__fallback { color: var(--rubro-text) !important; }
 
-    html body .pos-catalog__articles .pos-product.pos-product--franja { border-left: 9px solid var(--rubro-color) !important; }
+    html body .pos-catalog__articles .pos-product.pos-product--franja {
+        border-top: 9px solid var(--rubro-color) !important;
+    }
 
     html body .pos-catalog__articles .pos-product.pos-product--sin-foto {
         box-sizing: border-box;
@@ -6671,7 +6673,14 @@
         max-height: calc(124px * var(--pos-tile-scale, 1));
     }
 
-    .pos-catalog__articles .pos-product__text strong { font-size: calc(0.7rem * var(--pos-tile-scale, 1)); }
+    .pos-catalog__articles .pos-product__text strong {
+        font-size: calc(0.74rem * var(--pos-tile-scale, 1));
+        font-weight: 700;
+    }
+
+    /* Los nombres deben conservar contraste alto en ambos temas. */
+    html[data-theme="light"] body .pos-catalog__articles .pos-product__text strong { color: #000 !important; }
+    html:not([data-theme="light"]) body .pos-catalog__articles .pos-product__text strong { color: #fff !important; }
 
     .pos-catalog__articles .pos-product__price {
         min-height: calc(1.35rem * var(--pos-tile-scale, 1));
@@ -7675,9 +7684,9 @@
                                     <label class="pos-layout__label">Tamaño de los botones</label>
                                     <div class="pos-layout__size">
                                         <button type="button" data-pos-layout="menos" title="Más chicos" aria-label="Botones más chicos">A−</button>
-                                        <input type="range" min="0.7" max="2" step="0.1" value="1" data-pos-layout="escala" aria-label="Tamaño de los botones" />
+                                        <input type="range" min="0.7" max="2" step="0.1" value="1.2" data-pos-layout="escala" aria-label="Tamaño de los botones" />
                                         <button type="button" data-pos-layout="mas" title="Más grandes" aria-label="Botones más grandes">A+</button>
-                                        <output data-pos-layout-valor>100%</output>
+                                        <output data-pos-layout-valor>120%</output>
                                     </div>
                                     <label class="pos-layout__label">Rubros</label>
                                     <div class="pos-layout__seg">

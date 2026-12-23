@@ -469,7 +469,7 @@ html[data-theme="light"] .pos-product:hover {
 
 html[data-theme="light"] .pos-product__image-wrap,
 html[data-theme="light"] .pos-product__fallback {
-    background: #eaf3f8 !important;
+    background: #ffffff !important;
     color: #4a5568 !important;
 }
 

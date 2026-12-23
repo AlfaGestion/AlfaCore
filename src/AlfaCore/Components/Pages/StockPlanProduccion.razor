@@ -33,6 +33,7 @@
             @foreach (var s in _sectores) { <option value="@s">@s</option> }
         </select>
         <button type="button" class="planprod-btn is-primary" @onclick="CalcularAsync" disabled="@_busy">Calcular</button>
+        <button type="button" class="planprod-btn" @onclick="AbrirFormatoProduccion">Formatos de comandas</button>
     </div>
 
     <ProduccionSectoresPanel AlGuardar="SectoresGuardadosAsync" />
@@ -153,6 +154,9 @@
         _baseInicial = Sessions.GetActiveSession()?.BaseId;
         _ = InvokeAsync(async () => { _plan = null; _modificados.Clear(); _filtro.Sector = ""; await CargarSectoresAsync(); await CalcularAsync(); });
     }
+
+    private void AbrirFormatoProduccion()
+        => Nav.NavigateTo(RouteContext.BuildRoute($"/documentos/disenador?tipo={Uri.EscapeDataString(TiposDocumentoCore.ComandaSector)}"));
 
     private async Task CalcularAsync()
     {

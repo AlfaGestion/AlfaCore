@@ -20,6 +20,9 @@ public static class TiposDocumentoCore
     public const string PagoProforma = "PAGO_PROFORMA";
     /// <summary>Informe de trabajo al cliente de un ticket de soporte (TICK_INFORMES): texto del editor con la hoja membretada de la plantilla.</summary>
     public const string InformeTrabajo = "INFORME_TRABAJO";
+    public const string ComandaSector = "COMANDA_SECTOR";
+    public const string PedidoInternoSector = "PEDIDO_INTERNO_SECTOR";
+    public const string ReunionBultosSector = "REUNION_BULTOS_SECTOR";
     public const string NotaDebitoA = "NOTA_DEBITO_A";
     public const string NotaDebitoB = "NOTA_DEBITO_B";
     public const string NotaDebitoC = "NOTA_DEBITO_C";
@@ -57,6 +60,7 @@ public static class TiposDocumentoCore
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         Cotizacion, NotaPedido, RemitoR, RemitoX, CobranzaA, CobranzaB, CobranzaC, CobranzaX, CobranzaProforma, CobranzaContado, OrdenPago, PagoProforma, InformeTrabajo,
+        ComandaSector, PedidoInternoSector, ReunionBultosSector,
         NotaDebitoA, NotaDebitoB, NotaDebitoC, NotaCreditoA, NotaCreditoB, NotaCreditoC,
         FacturaA, FacturaB, FacturaC,
         CreditoA, CreditoB, CreditoC, DebitoA, DebitoB, DebitoC
@@ -102,6 +106,9 @@ public static class TiposDocumentoCore
             OrdenPago => "Orden de pago",
             PagoProforma => "Pago proforma",
             InformeTrabajo => "Informe de trabajo",
+            ComandaSector => "Comanda por sector",
+            PedidoInternoSector => "Pedido interno",
+            ReunionBultosSector => "Reunión de bultos",
             NotaDebitoA => "Nota de débito A",
             NotaDebitoB => "Nota de débito B",
             NotaDebitoC => "Nota de débito C",
@@ -330,6 +337,7 @@ public sealed class DocumentTemplateDefinition
     {
         if (TiposDocumentoCore.EsOrdenPago(tipoDocumento)) return CrearOrdenPagoEstandar();
         if (TiposDocumentoCore.EsInformeTrabajo(tipoDocumento)) return CrearInformeTrabajoEstandar();
+        if (tipoDocumento is TiposDocumentoCore.ComandaSector or TiposDocumentoCore.PedidoInternoSector or TiposDocumentoCore.ReunionBultosSector) return CrearProduccionEstandar(tipoDocumento);
         if (TiposDocumentoCore.EsDocumentoConLetra(tipoDocumento) && TiposDocumentoCore.LetraDe(tipoDocumento) is { } letra) return CrearFacturaEstandar(letra);
         return TiposDocumentoCore.EsNotaPedido(tipoDocumento) ? CrearNotaPedidoEstandar() : CrearCotizacionEstandar();
     }
@@ -379,6 +387,30 @@ public sealed class DocumentTemplateDefinition
             ]
         };
     }
+
+    public static DocumentTemplateDefinition CrearProduccionEstandar(string tipoDocumento) => new()
+    {
+        Paper = new DocumentPaperDefinition { Size = "Ticket80", MarginTopMm = 4, MarginBottomMm = 4, MarginLeftMm = 4, MarginRightMm = 4 },
+        MostrarRenglonesDetalle = true,
+        Blocks =
+        [
+            new() { Id = "company", Type = TiposBloqueDocumento.Empresa, Visible = true, Align = "center", Bold = true },
+            new() { Id = "document", Type = TiposBloqueDocumento.Comprobante, Visible = true, Align = "center", Bold = true },
+            new() { Id = "customer", Type = TiposBloqueDocumento.Cliente, Visible = tipoDocumento == TiposDocumentoCore.ComandaSector },
+            new()
+            {
+                Id = "items", Type = TiposBloqueDocumento.Items, Visible = true,
+                Columns =
+                [
+                    new() { Field = "Cantidad", Title = "Cant.", Visible = true, WidthPercent = 22, Align = "right", Bold = true },
+                    new() { Field = "Descripcion", Title = "Artículo", Visible = true, WidthPercent = 78, Align = "left", Bold = true }
+                ]
+            },
+            new() { Id = "proposal", Type = TiposBloqueDocumento.Propuesta, Visible = tipoDocumento == TiposDocumentoCore.ComandaSector, Bold = true },
+            new() { Id = "signature", Type = TiposBloqueDocumento.Firma, Visible = true, Bold = true },
+            new() { Id = "footer", Type = TiposBloqueDocumento.Pie, Visible = true, Align = "center" }
+        ]
+    };
 }
 
 public sealed class DocumentTicketExtrasDefinition

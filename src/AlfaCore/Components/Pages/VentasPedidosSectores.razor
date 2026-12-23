@@ -4,6 +4,7 @@
 @using AlfaCore.Models
 @using AlfaCore.Services
 @inject IPedidoSectorService Service
+@inject IDocumentTemplateService TemplateSvc
 @inject IPageHeaderService PageHeader
 @inject IAppUiOperationService UiOps
 @inject IAppUserSessionService UserSession
@@ -151,7 +152,7 @@
                     <b>@ruta.Origen → @ruta.Destino</b>
                     <small>@ruta.Lineas.Count(x => x.Estado == PedidoInternoEstado.Recibido) de @ruta.Lineas.Count recibidos</small>
                     <span class="pedsec-acc">
-                        <button type="button" class="pedsec-btn" @onclick="() => ImprimirAsync([PedidoComandaHtml.PedidoInterno(ruta, _empresa)])">Imprimir pedido interno</button>
+                        <button type="button" class="pedsec-btn" @onclick="() => ImprimirPedidoInternoAsync(ruta)">Imprimir pedido interno</button>
                         @if (pendientesEnviar.Count > 0) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="() => AvanzarInternosAsync(pendientesEnviar, PedidoInternoAccion.Enviar)">Marcar todo enviado (@pendientesEnviar.Count)</button> }
                         @if (pendientesRecibir.Count > 0) { <button type="button" class="pedsec-btn pedsec-btn--fuerte" disabled="@_busy" @onclick="() => AvanzarInternosAsync(pendientesRecibir, PedidoInternoAccion.Recibir)">Confirmar recepción de todo (@pendientesRecibir.Count)</button> }
                     </span>
@@ -232,8 +233,9 @@
 
     private async Task ImprimirPedidoAsync(PedidoSectorPedido p)
     {
-        var tickets = PartesVisibles(p).Select(x => PedidoComandaHtml.Comanda(p, x, _empresa)).ToList();
-        await ImprimirAsync(tickets);
+        var plantilla = await PlantillaAsync(TiposDocumentoCore.ComandaSector);
+        var tickets = PartesVisibles(p).Select(x => PedidoSectorDocumentRenderer.Comanda(plantilla, p, x, _empresa)).ToList();
+        await ImprimirAsync(tickets, plantilla);
     }
 
     private async Task ImprimirTodasAsync()
@@ -251,6 +253,7 @@
             return posicion >= 0 ? posicion : int.MaxValue;
         }
 
+        var plantilla = await PlantillaAsync(TiposDocumentoCore.ComandaSector);
         var tickets = Visibles
             .SelectMany(p => PartesVisibles(p).Select(parte => (Pedido: p, Parte: parte)))
             .OrderBy(x => PosicionSector(x.Parte.Sector))
@@ -258,17 +261,35 @@
             .ThenBy(x => x.Pedido.FechaEntrega ?? DateTime.MaxValue)
             .ThenBy(x => x.Pedido.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Pedido.Id)
-            .Select(x => PedidoComandaHtml.Comanda(x.Pedido, x.Parte, _empresa))
+            .Select(x => PedidoSectorDocumentRenderer.Comanda(plantilla, x.Pedido, x.Parte, _empresa))
             .ToList();
-        await ImprimirAsync(tickets);
+        await ImprimirAsync(tickets, plantilla);
     }
 
-    private async Task ImprimirAsync(IReadOnlyList<string> tickets)
+    private async Task ImprimirPedidoInternoAsync(PedidoInternoRuta ruta)
+    {
+        var plantilla = await PlantillaAsync(TiposDocumentoCore.PedidoInternoSector);
+        await ImprimirAsync([PedidoSectorDocumentRenderer.PedidoInterno(plantilla, ruta, _empresa)], plantilla);
+    }
+
+    private async Task ImprimirReunionAsync(PedidoSectorPedido pedido)
+    {
+        var plantilla = await PlantillaAsync(TiposDocumentoCore.ReunionBultosSector);
+        await ImprimirAsync([PedidoSectorDocumentRenderer.ReunionBultos(plantilla, pedido, _empresa)], plantilla);
+    }
+
+    private async Task ImprimirAsync(IReadOnlyList<string> tickets, DocumentTemplateDefinition plantilla)
     {
         if (tickets.Count == 0) { _aviso = "No hay nada para imprimir con ese filtro."; return; }
         _aviso = "";
-        try { await Js.InvokeAsync<bool>("alfaPosSalon.printHtml", PedidoComandaHtml.Documento(tickets)); }
+        try { await Js.InvokeAsync<bool>("alfaPosSalon.printHtml", PedidoSectorDocumentRenderer.Documento(tickets, plantilla, _empresa)); }
         catch (JSException) { _aviso = "No se pudo abrir la impresión en este navegador."; }
+    }
+
+    private async Task<DocumentTemplateDefinition> PlantillaAsync(string tipo)
+    {
+        var plantilla = await TemplateSvc.ResolveAsync(tipo, null, _lifetime.Token);
+        return TemplateSvc.DeserializeAndValidate(plantilla.TemplateJson, plantilla.TipoDocumento);
     }
 
     // ── Cierre por sector ──────────────────────────────────────────────────────────────────────────────────────────
@@ -441,7 +462,7 @@
             <article class="pedsec-pedido @(p.TodosReunidos ? "is-completo" : "")">
                 <header>
                     <b>@p.IdComprobante</b> · @p.Cliente <small>Retiro @(p.FechaEntrega?.ToString("HH:mm") ?? "—") · @p.Bultos bulto(s)</small>
-                    <button type="button" class="pedsec-btn" @onclick="() => ImprimirAsync([PedidoComandaHtml.ReunionBultos(p, _empresa)])">Imprimir hoja F9</button>
+                    <button type="button" class="pedsec-btn" @onclick="() => ImprimirReunionAsync(p)">Imprimir hoja F9</button>
                 </header>
                 <table class="pedsec-tabla">
                     <tbody>
