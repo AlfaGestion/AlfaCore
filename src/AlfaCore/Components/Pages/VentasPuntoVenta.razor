@@ -8972,7 +8972,14 @@
                                     <td><span class="pos-encargo-state @(encargo.Facturada ? "pos-encargo-state--invoiced" : EstadoEncargoCss(encargo.EstadoComprobante))">@(encargo.Facturada ? "FACTURADA ✓" : EstadoEncargoTexto(encargo.EstadoComprobante))</span></td>
                                     <td>@TextoEntregaEncargo(encargo.FechaEntrega)</td>
                                     <td class="pos-encargos-table__actions">
-                                        <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">@(encargo.Facturada ? "Facturada ✓" : "Facturar")</button>
+                                        @if (encargo.Facturada && !string.Equals(encargo.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <button type="button" class="btn btn--primary btn--sm" disabled="@_npAnticiposLoading" title="Marcar como entregado y finalizar" @onclick="() => MarcarPedidoEntregadoDesdeListadoAsync(encargo)">Entregar ✓</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
+                                        }
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
                                         <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
                                     </td>
@@ -12970,6 +12977,33 @@
             await AnticiposSvc.MarcarEntregadaAsync(pedido.Id, AppUserSession.GetCurrentUserName(string.Empty));
             _chargeSuccess = $"Pedido {pedido.IdComprobante} marcado como entregado y finalizado.";
             await ConsultarNpAnticiposAsync(_npConsultaTipo);
+        }
+        catch (Exception ex)
+        {
+            _npAnticiposError = ex.Message;
+        }
+        finally
+        {
+            _npAnticiposLoading = false;
+        }
+    }
+
+    private async Task MarcarPedidoEntregadoDesdeListadoAsync(PuntoVentaNpResumenDto pedido)
+    {
+        if (!pedido.Facturada || _npAnticiposLoading)
+            return;
+
+        try
+        {
+            _npAnticiposLoading = true;
+            _npAnticiposError = null;
+            var confirmar = await Js.InvokeAsync<bool>("confirm", $"¿Marcar el pedido {pedido.IdComprobante} como entregado y finalizarlo?");
+            if (!confirmar)
+                return;
+
+            await AnticiposSvc.MarcarEntregadaAsync(pedido.Id, AppUserSession.GetCurrentUserName(string.Empty));
+            _chargeSuccess = $"Pedido {pedido.IdComprobante} marcado como entregado y finalizado.";
+            await BuscarEncargosAsync();
         }
         catch (Exception ex)
         {
