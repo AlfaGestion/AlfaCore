@@ -7559,7 +7559,7 @@
                                         }
                                     </div>
                                 </div>
-                                <div class="pos-line__price">@FmtMoney(item.Subtotal)</div>
+                                <div class="pos-line__price">@FmtMoney(item.Subtotal)@if (item.DescuentoPorc > 0) { <small class="pos-line__dto" title="Descuento del cliente"> −@item.DescuentoPorc.ToString("0.##")%</small> }</div>
                             </article>
                         }
                     }
@@ -11820,6 +11820,7 @@
             PrecioUnitario = precio,
             PrecioOriginal = article.PrecioOriginal,
             EsPrecioOferta = article.EsPrecioOferta,
+            DescuentoPorc = EsArticuloManual(article.IdArticulo) ? 0m : article.DescuentoCliente,
             Cantidad = cantidad,
             TasaIva = article.TasaIva,
             Exento = article.Exento,
@@ -12279,6 +12280,8 @@
                 item.PrecioUnitario = article.PrecioUnitario + item.Adicionales.Sum(a => a.PrecioAplicado);
                 item.PrecioOriginal = article.PrecioOriginal;
                 item.EsPrecioOferta = article.EsPrecioOferta;
+                // El descuento del cliente rige en lo que se carga; lo que viene de un remito/pedido ya trae el suyo en el precio.
+                item.DescuentoPorc = item.OrigenLineaId is > 0 ? 0m : article.DescuentoCliente;
                 item.TasaIva = article.TasaIva;
                 item.Exento = article.Exento;
             }

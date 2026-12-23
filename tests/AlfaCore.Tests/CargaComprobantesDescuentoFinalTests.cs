@@ -74,4 +74,34 @@ public sealed class CargaComprobantesDescuentoFinalTests
         Assert.Throws<CargaComprobantesReglaException>(() =>
             CargaComprobantesDescuentoFinal.Aplicar(new() { Tc = "FC", DescuentoFinalImporte = 121m }, Origen((100m, 1m)), Contexto()));
     }
+
+    [Fact]
+    public void ElDescuentoDelClienteRigeSiNadieCargaOtroYNoPidePermiso()
+    {
+        var o = Origen((1000m, 1m)); o.DescuentoCliente = 20; var c = Contexto(permiso: false);
+        CargaComprobantesDescuentoFinal.Aplicar(new() { Tc = "FC" }, o, c);
+        Assert.Equal(968m, Total(o, c)); // 800 neto + 168 IVA
+    }
+
+    [Fact]
+    public void UnCeroCargadoAnulaElDescuentoDelClienteYUnImporteManda()
+    {
+        var c = Contexto();
+        var o = Origen((1000m, 1m)); o.DescuentoCliente = 20;
+        CargaComprobantesDescuentoFinal.Aplicar(new() { Tc = "FC", DescuentoFinalPorcentaje = 0 }, o, c);
+        Assert.Equal(1210m, Total(o, c));
+        var o2 = Origen((1000m, 1m)); o2.DescuentoCliente = 20;
+        CargaComprobantesDescuentoFinal.Aplicar(new() { Tc = "FC", DescuentoFinalImporte = 10m }, o2, c);
+        Assert.Equal(1200m, Total(o2, c));
+    }
+
+    [Fact]
+    public void RemitoLlevaElDescuentoEnSusRenglonesYAlFacturarloSeTraslada()
+    {
+        var o = Origen((1000m, 1m)); o.DescuentoCliente = 20; var c = Contexto();
+        CargaComprobantesDescuentoFinal.Aplicar(new() { Tc = "RM" }, o, c);
+        Assert.Equal(968m, Total(o, c));
+        // Al facturar el remito los renglones vuelven con su descuento (PorcDto) y la liquidación da lo mismo.
+        Assert.Equal(20m, o.Lineas[0].Descuento);
+    }
 }

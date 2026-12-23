@@ -108,6 +108,8 @@ public sealed class PuntoVentaArticleDto
     public decimal PrecioUnitario { get; init; }
     public decimal PrecioOriginal { get; init; }
     public bool EsPrecioOferta { get; init; }
+    /// <summary>Descuento (%) del cliente de la venta (VT_CLIENTES.Descuento); 0 si no tiene o es consumidor final sin descuento.</summary>
+    public decimal DescuentoCliente { get; init; }
     public decimal TasaIva { get; init; }
     public bool Exento { get; init; }
     public bool NoControlaStock { get; init; }
@@ -134,7 +136,15 @@ public sealed class PuntoVentaCartItemDto
     public bool NoGravado { get; set; }
     public string Familia { get; set; } = string.Empty;
     public string Observaciones { get; set; } = string.Empty;
-    public decimal Subtotal => Math.Round(Cantidad * PrecioUnitario, 2);
+    /// <summary>
+    /// Descuento (%) sobre el precio de lista de este renglón (el del cliente). <see cref="PrecioUnitario"/> sigue siendo el de
+    /// lista; <see cref="Subtotal"/> y lo que se cobra ya lo llevan descontado, y <c>sp_web_CpteInsumos</c> recibe el
+    /// precio con descuento más este porcentaje para dejar el renglón con su descuento, como Alfa Gestión.
+    /// </summary>
+    public decimal DescuentoPorc { get; set; }
+    /// <summary>Precio unitario que se cobra: el de lista menos el descuento.</summary>
+    public decimal PrecioCobrado => DescuentoPorc > 0 ? Math.Round(PrecioUnitario * (1m - DescuentoPorc / 100m), 4) : PrecioUnitario;
+    public decimal Subtotal => Math.Round(Cantidad * PrecioCobrado, 2);
 }
 
 public sealed class PuntoVentaArticleImageDto

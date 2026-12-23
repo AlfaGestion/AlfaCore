@@ -101,6 +101,8 @@ public sealed class CargaComprobantesClienteResumen
     public int Clase { get; set; }
     public string ClaseNombre { get; set; } = "";
     public decimal LimiteCredito { get; set; }
+    /// <summary>Descuento (%) del cliente: se ofrece como descuento final de la carga.</summary>
+    public decimal Descuento { get; set; }
     public bool Bloqueado { get; set; }
 }
 

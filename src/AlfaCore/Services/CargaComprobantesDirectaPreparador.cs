@@ -52,7 +52,7 @@ public sealed class CargaComprobantesDirectaPreparador
         if (draft.SucursalCuenta < 0) throw new CargaComprobantesReglaException("La sucursal del cliente no es válida.");
         var origen = await cn.QuerySingleOrDefaultAsync<CargaComprobantesOrigen>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(CODIGO)) Cuenta,RAZON_SOCIAL Cliente,CONVERT(bit,ISNULL(ExentoIvaArticulos,0)) ExentoIvaArticulos,
-                CONVERT(bit,CASE WHEN ISNULL(Descuento,0)<>0 THEN 1 ELSE 0 END) TieneAjustesGlobales,
+                CONVERT(bit,0) TieneAjustesGlobales, CONVERT(decimal(9,4),ISNULL(Descuento,0)) DescuentoCliente,
                 CONVERT(bit,CASE WHEN ISNULL(LTRIM(RTRIM(RETIBR_IdRetencion)),'')<>''
                     OR ISNULL(LTRIM(RTRIM(RETIBR_IdRetencionOnLine)),'')<>'' OR ISNULL(LTRIM(RTRIM(RETIVA_IdRetencion)),'')<>''
                     OR ISNULL(LTRIM(RTRIM(RETGAN_IdRetencion)),'')<>'' THEN 1 ELSE 0 END) TienePercepciones

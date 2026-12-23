@@ -15,16 +15,23 @@ public static class CargaComprobantesDescuentoFinal
         => draft.DescuentoFinalImporte is > 0 || draft.DescuentoFinalPorcentaje is > 0;
 
     /// <summary>
+    /// Porcentaje que rige si nadie cargó un descuento: el del cliente (VT_CLIENTES.Descuento), como el legacy, que lo
+    /// ofrece en la ventana de totales. Un 0 cargado a mano lo anula; un importe manda sobre todo.
+    /// </summary>
+    public static decimal PorcentajeDelCliente(CargaComprobantesDirecta draft, decimal descuentoCliente)
+        => draft.DescuentoFinalImporte is > 0 || draft.DescuentoFinalPorcentaje is not null ? 0 : Math.Max(0, descuentoCliente);
+
+    /// <summary>
     /// Aplica el descuento a los renglones de <paramref name="origen"/> (ya con precios y descuentos propios).
     /// Con importe, ajusta el porcentaje hasta que el total liquidado sea exactamente el total menos el importe.
+    /// Sin descuento cargado se usa el del cliente (<see cref="CargaComprobantesOrigen.DescuentoCliente"/>), sin pedir permiso.
     /// </summary>
     public static void Aplicar(CargaComprobantesDirecta draft, CargaComprobantesOrigen origen, CargaComprobantesContexto contexto)
     {
-        if (!Pide(draft)) return;
-        if (!contexto.DescuentoFinalUsuario)
+        var delCliente = PorcentajeDelCliente(draft, origen.DescuentoCliente);
+        if (!Pide(draft) && delCliente <= 0) return;
+        if (Pide(draft) && !contexto.DescuentoFinalUsuario)
             throw new CargaComprobantesReglaException("Tu usuario no tiene permiso para dar descuentos (Autorización de tareas → Descuentos).");
-        if (draft.Tc == "RM")
-            throw new CargaComprobantesReglaException("Los remitos no llevan descuento final.");
         var lineas = origen.Lineas;
         if (lineas.Count == 0) return;
         var propios = lineas.Select(x => x.Descuento).ToList();
@@ -54,7 +61,7 @@ public static class CargaComprobantesDescuentoFinal
                 porcentajeFinal += diferencia / sinDescuento * 100m;
             }
         }
-        else porcentajeFinal = draft.DescuentoFinalPorcentaje!.Value;
+        else porcentajeFinal = delCliente > 0 ? delCliente : draft.DescuentoFinalPorcentaje!.Value;
         if (porcentajeFinal is <= 0 or >= 100)
             throw new CargaComprobantesReglaException("El descuento final tiene que ser mayor a 0 y menor a 100 por ciento.");
         Total(porcentajeFinal);

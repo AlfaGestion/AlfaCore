@@ -1734,6 +1734,7 @@ public sealed partial class PuntoVentaService(
                     PrecioUnitario = price.Effective,
                     PrecioOriginal = price.Original,
                     EsPrecioOferta = price.IsOffer,
+                    DescuentoCliente = pricing.DescuentoCliente,
                     TasaIva = row.TasaIva,
                     Exento = row.Exento,
                     NoControlaStock = row.NoControlaStock,
@@ -1858,6 +1859,7 @@ public sealed partial class PuntoVentaService(
                 PrecioUnitario = price.Effective,
                 PrecioOriginal = price.Original,
                 EsPrecioOferta = price.IsOffer,
+                DescuentoCliente = pricing.DescuentoCliente,
                 TasaIva = row.TasaIva,
                 Exento = row.Exento,
                 NoControlaStock = row.NoControlaStock,
@@ -2125,6 +2127,7 @@ public sealed partial class PuntoVentaService(
     private async Task<PricingContext> ResolvePricingContextAsync(SqlConnection cn, CancellationToken ct, string? clienteCodigo = null, PuntoVentaComercial? puntoVenta = null)
     {
         var resolved = await articuloPrecioResolver.ResolveContextAsync(cn, clienteCodigo, ct);
+        var descuentoCliente = await LeerDescuentoClienteAsync(cn, clienteCodigo, ct);
         var claseResuelta = resolved.ClasePrecio;
         var idLista = resolved.IdLista?.Trim() ?? string.Empty;
 
@@ -2163,7 +2166,8 @@ public sealed partial class PuntoVentaService(
                 ClasePrecioActual = clasePrecio,
                 ClasePrecioOfertaActual = clasePrecioOferta,
                 ListaPrecioActual = idLista,
-                Retail = retail
+                Retail = retail,
+                DescuentoCliente = descuentoCliente
             };
         }
 
@@ -2185,8 +2189,25 @@ public sealed partial class PuntoVentaService(
             ClasePrecioOfertaActual = clasePrecioOferta,
             ListaPrecioActual = idLista,
             NombreListaPrecioActual = nombreLista,
-            Retail = retail
+            Retail = retail,
+            DescuentoCliente = descuentoCliente
         };
+    }
+
+    /// <summary>
+    /// Descuento (%) del cliente (VT_CLIENTES.Descuento): Alfa Gestión lo ofrece como descuento final de la venta.
+    /// Algunas bases no tienen la columna o el cliente; en ese caso no hay descuento.
+    /// </summary>
+    private static async Task<decimal> LeerDescuentoClienteAsync(SqlConnection cn, string? clienteCodigo, CancellationToken ct)
+    {
+        var codigo = (clienteCodigo ?? string.Empty).Trim();
+        if (codigo.Length == 0) return 0m;
+        var tiene = await cn.ExecuteScalarAsync<int?>(new CommandDefinition("SELECT COL_LENGTH(N'dbo.Vt_Clientes', N'Descuento');", cancellationToken: ct));
+        if (tiene is null) return 0m;
+        var d = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition("""
+            SELECT TOP (1) CONVERT(decimal(9,4), ISNULL(Descuento, 0)) FROM dbo.Vt_Clientes WHERE LTRIM(RTRIM(Codigo)) = @Codigo;
+            """, new { Codigo = codigo }, cancellationToken: ct)) ?? 0m;
+        return d is > 0m and < 100m ? d : 0m;
     }
 
     private static async Task AplicarAnticiposExistentesAsync(
@@ -2797,8 +2818,10 @@ public sealed partial class PuntoVentaService(
         cmd.Parameters.AddWithValue("@pIdCpte", idComprobante);
         cmd.Parameters.AddWithValue("@pIdArticulo", item.IdArticulo);
         cmd.Parameters.AddWithValue("@pCantidad", item.Cantidad);
-        cmd.Parameters.AddWithValue("@pImporteUnitario", item.PrecioUnitario);
-        cmd.Parameters.AddWithValue("@pPorcDescuento", "0");
+        // El procedimiento espera el precio ya descontado y el porcentaje: reconstruye el precio de lista y el importe del descuento.
+        cmd.Parameters.AddWithValue("@pImporteUnitario", item.PrecioCobrado);
+        cmd.Parameters.AddWithValue("@pPorcDescuento", item.DescuentoPorc > 0
+            ? Math.Round(item.DescuentoPorc, 4).ToString("0.####", CultureInfo.InvariantCulture) : "0");
 
         var resultadoParam = new SqlParameter("@pResultado", System.Data.SqlDbType.SmallInt) { Direction = System.Data.ParameterDirection.Output };
         var mensajeParam = new SqlParameter("@pMensaje", System.Data.SqlDbType.VarChar, 255) { Direction = System.Data.ParameterDirection.Output };
@@ -4259,6 +4282,8 @@ public sealed partial class PuntoVentaService(
         public string ClasePrecioOfertaActual { get; init; } = string.Empty;
         /// <summary>RETAIL=SI: el precio sale solo de la lista (el maestro tiene costos).</summary>
         public bool Retail { get; init; }
+        /// <summary>Descuento (%) del cliente de la venta.</summary>
+        public decimal DescuentoCliente { get; init; }
     }
 
     private sealed class SpResultRow

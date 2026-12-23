@@ -280,6 +280,10 @@
                 @if (DescuentoEstimado > 0) { <span>Descuento final -@Dinero(DescuentoEstimado)</span> }
                 <span class="directa-pie__total">Total <strong>@Dinero(TotalEstimado)</strong> <small>estimado · validá para confirmarlo</small></span>
             }
+            @if (!PuedeDescuentoFinal && DescuentoClientePct > 0 && _draft.DescuentoFinalPorcentaje is null)
+            {
+                <span class="directa-pie__dto-cliente">Descuento del cliente @Num(DescuentoClientePct)% incluido en el total</span>
+            }
             @if (PuedeDescuentoFinal)
             {
                 @* Descuento final de todo el comprobante (para redondear o bonificar); un campo anula al otro. *@
@@ -287,11 +291,12 @@
                     <label>Desc. final %
                         <input id="cd-dto-final-pct" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en porcentaje"
                                placeholder="@(_draft.DescuentoFinalImporte is > 0 && TotalBruto > 0 ? Num(decimal.Round(_draft.DescuentoFinalImporte.Value / TotalBruto * 100m, 2)) : "0")"
-                               value="@(_draft.DescuentoFinalPorcentaje is > 0 ? Num(_draft.DescuentoFinalPorcentaje.Value) : "")" disabled="@Bloqueado"
+                               title="@(DescuentoClientePct > 0 && _draft.DescuentoFinalPorcentaje is null && _draft.DescuentoFinalImporte is null ? $"Descuento del cliente: {Num(DescuentoClientePct)}%. Escribí 0 para no aplicarlo." : "")"
+                               value="@(_draft.DescuentoFinalPorcentaje is not null ? Num(_draft.DescuentoFinalPorcentaje.Value) : _draft.DescuentoFinalImporte is > 0 ? "" : DescuentoClientePct > 0 ? Num(DescuentoClientePct) : "")" disabled="@Bloqueado"
                                @onchange="e => DescuentoPorcentajeChanged(e.Value?.ToString())" /></label>
                     <label>Desc. final $
                         <input id="cd-dto-final-imp" class="directa-cell directa-cell--dto" inputmode="decimal" aria-label="Descuento final en pesos"
-                               placeholder="@(_draft.DescuentoFinalPorcentaje is > 0 ? Num(DescuentoEstimado) : "0,00")"
+                               placeholder="@(DescuentoEstimado > 0 && _draft.DescuentoFinalImporte is not > 0 ? Num(DescuentoEstimado) : "0,00")"
                                value="@(_draft.DescuentoFinalImporte is > 0 ? Num(_draft.DescuentoFinalImporte.Value) : "")" disabled="@Bloqueado"
                                @onchange="e => DescuentoImporteChanged(e.Value?.ToString())" /></label>
                 </span>
@@ -746,15 +751,18 @@
     private decimal TotalACobrar => _plan?.Liquidacion.Total ?? TotalEstimado;
 
     // ---- Descuento final (porcentaje o importe sobre el total; para redondear o bonificar) ----
-    private bool PuedeDescuentoFinal => !PortalMode && _contexto?.DescuentoFinalUsuario == true && _draft.Tc != "RM" && _draft.Lineas.Count > 0;
+    private decimal DescuentoClientePct => _clienteResumen?.Descuento ?? 0;
+    private decimal PorcentajeEfectivo => _draft.DescuentoFinalPorcentaje ?? DescuentoClientePct;
+    private bool PuedeDescuentoFinal => !PortalMode && _contexto?.DescuentoFinalUsuario == true && _draft.Lineas.Count > 0;
     private decimal TotalBruto => decimal.Round(_draft.Lineas.Sum(TotalLinea), 2);
     private decimal DescuentoEstimado => _draft.DescuentoFinalImporte is > 0 ? Math.Min(_draft.DescuentoFinalImporte.Value, TotalBruto)
-        : _draft.DescuentoFinalPorcentaje is > 0 ? decimal.Round(TotalBruto * _draft.DescuentoFinalPorcentaje.Value / 100m, 2) : 0;
+        : PorcentajeEfectivo > 0 ? decimal.Round(TotalBruto * PorcentajeEfectivo / 100m, 2) : 0;
     private decimal TotalEstimado => TotalBruto - DescuentoEstimado;
     private void DescuentoPorcentajeChanged(string? valor) => Cambiar(() =>
     {
+        // Vacío = vuelve al descuento del cliente; 0 = sin descuento aunque el cliente tenga.
         var n = ParseNumero(valor);
-        _draft.DescuentoFinalPorcentaje = n > 0 ? n : null; _draft.DescuentoFinalImporte = null;
+        _draft.DescuentoFinalPorcentaje = n >= 0 ? n : null; _draft.DescuentoFinalImporte = null;
     });
     private void DescuentoImporteChanged(string? valor) => Cambiar(() =>
     {

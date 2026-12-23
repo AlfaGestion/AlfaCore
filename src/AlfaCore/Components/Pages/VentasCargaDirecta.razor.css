@@ -106,3 +106,4 @@
 .directa-pie__dto { display: inline-flex; gap: 12px; align-items: flex-end; }
 .directa-pie__dto label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--alfa-text-secondary, #a6abb5); }
 .directa-cell--dto { width: 88px; text-align: right; }
+.directa-pie__dto-cliente { font-size: 12px; color: var(--alfa-text-secondary, #a6abb5); }

@@ -390,6 +390,8 @@ public sealed class CargaComprobantesOrigen
     public bool DatosCalculoDisponibles { get; set; }
     public bool ExentoIvaArticulos { get; set; }
     public bool TieneAjustesGlobales { get; set; }
+    /// <summary>Descuento (%) del cliente (VT_CLIENTES.Descuento): en la carga directa es el descuento final por defecto.</summary>
+    public decimal DescuentoCliente { get; set; }
     public bool TienePercepciones { get; set; }
     public IReadOnlyList<CargaComprobantesLineaOrigen> Lineas { get; set; } = [];
 }

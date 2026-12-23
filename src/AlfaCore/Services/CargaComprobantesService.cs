@@ -380,7 +380,7 @@ public sealed partial class CargaComprobantesService(
                     LTRIM(RTRIM(ISNULL(cl.TELEFONO,''))) Telefono, LTRIM(RTRIM(ISNULL(cl.MAIL,''))) Mail,
                     LTRIM(RTRIM(ISNULL(cl.IdVendedor,''))) VendedorCodigo, ISNULL(LTRIM(RTRIM(vd.Nombre)),'') VendedorNombre,
                     ISNULL(LTRIM(RTRIM(cv.Descripcion)),'') CondicionVenta, ISNULL(cv.CantidadDias,0) DiasVencimiento,
-                    ISNULL(cl.Limite_Credito,0) LimiteCredito, CONVERT(bit, ISNULL(cl.BLOQUEO,0) | ISNULL(cl.Dada_De_Baja,0)) Bloqueado
+                    ISNULL(cl.Limite_Credito,0) LimiteCredito, CONVERT(decimal(9,4), ISNULL(cl.Descuento,0)) Descuento, CONVERT(bit, ISNULL(cl.BLOQUEO,0) | ISNULL(cl.Dada_De_Baja,0)) Bloqueado
                 FROM dbo.VT_CLIENTES cl
                 LEFT JOIN dbo.TA_TIPODOCUMENTO td ON LTRIM(RTRIM(td.CODIGO)) = LTRIM(RTRIM(cl.DOCUMENTO_TIPO))
                 LEFT JOIN dbo.TA_CONDIVA iva ON LTRIM(RTRIM(iva.CODIGO)) = LTRIM(RTRIM(cl.IVA))
