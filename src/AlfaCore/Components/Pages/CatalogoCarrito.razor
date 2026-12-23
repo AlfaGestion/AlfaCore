@@ -105,6 +105,23 @@ else
             </section>
         }
 
+        @if (ModoSeleccion)
+        {
+            <header class="carrito-seleccion-bar">
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Icon="bi bi-arrow-left" OnClick="() => OnSeleccionCancelada.InvokeAsync()">Volver a la carga</AlfaButton>
+                <div class="carrito-seleccion-bar__titulo">
+                    <strong>Catálogo</strong>
+                    <span>Cliente: @(string.IsNullOrWhiteSpace(ClienteSeleccionNombre) ? ClienteSeleccion : ClienteSeleccionNombre) · precios según su lista</span>
+                </div>
+                @if (GetLineasCarrito().Count > 0)
+                {
+                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2-circle" OnClick="ConfirmarSeleccionAsync">
+                        Agregar @GetArticulosDistintosCount() artículo(s) a la carga
+                    </AlfaButton>
+                }
+            </header>
+        }
+
         @if (_notFound)
         {
             <div class="carrito-page__empty-panel">
@@ -355,7 +372,7 @@ else
     <div class="carrito-overlay" @onclick="() => _showCarritoDrawer = false">
         <div class="carrito-drawer" @onclick:stopPropagation="true">
             <div class="carrito-drawer__header">
-                <h3>Tu pedido</h3>
+                <h3>@(ModoSeleccion ? "Artículos elegidos" : "Tu pedido")</h3>
                 <AlfaIconButton Icon="bi bi-x-lg" Label="Cerrar" Size="AlfaSize.Sm" OnClick="() => _showCarritoDrawer = false" />
             </div>
 
@@ -422,9 +439,18 @@ else
                 }
 
                 <div class="carrito-drawer__actions">
-                    <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-arrow-right-circle" OnClick="ContinuarPedido">
-                        Continuar pedido
-                    </AlfaButton>
+                    @if (ModoSeleccion)
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2-circle" OnClick="ConfirmarSeleccionAsync">
+                            Agregar a la carga
+                        </AlfaButton>
+                    }
+                    else
+                    {
+                        <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-arrow-right-circle" OnClick="ContinuarPedido">
+                            Continuar pedido
+                        </AlfaButton>
+                    }
                 </div>
             }
         </div>
@@ -639,8 +665,27 @@ else
     private CatalogoPedidoEmailResultDto? _emailEnvioResultado;
     private string? _emailFeedback;
 
+    /// <summary>
+    /// Modo selección: el catálogo se usa como selector de artículos para el cliente indicado (carga de comprobantes del sistema).
+    /// No pide login del portal, no guarda el carrito en el navegador y, en vez de crear un pedido, devuelve lo elegido.
+    /// </summary>
+    [Parameter] public string? ClienteSeleccion { get; set; }
+    [Parameter] public string? ClienteSeleccionNombre { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<AlfaCore.Models.CatalogoSeleccionLinea>> OnSeleccionConfirmada { get; set; }
+    [Parameter] public EventCallback OnSeleccionCancelada { get; set; }
+    private bool ModoSeleccion => !string.IsNullOrWhiteSpace(ClienteSeleccion);
+    private string? CodigoClienteActual => ModoSeleccion ? ClienteSeleccion!.Trim() : CatalogoClienteSession.CurrentClient?.CodigoCliente;
+
+    private async Task ConfirmarSeleccionAsync()
+    {
+        if (!ValidarParaContinuar()) return;
+        var lineas = GetLineasCarrito().Select(l => new AlfaCore.Models.CatalogoSeleccionLinea(l.Item.IdArticulo.Trim(), l.Cantidad)).ToList();
+        _showCarritoDrawer = false;
+        await OnSeleccionConfirmada.InvokeAsync(lineas);
+    }
+
     private bool IsAuthenticated
-        => CatalogoClienteSession.CurrentClient is { } client
+        => ModoSeleccion || CatalogoClienteSession.CurrentClient is { } client
            && string.Equals(client.IdWeb, NormalizeRouteSegment(idweb), StringComparison.OrdinalIgnoreCase)
            && client.IdBase == (_effectiveIdBase ?? 0);
 
@@ -893,10 +938,13 @@ else
         if (firstRender && !_restoreAttempted && !_redirecting)
         {
             _restoreAttempted = true;
-            await RestoreClientSessionAsync();
+            if (!ModoSeleccion)
+            {
+                await RestoreClientSessionAsync();
 
-            if (IsAuthenticated)
-                await RefreshCatalogoAsync();
+                if (IsAuthenticated)
+                    await RefreshCatalogoAsync();
+            }
 
             if (_loginPanel is not null)
             {
@@ -935,7 +983,7 @@ else
         _loading = true;
         await InvokeAsync(StateHasChanged);
 
-        var codigoCliente = CatalogoClienteSession.CurrentClient?.CodigoCliente;
+        var codigoCliente = CodigoClienteActual;
         // El carrito general resuelve siempre la configuración comercial actual del cliente.
         // No reutilizar una resolución anterior de /0; los carritos de catálogo sí conservan
         // su estado para mantener artículos y precios definidos por el catálogo.
@@ -1417,13 +1465,14 @@ else
     // --- Estado del carrito: en memoria + localStorage (por catálogo y cliente), sin tablas nuevas ---
 
     private string CarritoStorageKey
-        => $"alfacore_catalogo_carrito_{NormalizeRouteSegment(idweb)}_{(_effectiveIdBase ?? 0).ToString(CultureInfo.InvariantCulture)}_{IdInsert}_{(CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty).Trim().ToUpperInvariant()}";
+        => $"alfacore_catalogo_carrito_{NormalizeRouteSegment(idweb)}_{(_effectiveIdBase ?? 0).ToString(CultureInfo.InvariantCulture)}_{IdInsert}_{(CodigoClienteActual ?? string.Empty).Trim().ToUpperInvariant()}";
 
     private string BuildCartContextKey()
-        => $"{NormalizeRouteSegment(idweb)}|{_effectiveIdBase ?? 0}|{IdInsert}|{(CatalogoClienteSession.CurrentClient?.CodigoCliente ?? string.Empty).Trim().ToUpperInvariant()}";
+        => $"{NormalizeRouteSegment(idweb)}|{_effectiveIdBase ?? 0}|{IdInsert}|{(CodigoClienteActual ?? string.Empty).Trim().ToUpperInvariant()}";
 
     private async Task RestoreCarritoAsync()
     {
+        if (ModoSeleccion) return;
         try
         {
             var json = await Js.InvokeAsync<string?>("localStorage.getItem", CarritoStorageKey);
@@ -1452,6 +1501,7 @@ else
 
     private async Task PersistCarritoAsync()
     {
+        if (ModoSeleccion) return;
         try
         {
             var json = System.Text.Json.JsonSerializer.Serialize(_carrito);

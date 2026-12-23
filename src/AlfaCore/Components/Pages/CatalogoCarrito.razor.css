@@ -1292,3 +1292,8 @@ html body .carrito-product-lightbox__content {
     box-shadow: var(--alfa-shadow-flotante);
 }
 /* === fin sombras === */
+
+/* Modo selección (carga de comprobantes): barra con volver y confirmar. */
+.carrito-seleccion-bar { display: flex; align-items: center; gap: 16px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); background: var(--alfa-bg-surface); }
+.carrito-seleccion-bar__titulo { display: flex; flex-direction: column; margin-right: auto; }
+.carrito-seleccion-bar__titulo span { color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; }

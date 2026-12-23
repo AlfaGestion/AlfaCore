@@ -333,6 +333,15 @@
 </div>
 
 @* Ventana de consulta como la de Alfa Gestión (F4): columnas configurables y filtros que se suman (2026-12-18). *@
+@if (_catalogoAbierto && _cliente is not null && !PortalMode)
+{
+    @* Catálogo a pantalla completa (el carrito web de siempre) con los precios de este cliente; al volver suma lo elegido. *@
+    <div class="directa-catalogo-capa">
+        <CatalogoCarrito idweb="@idweb" idbase="@idbase" IdInsert="0" Embedded="true"
+                         ClienteSeleccion="@_cliente.Codigo" ClienteSeleccionNombre="@(_clienteResumen?.RazonSocial ?? _cliente.Descripcion)"
+                         OnSeleccionConfirmada="CatalogoConfirmadoAsync" OnSeleccionCancelada="CerrarCatalogo" />
+    </div>
+}
 <VentanaConsulta Open="@_busquedaAbierta" Tipo="@VentanaConsultaTipo.Articulos" TextoInicial="@_busquedaTexto"
     MostrarStock="true" Deposito="@_draft.Deposito" StockTitulo="@(string.IsNullOrEmpty(_draft.Deposito) ? "Stock" : $"Stock dep. {_draft.Deposito}")"
     OnElegir="ElegirDeConsultaAsync" OnCerrar="CerrarBusqueda" />
@@ -1164,7 +1173,7 @@
     [JSInvokable]
     public Task GrabarDesdeTeclado() => InvokeAsync(async () =>
     {
-        if (_busquedaAbierta || _consultaClientesAbierta || _cobroAbierto || _confirmar) return;
+        if (_busquedaAbierta || _consultaClientesAbierta || _cobroAbierto || _confirmar || _catalogoAbierto) return;
         var acciones = PageHeader.Current?.Actions ?? [];
         var accion = acciones.FirstOrDefault(a => a.Key == "grabar" && !a.Disabled && a.OnClick is not null);
         if (accion?.OnClick is { } click) await click();
@@ -1177,7 +1186,7 @@
     private Task AbrirBusquedaAsync() => AbrirConsultaArticulosAsync(_nuevoArticulo is null ? _nuevoCodigo.Trim() : "");
     private Task AbrirConsultaArticulosAsync(string texto)
     {
-        if (NuevaLineaBloqueada || _busquedaAbierta || _consultaClientesAbierta)
+        if (NuevaLineaBloqueada || _busquedaAbierta || _consultaClientesAbierta || _catalogoAbierto)
         {
             if (_cliente is null && !_busquedaAbierta && _contexto is not null)
                 _feedback = AppUiMessage.Info("Elegí el cliente", "Los precios dependen del cliente: elegilo antes de buscar artículos.");
@@ -1209,6 +1218,45 @@
             _feedback = AppUiMessage.Error("No se pudo usar el artículo", ex is CargaComprobantesReglaException ? ex.Message : "Volvé a intentar.");
             await FocoAsync("cd-codigo");
         }
+    }
+    // ---- Catálogo: elegir varios artículos en el carrito web y sumarlos a la carga ----
+    private bool _catalogoAbierto;
+    private bool PuedeAbrirCatalogo => !PortalMode && _cliente is not null && !Bloqueado && Editable && _resultado is null;
+    private Task AbrirCatalogo() { if (PuedeAbrirCatalogo) { _catalogoAbierto = true; UpdateHeader(); } return Task.CompletedTask; }
+    private void CerrarCatalogo() { _catalogoAbierto = false; UpdateHeader(); }
+    private async Task CatalogoConfirmadoAsync(IReadOnlyList<CatalogoSeleccionLinea> elegidas)
+    {
+        _catalogoAbierto = false;
+        var omitidos = new List<string>();
+        var agregados = 0;
+        var directa = new CargaComprobantesDirecta {
+            Cliente = _draft.Cliente, Tc = _draft.Tc, ListaPrecio = _draft.ListaPrecio, ClasePrecio = _draft.ClasePrecio, Fecha = _draft.Fecha };
+        foreach (var elegida in elegidas.Where(x => x.Cantidad > 0))
+        {
+            try
+            {
+                // Mismo camino que el código tipeado: valida suspendidos y resuelve el precio del cliente.
+                var articulo = await Service.GetArticuloPorCodigoDirectaAsync(directa, elegida.IdArticulo, _lifetime.Token);
+                if (articulo is null) { omitidos.Add($"{elegida.IdArticulo} (no encontrado)"); continue; }
+                Cambiar(() =>
+                {
+                    _articulos[articulo.IdArticulo] = articulo;
+                    var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, articulo.IdArticulo));
+                    if (existente is not null) existente.Cantidad += elegida.Cantidad;
+                    else _draft.Lineas.Add(new() { Articulo = articulo.IdArticulo, Cantidad = elegida.Cantidad });
+                });
+                agregados++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                omitidos.Add($"{elegida.IdArticulo} ({(ex is CargaComprobantesReglaException ? ex.Message : "error al leerlo")})");
+            }
+        }
+        _feedback = omitidos.Count == 0
+            ? AppUiMessage.Success("Catálogo", $"Se agregaron {agregados} artículo(s) a la carga.")
+            : AppUiMessage.Warning("Catálogo", $"Se agregaron {agregados}. No se pudieron agregar: {string.Join("; ", omitidos)}.");
+        UpdateHeader();
+        await FocoAsync("cd-codigo");
     }
     private async Task CerrarBusqueda()
     {
@@ -1514,6 +1562,8 @@
             acciones.Add(new() { Key = "recuperar", Label = "Recuperar operación", Icon = "bi-arrow-repeat", Style = PageHeaderActionStyle.Primary, Disabled = _busy, OnClick = RecuperarAsync });
             return acciones;
         }
+        if (!PortalMode)
+            acciones.Add(new() { Key = "catalogo", Label = "Catálogo", Icon = "bi-grid-3x3-gap", Disabled = !PuedeAbrirCatalogo, OnClick = AbrirCatalogo });
         if (!PortalMode)
             acciones.Add(new() { Key = "nuevo-cliente", Label = "Nuevo cliente / CUIT", Icon = "bi-person-plus", Disabled = Bloqueado, OnClick = () => AbrirClientes(true) });
         acciones.Add(new() { Key = "grabar", Label = CargaComprobantesTipos.EsElectronico(_draft.Tc) ? "Emitir" : CargaComprobantesTipos.EsProforma(_draft.Tc) ? "Grabar proforma" : "Grabar", Icon = "bi-save", Style = PageHeaderActionStyle.Primary,
