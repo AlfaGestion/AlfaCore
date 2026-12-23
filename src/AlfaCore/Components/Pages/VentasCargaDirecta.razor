@@ -1341,6 +1341,7 @@
                 await BorrarBorradorAsync();
                 if (PortalMode && EditarPedidoId is > 0)
                     _feedback = AppUiMessage.Success("Pedido actualizado", "Se registró el nuevo pedido y se anuló el anterior.");
+                else if (!PortalMode) await IniciarNuevaTrasGrabarAsync(resultado);
             }
         });
     }
@@ -1371,10 +1372,26 @@
         _feedback = AppUiMessage.Info("Carga conservada", "Corregí los datos y validá otra vez. El rechazo anterior permanece en el historial.");
         UpdateHeader(); _ = GuardarBorradorAsync(); return InvokeAsync(StateHasChanged);
     }
+    // Como en Alfa: al grabar, la pantalla queda vacía para el comprobante siguiente. El resultado queda en el aviso y el PDF
+    // del último comprobante sigue disponible en la barra superior.
+    private CargaComprobantesGrabacionResultado? _ultimoGrabado;
+    private async Task IniciarNuevaTrasGrabarAsync(CargaComprobantesGrabacionResultado r)
+    {
+        _ultimoGrabado = r;
+        var aviso = AppUiMessage.Success("Comprobante grabado", $"{r.Tc} {r.Comprobante}" + (r.NumeroAsiento is { } asiento ? $" · Asiento {asiento}" : "") + (r.Cobranza is { } cob ? $" · Cobranza {cob}" : "") + (r.Cae is null ? "." : $" · CAE {r.Cae}."));
+        var tc = _draft.Tc;
+        ReiniciarCarga();
+        _draft.UnidadNegocio = _contexto?.UnidadNegocio ?? ""; _draft.Tc = tc; AplicarDefaultsUnidad();
+        _feedback = aviso;
+        UpdateHeader();
+        await InvokeAsync(StateHasChanged);
+    }
     private Task PdfAsync() => RunAsync(async () =>
     {
-        var bytes = await Service.GetPdfFacturaAsync(_operacion, _lifetime.Token);
-        await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(bytes), "application/pdf", $"factura-{_resultado?.Comprobante}.pdf");
+        var r = _resultado?.Estado == "GRABADA" ? _resultado : _ultimoGrabado;
+        if (r is null) return;
+        var bytes = await Service.GetPdfFacturaAsync(r.Operacion, _lifetime.Token);
+        await Js.InvokeVoidAsync("alfaCoreInterfacesUpload.downloadBlob", Convert.ToBase64String(bytes), "application/pdf", $"factura-{r.Comprobante}.pdf");
     });
     private async Task NuevaAsync()
     {
@@ -1395,6 +1412,7 @@
     {
         _draft = new(); _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
         _plan = null; _resultado = null; _feedback = null; _operacion = Guid.NewGuid(); _intento = false; _talonario = null;
+        _cobroAbierto = false; _confirmar = false;
     }
     private string? _destinoPendiente;
     private bool _salidaLibre;
@@ -1562,6 +1580,13 @@
             acciones.Add(new() { Key = "recuperar", Label = "Recuperar operación", Icon = "bi-arrow-repeat", Style = PageHeaderActionStyle.Primary, Disabled = _busy, OnClick = RecuperarAsync });
             return acciones;
         }
+        if (!PortalMode && _catalogoAbierto)
+        {
+            acciones.Add(new() { Key = "volver-carga", Label = "Volver a la carga", Icon = "bi-arrow-left", Style = PageHeaderActionStyle.Primary, OnClick = () => { CerrarCatalogo(); return Task.CompletedTask; } });
+            return acciones;
+        }
+        if (!PortalMode && _ultimoGrabado is not null)
+            acciones.Add(new() { Key = "pdf", Label = $"PDF {_ultimoGrabado.Tc} {_ultimoGrabado.Comprobante}", Icon = "bi-file-earmark-pdf", Priority = PageHeaderActionPriority.Overflow, Disabled = _busy, OnClick = PdfAsync });
         if (!PortalMode)
             acciones.Add(new() { Key = "catalogo", Label = "Catálogo", Icon = "bi-grid-3x3-gap", Disabled = !PuedeAbrirCatalogo, OnClick = AbrirCatalogo });
         if (!PortalMode)

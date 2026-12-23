@@ -225,6 +225,20 @@ public partial class ComprasCarga
         _confirmarRegistro=true;
     });
     private CompraCostosPlan? _planCostos;
+    /// <summary>Deja la pantalla vacía para cargar otra compra, conservando unidad y tipo de comprobante.</summary>
+    private void NuevaCompra()
+    {
+        if(_contexto is null)return;
+        var unidad=_borrador.Unidad;var tipo=_borrador.Tipo;var talonario=_borrador.Talonario;
+        _origen=null;_renglonesPendientes=[];_candidatoElegido.Clear();_importadaArca=null;_existenteAviso=null;_vista=null;_proveedor=null;_filas.Clear();_planCostos=null;
+        _registrada=null;_confirmarRegistro=false;_operacion=Guid.NewGuid();_borradorId=Guid.NewGuid();_borradorVersion=0;
+        _impuestoInterno="0";_descuento="0";_descuentoPct="";_notaAplicar="0";_facturaNota=null;_buscarFacturaNota="";_identidades.Clear();
+        _percIva=_percIibb=_percGan="0";_totalDocumento="";_totalManual=false;_buscarProveedor="";_verAsiento=false;
+        _nuevoCodigo="";_nuevaCantidad="1";_nuevoCosto="";_nuevoArticulo=null;_cabTab="comp";_cabAbierta=true;
+        _borrador=new(){Unidad=unidad.Length>0?unidad:_contexto.Unidad,Motivo=_contexto.Motivo,Tipo=tipo,Talonario=talonario};
+        PrepararTipoYDeposito(false);
+        Header();
+    }
     private Task RegistrarCompra()=>Operar(async ct=>{
         if(_vista is null||_sesion is null||_registrada is not null)return;
         _registrada=await Servicio.RegistrarAsync(new(_operacion,_sesion.Value,_borrador,_vista.Huella),_baseCargada,ct);
@@ -233,9 +247,14 @@ public partial class ComprasCarga
             :AppUiMessage.Success("Compra registrada",$"{_borrador.Tipo} {_registrada.Comprobante} · Asiento {_registrada.Asiento} · Total {Dinero(_registrada.Total)}. Se guardaron comprobante, asiento y datos fiscales.");
 
         // Proveedor de contado: se ofrece pagar en el momento (la factura ya quedó registrada; si falla, no se pierde nada).
+        _avisoPago="";
         if(OfrecePagoContado)
             try{await PrepararPagoAsync(ct);}
-            catch(Exception ex) when(ex is not OperationCanceledException){_feedback=AppUiMessage.Info("Compra registrada","La factura quedó registrada. No pude preparar el pago de contado; pagala desde Orden de pago.");}
+            catch(Exception ex) when(ex is not OperationCanceledException){_avisoPago="No pude preparar el pago de contado; pagala desde Orden de pago.";}
+        // Como en Alfa: al registrar, la pantalla queda lista para la compra siguiente (el resultado queda en el aviso).
+        var exito=_feedback;
+        NuevaCompra();
+        _feedback=_avisoPago.Length>0&&exito is not null?new AppUiMessage{Severity=AppUiFeedbackSeverity.Warning,Title=exito.Title,Message=exito.Message+" "+_avisoPago}:exito;
     });
     private Task<IReadOnlyList<CompraCargaService.FacturaNota>> BuscarFacturasNota(string texto,CancellationToken ct)
         =>Servicio.FacturasParaNotaAsync(_borrador.Proveedor,_borrador.Unidad,texto,_baseCargada,ct);
@@ -303,7 +322,7 @@ public partial class ComprasCarga
             new(){Key="guardar-borrador",Label="Guardar borrador",Icon="bi-save2",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=GuardarBorrador},
             new(){Key="borradores",Label="Borradores",Icon="bi-folder",Priority=PageHeaderActionPriority.Overflow,Disabled=EdicionBloqueada,OnClick=VerBorradores}
         };
-        if(_registrada is not null&&OfrecePagoContado&&PagoPendiente)acciones.Add(new(){Key="pagar",Label="Pagar ahora",Icon="bi-cash-coin",Style=PageHeaderActionStyle.Primary,Disabled=_busy,OnClick=AbrirPagoAsync});
+        if(PagoPendiente)acciones.Add(new(){Key="pagar",Label=$"Pagar {_pagoComprobante}",Icon="bi-cash-coin",Style=PageHeaderActionStyle.Primary,Disabled=_busy,OnClick=AbrirPagoAsync});
         if(_registrada is not null)acciones.Add(new(){Key="nueva",Label="Nueva compra",Icon="bi-plus",Disabled=_busy,OnClick=()=>{Nav.NavigateTo(RouteContext.BuildRoute("/compras/carga")+(Directo?"?directo=1":""),true);return Task.CompletedTask;}});
         // Solapa "Configuración" del legacy: seguro/utilidad de altas, proveedores asociados, interdepósito y puntaje mínimo.
         acciones.Add(new(){Key="config-proveedor",Label="Configuración del proveedor",Icon="bi-sliders",Priority=PageHeaderActionPriority.Overflow,Disabled=_busy||_proveedor is null,OnClick=()=>{_mostrarConfigProveedor=true;return InvokeAsync(StateHasChanged);}});

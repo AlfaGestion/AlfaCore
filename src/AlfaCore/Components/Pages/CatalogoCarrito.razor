@@ -707,10 +707,17 @@ else
         await EnsureRouteSessionAsync();
         if (_redirecting)
             return;
-        await LoadPublicIdentityAsync();
-        await LoadImageSettingsAsync();
-        await RefreshCatalogoAsync();
+        // OnParametersSetAsync corre justo después y antes repetía las tres cargas (el doble de espera).
+        _cargaInicialHecha = true;
+        // Identidad, imágenes y catálogo en paralelo; en selección no hace falta el branding público.
+        _settingsTask = LoadImageSettingsAsync();
+        var identidad = ModoSeleccion ? Task.CompletedTask : LoadPublicIdentityAsync();
+        await Task.WhenAll(identidad, RefreshCatalogoAsync());
     }
+
+    private bool _cargaInicialHecha;
+    private bool _primerParametros = true;
+    private Task _settingsTask = Task.CompletedTask;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -735,6 +742,13 @@ else
             _carrito.Clear();
             _cartRestoreAttempted = false;
         }
+
+        if (_primerParametros && _cargaInicialHecha)
+        {
+            _primerParametros = false;
+            return;
+        }
+        _primerParametros = false;
 
         await LoadPublicIdentityAsync();
         await LoadImageSettingsAsync();
@@ -999,6 +1013,7 @@ else
         _catalogo = catalogo;
         _notFound = catalogo is null;
         _carritoDeshabilitado = catalogo is not null && !catalogo.HabilitarCarrito;
+        await _settingsTask;
         // Fire-and-forget: ver el comentario en CatalogoPublico.RefreshCatalogAsync — esperar acá
         // a que bajen todas las imágenes hacía sentir muy lenta la carga del carrito.
         _ = PrecalentarImagenesAsync();

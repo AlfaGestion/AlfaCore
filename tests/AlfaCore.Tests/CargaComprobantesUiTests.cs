@@ -113,8 +113,9 @@ public sealed class CargaComprobantesUiTests
             directHtml = root.ToHtmlString();
             await InvokeAsync(page, "GrabarAsync");
             Assert.Equal(1, fake.DirectasGrabadas); Assert.Contains("Comprobante grabado", root.ToHtmlString());
-            Assert.True(header.Current.Actions.SingleOrDefault(x => x.Key == "grabar")?.Disabled ?? true); // tras emitir, "Emitir" ya no se ofrece
-            await header.Current.Actions.Single(x => x.Key == "nueva").OnClick!();
+            // Como Alfa: al grabar la pantalla queda vacía para el comprobante siguiente y el PDF del último sigue en la barra.
+            Assert.Null(header.Current.Actions.SingleOrDefault(x => x.Key == "nueva"));
+            Assert.NotNull(header.Current.Actions.SingleOrDefault(x => x.Key == "pdf"));
             Invoke(page, "TipoChanged", "FP");
             Assert.Equal("Grabar proforma", header.Current.Actions.Single(x => x.Key == "grabar").Label);
         });

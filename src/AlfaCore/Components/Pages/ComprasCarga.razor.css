@@ -106,3 +106,14 @@
 .compra-proveedor-card strong{color:var(--alfa-text-primary)}
 @media(max-width:1000px){.compra-head__main{grid-template-columns:1fr 1fr}}
 @media(max-width:650px){.compra-head__main{grid-template-columns:1fr}}
+
+.compra-tipo-ayuda{margin:0;color:var(--alfa-text-secondary);font-size:12px}
+.compra-tipo-ayuda strong{color:var(--alfa-text-primary);font-weight:600}
+.compra-nrocpte>label{font-size:12px;font-weight:400;color:var(--alfa-text-secondary)}
+.compra-nrocpte>small{color:var(--alfa-text-secondary);font-size:11px}
+.compra-panel.compra-carga-campos{grid-template-columns:repeat(4,minmax(0,1fr))}
+.compra-carga-scroll th{padding:6px 8px;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--alfa-text-secondary);white-space:nowrap;text-align:left}
+.compra-carga-scroll td{padding:6px 8px;vertical-align:middle}
+.compra-carga-scroll th.numero,.compra-carga-scroll td.numero{text-align:right}
+@media(max-width:1200px){.compra-panel.compra-carga-campos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.compra-panel.compra-carga-campos{grid-template-columns:minmax(0,1fr)}}

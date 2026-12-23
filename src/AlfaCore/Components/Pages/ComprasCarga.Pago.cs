@@ -12,7 +12,7 @@ public partial class ComprasCarga
     private OrdenPagoSolicitud? _pagoSolicitud;
     private OrdenPagoResultado? _pagoResultado;
     private decimal _pagoTotal,_pagoRetencion;
-    private string _pagoEtiqueta="";
+    private string _pagoEtiqueta="",_pagoComprobante="",_avisoPago="";
     private IReadOnlyList<CargaComprobantesOpcionFiltro> _pagoMedios=[];
 
     private bool OfrecePagoContado=>_registrada is not null&&!EsComercial&&_borrador.Tipo is "FCC" or "NDC"&&_proveedor is {DiasPago:<=0};
@@ -24,14 +24,14 @@ public partial class ComprasCarga
     /// <summary>Busca la factura recién registrada entre los pendientes del proveedor, calcula la retención y deja listo el diálogo de pago.</summary>
     private async Task PrepararPagoAsync(CancellationToken ct)
     {
-        _pagoSolicitud=null;_pagoResultado=null;_pagoError=null;
+        _pagoSolicitud=null;_pagoResultado=null;_pagoError=null;_avisoPago="";
         var prep=await Pagos.PrepararAsync(_borrador.Proveedor,false,ct);
         var doc=prep.Comprobantes.FirstOrDefault(c=>c.Seleccionable&&MismoNumero(c.Sucursal,_borrador.Sucursal)&&MismoNumero(c.Numero,_borrador.Numero)&&MismoNumero(c.Letra,_borrador.Letra));
         var medios=prep.Medios.Where(m=>m.Tipo is "EF" or "DB").Select(m=>new CargaComprobantesOpcionFiltro{Codigo=m.Cuenta,Descripcion=m.Descripcion}).ToList();
         if(doc is null||medios.Count==0)
         {
-            _feedback=AppUiMessage.Info("Compra registrada",doc is null?"No pude encontrar la factura entre los pendientes de pago; pagala desde Orden de pago."
-                :"No hay medios de pago (efectivo o banco) configurados; pagala desde Orden de pago.");
+            _avisoPago=doc is null?"No pude encontrar la factura entre los pendientes de pago; pagala desde Orden de pago."
+                :"No hay medios de pago (efectivo o banco) configurados; pagala desde Orden de pago.";
             return;
         }
         var solicitud=new OrdenPagoSolicitud{Operacion=Guid.NewGuid(),Proveedor=_borrador.Proveedor,Fecha=DateTime.Today,
@@ -39,6 +39,7 @@ public partial class ComprasCarga
         var retencion=await Pagos.CalcularRetencionAsync(solicitud,ct);
         solicitud.Retencion=retencion.Aplica?retencion.Importe:0m;
         _pagoSolicitud=solicitud;_pagoRetencion=solicitud.Retencion;_pagoTotal=doc.Saldo-solicitud.Retencion;_pagoMedios=medios;
+        _pagoComprobante=$"{_borrador.Tipo} {doc.Comprobante}";
         _pagoEtiqueta=$"{_borrador.Tipo} {doc.Comprobante} · {_proveedor?.Nombre}"+(_pagoRetencion>0?$" · retención de Ganancias {Dinero(_pagoRetencion)}":"");
         _pagoAbierto=true;
     }

@@ -100,7 +100,7 @@
                     <div class="compra-panel" role="tabpanel" hidden="@(!(_cabAbierta&&_cabTab=="obs"))">
                         <AlfaInput Label="Observaciones" Value="@_borrador.Observaciones" ValueChanged="v=>Cambiar(()=>_borrador.Observaciones=v??string.Empty)" MaxLength="1000" Disabled="EdicionBloqueada" />
                     </div>
-                    <AlfaFeedbackPanel Message="@AppUiMessage.Info(TipoActual?.Descripcion??"Elegí un comprobante",TipoActual?.Alcance??"No hay un tipo/talonario seleccionado para esta unidad.")" Dismissible="false" />
+                    <p class="compra-tipo-ayuda"><strong>@(TipoActual?.Descripcion??"Elegí un comprobante")</strong> · @(TipoActual?.Alcance??"No hay un tipo/talonario seleccionado para esta unidad.")</p>
                     @if(TipoActual?.VistaPreviaDisponible==true&&!PuedeVista){<p role="status">La letra seleccionada está configurada, pero esta etapa solo calcula A/C para servicios y gastos.</p>}
                     @if(_proveedor is {} proveedor&&_borrador.Tipo=="FCC"&&!proveedor.SinOc&&_borrador.CompraOrigenId is null){<p>Este proveedor requiere orden de compra. Cargá la factura desde Ver comprobantes → Facturar sobre su OC o remito pendiente.</p>}
                     @if(_origen is not null)
@@ -153,7 +153,6 @@
                 </section>
                 }
                 <section class="panel-card compra-bloque" aria-label="Detalle del comprobante">
-                    <h2 class="compra-bloque-titulo"><span>2</span> Detalle</h2>
                     <div class="compra-articulos">
                     <div class="compra-grilla-titulo"><h3>Artículos</h3><AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi-search" Disabled="NuevaLineaBloqueada" OnClick="AbrirArticulos">Consultar artículos · F4</AlfaButton></div>
                     @if(_borrador.CompraOrigenId is not null){<p>Se cargaron las cantidades pendientes del origen. Podés reducirlas o quitar artículos para facturar una parte. El saldo queda pendiente para otra factura.</p>
@@ -205,7 +204,6 @@
                     }
                 </section>
                 <section class="panel-card compra-bloque compra-pie" aria-label="Totales del comprobante" aria-live="polite">
-                    <h2 class="compra-bloque-titulo"><span>3</span> Totales</h2>
                     <div class="compra-pie-grilla">
                         <div class="compra-pie-ajustes">
                             @if(!EsComercial)
