@@ -74,7 +74,7 @@ public static class ConfiguracionCatalogo
         new("articulos", "Artículos", "Parámetros de artículos y stock.", AreaComercial,
             "/articulos/configuracion", "bi-box-seam", ["articulos", "stock"], "productos stock codigos perecederos vencimiento", Principal: true),
         new("formatos-produccion", "Editar formatos de comandas", "Diseño de la comanda por sector, el pedido interno y la reunión de bultos.", AreaComercial,
-            "/documentos/disenador?tipo=COMANDA_SECTOR", "bi-printer", ["stock"], "produccion comanda pedido interno reunion bultos impresion"),
+            "/documentos/disenador?tipo=COMANDA_SECTOR", "bi-printer", ["ventas"], "produccion comanda pedido interno reunion bultos impresion"),
         new("cotizaciones", "Cotizaciones", "Formato, textos y condiciones de las cotizaciones.", AreaComercial,
             "/cotizaciones/configuracion", "bi-file-earmark-ruled", ["cotizaciones", "crm"], "presupuesto cotizacion", Principal: true),
         new("catalogo", "Catálogo", "Catálogos públicos, links y visibilidad de precios.", AreaComercial,
