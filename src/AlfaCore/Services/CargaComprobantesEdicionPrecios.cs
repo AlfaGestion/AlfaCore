@@ -11,15 +11,17 @@ public sealed class CargaComprobantesEdicionPrecios
     public async Task<CargaComprobantesPoliticaPrecio> LeerAsync(SqlConnection cn, string usuario, string cliente,
         string tc, CancellationToken ct, SqlTransaction? tx = null, int? origenId = null)
     {
-        var datos = await cn.QuerySingleAsync<Datos>(new CommandDefinition("""
+        var datos = await cn.QuerySingleOrDefaultAsync<Datos>(new CommandDefinition("""
             SELECT CONVERT(bit,ISNULL(u.V_ModificaPrecio,1)) Precio,CONVERT(bit,ISNULL(u.V_Descuentos,1)) Descuento,
                 ISNULL(cond.DtoMaximo,0) Condicion,ISNULL(v.Dto_maximo,0) Vendedor
-            FROM dbo.TA_USUARIOS u CROSS JOIN dbo.VT_CLIENTES cl
+            FROM dbo.VT_CLIENTES cl LEFT JOIN dbo.TA_USUARIOS u ON UPPER(LTRIM(RTRIM(u.NOMBRE)))=UPPER(@Usuario)
             LEFT JOIN dbo.V_MV_CPTE o ON o.ID=@OrigenId AND LTRIM(RTRIM(o.CUENTA))=LTRIM(RTRIM(cl.CODIGO))
-            JOIN dbo.V_TA_Cpra_Vta cond ON LTRIM(RTRIM(cond.IDCOND_CPRA_VTA))=LTRIM(RTRIM(CASE WHEN @OrigenId IS NULL THEN cl.IDCOND_CPRA_VTA ELSE o.IDCOND_CPRA_VTA END))
+            LEFT JOIN dbo.V_TA_Cpra_Vta cond ON LTRIM(RTRIM(cond.IDCOND_CPRA_VTA))=LTRIM(RTRIM(CASE WHEN @OrigenId IS NULL THEN cl.IDCOND_CPRA_VTA ELSE o.IDCOND_CPRA_VTA END))
             LEFT JOIN dbo.V_TA_VENDEDORES v ON LTRIM(RTRIM(v.IdVendedor))=LTRIM(RTRIM(CASE WHEN @OrigenId IS NULL THEN cl.IdVendedor ELSE o.IdVendedor END))
-            WHERE UPPER(LTRIM(RTRIM(u.NOMBRE)))=UPPER(@Usuario) AND LTRIM(RTRIM(cl.CODIGO))=@Cliente;
+            WHERE LTRIM(RTRIM(cl.CODIGO))=@Cliente;
             """, new { Usuario = usuario, Cliente = cliente.Trim(), OrigenId = origenId }, tx, cancellationToken: ct));
+        // Sin fila de usuario o de condición de venta rige el valor por defecto (permitido / sin tope propio), como ya hacían los ISNULL.
+        if (datos is null) throw new CargaComprobantesReglaException("No se encontró el cliente para validar precios y descuentos.");
         var cfg = (await cn.QueryAsync<Config>(new CommandDefinition("""
             SELECT UPPER(LTRIM(RTRIM(CLAVE))) Clave,
                 COALESCE(NULLIF(LTRIM(RTRIM(VALOR)),''),CONVERT(nvarchar(max),ValorAux),'') Valor

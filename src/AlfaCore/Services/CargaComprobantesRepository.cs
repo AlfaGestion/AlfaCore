@@ -61,6 +61,11 @@ public sealed class CargaComprobantesRepository
             int.TryParse(valores.GetValueOrDefault("CANTIDADDECIMALES"), out decimales);
         contexto.Decimales = decimales > 0 ? Math.Clamp(decimales, 1, 4) : 2;
         contexto.Pantalla = await CargaComprobantesPantallaConfig.LeerAsync(cn, transaction, ct);
+        // Permiso del usuario para proformas (Autorización de tareas → «Ver proforma»); algunas bases viejas no tienen la columna.
+        if (await cn.ExecuteScalarAsync<int?>(new CommandDefinition("SELECT COL_LENGTH(N'dbo.TA_USUARIOS',N'VerProforma');", transaction: transaction, cancellationToken: ct)) is not null)
+            contexto.VerProformaUsuario = await cn.ExecuteScalarAsync<bool?>(new CommandDefinition(
+                "SELECT TOP (1) CONVERT(bit,ISNULL(VerProforma,1)) FROM dbo.TA_USUARIOS WHERE UPPER(LTRIM(RTRIM(NOMBRE)))=UPPER(@Usuario);",
+                new { Usuario = contexto.Usuario }, transaction, cancellationToken: ct)) ?? true;
         if (!contexto.AdminCentral && contexto.UnidadNegocio.Length == 0)
             throw new CargaComprobantesReglaException("El usuario debe tener una unidad de negocio para consultar documentos.");
         contexto.Talonarios = (await cn.QueryAsync<CargaComprobantesTalonario>(new CommandDefinition("""

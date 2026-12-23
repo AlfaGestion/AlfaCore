@@ -5,8 +5,8 @@ namespace AlfaCore.Services;
 
 /// <summary>
 /// Reglas de ambiente para emitir comprobantes desde AlfaCore:
-/// - Base de prueba (el nombre de la base o de la conexión contiene PRUEBA o DEMO): siempre homologación,
-///   producción bloqueada.
+/// - Base de prueba (el nombre de la base o de la conexión contiene PRUEBA o DEMO, o la base está en un servidor
+///   listado en Arca:ServidoresDePrueba de appsettings): siempre homologación, producción bloqueada.
 /// - Base real: solo emite si se habilitó «Emitir comprobantes reales desde AlfaCore»
 ///   (TA_CONFIGURACION ALFACORE_EMISION_REAL=SI) y ARCA está en producción. Nunca se graban comprobantes
 ///   de homologación en una base real.
@@ -17,6 +17,28 @@ public static class ArcaModoEmision
     public const string Homologacion = "HOMOLOGACION";
     public const string Produccion = "PRODUCCION";
     public const string Deshabilitada = "DESHABILITADA";
+
+    /// <summary>Servidores SQL donde todas las bases son de prueba (appsettings Arca:ServidoresDePrueba; IP o nombre).</summary>
+    public static IReadOnlyCollection<string> ServidoresDePrueba { get; set; } = [];
+
+    /// <summary>Normaliza «tcp:host\instancia,puerto» a «host» para comparar servidores.</summary>
+    public static string NormalizarServidor(string? servidor)
+    {
+        var s = (servidor ?? "").Trim();
+        if (s.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) s = s[4..];
+        var corte = s.IndexOfAny([',', '\\']);
+        return (corte >= 0 ? s[..corte] : s).Trim();
+    }
+
+    public static bool EsServidorDePrueba(string? servidor)
+    {
+        var host = NormalizarServidor(servidor);
+        return host.Length > 0 && ServidoresDePrueba.Any(x => string.Equals(NormalizarServidor(x), host, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Base de prueba por servidor configurado, o por nombre de la base/sesión.</summary>
+    public static bool EsBasePrueba(SqlConnection cn, string? nombreSesion = null)
+        => EsServidorDePrueba(cn.DataSource) || EsBasePrueba(cn.Database, nombreSesion);
 
     public static bool EsBasePrueba(params string?[] nombres)
         => nombres.Any(n => !string.IsNullOrWhiteSpace(n) &&
@@ -32,7 +54,7 @@ public static class ArcaModoEmision
     /// <summary>Modo efectivo de la base: HOMOLOGACION, PRODUCCION o DESHABILITADA (con el motivo).</summary>
     public static async Task<(string Modo, string Motivo)> LeerAsync(SqlConnection cn, string? nombreSesion, CancellationToken ct, System.Data.IDbTransaction? tx = null)
     {
-        if (EsBasePrueba(cn.Database, nombreSesion))
+        if (EsBasePrueba(cn, nombreSesion))
             return (Homologacion, "Base de prueba: se factura siempre en homologación, sin validez fiscal.");
         var valores = (await cn.QueryAsync<(string Clave, string Valor)>(new CommandDefinition("""
             SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(VALOR,'')))

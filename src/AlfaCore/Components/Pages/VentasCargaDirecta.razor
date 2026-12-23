@@ -441,6 +441,10 @@
     private const string ClienteBloqueado = CargaComprobantesService.ClienteBloqueadoMarca;
 
     private bool _pedidoEdicionBloqueada;
+    // «Emitir comprobantes reales» (ALFACORE_EMISION_REAL) existe para pedir CAE a ARCA: solo frena a los electrónicos.
+    // Proformas, presupuestos, pedidos y remitos no van a ARCA; las proformas se rigen por la configuración (UsaFacturaProforma),
+    // el permiso del usuario y la tabla de comprobantes.
+    private bool PuedeGrabarTipo => !CargaComprobantesTipos.EsElectronico(_draft.Tc) || _contexto?.PuedeEmitir == true;
     private bool Bloqueado => _busy || _intento || _pedidoEdicionBloqueada;
     private bool NuevaLineaBloqueada => Bloqueado || _cliente is null || _contexto is null;
     private bool Terminal => _resultado?.Estado is "GRABADA" or "RECHAZADA";
@@ -451,7 +455,7 @@
     // FC/NC/ND siempre; el resto solo si la base tiene su talonario en la tabla de comprobantes (como V_mv_vta).
     private IReadOnlyList<AlfaSelectOption> TiposComprobante => CargaComprobantesTipos.Todos
         .Where(x => CargaComprobantesTipos.EsElectronico(x.Tc) || x.Tc == _draft.Tc ||
-            ((_contexto?.TalonariosDirecta ?? []).Any(t => t.Tc == x.Tc) && (!CargaComprobantesTipos.EsProforma(x.Tc) || _contexto?.UsaFacturaProforma == true)))
+            ((_contexto?.TalonariosDirecta ?? []).Any(t => t.Tc == x.Tc) && (!CargaComprobantesTipos.EsProforma(x.Tc) || (_contexto?.UsaFacturaProforma == true && _contexto.VerProformaUsuario))))
         .Select(x => new AlfaSelectOption(x.Tc, x.Descripcion)).ToList();
     private static string DescripcionNoElectronico(CargaComprobantesPlanGrabacion plan)
     {
@@ -1128,15 +1132,14 @@
 
     // ---- Ventana de consulta (F4), como Lib_FrmCons3 de Alfa Gestión (2026-12-18) ----
     // F4 en Cliente abre la consulta de clientes; en cualquier otro lugar, la de artículos (en Alfa era F5 según el campo).
-    // F2 graba, como en Alfa: lo mismo que el botón principal (sin validar todavía, Validar; ya validado, Emitir/Grabar),
+    // F2 graba, como en Alfa: lo mismo que el botón principal (valida y graba),
     // con sus mismas confirmaciones. F4 y no F2 porque F2 es Grabar en Alfa (y editar en Windows).
     [JSInvokable]
     public Task GrabarDesdeTeclado() => InvokeAsync(async () =>
     {
         if (_busquedaAbierta || _consultaClientesAbierta) return;
         var acciones = PageHeader.Current?.Actions ?? [];
-        var accion = acciones.FirstOrDefault(a => a.Key == "grabar" && !a.Disabled && a.OnClick is not null)
-                     ?? acciones.FirstOrDefault(a => a.Key == "validar" && !a.Disabled && a.OnClick is not null);
+        var accion = acciones.FirstOrDefault(a => a.Key == "grabar" && !a.Disabled && a.OnClick is not null);
         if (accion?.OnClick is { } click) await click();
         StateHasChanged();
     });
@@ -1217,9 +1220,17 @@
                 PrecioUnitarioConIva = linea.PrecioReferenciaNeto.HasValue ? decimal.Round(linea.PrecioReferenciaNeto.Value * (1 + linea.AlicuotaIva / 100), 4) : linea.Precio,
                 PrecioUnitarioNeto = linea.PrecioReferenciaNeto ?? linea.PrecioSinIva, TasaIva = linea.AlicuotaIva };
         _plan = plan;
-        _feedback = AppUiMessage.Success("Carga validada", "El ensayo comercial se revirtió. Revisá el total y confirmá la emisión.");
+        _feedback = AppUiMessage.Success("Carga validada", "El ensayo comercial se revirtió.");
     });
-    private Task AbrirConfirmacion() { _confirmar = true; return InvokeAsync(StateHasChanged); }
+    // Grabar valida y graba en un solo paso, como en Alfa Gestión. Si la validación falla se muestra el motivo y no se graba.
+    // Un comprobante electrónico pide antes una confirmación (pide CAE a ARCA y no se puede deshacer).
+    private async Task ValidarYGrabarAsync()
+    {
+        await ValidarAsync();
+        if (_disposed || _plan is not { } plan) return;
+        if (plan.EsElectronico) { _confirmar = true; await InvokeAsync(StateHasChanged); }
+        else await GrabarAsync();
+    }
     private Task GrabarAsync()
     {
         _confirmar = false;
@@ -1441,9 +1452,8 @@
         }
         if (!PortalMode)
             acciones.Add(new() { Key = "nuevo-cliente", Label = "Nuevo cliente / CUIT", Icon = "bi-person-plus", Disabled = Bloqueado, OnClick = () => AbrirClientes(true) });
-        acciones.Add(new() { Key = "validar", Label = "Validar", Icon = "bi-check2-square", Disabled = Bloqueado, OnClick = ValidarAsync });
         acciones.Add(new() { Key = "grabar", Label = CargaComprobantesTipos.EsElectronico(_draft.Tc) ? "Emitir" : CargaComprobantesTipos.EsProforma(_draft.Tc) ? "Grabar proforma" : "Grabar", Icon = "bi-save", Style = PageHeaderActionStyle.Primary,
-            Disabled = Bloqueado || _plan is null || _contexto?.PuedeEmitir != true, OnClick = AbrirConfirmacion });
+            Disabled = Bloqueado || !PuedeGrabarTipo, OnClick = ValidarYGrabarAsync });
         if (!PortalMode)
             acciones.Add(new() { Key = "clientes", Label = "Buscar cliente", Icon = "bi-search", Priority = PageHeaderActionPriority.Overflow, Disabled = Bloqueado, OnClick = () => AbrirClientes(false) });
         acciones.Add(new() { Key = "buscar-articulo", Label = "Consultar artículos (F4)", Icon = "bi-box-seam", Priority = PageHeaderActionPriority.Overflow, Disabled = NuevaLineaBloqueada, OnClick = AbrirBusquedaAsync });

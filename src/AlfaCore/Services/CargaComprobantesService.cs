@@ -23,7 +23,7 @@ public sealed partial class CargaComprobantesService(
         {
             if (!ctx.AdminCentral && unidad.Trim() != ctx.UnidadNegocio)
                 throw new CargaComprobantesReglaException("La unidad de negocio no pertenece al usuario actual.");
-            var esPrueba = ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService));
+            var esPrueba = ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService));
             // Las de AlfaCore y, en una base real, también las de Alfa Gestión con CAE (últimos 18 meses).
             return (await cn.QueryAsync<CargaComprobantesOpcionFiltro>(new CommandDefinition($"""
                 SELECT TOP(30) CONVERT(nvarchar(15),f.Id) Codigo,
@@ -126,14 +126,24 @@ public sealed partial class CargaComprobantesService(
             var precios = new ArticuloPrecioResolverService();
             var (pricing, config) = await new CargaComprobantesSeleccionPrecios().ResolverConConfigAsync(cn, ctx.Usuario, directa, token);
             var resultados = await precios.SearchArticulosAsync(cn, pricing, texto, config.Retail ? 60 : 30, token, soloCarritoWeb);
-            if (!pricing.UsaListas || resultados.Count == 0) return resultados;
-            // Precio de lista como la grabación: oferta vigente a la fecha del comprobante e internos separados del final.
-            // En Retail se ocultan los artículos sin precio de venta en la lista (el maestro solo tiene costos).
-            var filas = await CargaComprobantesPreciosLista.LeerAsync(cn, pricing.IdLista, resultados.Select(x => x.IdArticulo), token);
+            if (resultados.Count == 0) return resultados;
             var datos = (await cn.QueryAsync<(string Articulo, decimal Internos, bool Exento)>(new CommandDefinition(
                 "SELECT LTRIM(RTRIM(IDARTICULO)),ISNULL(IMPUESTOS,0),CONVERT(bit,ISNULL(EXENTO,0)) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids;",
                 new { Ids = resultados.Select(x => x.IdArticulo).ToArray() }, cancellationToken: token)))
                 .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+            // Alícuota efectiva como la grabación: exento = 0; sin alícuota propia en el maestro rige la general (PIVA).
+            // Así el neto, el IVA y el total del renglón coinciden antes y después de validar.
+            foreach (var r in resultados)
+            {
+                var tasaEfectiva = datos.GetValueOrDefault(r.IdArticulo).Exento ? 0 : r.TasaIva == 0 ? ctx.AlicuotaGeneral : r.TasaIva;
+                if (tasaEfectiva == r.TasaIva) continue;
+                var (neto, conIva) = ArticuloPrecioResolverService.SplitPrice(pricing.PreciosConIva ? r.PrecioUnitarioConIva : r.PrecioUnitarioNeto, tasaEfectiva, pricing.PreciosConIva);
+                r.TasaIva = tasaEfectiva; r.PrecioUnitarioNeto = neto; r.PrecioUnitarioConIva = conIva;
+            }
+            if (!pricing.UsaListas) return resultados;
+            // Precio de lista como la grabación: oferta vigente a la fecha del comprobante e internos separados del final.
+            // En Retail se ocultan los artículos sin precio de venta en la lista (el maestro solo tiene costos).
+            var filas = await CargaComprobantesPreciosLista.LeerAsync(cn, pricing.IdLista, resultados.Select(x => x.IdArticulo), token);
             var fecha = (directa.Fecha ?? DateTime.Today).Date;
             var clase = Math.Clamp(pricing.ClasePrecio, 1, 8);
             var lista = new List<CrmCotizacionArticuloDto>();
@@ -208,7 +218,7 @@ public sealed partial class CargaComprobantesService(
             if (resultado?.Estado != "GRABADA" || string.IsNullOrWhiteSpace(resultado.Comprobante))
                 throw new CargaComprobantesReglaException("La factura todavía no tiene grabación comercial completa.");
             var documento = await documents.RenderAsync(resultado.Tc, resultado.Comprobante, resultado.UnidadNegocio, token);
-            if (!ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService)))
+            if (!ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService)))
                 return await pdf.GenerateAsync(documento.Html, documento.Footer, token);
             var html = documento.Html.Replace("</head>", "<style>.ventas-homologacion{position:fixed;top:2px;left:0;right:0;text-align:center;font-size:10px;font-weight:bold;color:#a00;z-index:9999}</style></head>", StringComparison.OrdinalIgnoreCase)
                 .Replace("</body>", "<div class='ventas-homologacion'>HOMOLOGACIÓN · COMPROBANTE DE PRUEBA · SIN VALIDEZ FISCAL</div></body>", StringComparison.OrdinalIgnoreCase);
@@ -333,7 +343,7 @@ public sealed partial class CargaComprobantesService(
                 resultado.Estado switch
                 {
                     "GRABADA" when resultado.Tc == "FP" => "Proforma grabada (sin CAE, no va a ARCA); se actualizó la última factura y las cuotas. Más adelante se podrá convertir en factura electrónica.",
-                    "GRABADA" => comoProforma ? "El cliente ya tenía una factura emitida hoy: no se generó la proforma." : (resultado.Cae is { Length: > 0 } && !ArcaModoEmision.EsBasePrueba(cn.Database, ArcaModoEmision.NombreSesion(sessionService))
+                    "GRABADA" => comoProforma ? "El cliente ya tenía una factura emitida hoy: no se generó la proforma." : (resultado.Cae is { Length: > 0 } && !ArcaModoEmision.EsBasePrueba(cn, ArcaModoEmision.NombreSesion(sessionService))
                         ? "Factura emitida con CAE; se actualizó la última factura y las cuotas."
                         : "Factura grabada en homologación; se actualizó la última factura y las cuotas."),
                     "RECHAZADA" => resultado.Mensaje is { Length: > 0 } m ? m : $"ARCA rechazó el comprobante. {CargaComprobantesRechazos.NadaGrabado}",
