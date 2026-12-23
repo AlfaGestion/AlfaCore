@@ -3,7 +3,7 @@
 <AlfaDialog Open="@Visible" Title="@($"Detalle del comprobante {Tc} {IdComprobante}".Trim())" Size="AlfaDialogSize.Xl" OnClose="CerrarAsync">
     @if (Visible)
     {
-        <ComprobanteViewer @key="(Tc, IdComprobante, IdComplemento)" Tc="@Tc" IdComprobante="@IdComprobante" IdComplemento="@IdComplemento" ModoDetalleCompleto="true" />
+        <ComprobanteViewer @key="(Tc, IdComprobante, IdComplemento)" Tc="@Tc" IdComprobante="@IdComprobante" IdComplemento="@IdComplemento" ModoDetalleCompleto="true" Acciones="@Acciones" />
     }
 </AlfaDialog>
 
@@ -14,6 +14,7 @@
     [Parameter] public int IdComplemento { get; set; }
     [Parameter] public string? Cliente { get; set; }
     [Parameter] public EventCallback Cerrado { get; set; }
+    [Parameter] public RenderFragment? Acciones { get; set; }
 
     private async Task CerrarAsync()
     {

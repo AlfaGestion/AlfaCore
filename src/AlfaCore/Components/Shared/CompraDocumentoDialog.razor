@@ -11,7 +11,7 @@
         <AlfaFeedbackPanel Message="@(_busy?AppUiMessage.InProgress("Consultando compra…","Recuperando comprobante y asiento completo."):_feedback)" Dismissible="false" />
         @if(_consulta is {} consulta)
         {
-            <ComprobanteViewer DatosConsulta="consulta.Comprobante" Tc="@consulta.Comprobante.Cabecera!.Tc" IdComprobante="@consulta.Comprobante.Cabecera.IdComprobante" ModoDetalleCompleto="true" />
+            <ComprobanteViewer DatosConsulta="consulta.Comprobante" Tc="@consulta.Comprobante.Cabecera!.Tc" IdComprobante="@consulta.Comprobante.Cabecera.IdComprobante" ModoDetalleCompleto="true" Acciones="@Acciones" />
         }
     </ChildContent>
     <Footer><AlfaButton Variant="AlfaButtonVariant.Secondary" OnClick="OnClose">Cerrar</AlfaButton></Footer>
@@ -21,6 +21,7 @@
     [Parameter] public long DocumentoId{get;set;}
     [Parameter] public int? BaseEsperada{get;set;}
     [Parameter] public EventCallback OnClose{get;set;}
+    [Parameter] public RenderFragment? Acciones{get;set;}
     private readonly CancellationTokenSource _vida=new();
     private CompraDocumentoConsulta? _consulta;private AppUiMessage? _feedback;private bool _busy,_disposed;
     protected override void OnInitialized(){Sesiones.SessionChanged+=CambioSesion;Usuario.StateChanged+=CambioSesion;}

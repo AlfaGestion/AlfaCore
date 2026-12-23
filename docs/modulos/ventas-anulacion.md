@@ -24,7 +24,8 @@ tareas, debajo de Anulación de comprobantes.
 ## Cómo se usa
 
 1. Elegir el tipo (o todos), el período y buscar por cliente, cuenta o número.
-2. **Anular…** abre la revisión: muestra lo que lo impide, los comprobantes aplicados (hay que tildar «Anular
+2. **Ver** abre el detalle del comprobante. En la lista solo está «Ver»: el botón **Anular…** está dentro del
+   detalle, al lado de «Ver PDF», para anular siempre mirando el comprobante. Abre la revisión: muestra lo que lo impide, los comprobantes aplicados (hay que tildar «Anular
    igual», como el «¿Está seguro?» del legacy) y qué va a pasar.
 3. **Anular comprobante** hace todo en una sola transacción. Si alguien cambió el comprobante desde la revisión,
    pide volver a abrirla.

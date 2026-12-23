@@ -28,7 +28,7 @@ comprobantes (Compras).
 
 1. Elegir el tipo (o todos), el período y buscar por proveedor, cuenta o número.
 2. **Ver** abre el detalle (el de Ver comprobantes de Compras; los pagos, el visor de comprobantes).
-3. **Anular…** abre la revisión: lo que lo impide, los comprobantes aplicados o el comprobante asociado al pago (hay
+3. **Anular…** está dentro del detalle, al lado de los demás botones (en la lista solo está «Ver»). Abre la revisión: lo que lo impide, los comprobantes aplicados o el comprobante asociado al pago (hay
    que tildar «Anular igual», como el «¿Está seguro?» del legacy) y qué va a pasar.
 4. **Anular comprobante** hace todo en una sola transacción. Si alguien cambió el comprobante desde la revisión,
    pide volver a abrirla.

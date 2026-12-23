@@ -77,8 +77,6 @@
                                     </td>
                                     <td class="an-acciones" @ondblclick:stopPropagation>
                                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eye" OnClick="_ => _viendo = c">Ver</AlfaButton>
-                                        <AlfaButton Variant="AlfaButtonVariant.Danger" Size="AlfaSize.Sm" Icon="bi bi-x-octagon" Disabled="@(_revisando is not null)"
-                                                    Loading="@(_revisando == c.Id)" OnClick="_ => RevisarAsync(c)">Anular…</AlfaButton>
                                     </td>
                                 </tr>
                             }
@@ -94,7 +92,7 @@
                             <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-chevron-right" Disabled="@(_busy || r.PageNumber >= r.TotalPages)" OnClick="_ => PaginarAsync(1)">Siguiente</AlfaButton>
                         </nav>
                     }
-                    <footer class="an-tabla__pie">«Ver» abre el detalle completo (artículos, aplicaciones, asientos e historial). «Anular…» muestra antes qué va a pasar.</footer>
+                    <footer class="an-tabla__pie">«Ver» abre el detalle completo (artículos, aplicaciones, asientos e historial). Desde ahí, «Anular…» muestra antes qué va a pasar.</footer>
                 </section>
             }
         }
@@ -130,7 +128,7 @@
                         <div class="an-revision__aviso">
                             <h4><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> El comprobante tiene comprobantes aplicados</h4>
                             <ul>@foreach (var a in rv.Aplicados) { <li>@a</li> }</ul>
-                            <p>Si lo anulás, esas aplicaciones se borran: los comprobantes de la lista dejan de estar vinculados a este (como en el Alfa Gestión).</p>
+                            <p>Si lo anulás, esas aplicaciones se borran: los comprobantes de la lista dejan de estar vinculados a este.</p>
                             <AlfaCheckbox Value="@_aceptaAplicados" ValueChanged="v => _aceptaAplicados = v == true" Disabled="@_anulando">Anular igual</AlfaCheckbox>
                         </div>
                     }
@@ -154,7 +152,15 @@
 </AlfaDialog>
 
 <ComprobanteViewerModal Visible="@(_viendo is not null)" Tc="@(_viendo?.Tc ?? string.Empty)" IdComprobante="@(_viendo?.IdComprobante ?? string.Empty)"
-                        IdComplemento="@(_viendo?.IdComplemento ?? 0)" Cliente="@_viendo?.Cliente" Cerrado="() => _viendo = null" />
+                        IdComplemento="@(_viendo?.IdComplemento ?? 0)" Cliente="@_viendo?.Cliente" Cerrado="() => _viendo = null">
+    <Acciones>
+        @if (_viendo is { Anulada: false } actual)
+        {
+            <AlfaButton Variant="AlfaButtonVariant.Danger" Icon="bi bi-x-octagon" Disabled="@(_revisando is not null)"
+                        Loading="@(_revisando == actual.Id)" OnClick="_ => AnularDesdeVisorAsync(actual)">Anular…</AlfaButton>
+        }
+    </Acciones>
+</ComprobanteViewerModal>
 
 @code {
     private readonly CancellationTokenSource _lifetime = new();
@@ -262,6 +268,13 @@
         if (_resultado is null) return;
         _filtroAplicado.PageNumber = Math.Clamp(_resultado.PageNumber + delta, 1, _resultado.TotalPages);
         await BuscarAsync(false);
+    }
+
+    // «Anular…» está dentro del detalle: se revisa y se cierra el detalle para que la revisión quede sola.
+    private async Task AnularDesdeVisorAsync(VentasAnulacionFila c)
+    {
+        await RevisarAsync(c);
+        _viendo = null;
     }
 
     private async Task RevisarAsync(VentasAnulacionFila c)

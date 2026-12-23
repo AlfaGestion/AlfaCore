@@ -38,7 +38,7 @@
         @if (_contexto is not null)
         {
             <p class="an-nota">
-                Como en el Alfa Gestión, al anular se borra el comprobante con su asiento, sus aplicaciones, el stock y sus renglones
+                Al anular se borra el comprobante con su asiento, sus aplicaciones, el stock y sus renglones
                 (el número del proveedor queda libre para cargarlo de nuevo). Los pagos no se borran: quedan marcados como anulados.
                 AlfaCore guarda antes una copia de todo lo que se borra.
             </p>
@@ -71,11 +71,6 @@
                                     </td>
                                     <td class="an-acciones" @ondblclick:stopPropagation>
                                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eye" OnClick="_ => _viendo = c">Ver</AlfaButton>
-                                        @if (!c.Anulada)
-                                        {
-                                            <AlfaButton Variant="AlfaButtonVariant.Danger" Size="AlfaSize.Sm" Icon="bi bi-x-octagon" Disabled="@(_revisando is not null)"
-                                                        Loading="@(_revisando == c.Clave)" OnClick="_ => RevisarAsync(c)">Anular…</AlfaButton>
-                                        }
                                     </td>
                                 </tr>
                             }
@@ -91,7 +86,7 @@
                             <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-chevron-right" Disabled="@(_busy || r.PageNumber >= r.TotalPages)" OnClick="_ => PaginarAsync(1)">Siguiente</AlfaButton>
                         </nav>
                     }
-                    <footer class="an-tabla__pie">«Ver» abre el detalle del comprobante. «Anular…» muestra antes qué va a pasar.</footer>
+                    <footer class="an-tabla__pie">«Ver» abre el detalle del comprobante. Desde ahí, «Anular…» muestra antes qué va a pasar.</footer>
                 </section>
             }
         }
@@ -129,7 +124,7 @@
                             {
                                 <h4><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> El comprobante tiene comprobantes aplicados</h4>
                                 <ul>@foreach (var a in rv.Aplicados) { <li>@a</li> }</ul>
-                                <p>Si lo anulás, esos comprobantes quedan sin su aplicación correspondiente (como en el Alfa Gestión).</p>
+                                <p>Si lo anulás, esos comprobantes quedan sin su aplicación correspondiente.</p>
                             }
                             @if (rv.Asociado.Length > 0)
                             {
@@ -161,12 +156,13 @@
 @if (_viendo is { EsPago: true } pago)
 {
     <AlfaDialog Open="true" Title="@($"Detalle del pago {pago.Tc} {pago.Numero}")" Size="AlfaDialogSize.Xl" OnClose="() => _viendo = null">
-        <ComprobanteViewer @key="pago.Clave" Tc="@pago.Tc" IdComprobante="@pago.IdComprobante" IdComplemento="0" Cuenta="@pago.Cuenta" ModoDetalleCompleto="true" />
+        <ComprobanteViewer @key="pago.Clave" Tc="@pago.Tc" IdComprobante="@pago.IdComprobante" IdComplemento="0" Cuenta="@pago.Cuenta" ModoDetalleCompleto="true"
+                           Acciones="@BotonAnular(pago)" />
     </AlfaDialog>
 }
 else if (_viendo is { } compra)
 {
-    <CompraDocumentoDialog @key="compra.Clave" CompraId="compra.Id" OnClose="() => _viendo = null" />
+    <CompraDocumentoDialog @key="compra.Clave" CompraId="compra.Id" OnClose="() => _viendo = null" Acciones="@BotonAnular(compra)" />
 }
 
 @code {
@@ -275,6 +271,19 @@ else if (_viendo is { } compra)
         if (_resultado is null) return;
         _filtroAplicado.PageNumber = Math.Clamp(_resultado.PageNumber + delta, 1, _resultado.TotalPages);
         await BuscarAsync(false);
+    }
+
+    // «Anular…» está dentro del detalle (no en la lista): se revisa y se cierra el detalle para que la revisión quede sola.
+    private RenderFragment? BotonAnular(ComprasAnulacionFila c) => c.Anulada ? null : __builder =>
+    {
+        <AlfaButton Variant="AlfaButtonVariant.Danger" Icon="bi bi-x-octagon" Disabled="@(_revisando is not null)"
+                    Loading="@(_revisando == c.Clave)" OnClick="_ => AnularDesdeVisorAsync(c)">Anular…</AlfaButton>
+    };
+
+    private async Task AnularDesdeVisorAsync(ComprasAnulacionFila c)
+    {
+        await RevisarAsync(c);
+        _viendo = null;
     }
 
     private async Task RevisarAsync(ComprasAnulacionFila c)

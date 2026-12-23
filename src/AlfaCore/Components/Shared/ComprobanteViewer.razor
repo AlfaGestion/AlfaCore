@@ -55,6 +55,12 @@
                     <span>Ver PDF</span>
                 </button>
                 }
+                @* Acciones de la pantalla que abrió el visor (p. ej. «Anular…»). Solo sobre el comprobante abierto,
+                   no sobre uno relacionado al que se navegó dentro del visor. *@
+                @if (Acciones is not null && _history.Count == 0)
+                {
+                    @Acciones
+                }
             }
         </div>
     </section>
@@ -304,6 +310,7 @@
     [Parameter] public ComprobanteViewerDto? DatosConsulta { get; set; }
     [Parameter] public bool AbrirAsientoInicial { get; set; }
     [Parameter] public EventCallback AsientoCerrado { get; set; }
+    [Parameter] public RenderFragment? Acciones { get; set; }
     [SupplyParameterFromQuery(Name = "reimpresion")] public string? Reimpresion { get; set; }
 
     private static readonly (string Key, string Label)[] Tabs =
