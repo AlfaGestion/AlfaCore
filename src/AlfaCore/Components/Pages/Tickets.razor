@@ -347,7 +347,7 @@
                     }
                     else
                     {
-                        <input type="text" value="@_ticketClientSearch" @oninput="OnTicketClientSearchInputAsync" disabled="@_saving" placeholder="Buscar cliente..." />
+                        <input data-f4="clientes" type="text" value="@_ticketClientSearch" @oninput="OnTicketClientSearchInputAsync" disabled="@_saving" placeholder="Buscar cliente..." />
                         @if (_ticketClientSuggestions.Count > 0)
                         {
                             <div class="tickets-lookup__results">

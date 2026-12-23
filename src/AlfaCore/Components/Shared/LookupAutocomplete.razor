@@ -18,6 +18,8 @@
                @onfocus="HandleFocusAsync"
                disabled="@Disabled"
                autocomplete="off"
+               data-f4-propio="@(ConsultaF4 is null ? null : "true")"
+               title="@(ConsultaF4 is null ? null : "F4: consulta")"
                placeholder="@Placeholder" />
         @if (!Disabled && !string.IsNullOrWhiteSpace(Text))
         {
@@ -92,6 +94,12 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public int MinimumCharacters { get; set; } = 1;
     [Parameter] public int DebounceMilliseconds { get; set; } = 220;
+    /// <summary>F4 abre la ventana de consulta configurable de este tipo (VentanaConsultaTipo: clientes, artículos o
+    /// proveedores) y elige el resultado con ese código (como en AlfaLookup).</summary>
+    [Parameter] public string? ConsultaF4 { get; set; }
+    // Opcional: sin el servicio (por ejemplo, al dibujar el componente en una prueba), F4 no hace nada.
+    [Inject] private IServiceProvider Servicios { get; set; } = default!;
+    private AlfaCore.Services.ConsultaRapidaService? ConsultaRapida => (Servicios.GetService(typeof(AlfaCore.Services.ConsultaRapidaService)) as AlfaCore.Services.ConsultaRapidaService);
 
     private bool _isOpen;
     private bool _loading;
@@ -134,6 +142,11 @@
     private async Task HandleKeyDownAsync(KeyboardEventArgs args)
     {
         var key = args.Key ?? string.Empty;
+        if (ConsultaF4 is not null && key == "F4")
+        {
+            await ConsultarF4Async();
+            return;
+        }
         switch (key)
         {
             case "ArrowDown":
@@ -241,6 +254,35 @@
         await TextChanged.InvokeAsync(Text);
         await SelectedChanged.InvokeAsync(option);
         CloseDropdown();
+    }
+
+    // F4: consulta configurable y elección por el código devuelto; si no se reconoce, queda escrito con la lista.
+    private async Task ConsultarF4Async()
+    {
+        if (Disabled || ConsultaF4 is null || ConsultaRapida is not { HayHost: true } consultaRapida) return;
+        CloseDropdown();
+        var fila = await consultaRapida.ElegirAsync(ConsultaF4, Text);
+        if (fila is not null)
+        {
+            var codigo = fila.Clave.Trim();
+            IReadOnlyList<CargaViajeLookupOptionDto> resultados;
+            try { resultados = SearchFunc is null ? [] : await SearchFunc(codigo, CancellationToken.None); }
+            catch { resultados = []; }
+            var elegido = resultados.FirstOrDefault(o => string.Equals((o.Codigo ?? string.Empty).Trim(), codigo, StringComparison.OrdinalIgnoreCase))
+                          ?? (resultados.Count == 1 ? resultados[0] : null);
+            if (elegido is not null)
+                await SelectAsync(elegido);
+            else
+            {
+                Text = codigo;
+                await TextChanged.InvokeAsync(Text);
+                _items = resultados.ToList();
+                _isOpen = _items.Count > 0;
+                _highlightIndex = _items.Count > 0 ? 0 : -1;
+            }
+        }
+        StateHasChanged();
+        await FocusAsync();
     }
 
     private async Task RequestCreateAsync()

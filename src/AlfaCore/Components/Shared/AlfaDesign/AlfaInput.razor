@@ -9,7 +9,8 @@
             }
         </label>
     }
-    <input id="@InputId"
+    <input @attributes="Atributos"
+           id="@InputId"
            class="alfa-input__control"
            type="@Type"
            step="@Step"
@@ -49,6 +50,8 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Id { get; set; }
     [Parameter] public string? Class { get; set; }
+    /// <summary>Atributos extra del campo (por ejemplo data-f4="clientes": F4 abre la consulta).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string InputId => string.IsNullOrWhiteSpace(Id) ? _id : Id;
     private string HelpId => $"{InputId}-help";

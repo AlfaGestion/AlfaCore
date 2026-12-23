@@ -103,7 +103,7 @@
                             {
                                 <div class="crm-quick-card">
                                     <input maxlength="180" placeholder="Nombre de la oportunidad" @bind="_quickForm.Titulo" />
-                                    <input maxlength="20" placeholder="Empresa / código cliente" @bind="_quickForm.ClienteCodigo" />
+                                    <input data-f4="clientes" maxlength="20" placeholder="Empresa / código cliente" @bind="_quickForm.ClienteCodigo" />
                                     <input type="number" placeholder="Contacto" @bind="_quickForm.IdContacto" />
                                     <input maxlength="120" placeholder="Correo electrónico del contacto" @bind="_quickEmail" />
                                     <input maxlength="80" placeholder="Teléfono del contacto" @bind="_quickPhone" />
@@ -498,7 +498,7 @@
                 <div class="field">
                     <label>Cliente (código)</label>
                     <div class="crm-inline-row">
-                        <input maxlength="30" @bind="_cotizClienteCodigo" placeholder="Vacío = consumidor final" />
+                        <input data-f4="clientes" maxlength="30" @bind="_cotizClienteCodigo" placeholder="Vacío = consumidor final" />
                         <button type="button" class="btn btn--ghost btn--sm" @onclick="AplicarClienteCotizAsync" disabled="@_saving">Aplicar</button>
                     </div>
                 </div>
@@ -1045,7 +1045,7 @@
             }
             <div class="crm-prop crm-cliente-field">
                 <label>Cliente</label>
-                <input maxlength="60" @bind="_form.ClienteCodigo" @bind:event="oninput" @bind:after="OnClienteBuscarAfter" disabled="@_saving" placeholder="Código o nombre..." autocomplete="off" />
+                <input data-f4="clientes" maxlength="60" @bind="_form.ClienteCodigo" @bind:event="oninput" @bind:after="OnClienteBuscarAfter" disabled="@_saving" placeholder="Código o nombre..." autocomplete="off" />
                 @if (_clienteDropdownOpen && _clienteResultados.Count > 0)
                 {
                     <div class="crm-cliente-drop">

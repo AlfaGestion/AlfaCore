@@ -40,7 +40,7 @@
                 <AlfaSelect Label="Marca" Value="@_filtro.Marca" Options="@Opciones(_lookups.Marcas)"
                             Placeholder="Todas" ValueChanged="v => _filtro.Marca = v ?? string.Empty" Disabled="@_ocupado" />
                 <div class="etiquetas__proveedor">
-                    <AlfaLookup TItem="ArticuloLookupOptionDto" Label="Proveedor" Placeholder="Todos"
+                    <AlfaLookup TItem="ArticuloLookupOptionDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores" Label="Proveedor" Placeholder="Todos"
                                 SearchFunc="Articulos.SearchProveedoresAsync" ItemKey="p => p.Codigo"
                                 SearchText="@_proveedorTexto" SearchTextChanged="v => _proveedorTexto = v"
                                 SelectedItem="@_proveedor" SelectedItemChanged="SeleccionarProveedor" Disabled="@_ocupado">

@@ -121,7 +121,7 @@
             }
             @if(_accion==nameof(BandejaAccion.Cobranza))
             {
-                <AlfaLookup TItem="ClientSearchResultDto" Label="Cliente" Placeholder="Buscar por nombre, código o CUIT"
+                <AlfaLookup TItem="ClientSearchResultDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="Cliente" Placeholder="Buscar por nombre, código o CUIT"
                     SearchText="@_buscarCliente" SearchTextChanged="v=>_buscarCliente=v"
                     SelectedItem="@_clienteElegido" SelectedItemChanged="ElegirCliente"
                     SearchFunc="Servicio.BuscarClientesAsync" ItemKey="c=>c.ClientCode">

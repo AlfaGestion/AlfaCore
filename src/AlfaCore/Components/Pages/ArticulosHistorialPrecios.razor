@@ -708,7 +708,7 @@
                                 Options="@ctx.Rubros.Select(x => new AlfaSelectOption(x.Codigo, x.Nombre)).ToList()" />
                     <AlfaSelect Label="Marca" Value="@_filtro.MarcaCodigo" ValueChanged="v => Cambiar(() => _filtro.MarcaCodigo = v ?? string.Empty)" Placeholder="Todas"
                                 Options="@ctx.Marcas.Select(x => new AlfaSelectOption(x.Codigo, x.Nombre)).ToList()" />
-                    <AlfaLookup TItem="ArticuloLookupOptionDto" Label="Proveedor" Placeholder="Buscar proveedor..." MinimumCharacters="0" SearchText="@_proveedorTexto"
+                    <AlfaLookup TItem="ArticuloLookupOptionDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores" Label="Proveedor" Placeholder="Buscar proveedor..." MinimumCharacters="0" SearchText="@_proveedorTexto"
                                 SearchTextChanged="v => _proveedorTexto = v" SearchFunc="BuscarProveedoresAsync" ItemKey="p => p.Codigo"
                                 SelectedItem="@_proveedorSeleccionado" SelectedItemChanged="ProveedorElegidoAsync">
                         <ItemTemplate Context="p">@p.Descripcion</ItemTemplate>

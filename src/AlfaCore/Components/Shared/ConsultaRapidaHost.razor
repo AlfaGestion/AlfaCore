@@ -1,0 +1,45 @@
+@using AlfaCore.Models
+@implements IDisposable
+@inject AlfaCore.Services.ConsultaRapidaService Consulta
+@inject IJSRuntime Js
+@* F4 en todo el sistema: la única ventana de consulta de la sesión (ver ConsultaRapidaService). Va una sola vez en
+   el layout. Los campos simples (data-f4) llegan por alfa-teclas.js. *@
+@if (Consulta.Actual is { } pedido)
+{
+    <VentanaConsulta @key="pedido" Open="true" Tipo="@pedido.Tipo" TextoInicial="@pedido.Texto"
+                     MostrarStock="@(pedido.Tipo == VentanaConsultaTipo.Articulos)"
+                     OnElegir="fila => Consulta.Terminar(fila)" OnCerrar="() => Consulta.Terminar(null)" />
+}
+@code {
+    private DotNetObjectReference<ConsultaRapidaHost>? _ref;
+
+    protected override void OnInitialized() => Consulta.Changed += Refrescar;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        try { await Js.InvokeVoidAsync("alfaTeclas.registrarConsulta", _ref); } catch (JSDisconnectedException) { }
+    }
+
+    /// <summary>F4 en un campo marcado con data-f4: devuelve el código elegido (o null) para escribirlo en el campo.</summary>
+    [JSInvokable]
+    public async Task<string?> ConsultarCampoAsync(string tipo, string? texto)
+    {
+        // Las llamadas desde JS ya llegan en el hilo del circuito.
+        var fila = await Consulta.ElegirAsync(tipo, texto);
+        return fila?.Clave.Trim();
+    }
+
+    /// <summary>F4 fuera de un campo de búsqueda: la pantalla de maestro registrada abre lo elegido.</summary>
+    [JSInvokable]
+    public Task<bool> ConsultarPantallaAsync() => Consulta.ConsultarPantallaAsync();
+
+    private void Refrescar() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Consulta.Changed -= Refrescar;
+        _ref?.Dispose();
+    }
+}

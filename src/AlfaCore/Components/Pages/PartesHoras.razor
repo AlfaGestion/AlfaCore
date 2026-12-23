@@ -446,7 +446,7 @@
                 </div>
                 <div class="field">
                     <label>Cliente</label>
-                    <input type="text" @bind="_form.ClienteCodigo" @bind:event="oninput" placeholder="Código cliente" />
+                    <input data-f4="clientes" type="text" @bind="_form.ClienteCodigo" @bind:event="oninput" placeholder="Código cliente" />
                 </div>
                 <div class="field">
                     <label>Ticket</label>
@@ -710,7 +710,7 @@
         <div class="filters-grid filters-grid--wide">
             <div class="field">
                 <label>Cliente</label>
-                <input type="text" @bind="_config.ClienteCodigo" @bind:event="oninput" />
+                <input data-f4="clientes" type="text" @bind="_config.ClienteCodigo" @bind:event="oninput" />
             </div>
             <div class="field">
                 <label>Horas incluidas</label>
@@ -1036,7 +1036,7 @@
                     <h4><i class="bi bi-funnel-fill"></i> Filtros</h4>
                     <div class="smart-search__inline">
                         <label>Cliente</label>
-                        <input type="text" @bind="_filters.ClienteCodigo" @bind:event="oninput" placeholder="Código cliente" />
+                        <input data-f4="clientes" type="text" @bind="_filters.ClienteCodigo" @bind:event="oninput" placeholder="Código cliente" />
                     </div>
                     <div class="smart-search__inline">
                         <label>Técnico</label>

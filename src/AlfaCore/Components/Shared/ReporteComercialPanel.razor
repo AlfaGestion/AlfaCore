@@ -464,7 +464,7 @@
                     <span class="smart-search__more-filters" title="@string.Join(", ", chips.Skip(2).Select(c => c.Label))">+@(chips.Count - 2)</span>
                 }
             </div>
-            <input @onfocus="() => { if (!_panelAbierto) TogglePanel(); }" type="search" placeholder="@($"Buscar por {Tercero.ToLowerInvariant()} o cuenta...")" value="@_filtros.Proveedor" @oninput="OnProveedorInput" @onkeydown="HandleSearchKeyDownAsync" />
+            <input data-f4="@(Ventas ? "clientes" : "proveedores")" @onfocus="() => { if (!_panelAbierto) TogglePanel(); }" type="search" placeholder="@($"Buscar por {Tercero.ToLowerInvariant()} o cuenta...")" value="@_filtros.Proveedor" @oninput="OnProveedorInput" @onkeydown="HandleSearchKeyDownAsync" />
             <button type="button" class="smart-search__toggle" @onclick="TogglePanel" aria-label="Mostrar filtros" aria-expanded="@_panelAbierto">
                 <i class="bi @(_panelAbierto ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i>
             </button>
@@ -524,7 +524,7 @@
                         <i class="bi bi-info-circle smart-search__info" tabindex="0" role="img" aria-label="Ayuda de Cartera"
                            title="@(Ventas ? "Provincia, vendedor y zona salen de los datos actuales de la ficha del cliente, no del comprobante. El cliente elegido se filtra por su código exacto." : "La provincia sale de los datos actuales de la ficha del proveedor, no del comprobante. El proveedor elegido se filtra por su código exacto.")"></i></h4>
                     <div @onkeydown:stopPropagation>
-                        <AlfaLookup TItem="ReporteFiltroOpcion" Label="@Tercero" Placeholder="Código o nombre"
+                        <AlfaLookup TItem="ReporteFiltroOpcion" Label="@Tercero" ConsultaF4="@(Ventas ? AlfaCore.Models.VentanaConsultaTipo.Clientes : AlfaCore.Models.VentanaConsultaTipo.Proveedores)" Placeholder="Código o nombre"
                                 SearchText="@_clienteBusqueda" SearchTextChanged="CambiarBusquedaCliente"
                                 SelectedItem="@_clienteSeleccionado" SelectedItemChanged="SeleccionarCliente"
                                 SearchFunc="BuscarClientesAsync" ItemKey="c => c.Codigo" Disabled="_isLoading">

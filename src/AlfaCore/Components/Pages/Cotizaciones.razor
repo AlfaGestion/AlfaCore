@@ -396,7 +396,7 @@
                                     </div>
                                     @if (_addPanelMode == "articulo")
                                     {
-                                        <AlfaLookup TItem="CrmCotizacionArticuloDto" Placeholder="Buscar artículo por descripción o código..."
+                                        <AlfaLookup TItem="CrmCotizacionArticuloDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Articulos" Placeholder="Buscar artículo por descripción o código..."
                                                     SearchFunc="BuscarArticulosLookupAsync" ItemKey="a => a.IdArticulo"
                                                     SelectedItem="null" SelectedItemChanged="OnArticuloSeleccionadoAsync">
                                             <ItemTemplate Context="a">
@@ -541,7 +541,7 @@
         <ChildContent>
             @if (!_prospectoMode)
             {
-                <AlfaLookup TItem="CotizacionClienteOptionDto" Label="Buscar cliente existente" Placeholder="Nombre, código..."
+                <AlfaLookup TItem="CotizacionClienteOptionDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="Buscar cliente existente" Placeholder="Nombre, código..."
                             SearchFunc="BuscarClientesLookupAsync" ItemKey="c => c.Codigo"
                             SelectedItem="null" SelectedItemChanged="OnClienteSeleccionadoAsync">
                     <ItemTemplate Context="c">

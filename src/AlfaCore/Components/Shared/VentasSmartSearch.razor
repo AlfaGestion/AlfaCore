@@ -49,7 +49,7 @@
         }
         else
         {
-            <input type="search"
+            <input type="search" data-f4="clientes"
                    placeholder="Buscar cliente..."
                    value="@Model.Cliente"
                    @oninput="e => Model.Cliente = NullIfEmpty(e.Value?.ToString())"

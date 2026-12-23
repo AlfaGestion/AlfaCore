@@ -17,6 +17,7 @@
 @inject ReporteComercialService ReporteComercialSvc
 @inject CuentaComercialBorradorService Borradores
 @inject AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos TraspasosIa
+@inject IServiceProvider Servicios
 @implements IDisposable
 @implements IAsyncDisposable
 
@@ -926,7 +927,7 @@ else
                             <section class="clientes-edit-section">
                                 <h3>Imputación contable</h3>
                                 <div class="clientes-edit-grid">
-                                    <AlfaInput Label="Cuenta principal" MaxLength="15" Value="@_form.CuentaPrincipal" ValueChanged="@(v => _form.CuentaPrincipal = v ?? string.Empty)" ErrorText="@ClienteFieldError("cuenta-principal")" Disabled="@_saving" />
+                                    <AlfaInput data-f4="@(Tipo == CuentaComercialTipo.Proveedor ? "proveedores" : "clientes")" Label="Cuenta principal" MaxLength="15" Value="@_form.CuentaPrincipal" ValueChanged="@(v => _form.CuentaPrincipal = v ?? string.Empty)" ErrorText="@ClienteFieldError("cuenta-principal")" Disabled="@_saving" />
                                     <AlfaInput Label="Código imputación" MaxLength="15" Value="@_form.CodigoImputacion" ValueChanged="@(v => _form.CodigoImputacion = v ?? string.Empty)" ErrorText="@ClienteFieldError("codigo-imputacion")" Disabled="@_saving" />
                                     <AlfaInput Label="Código opcional" MaxLength="15" Value="@_form.CodigoOpcional" ValueChanged="@(v => _form.CodigoOpcional = v ?? string.Empty)" ErrorText="@ClienteFieldError("codigo-opcional")" Disabled="@_saving" />
                                     @if (Tipo == CuentaComercialTipo.Proveedor)
@@ -1765,6 +1766,10 @@ else
     {
         AppUserSession.StateChanged += OnAppUserSessionChanged;
         Nav.LocationChanged += OnLocationChanged;
+        // F4 fuera de un campo de búsqueda: consulta configurable y se abre lo elegido (regla de teclas).
+        _registroF4 = (Servicios.GetService(typeof(ConsultaRapidaService)) as ConsultaRapidaService)?.RegistrarPantalla(
+            Tipo == CuentaComercialTipo.Proveedor ? VentanaConsultaTipo.Proveedores : VentanaConsultaTipo.Clientes,
+            fila => InvokeAsync(async () => { await AbrirEditorAsync(fila.Clave.Trim()); StateHasChanged(); }));
         UpdatePageHeader();
         await LoadLookupsAsync();
         await CargarOpcionesFacturacionAutomaticaAsync();
@@ -1864,8 +1869,11 @@ else
         }
     }
 
+    private IDisposable? _registroF4;
+
     public void Dispose()
     {
+        _registroF4?.Dispose();
         AppUserSession.StateChanged -= OnAppUserSessionChanged;
         Nav.LocationChanged -= OnLocationChanged;
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))

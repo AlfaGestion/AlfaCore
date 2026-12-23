@@ -334,7 +334,7 @@
                                     </div>
                                     <div class="tarifa-aumento-filters-v2__field tarifa-aumento-filters-v2__field--wide">
                                         <label>Cliente</label>
-                                        <LookupAutocomplete Label="" Placeholder="Buscar cliente..." Text="@_tarifasAumentoClienteTexto" TextChanged="OnTarifaAumentoClienteFiltroChangedAsync" SelectedChanged="OnTarifaAumentoClienteFiltroSelectedAsync" OnEnterCommitted="AplicarFiltrosTarifasAumentoAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
+                                        <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="" Placeholder="Buscar cliente..." Text="@_tarifasAumentoClienteTexto" TextChanged="OnTarifaAumentoClienteFiltroChangedAsync" SelectedChanged="OnTarifaAumentoClienteFiltroSelectedAsync" OnEnterCommitted="AplicarFiltrosTarifasAumentoAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
                                     </div>
                                     <div class="tarifa-aumento-filters-v2__field tarifa-aumento-filters-v2__field--wide">
                                         <label>Chofer/Fletero</label>
@@ -553,7 +553,7 @@
                             </div>
                             <div class="carga-viajes-tarifas-ia__table-wrap"><table class="carga-viajes-tarifas-ia__table"><thead><tr><th>Alta</th><th>Estado</th><th>Lista</th><th>Cliente</th><th>Tipo vehículo</th><th>Destino / concepto</th><th>Importe nuevo</th><th>Fletero</th><th>Acción</th></tr></thead><tbody>
                             @foreach (var row in _tarifasIaRows)
-                            { <tr class="@(row.TarifaExistente ? string.Empty : "carga-viajes-tarifas-ia__row--missing")"><td><input type="checkbox" @bind="row.Seleccionada" aria-label="Seleccionar tarifa" /></td><td><span class="carga-viajes-tarifas-ia__match @GetTarifaIaMatchClass(row)"><i class="bi @(row.TarifaExistente ? "bi-check-circle" : "bi-exclamation-circle")"></i> @row.EstadoCoincidencia</span></td><td><input @bind="row.NombreLista" /></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete Label="" Placeholder="Buscar cliente..." Text="@row.Cliente" TextChanged="text => OnTarifaIaClienteChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaClienteSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" /></div></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete Label="" Placeholder="Buscar vehículo..." Text="@row.TipoVehiculo" TextChanged="text => OnTarifaIaTipoVehiculoChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaTipoVehiculoSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchTipoVehiculosLookupAsync" MinimumCharacters="0" /></div></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete Label="" Placeholder="Buscar destino..." Text="@row.Destino" TextChanged="text => OnTarifaIaDestinoChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaDestinoSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchDestinosLookupAsync" MinimumCharacters="0" /></div></td><td><input class="carga-viajes-tarifas-ia__importe-input" inputmode="decimal" value="@FormatMoneyInput(row.Importe)" @onchange="args => OnTarifaIaImporteChangedAsync(row, args)" /></td><td><input type="checkbox" @bind="row.TarifaFletero" /></td><td><button type="button" class="btn btn--secondary btn--sm" @onclick="() => AbrirSelectorTarifaIaAsync(row)">Cambiar</button></td></tr> }
+                            { <tr class="@(row.TarifaExistente ? string.Empty : "carga-viajes-tarifas-ia__row--missing")"><td><input type="checkbox" @bind="row.Seleccionada" aria-label="Seleccionar tarifa" /></td><td><span class="carga-viajes-tarifas-ia__match @GetTarifaIaMatchClass(row)"><i class="bi @(row.TarifaExistente ? "bi-check-circle" : "bi-exclamation-circle")"></i> @row.EstadoCoincidencia</span></td><td><input @bind="row.NombreLista" /></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="" Placeholder="Buscar cliente..." Text="@row.Cliente" TextChanged="text => OnTarifaIaClienteChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaClienteSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" /></div></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete Label="" Placeholder="Buscar vehículo..." Text="@row.TipoVehiculo" TextChanged="text => OnTarifaIaTipoVehiculoChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaTipoVehiculoSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchTipoVehiculosLookupAsync" MinimumCharacters="0" /></div></td><td><div class="carga-viajes-tarifas-ia__lookup"><LookupAutocomplete Label="" Placeholder="Buscar destino..." Text="@row.Destino" TextChanged="text => OnTarifaIaDestinoChangedAsync(row, text)" SelectedChanged="item => OnTarifaIaDestinoSelectedAsync(row, item)" SearchFunc="CargaViajesSvc.SearchDestinosLookupAsync" MinimumCharacters="0" /></div></td><td><input class="carga-viajes-tarifas-ia__importe-input" inputmode="decimal" value="@FormatMoneyInput(row.Importe)" @onchange="args => OnTarifaIaImporteChangedAsync(row, args)" /></td><td><input type="checkbox" @bind="row.TarifaFletero" /></td><td><button type="button" class="btn btn--secondary btn--sm" @onclick="() => AbrirSelectorTarifaIaAsync(row)">Cambiar</button></td></tr> }
                             </tbody></table></div>
                             @if (_showTarifaIaSelector && _tarifaIaCambioRow is not null)
                             {
@@ -665,7 +665,7 @@
                                 else
                                 {
                                     <label>Cliente <span class="editor-field__optional">(opcional para tarifa general)</span></label>
-                                    <LookupAutocomplete @ref="_tarifaClienteLookup"
+                                    <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" @ref="_tarifaClienteLookup"
                                                         Label=""
                                                         Placeholder="Buscar cliente..."
                                                         Text="@_tarifaClienteTexto"
@@ -716,7 +716,7 @@
                                                 }
                                             </div>
                                         }
-                                        <LookupAutocomplete Label=""
+                                        <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label=""
                                                             Placeholder="@(string.IsNullOrWhiteSpace(_tarifaForm.Cliente) ? "Primero elegí el cliente de la tarifa" : "Agregar otro cliente...")"
                                                             Text="@_tarifaVinculadoTexto"
                                                             TextChanged="(string text) => _tarifaVinculadoTexto = text"
@@ -2139,7 +2139,7 @@
                         </div>
                         <div class="field">
                             <label>Cliente</label>
-                            <LookupAutocomplete @ref="_viajeClienteLookup" Label="" Placeholder="Buscar cliente..." Text="@_viajeClienteTexto" TextChanged="OnViajeClienteTextoChangedAsync" SelectedChanged="OnViajeClienteSelectedAsync" OnEnterCommitted="FocusViajeChoferAsync" OnCreateRequested="OnViajeClienteCreateRequestedAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" Disabled="@_viajeReadOnly" MinimumCharacters="0" />
+                            <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" @ref="_viajeClienteLookup" Label="" Placeholder="Buscar cliente..." Text="@_viajeClienteTexto" TextChanged="OnViajeClienteTextoChangedAsync" SelectedChanged="OnViajeClienteSelectedAsync" OnEnterCommitted="FocusViajeChoferAsync" OnCreateRequested="OnViajeClienteCreateRequestedAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" Disabled="@_viajeReadOnly" MinimumCharacters="0" />
                             @if (_viajeClienteTieneTarifasPropias is false)
                             {
                                 <div class="carga-viajes-viaje__tarifas-notice" role="status">
@@ -3372,7 +3372,7 @@
                             <h4><i class="bi bi-person-vcard"></i> Partes</h4>
                             <div class="smart-search__inline">
                                 <label>Cliente</label>
-                                <LookupAutocomplete Label="" Placeholder="Buscar cliente..." Text="@_clienteFiltroTexto" TextChanged="OnClienteFiltroTextoChangedAsync" SelectedChanged="OnClienteSeleccionadoAsync" OnEnterCommitted="AplicarFiltrosViajesAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
+                                <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="" Placeholder="Buscar cliente..." Text="@_clienteFiltroTexto" TextChanged="OnClienteFiltroTextoChangedAsync" SelectedChanged="OnClienteSeleccionadoAsync" OnEnterCommitted="AplicarFiltrosViajesAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
                             </div>
                             <div class="smart-search__inline">
                                 <label>Chofer / Fletero</label>
@@ -3523,7 +3523,7 @@
                 <h4><i class="bi bi-people"></i> Entidades</h4>
                 <div class="smart-search__inline">
                     <label>Cliente</label>
-                    <LookupAutocomplete Label="" Placeholder="Buscar cliente..." Text="@_tarifasFilters.Cliente" TextChanged="OnTarifaClienteFiltroChangedAsync" SelectedChanged="OnTarifaClienteFiltroSelectedAsync" OnEnterCommitted="AplicarFiltrosTarifasAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
+                    <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="" Placeholder="Buscar cliente..." Text="@_tarifasFilters.Cliente" TextChanged="OnTarifaClienteFiltroChangedAsync" SelectedChanged="OnTarifaClienteFiltroSelectedAsync" OnEnterCommitted="AplicarFiltrosTarifasAsync" SearchFunc="CargaViajesSvc.SearchClientesAsync" MinimumCharacters="0" />
                 </div>
                 <div class="smart-search__inline">
                     <label>Chofer</label>
@@ -3934,7 +3934,7 @@
                     </div>
                     <div class="viajes-filter-field-v2 lg">
                         <label>Cliente</label>
-                        <LookupAutocomplete Label="" Placeholder="Buscar cliente..." Text="@_reporteClienteTexto" TextChanged="OnReporteClienteTextoChangedAsync" SelectedChanged="OnReporteClienteSeleccionadoAsync" SearchFunc="SearchReporteClienteLookupAsync" MinimumCharacters="0" />
+                        <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="" Placeholder="Buscar cliente..." Text="@_reporteClienteTexto" TextChanged="OnReporteClienteTextoChangedAsync" SelectedChanged="OnReporteClienteSeleccionadoAsync" SearchFunc="SearchReporteClienteLookupAsync" MinimumCharacters="0" />
                     </div>
                     <div class="viajes-filter-field-v2 lg">
                         <label>Destino</label>
@@ -4080,7 +4080,7 @@
                     <div class="viajes-filter-row-v2">
                         <div class="viajes-filter-field-v2 lg">
                             <label>Cliente</label>
-                            <LookupAutocomplete Label=""
+                            <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label=""
                                                  Placeholder="Buscar cliente..."
                                                  Text="@_liquidacionesClienteTexto"
                                                  TextChanged="OnLiquidacionesClienteTextoChangedAsync"

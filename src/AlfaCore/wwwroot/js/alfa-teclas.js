@@ -1,5 +1,5 @@
-// Teclas comunes de todo AlfaCore, como en Alfa Gestión (pedido de Alberto, 2026-12-23): F2 graba y Enter = Tab
-// (Enter, más abajo).
+// Teclas comunes de todo AlfaCore, como en Alfa Gestión (pedido de Alberto, 2026-12-23): F2 graba, Enter = Tab y
+// F4 consulta clientes, artículos o proveedores (Enter y F4, más abajo).
 // F2 graba: acciona el botón de grabar de la ventana que esté abierta arriba de todo o, si no hay ventana, el de la
 // pantalla. Si hay una ventana abierta y no tiene botón de grabar, F2 no hace nada: nunca graba la pantalla de atrás.
 // Qué botón se acciona:
@@ -185,10 +185,59 @@ window.alfaTeclas = (function () {
         }
     }
 
+    // ---- F4 = consultar clientes, artículos o proveedores (2026-12-23) ----
+    // La ventana es una sola para toda la sesión (ConsultaRapidaHost, en el layout).
+    //   - Campo marcado con data-f4="clientes|articulos|proveedores" (o un contenedor suyo): abre la consulta con lo
+    //     escrito y, al elegir, escribe el código en el campo como si se hubiera tipeado (la pantalla lo valida igual).
+    //   - data-f4-propio: el componente maneja F4 él mismo (AlfaLookup y LookupAutocomplete con ConsultaF4).
+    //   - Fuera de un campo (en el listado o el buscador del encabezado), sin ventana abierta: si la pantalla es un
+    //     maestro (Clientes, Proveedores, Artículos), abre la consulta y después lo elegido.
+    // Las cargas de comprobantes de ventas y compras tienen su propio F4 y cortan la tecla antes.
+    let consulta = null;
+
+    function registrarConsulta(referencia) { consulta = referencia; }
+
+    function escribirEnCampo(campo, valor) {
+        const proto = campo instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+        setter.call(campo, valor);
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+        campo.dispatchEvent(new Event('change', { bubbles: true }));
+        campo.focus();
+        if (typeof campo.select === 'function') { try { campo.select(); } catch (e) { /* tipos sin selección */ } }
+    }
+
+    async function alPresionarF4(event) {
+        if (event.key !== 'F4' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        if (!consulta) return;
+        const objetivo = event.target instanceof Element ? event.target : null;
+        if (objetivo && objetivo.closest('.vc-dialogo, [data-f4-propio]')) return;
+        const marcado = objetivo && objetivo.closest('[data-f4]');
+        if (marcado) {
+            event.preventDefault();
+            if (event.repeat) return;
+            const campo = marcado.matches('input, textarea') ? marcado : marcado.querySelector('input:not([type="hidden"]), textarea');
+            try {
+                const clave = await consulta.invokeMethodAsync('ConsultarCampoAsync', marcado.getAttribute('data-f4'), campo ? campo.value : '');
+                if (campo && clave !== null && clave !== undefined) escribirEnCampo(campo, clave);
+                else if (campo) campo.focus();
+            } catch (e) { /* circuito cerrado */ }
+            return;
+        }
+        if (ventanaActiva()) return;
+        // Dentro de un formulario que se está cargando, F4 no abre otro registro (se perdería lo cargado): solo desde
+        // el listado o el buscador del encabezado.
+        if (objetivo && objetivo.matches('input, select, textarea') && !objetivo.closest('.main-page-header')) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        consulta.invokeMethodAsync('ConsultarPantallaAsync').catch(() => { });
+    }
+
     window.addEventListener('keydown', alPresionar);
+    window.addEventListener('keydown', alPresionarF4);
     // Enter escucha en captura, antes que el navegador envíe un formulario o haga clic en un botón por defecto; los
     // manejadores propios de la pantalla se detectan arriba (tieneTeclasPropias), no por el orden.
     document.addEventListener('keydown', alPresionarEnter, true);
 
-    return { botonDeGrabar: botonDeGrabar, campoSiguiente: campoSiguiente, seMueveConEnter: seMueveConEnter, tieneTeclasPropias: tieneTeclasPropias, ventanaActiva: ventanaActiva };
+    return { registrarConsulta: registrarConsulta, botonDeGrabar: botonDeGrabar, campoSiguiente: campoSiguiente, seMueveConEnter: seMueveConEnter, tieneTeclasPropias: tieneTeclasPropias, ventanaActiva: ventanaActiva };
 })();

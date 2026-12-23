@@ -421,7 +421,7 @@
                 {
                     <div class="conciliacion-asignar-cliente">
                         <h3>@(string.IsNullOrWhiteSpace(_seleccion.Cliente) ? "Asignar cliente" : "Cambiar cliente")</h3>
-                        <AlfaLookup TItem="ClientSearchResultDto" Label="Cliente" Placeholder="Buscar por nombre, código o CUIT"
+                        <AlfaLookup TItem="ClientSearchResultDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="Cliente" Placeholder="Buscar por nombre, código o CUIT"
                             SearchText="@_buscarCliente" SearchTextChanged="v => _buscarCliente=v"
                             SelectedItem="@_clienteAsignar" SelectedItemChanged="SeleccionarCliente" Disabled="@_busy"
                             SearchFunc="Servicio.BuscarClientesAsync" ItemKey="c => c.ClientCode">

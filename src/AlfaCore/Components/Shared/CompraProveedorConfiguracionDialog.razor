@@ -36,7 +36,7 @@
             <section class="compra-cfg-bloque">
                 <h3>General (para todos los proveedores)</h3>
                 <div class="compra-cfg-grilla">
-                    <AlfaInput Label="Proveedor interdepósito" Value="@cfg.ProveedorInterdeposito" ValueChanged="v=>cfg.ProveedorInterdeposito=v??string.Empty" MaxLength="20" Disabled="_busy" Placeholder="Código"
+                    <AlfaInput data-f4="proveedores" Label="Proveedor interdepósito" Value="@cfg.ProveedorInterdeposito" ValueChanged="v=>cfg.ProveedorInterdeposito=v??string.Empty" MaxLength="20" Disabled="_busy" Placeholder="Código"
                         HelpText="Proveedor interno (otra sucursal o empresa del grupo) que factura con nuestros propios códigos de artículo." />
                     <AlfaInput Label="Puntaje mínimo de búsqueda" Type="number" Step="1" Value="@cfg.ScoreMinimo.ToString(CultureInfo.InvariantCulture)" ValueChanged="v=>cfg.ScoreMinimo=(int)Dec(v)" Disabled="_busy"
                         HelpText="Puntaje desde el que un artículo encontrado automáticamente se acepta sin revisar (60 por defecto)." />

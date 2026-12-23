@@ -234,7 +234,7 @@
     ErrorMessage="@_errorCliente" OnClose="() => _eligiendoCliente = false">
     <ChildContent>
         <div class="cobranzas-nueva">
-            <LookupAutocomplete Label="Cliente" Placeholder="Código, razón social o CUIT…" Text="@_clienteTexto"
+            <LookupAutocomplete ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Clientes" Label="Cliente" Placeholder="Código, razón social o CUIT…" Text="@_clienteTexto"
                 TextChanged="t => { _clienteTexto = t; _clienteCodigo = string.Empty; }"
                 SelectedChanged="c => { _clienteCodigo = c.Codigo; _clienteTexto = c.Titulo; }"
                 SearchFunc="Servicio.BuscarClientesAsync" MinimumCharacters="2" Disabled="@_busy" />

@@ -1006,7 +1006,7 @@
                     </div>
                     <div class="smart-search__inline">
                         <label>Cliente / cuenta</label>
-                        <input type="text" @bind="_cuentaCliente" list="auditoria-usuarios-clientes" placeholder="Cuenta o nombre..." disabled="@_loadingLookups" />
+                        <input data-f4="clientes" type="text" @bind="_cuentaCliente" list="auditoria-usuarios-clientes" placeholder="Cuenta o nombre..." disabled="@_loadingLookups" />
                         <datalist id="auditoria-usuarios-clientes">
                             @foreach (var item in _lookups.CuentasClientes)
                             {

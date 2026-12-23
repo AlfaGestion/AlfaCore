@@ -40,7 +40,7 @@ else
 
     <section class="op-card" aria-label="Datos de la orden de pago">
         <div class="op-datos">
-            <AlfaLookup TItem="OrdenPagoProveedor" Label="@(_prep is null ? "Nueva orden de pago: proveedor" : "Proveedor")" Placeholder="Escribí código, nombre o CUIT" MinimumCharacters="2"
+            <AlfaLookup ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores" TItem="OrdenPagoProveedor" Label="@(_prep is null ? "Nueva orden de pago: proveedor" : "Proveedor")" Placeholder="Escribí código, nombre o CUIT" MinimumCharacters="2"
                 @bind-SearchText="_buscarProveedor" DebounceMilliseconds="150" SelectedItem="_proveedor" SelectedItemChanged="ProveedorCambiadoAsync"
                 SearchFunc="BuscarProveedores" ItemKey="p => p.Codigo" Disabled="@(_busy || TieneCargado)">
                 <ItemTemplate Context="p">@p.Codigo · @p.Nombre · @p.Documento</ItemTemplate>

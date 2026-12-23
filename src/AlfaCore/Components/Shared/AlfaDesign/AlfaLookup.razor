@@ -21,6 +21,8 @@
                aria-controls="@_listId"
                aria-activedescendant="@ActiveDescendantId"
                data-alfa-escape-scope="lookup"
+               data-f4-propio="@(ConsultaF4 is null ? null : "true")"
+               title="@(ConsultaF4 is null ? null : "F4: consulta")"
                @oninput="HandleInputAsync"
                @onfocus="HandleFocusAsync"
                @onkeydown="HandleKeyDownAsync" />
@@ -99,6 +101,18 @@
     [Parameter] public int DebounceMilliseconds { get; set; } = 240;
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Class { get; set; }
+    /// <summary>
+    /// F4 abre la ventana de consulta configurable de este tipo (<see cref="AlfaCore.Models.VentanaConsultaTipo"/>:
+    /// clientes, artículos o proveedores) y elige lo que se marque. La elección se busca por su código con
+    /// <see cref="SearchFunc"/>: queda elegido el resultado cuya <see cref="ItemKey"/> (o <see cref="ItemCodigo"/>) es
+    /// ese código, o el único resultado; si no, la lista queda abierta con lo encontrado.
+    /// </summary>
+    [Parameter] public string? ConsultaF4 { get; set; }
+    // Opcional: sin el servicio (por ejemplo, al dibujar el componente en una prueba), F4 no hace nada.
+    [Inject] private IServiceProvider Servicios { get; set; } = default!;
+    private AlfaCore.Services.ConsultaRapidaService? ConsultaRapida => (Servicios.GetService(typeof(AlfaCore.Services.ConsultaRapidaService)) as AlfaCore.Services.ConsultaRapidaService);
+    /// <summary>Código del ítem para reconocer lo elegido en la consulta F4, si no es <see cref="ItemKey"/>.</summary>
+    [Parameter] public Func<TItem, string>? ItemCodigo { get; set; }
 
     private readonly string _inputId = $"alfa-lookup-{Guid.NewGuid():N}";
     private readonly string _listId = $"alfa-lookup-list-{Guid.NewGuid():N}";
@@ -270,6 +284,12 @@
 
     private async Task HandleKeyDownAsync(KeyboardEventArgs args)
     {
+        if (ConsultaF4 is not null && string.Equals(args.Key, "F4", StringComparison.OrdinalIgnoreCase))
+        {
+            await ConsultarF4Async();
+            return;
+        }
+
         if (string.Equals(args.Key, "Escape", StringComparison.OrdinalIgnoreCase) && Open)
         {
             Open = false;
@@ -304,6 +324,56 @@
         {
             await SelectAsync(_items[_activeIndex]);
         }
+    }
+
+    // F4: consulta configurable (ver ConsultaF4) y elección por el código devuelto.
+    private async Task ConsultarF4Async()
+    {
+        if (Disabled || ConsultaF4 is null || ConsultaRapida is not { HayHost: true } consultaRapida) return;
+        _searchCts?.Cancel();
+        Loading = false;
+        Open = false;
+        _activeIndex = -1;
+        var texto = SelectedItem is null ? SearchText : string.Empty;
+        var fila = await consultaRapida.ElegirAsync(ConsultaF4, texto);
+        if (_disposed) return;
+        if (fila is not null)
+            await ElegirPorCodigoAsync(fila.Clave.Trim());
+        await EnfocarAsync();
+    }
+
+    private async Task ElegirPorCodigoAsync(string codigo)
+    {
+        if (codigo.Length == 0) return;
+        IReadOnlyList<TItem> resultados;
+        try { resultados = await SearchFunc(codigo, CancellationToken.None); }
+        catch { resultados = []; }
+        var unicos = SinClavesRepetidas(resultados).ToList();
+        var codigoDe = ItemCodigo ?? ItemKey;
+        var elegido = unicos.FirstOrDefault(i => string.Equals((codigoDe(i) ?? string.Empty).Trim(), codigo, StringComparison.OrdinalIgnoreCase))
+                      ?? (unicos.Count == 1 ? unicos[0] : null);
+        // Queda el código escrito, como si se hubiera tipeado (la pantalla puede reemplazarlo al elegir).
+        SearchText = codigo;
+        await SearchTextChanged.InvokeAsync(codigo);
+        if (elegido is not null)
+        {
+            Open = true;
+            await SelectAsync(elegido);
+            return;
+        }
+        // No se reconoce: la lista queda abierta con lo que encontró, para elegir.
+        _items.Clear();
+        _items.AddRange(unicos);
+        _activeIndex = _items.Count > 0 ? 0 : -1;
+        Open = true;
+        StateHasChanged();
+    }
+
+    private async Task EnfocarAsync()
+    {
+        try { await JS.InvokeVoidAsync("cargaDirecta.focus", _inputId); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
     }
 
     private IEnumerable<TItem> SinClavesRepetidas(IEnumerable<TItem> results)

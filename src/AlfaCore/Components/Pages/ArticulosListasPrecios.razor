@@ -63,7 +63,7 @@
             {
                 <AlfaSelect Label="Familia" Value="@_filtro.FamiliaCodigo" ValueChanged="v => FiltrarAsync(() => _filtro.FamiliaCodigo = v ?? string.Empty)" Options="@Opciones(_ctx.Familias, "Todas")" />
             }
-            <AlfaInput Label="Proveedor (código)" Value="@_filtro.ProveedorCodigo" ValueChanged="v => FiltrarAsync(() => _filtro.ProveedorCodigo = (v ?? string.Empty).Trim())" />
+            <AlfaInput data-f4="proveedores" Label="Proveedor (código)" Value="@_filtro.ProveedorCodigo" ValueChanged="v => FiltrarAsync(() => _filtro.ProveedorCodigo = (v ?? string.Empty).Trim())" />
             <div class="lp-filtros__checks">
                 <AlfaCheckbox Value="@_filtro.SoloOfertas" ValueChanged="v => FiltrarAsync(() => _filtro.SoloOfertas = v == true)">Solo ofertas vigentes</AlfaCheckbox>
                 <AlfaCheckbox Value="@_filtro.IncluirSuspendidos" ValueChanged="v => FiltrarAsync(() => _filtro.IncluirSuspendidos = v == true)">Incluir suspendidos</AlfaCheckbox>

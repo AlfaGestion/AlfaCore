@@ -12,6 +12,7 @@
 @inject ISessionService SessionSvc
 @inject NavigationManager Nav
 @inject IJSRuntime Js
+@inject IServiceProvider Servicios
 @implements IDisposable
 
 @* Módulo Archivos > Maestros > Artículos (MVP) -- mismo patrón estructural que Clientes
@@ -438,7 +439,7 @@
                     <div class="articulos-form-row">
                     <div class="articulos-field">
                         <label class="articulos-field__label">Proveedor</label>
-                        <AlfaLookup TItem="ArticuloLookupOptionDto"
+                        <AlfaLookup TItem="ArticuloLookupOptionDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores"
                                     Placeholder="Buscar proveedor..."
                                     MinimumCharacters="1"
                                     SearchText="@_proveedorTexto"
@@ -872,6 +873,9 @@
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnLocationChanged;
+        // F4 fuera de un campo de búsqueda: consulta configurable de artículos y se abre lo elegido (regla de teclas).
+        _registroF4 = (Servicios.GetService(typeof(ConsultaRapidaService)) as ConsultaRapidaService)?.RegistrarPantalla(VentanaConsultaTipo.Articulos,
+            fila => InvokeAsync(async () => { await AbrirEditorAsync(fila.Clave.Trim()); StateHasChanged(); }));
         // No depender solo de los `_ = InvokeAsync(StateHasChanged)` desperdigados en
         // UpdatePageHeader(): los botones del header (Guardar/Cancelar/etc.) se disparan desde
         // MainPageHeader, no desde esta página, así que el único disparador confiable de un
@@ -900,8 +904,11 @@
 
     private void OnHeaderChanged() => _ = InvokeAsync(StateHasChanged);
 
+    private IDisposable? _registroF4;
+
     public void Dispose()
     {
+        _registroF4?.Dispose();
         Nav.LocationChanged -= OnLocationChanged;
         PageHeader.Changed -= OnHeaderChanged;
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
@@ -1166,7 +1173,7 @@
                 </div>
                 <div class="smart-search__column">
                     <h4><i class="bi bi-truck"></i> Proveedor</h4>
-                    <AlfaLookup TItem="ArticuloLookupOptionDto"
+                    <AlfaLookup TItem="ArticuloLookupOptionDto" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores"
                                 Placeholder="Buscar proveedor..."
                                 MinimumCharacters="0"
                                 SearchText="@_proveedorFiltroTexto"
