@@ -13,7 +13,9 @@ public static class PedidosTableroCalculo
     {
         if (anulada) return PedidoEstado.Anulado;
         if (finalizada) return PedidoEstado.Entregado;
-        var activo = guardado is PedidoEstado.Planificado or PedidoEstado.EnProduccion or PedidoEstado.Listo ? guardado : PedidoEstado.Nuevo;
+        var activo = guardado == PedidoEstado.Facturada
+            ? PedidoEstado.Listo
+            : guardado is PedidoEstado.Planificado or PedidoEstado.EnProduccion or PedidoEstado.Listo ? guardado : PedidoEstado.Nuevo;
         if (activo != PedidoEstado.Listo && fechaEntrega is { } f && f < ahora) return PedidoEstado.Atrasado;
         return activo;
     }
@@ -32,6 +34,7 @@ public static class PedidosTableroCalculo
         PedidoEstado.Listo => "Listo",
         PedidoEstado.Entregado => "Entregado",
         PedidoEstado.Atrasado => "Atrasado",
+        PedidoEstado.Facturada => "Facturada",
         _ => "Anulado"
     };
 
@@ -43,6 +46,7 @@ public static class PedidosTableroCalculo
     public static PedidoEstado Columna(PedidoTablero p)
     {
         if (p.Anulada || p.Finalizada) return PedidoEstado.Entregado;
+        if (p.EstadoGuardado == PedidoEstado.Facturada) return PedidoEstado.Listo;
         return EsEstadoManual(p.EstadoGuardado) ? p.EstadoGuardado : PedidoEstado.Nuevo;
     }
 

@@ -9,7 +9,8 @@ public enum PedidoEstado
     Listo = 3,
     Entregado = 4,
     Atrasado = 5,
-    Anulado = 6
+    Anulado = 6,
+    Facturada = 7
 }
 
 public sealed class PedidoLineaTablero

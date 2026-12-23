@@ -333,6 +333,8 @@ public sealed class PuntoVentaSaleRequestDto
     public string DomicilioEntrega { get; set; } = string.Empty;
     public string LocalidadEntrega { get; set; } = string.Empty;
     public string Observaciones { get; set; } = string.Empty;
+    /// <summary>Marca una NP como ya facturada cuando la factura se realizó fuera de este POS.</summary>
+    public bool YaFacturada { get; set; }
     public string TipoComprobante { get; set; } = "FC";
     public string Sucursal { get; set; } = "0001";
     public string Letra { get; set; } = string.Empty;

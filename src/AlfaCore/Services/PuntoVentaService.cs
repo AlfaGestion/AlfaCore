@@ -636,6 +636,8 @@ public sealed partial class PuntoVentaService(
                     throw new InvalidOperationException(
                         "La configuración 'Relaciona Cobranzas con Notas de Pedidos' está en NO. No se permite cargar un anticipo en esta nota de pedido.");
                 await ValidarDatosEncargoAsync(cn, request, token);
+                if (request.YaFacturada && !await TableExistsAsync(cn, "PROD_PEDIDO_ESTADO", token))
+                    throw new InvalidOperationException("La base no tiene el historial de pedidos necesario para guardar la marca 'Ya facturada'. Aplicá el update 2026-12-11-004.");
             }
             ComprobanteCreadoRow comprobante;
             var comprobanteExistente = false;
@@ -713,6 +715,8 @@ public sealed partial class PuntoVentaService(
             {
                 await VincularFacturaConNotaPedidoAsync(cn, comprobante, request, token);
             }
+            if (tc.Equals("NP", StringComparison.OrdinalIgnoreCase) && request.YaFacturada)
+                await MarcarNotaPedidoFacturadaAsync(cn, comprobante.IdComprobante, comprobante.IdComprobanteTexto, token);
             if (itemsFactura.Any(x => x.IdArticulo == SurchargeArticleCode)
                 && !await ReceiptHasSurchargeObservationAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, token))
             {
@@ -2651,6 +2655,23 @@ public sealed partial class PuntoVentaService(
         cmd.Parameters.AddWithValue("@IdComprobante", idComprobante);
         cmd.Parameters.AddWithValue("@FechaEntrega", fechaEntrega.HasValue ? fechaEntrega.Value : DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task MarcarNotaPedidoFacturadaAsync(SqlConnection cn, int idComprobante, string idComprobanteTexto, CancellationToken ct)
+    {
+        if (!await TableExistsAsync(cn, "PROD_PEDIDO_ESTADO", ct))
+            throw new InvalidOperationException("La base no tiene el historial de pedidos necesario para guardar la marca 'Ya facturada'. Aplicá el update 2026-12-11-004.");
+
+        await cn.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.PROD_PEDIDO_ESTADO (IdCpte, IdComprobante, Estado, FechaHora, Usuario, Nota)
+            VALUES (@IdCpte, @IdComprobante, @Estado, GETDATE(), @Usuario, N'Marcada como ya facturada desde la carga de nota de pedido.');
+            """, new
+        {
+            IdCpte = idComprobante,
+            IdComprobante = idComprobanteTexto.Trim(),
+            Estado = (byte)PedidoEstado.Facturada,
+            Usuario = appUserSession.GetCurrentUserName(string.Empty).Trim()
+        }, cancellationToken: ct));
     }
 
     private async Task ValidarDatosEncargoAsync(SqlConnection cn, PuntoVentaSaleRequestDto request, CancellationToken ct)

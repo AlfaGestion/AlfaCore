@@ -8301,6 +8301,13 @@
                         <input type="checkbox" @bind="_npEntregaADomicilioInput" />
                         <span><strong>Enviar a domicilio</strong></span>
                     </label>
+                    @if (EsNotaPedido)
+                    {
+                        <label class="pos-settings-modal__check-field pos-np-facturada-check">
+                            <input type="checkbox" @bind="_npYaFacturadaInput" />
+                            <span><strong>Ya facturada</strong><small>Usalo si la factura se hizo fuera de este punto de venta. Luego solo se podrá marcar como entregada.</small></span>
+                        </label>
+                    }
                     @if (PideAnticipo && _settings.RelacionaCobranzasConNotasPedido)
                     {
                         <div class="pos-np-anticipo pos-np-anticipo--attention">
@@ -10428,6 +10435,7 @@
     private string? _npArcaMensaje;
     private IReadOnlyList<ArcaPadronPersonaDto> _npArcaOpciones = [];
     private bool _npEntregaADomicilioInput;
+    private bool _npYaFacturadaInput;
     private string _npDomicilioEntregaInput = string.Empty;
     private string _npLocalidadEntregaInput = string.Empty;
     private string _npObservacionesInput = string.Empty;
@@ -13161,6 +13169,7 @@
             _npFechaEntregaDateInput = np.FechaEntrega?.Date;
             _npHoraEntregaInput = np.FechaEntrega is { } entrega ? TimeOnly.FromDateTime(entrega) : null;
             _npObservacionesInput = np.Observaciones.Trim();
+            _npYaFacturadaInput = false;
             _needScanFocus = true;
         }
         catch (Exception ex)
@@ -14708,6 +14717,7 @@
                     EsRemitoONotaPedido ? _npObservacionesInput.Trim() : string.Empty,
                     string.Join(" | ", soldPayments.Where(x => x.Recargo > 0).Select(x => $"Recargo Point: {FmtMoney(x.Recargo)}"))
                 }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                YaFacturada = EsNotaPedido && _npYaFacturadaInput,
                 Pagos = soldPayments,
                 IdNotaPedidoOrigen = _facturandoNotaPedidoId,
                 ComprobanteNotaPedidoOrigen = _facturandoNotaPedidoComprobante,
@@ -14878,6 +14888,7 @@
         _npDomicilioEntregaInput = string.Empty;
         _npLocalidadEntregaInput = string.Empty;
         _npEntregaADomicilioInput = false;
+        _npYaFacturadaInput = false;
     }
 
 

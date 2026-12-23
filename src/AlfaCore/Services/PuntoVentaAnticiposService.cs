@@ -26,13 +26,16 @@ public sealed class PuntoVentaAnticiposService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
+                ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                : string.Empty;
 
             // Orden elegido entre dos literales fijos (nunca texto del usuario).
             var orden = filtro.OrdenarPorEntrega
                 ? "CASE WHEN n.FechaEntrega IS NULL THEN 1 ELSE 0 END, n.FechaEntrega ASC, n.ID ASC"
                 : "n.Fecha DESC, n.ID DESC";
 
-            const string sqlBase = """
+            var sqlBase = $"""
                 WITH np_base AS
                 (
                     SELECT c.ID,
@@ -48,12 +51,12 @@ public sealed class PuntoVentaAnticiposService(
                         CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                         CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                         CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
-                        CONVERT(bit, CASE WHEN @TipoComprobante = 'NP' AND NOT EXISTS
+                        CONVERT(bit, CASE WHEN @TipoComprobante = 'NP' AND (NOT EXISTS
                             (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
                              WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
                                AND LTRIM(RTRIM(s.TC)) = @TipoComprobante
                                AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                               AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
+                               AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql}) THEN 1 ELSE 0 END) AS Facturada,
                         CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                     FROM dbo.V_MV_CPTE c
                     WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
@@ -233,6 +236,11 @@ public sealed class PuntoVentaAnticiposService(
             cancellationToken: ct)) == 1;
     }
 
+    private static async Task<bool> ExisteTablaAsync(SqlConnection cn, string tabla, CancellationToken ct)
+        => await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN OBJECT_ID(@Objeto, 'U') IS NULL THEN 0 ELSE 1 END;",
+            new { Objeto = $"dbo.{tabla}" }, cancellationToken: ct)) == 1;
+
     /// <summary>
     /// Lo que falta facturar de un remito, según la vista oficial de saldos (por artículo), repartido en sus
     /// renglones. Se informa como "ya entregado" lo facturado, así el POS carga solo la diferencia.
@@ -267,6 +275,9 @@ public sealed class PuntoVentaAnticiposService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
+                ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                : string.Empty;
 
             // Algunas instalaciones legacy no exponen todavía estos campos en las
             // tablas de movimientos. La consulta del detalle no debe fallar por una
@@ -313,12 +324,12 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                     CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
-                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND NOT EXISTS
+                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND (NOT EXISTS
                         (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
                          WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
                            AND LTRIM(RTRIM(s.TC)) = 'NP'
                            AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                           AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
+                           AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql.Replace("c.ID", "c.ID", StringComparison.Ordinal)}) THEN 1 ELSE 0 END) AS Facturada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
                 -- Las igualdades directas permiten usar índices; LTRIM solo recorre tablas enteras.
@@ -599,6 +610,9 @@ public sealed class PuntoVentaAnticiposService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
+                ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                : string.Empty;
 
             var tieneObservacionesLinea = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", token);
             var observacionesLineaSql = tieneObservacionesLinea
@@ -617,12 +631,12 @@ public sealed class PuntoVentaAnticiposService(
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                     CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                     CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
-                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND NOT EXISTS
+                    CONVERT(bit, CASE WHEN '{tipo}' = 'NP' AND (NOT EXISTS
                         (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
                          WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
                            AND LTRIM(RTRIM(s.TC)) = 'NP'
                            AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                           AND ISNULL(s.SALDO, 0) > 0) THEN 1 ELSE 0 END) AS Facturada,
+                           AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql}) THEN 1 ELSE 0 END) AS Facturada,
                     CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                 FROM dbo.V_MV_CPTE c
                 WHERE LTRIM(RTRIM(c.TC)) = '{tipo}'
@@ -700,17 +714,20 @@ public sealed class PuntoVentaAnticiposService(
         {
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            var comprobante = await cn.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
+            var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
+                ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                : string.Empty;
+            var comprobante = await cn.QuerySingleOrDefaultAsync<string>(new CommandDefinition($"""
                 SELECT TOP (1) LTRIM(RTRIM(c.IDCOMPROBANTE))
                 FROM dbo.V_MV_CPTE c
                 WHERE c.ID = @Id AND LTRIM(RTRIM(c.TC)) = 'NP'
                   AND ISNULL(c.ANULADA, 0) = 0 AND ISNULL(c.FINALIZADA, 0) = 0 AND ISNULL(c.CERRADA, 0) = 0
-                  AND NOT EXISTS (
+                  AND (NOT EXISTS (
                       SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
                       WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
                         AND LTRIM(RTRIM(s.TC)) = 'NP'
                         AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                        AND ISNULL(s.SALDO, 0) > 0);
+                        AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql});
                 """, new { Id = id }, cancellationToken: token));
             if (string.IsNullOrWhiteSpace(comprobante))
                 throw new AppUserFacingException("El pedido todavía no está facturado, ya fue entregado o no existe.", string.Empty);

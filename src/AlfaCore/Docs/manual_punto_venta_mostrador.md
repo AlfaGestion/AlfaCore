@@ -127,6 +127,7 @@ La opción **Relaciona Cobranzas con Notas de Pedidos** (`RelacionaCBaNP`) se ad
 - Desde el detalle podés abrir **Abrir facturación de esta NP**. La pantalla de Carga de Comprobantes queda filtrada por esa nota; allí se revisan cantidades, pendientes, simulación, permisos y confirmación antes de grabar.
 - Cuando se facturan todos los renglones, la consulta muestra la marca **FACTURADA ✓**. En ese estado no se permite editar ni volver a facturar: solo aparece **Marcar entregado y finalizar**. Al confirmarlo, el pedido queda **FINALIZADO** y deja de estar pendiente.
 - Al generar una **NP**, podés informar fecha y hora de entrega y observaciones. La nota queda pendiente de facturar y no genera cobranza ni asiento.
+- Si la factura se hizo fuera de este punto de venta, tildá **Ya facturada** antes de generar la NP. Después, en la consulta, la nota mostrará **FACTURADA ✓** y solo permitirá **Marcar entregado y finalizar**.
 
 Los anticipos se muestran como **verificados** únicamente cuando la relación con la nota y el importe disponible fueron confirmados. Si aparece **No verificado**, no uses ese importe como seña hasta validarlo en el circuito contable.
 
