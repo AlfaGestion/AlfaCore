@@ -84,9 +84,9 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 ('EQU_FC','EQU_NC','EQU_ND','EQU_FP','EQU_NCFP','MOTIVOSTOCKDEFAULT','PERIODO','FECHAOPERDESDE','FECHAOPERHASTA',
                  'DescargaStockxReparto','NoFacturaVencidos','SS_BloqueoActivo');
             """, transaction: tx, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
-        if (cfg.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI" || cfg.GetValueOrDefault("NOFACTURAVENCIDOS") == "SI" ||
-            cfg.GetValueOrDefault("SS_BLOQUEOACTIVO") == "SI")
-            throw new CargaComprobantesReglaException("La grabación de este circuito requiere incorporar sus controles de reparto, deuda vencida o seguridad contable.");
+        // NoFacturaVencidos ya está incorporado (más abajo, con el cliente resuelto); quedan pendientes reparto y seguridad contable.
+        if (cfg.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI" || cfg.GetValueOrDefault("SS_BLOQUEOACTIVO") == "SI")
+            throw new CargaComprobantesReglaException("La grabación de este circuito requiere incorporar sus controles de reparto o seguridad contable.");
         foreach (var clave in new[] { "FECHAOPERDESDE", "FECHAOPERHASTA" })
         {
             if (!DateTime.TryParse(cfg.GetValueOrDefault(clave), CultureInfo.GetCultureInfo("es-AR"), DateTimeStyles.None, out var limite) ||
@@ -126,6 +126,13 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 AND LTRIM(RTRIM(imp.CondIva))=LTRIM(RTRIM(cl.IVA))
             WHERE c.ID=@Id;
             """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim(), SucursalCuenta = sucursalCuenta }, tx, cancellationToken: ct));
+        // NoFacturaVencidos = SI: como FiltroCptesVencidos del legacy; el procedimiento decide (FC/FP, no contado, vencidos > 7 días).
+        if (cfg.GetValueOrDefault("NOFACTURAVENCIDOS") == "SI")
+        {
+            var vencidos = await CargaComprobantesVencidos.ConsultarAsync(cn, tcDestino,
+                directa?.Cliente ?? origen.Cuenta, "", datos.CondicionVenta, tx, ct);
+            if (vencidos.Count > 0) throw new CargaComprobantesReglaException(CargaComprobantesVencidos.Mensaje(vencidos));
+        }
         // PR/NP/RM no van a cuenta corriente: no dependen de la condición de pago ni del límite de crédito.
         // Contado (condición con 0 días): FC/FP/ND se cobran en el momento con la cobranza del POS.
         var contado = generaAsiento && datos.Dias <= 0;

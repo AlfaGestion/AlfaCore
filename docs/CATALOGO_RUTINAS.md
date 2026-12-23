@@ -1450,6 +1450,14 @@ Criterio aplicado:
 
 ## Ventas — Carga de Comprobantes
 
+### CargaComprobantesVencidos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CargaComprobantesVencidos.cs`
+- Propósito: control de deuda vencida de la carga de ventas con `NoFacturaVencidos = SI`, igual que `FiltroCptesVencidos` de `V_mv_vta.frm`: llama al procedimiento `NW_ComprobantesVencidos` (FC/FP, condición no contado, impagos con más de 7 días de vencidos, sin autorización `MA_CLAVEPIN` motivo 10), ignora saldos de hasta $1 y arma el mensaje con los primeros 20 comprobantes.
+- Datos que usa: `NW_ComprobantesVencidos`, `VE_CPTES_IMPAGOS`, `V_TA_Cpra_Vta`, `MA_CLAVEPIN`.
+- Observaciones: la usa `CargaComprobantesPlanificador` al validar y al grabar. La condición de venta se pasa con `CodigoPk.Format(…, 4)` (sin relleno el procedimiento no la encuentra y no bloquea). Tests en `CargaComprobantesVencidosTests`.
+
 ### CargaComprobantesCodigoParser
 
 - Tipo: Service

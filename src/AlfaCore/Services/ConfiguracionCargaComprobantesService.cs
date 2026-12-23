@@ -55,7 +55,7 @@ public sealed class ConfiguracionCargaComprobantesService(ISessionService sessio
         new("DescargaStockRemitos","Remitos descargan stock","Orígenes y stock","SI_NO","Remitos / facturación; se revalida el origen"),
         new("RevalorizaRemitos","Revalorizar remitos","Orígenes y stock","SI_NO","Circuito de revalorización aún pendiente en Carga"),
         new("DescargaStockxReparto","Descargar stock por reparto","Controles adicionales","SI_NO","Circuito de reparto aún pendiente en Carga"),
-        new("NoFacturaVencidos","Control de deuda vencida","Controles adicionales","SI_NO","Control adicional aún pendiente en Carga"),
+        new("NoFacturaVencidos","Control de deuda vencida","Controles adicionales","SI_NO","Con SI no se factura (FC/FP) a clientes con comprobantes impagos vencidos hace más de 7 días, salvo autorización del cliente"),
         new("SS_BloqueoActivo","Bloqueo de seguridad contable","Controles adicionales","SI_NO","Control adicional aún pendiente en Carga"),
         new("FECHAOPERDESDE","Fecha operativa desde (dd/MM/yyyy)","Contabilidad","FECHA","General / ventas"),
         new("FECHAOPERHASTA","Fecha operativa hasta (dd/MM/yyyy)","Contabilidad","FECHA","General / ventas"),

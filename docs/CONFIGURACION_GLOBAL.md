@@ -51,8 +51,8 @@ Las carga sola `VentaDemoAdminService` en cada base demo (grupo SISTEMA). No se 
   electrónica, porque no tiene certificado de ARCA. En la demo se borran los `{equipo}_GOUR_CPTE_PC`
   que trae la plantilla. También fija el comprobante inicial de Ventas → Carga directa (si está entre los
   tipos habilitados).
-- `USAPROFORMA` / `USAFACTURAPROFORMA` = `SI` y `NOFACTURAVENCIDOS` = `NO`: para que la carga directa
-  grabe en proforma sin pedir los controles de deuda vencida.
+- `USAPROFORMA` / `USAFACTURAPROFORMA` = `SI` y `NOFACTURAVENCIDOS` = `NO`: para que las demos graben
+  proformas sin frenar por deuda vencida (la carga directa ya aplica el control con `SI`, ver abajo).
 
 Configuración del servidor (`appsettings` / `.env`): `VentaDemo:TopeIaCreditos` (3000) es el tope de
 créditos de IA que se le pone a cada cliente central demo. `VentaDemo:CorrerFechasTablas` (lista de patrones
@@ -61,8 +61,10 @@ a cero.
 
 Alta de bases nuevas (registro público y demos): `RegistroPublico:AjustesIniciales` (clave → valor) cambia
 el valor de claves de `TA_CONFIGURACION` que trae la plantilla. Sin la sección se aplica
-`NOFACTURAVENCIDOS = NO`: con `SI`, Ventas → Carga directa no graba porque ese control de deuda vencida no
-está en la web. Solo cambia claves que existen; no toca el grupo.
+`NOFACTURAVENCIDOS = NO`: con `SI`, Ventas → Carga de comprobantes no factura (FC/FP) a un cliente con
+comprobantes impagos vencidos hace más de 7 días y que no sea de contado (igual que Alfa Gestión: usa
+`NW_ComprobantesVencidos`, ignora saldos de hasta $1 y respeta la autorización `MA_CLAVEPIN` motivo 10 del
+cliente); una base nueva no tiene a quién cobrarle. Solo cambia claves que existen; no toca el grupo.
 
 ## FTP de ALFA NET (imágenes de artículos)
 
