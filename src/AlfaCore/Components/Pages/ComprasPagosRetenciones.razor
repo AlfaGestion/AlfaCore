@@ -22,7 +22,7 @@
         <AlfaSelect Label="Documento" @bind-Value="_doc" Options="Documentos" Disabled="_busy" />
         <AlfaInput Label="Desde" Type="date" @bind-Value="_desde" Disabled="_busy" />
         <AlfaInput Label="Hasta" Type="date" @bind-Value="_hasta" Disabled="_busy" />
-        <div class="cv-filtros__texto" @onkeydown="TextoKeyDown"><AlfaInput Label="Proveedor / comprobante" @bind-Value="_texto" Disabled="_busy" /></div>
+        <div class="cv-filtros__texto" data-f4="proveedores" @onkeydown="TextoKeyDown"><AlfaInput Label="Proveedor / comprobante" @bind-Value="_texto" Disabled="_busy" /></div>
         <AlfaButton Icon="bi bi-search" Disabled="_busy" OnClick="_ => BuscarAsync()">Buscar</AlfaButton>
         <AlfaButton Icon="bi bi-envelope" Variant="AlfaButtonVariant.Primary" Disabled="@(_busy || _seleccion.Count == 0)" OnClick="_ => _confirmarLote = true">Enviar por mail (@_seleccion.Count)</AlfaButton>
     </section>

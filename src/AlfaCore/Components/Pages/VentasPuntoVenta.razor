@@ -7662,7 +7662,7 @@
                                @bind:event="oninput"
                                @onkeydown="HandleDesktopSearchKeyDown"
                                disabled="@(_edicion is not null)"
-                               class="pos-search-input"
+                               class="pos-search-input" data-f4="articulos"
                                placeholder="Buscar articulos..."
                                aria-label="Buscar artículos" />
                         <button type="button" class="pos-search-btn" @onclick="BuscarArticulosAsync" disabled="@(_catalogLoading || _edicion is not null)">

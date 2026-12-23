@@ -32,7 +32,7 @@
                     @foreach (var sec in sectores) { <option value="@sec">@sec</option> }
                 </select>
             }
-            <input type="search" class="pedtab-buscar" placeholder="Cliente o N° de pedido" @bind="_texto" @bind:event="oninput" />
+            <input type="search" class="pedtab-buscar" data-f4="clientes" placeholder="Cliente o N° de pedido" @bind="_texto" @bind:event="oninput" />
             @if (_tablero?.PuedePlanificar == true)
             {
                 <button type="button" class="pedtab-btn pedtab-btn--fuerte" @onclick="Planificar">Planificar producción</button>

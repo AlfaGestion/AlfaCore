@@ -138,7 +138,12 @@ window.alfaTeclas = (function () {
     }
 
     function enfocable(el) {
-        return visible(el) && !el.disabled && !el.readOnly && el.tabIndex >= 0 && !el.closest('[data-enter="saltar"]');
+        if (!visible(el) || el.disabled || el.readOnly || el.tabIndex < 0 || el.closest('[data-enter="saltar"]')) return false;
+        // Dentro de una sección plegada (<details> cerrado) o invisible por estilo: no recibe el foco.
+        const plegado = el.closest('details:not([open])');
+        if (plegado && !el.closest('summary')) return false;
+        if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true, opacityProperty: false })) return false;
+        return true;
     }
 
     // La zona de la pantalla del campo: el panel lateral donde está o, si no, el contenido principal (sin paneles

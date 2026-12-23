@@ -31,7 +31,7 @@
                 }
                 <AlfaSelect Label="Clase de precio" Value="@_filtro.ClasePrecio.ToString()" Options="@Clases"
                             ValueChanged="v => _filtro.ClasePrecio = Numero(v)" Disabled="@_ocupado" />
-                <AlfaInput Label="Código exacto de artículo" Value="@_filtro.Codigo" MaxLength="25"
+                <AlfaInput Label="Código exacto de artículo" data-f4="articulos" Value="@_filtro.Codigo" MaxLength="25"
                            ValueChanged="v => _filtro.Codigo = v ?? string.Empty" Disabled="@_ocupado" />
                 <AlfaInput Label="Descripción o código de barras" Value="@_filtro.Texto" MaxLength="150"
                            ValueChanged="v => _filtro.Texto = v ?? string.Empty" Disabled="@_ocupado" />
