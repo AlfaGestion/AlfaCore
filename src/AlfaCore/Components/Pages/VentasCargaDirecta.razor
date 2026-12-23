@@ -441,9 +441,10 @@
     private const string ClienteBloqueado = CargaComprobantesService.ClienteBloqueadoMarca;
 
     private bool _pedidoEdicionBloqueada;
-    // Las proformas no van a ARCA: se rigen por la configuración (UsaFacturaProforma), el permiso del usuario y la tabla de
-    // comprobantes, no por «Emitir comprobantes reales». El modo de emisión solo frena a los demás tipos.
-    private bool PuedeGrabarTipo => CargaComprobantesTipos.EsProforma(_draft.Tc) || _contexto?.PuedeEmitir == true;
+    // «Emitir comprobantes reales» (ALFACORE_EMISION_REAL) existe para pedir CAE a ARCA: solo frena a los electrónicos.
+    // Proformas, presupuestos, pedidos y remitos no van a ARCA; las proformas se rigen por la configuración (UsaFacturaProforma),
+    // el permiso del usuario y la tabla de comprobantes.
+    private bool PuedeGrabarTipo => !CargaComprobantesTipos.EsElectronico(_draft.Tc) || _contexto?.PuedeEmitir == true;
     private bool Bloqueado => _busy || _intento || _pedidoEdicionBloqueada;
     private bool NuevaLineaBloqueada => Bloqueado || _cliente is null || _contexto is null;
     private bool Terminal => _resultado?.Estado is "GRABADA" or "RECHAZADA";
