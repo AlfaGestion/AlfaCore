@@ -37,7 +37,7 @@ public static class PedidoSectorDocumentRenderer
         var sb = new StringBuilder();
         foreach (var block in VisibleBlocks(template))
         {
-            switch (block.Type.ToUpperInvariant())
+            switch (block.Type.Trim())
             {
                 case TiposBloqueDocumento.Empresa:
                     sb.Append("<div class='c company'").Append(Style(block)).Append('>').Append(H(empresa)).Append("</div>");
@@ -76,7 +76,7 @@ public static class PedidoSectorDocumentRenderer
         var sb = new StringBuilder();
         foreach (var block in VisibleBlocks(template))
         {
-            switch (block.Type.ToUpperInvariant())
+            switch (block.Type.Trim())
             {
                 case TiposBloqueDocumento.Empresa: sb.Append("<div class='c company'").Append(Style(block)).Append('>').Append(H(empresa)).Append("</div>"); break;
                 case TiposBloqueDocumento.Comprobante:
@@ -96,7 +96,7 @@ public static class PedidoSectorDocumentRenderer
         var sb = new StringBuilder();
         foreach (var block in VisibleBlocks(template))
         {
-            switch (block.Type.ToUpperInvariant())
+            switch (block.Type.Trim())
             {
                 case TiposBloqueDocumento.Empresa: sb.Append("<div class='c company'").Append(Style(block)).Append('>').Append(H(empresa)).Append("</div>"); break;
                 case TiposBloqueDocumento.Comprobante:
