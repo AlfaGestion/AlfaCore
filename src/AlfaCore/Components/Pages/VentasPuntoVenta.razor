@@ -12997,7 +12997,7 @@
         {
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var confirmar = await Js.InvokeAsync<bool>("confirm", $"¿Marcar el pedido {pedido.IdComprobante} como entregado y finalizarlo?");
+            var confirmar = await Js.InvokeAsync<bool>("confirm", $"¿Confirmás que el pedido {pedido.IdComprobante} ya fue entregado?\n\nAl aceptar, el pedido quedará finalizado y ya no podrá editarse.");
             if (!confirmar)
                 return;
 
