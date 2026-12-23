@@ -4,6 +4,8 @@
 @using AlfaCore.Services
 @using System.Globalization
 @inject IPuntoVentaConfigService PosConfigSvc
+@inject IPuntoVentaService PuntoVentaSvc
+@inject PosBotoneraService BotoneraSvc
 @inject IAppUiOperationService UiOps
 @inject IAppUserSessionService AppUserSession
 @inject IPageHeaderService PageHeader
@@ -1224,6 +1226,12 @@
         </div>
     }
 
+    @if (_showFamiliasBotonera && _puntoVentaForm.Id is > 0)
+    {
+        <PosGruposDialog IdPuntoVenta="@_puntoVentaForm.Id.Value" Grupos="_botoneraGrupos" Rubros="_botoneraRubros"
+                         Proponer="ProponerGruposDesdeFamiliasAsync" OnCerrar="CerrarEditorBotoneraAsync" />
+    }
+
     @if (_showSectoresModal && _selectedPuntoVenta is not null)
     {
         <div class="pv-admin-quick-modal" role="dialog" aria-modal="true" aria-labelledby="sectores-modal-title">
@@ -1558,6 +1566,7 @@
     private bool _showPuntoVentaForm;
     private bool _showIngresoRapidoModal;
     private bool _showCatalogoModal;
+    private bool _showFamiliasBotonera;
     private bool _showSectoresModal;
     private bool _showMesasModal;
     private bool _showReciboAnticipoPreview;
@@ -1576,6 +1585,8 @@
     private string? _catalogoFeedback;
     private bool _catalogoFeedbackOk;
     private static readonly CultureInfo _culturaAr = CultureInfo.GetCultureInfo("es-AR");
+    private IReadOnlyList<PuntoVentaRubroDto> _botoneraRubros = [];
+    private IReadOnlyList<PosGrupo> _botoneraGrupos = [];
 
     private string DescripcionRubro(string idRubro)
         => _catalogos.Rubros.FirstOrDefault(r => string.Equals(r.Valor, idRubro, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? idRubro;
@@ -1827,10 +1838,26 @@
             _ = CargarMetricasCatalogoAsync();
     }
 
-    private void AbrirEditorBotoneraAsync()
+    private async Task AbrirEditorBotoneraAsync()
     {
         if (_puntoVentaForm.Id is not > 0) return;
-        Nav.NavigateTo(RouteContext.BuildRoute($"/ventas/punto-venta/mostrador?idPuntoVenta={_puntoVentaForm.Id.Value}&editarBotonera=1"));
+        _botoneraRubros = await PuntoVentaSvc.GetRubrosAsync(_puntoVentaForm.Id.Value);
+        _botoneraGrupos = (await BotoneraSvc.GetDisenoAsync(_puntoVentaForm.Id.Value)).GruposRubros;
+        _showFamiliasBotonera = true;
+    }
+
+    private async Task<IReadOnlyList<PosGrupo>> ProponerGruposDesdeFamiliasAsync()
+    {
+        var articulos = await PosConfigSvc.GetArticulosVendiblesAsync();
+        return PosGrupos.DesdeFamilias(_botoneraRubros.Select(x => x.IdRubro).ToList(), articulos.Select(x => (x.IdRubro, x.IdFamilia, x.Familia)).ToList());
+    }
+
+    private async Task CerrarEditorBotoneraAsync(bool guardado)
+    {
+        _showFamiliasBotonera = false;
+        if (!guardado || _puntoVentaForm.Id is not > 0) return;
+        var diseno = await BotoneraSvc.GetDisenoAsync(_puntoVentaForm.Id.Value);
+        await BotoneraSvc.GuardarVistaAsync(_puntoVentaForm.Id.Value, diseno.Vista with { NavegarPorGrupos = true }, []);
     }
 
     private async Task CargarMetricasCatalogoAsync()
