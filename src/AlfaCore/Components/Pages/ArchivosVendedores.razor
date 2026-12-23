@@ -120,7 +120,8 @@
     ];
 
     private Task CambiarPestana(string? pestana) { _pestana = pestana ?? "datos"; return Task.CompletedTask; }
-    private Task Nuevo() { _nuevo = true; _pestana = "datos"; _error = null; _edit = new(); return Task.CompletedTask; }
+    // Lo llama el botón del encabezado (otro componente): sin el redibujo, la ventana no se abría.
+    private Task Nuevo() { _nuevo = true; _pestana = "datos"; _error = null; _edit = new(); return InvokeAsync(StateHasChanged); }
     private async Task EditarAsync(VendedorMaestro v)
     {
         if (_busy) return;

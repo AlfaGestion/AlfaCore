@@ -46,6 +46,7 @@
                 </button>
                 <button type="button"
                         class="alfa-confirm-dialog__button alfa-confirm-dialog__button--@ToneClass"
+                        data-f2="@(Tone == AlfaConfirmDialogTone.Primary ? "true" : "false")"
                         disabled="@Loading"
                         @onclick="ConfirmAsync">
                     @if (Loading)

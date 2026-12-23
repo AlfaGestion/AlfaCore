@@ -227,6 +227,14 @@ Criterio aplicado:
 - Datos que usa: los servicios de arriba e `IAyudaHistorialService` (las preguntas quedan en el historial de la ayuda).
 - Observaciones: la posición, si está escondida, si ya vio el saludo y los pasos hechos se guardan en el navegador (localStorage, por base y usuario).
 
+### AlfaTeclas (F2 graba en todo el sistema)
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/wwwroot/js/alfa-teclas.js` (cargado en `src/AlfaCore/Components/App.razor`; marca de botones en `src/AlfaCore/Components/Shared/AlfaDesign/AlfaConfirmDialog.razor`)
+- Propósito: teclas comunes de todo AlfaCore, como en Alfa Gestión. F2 acciona el botón de grabar de la ventana abierta de más arriba o, si no hay ventana, el de la pantalla. Elige el botón marcado con `data-f2`; si no hay, el único que dice Guardar…/Grabar…/Aceptar/Confirmar, el de la sección donde está el cursor o el principal. Antes de accionar confirma lo recién tipeado en el campo activo.
+- Datos que usa: ninguno; solo la página.
+- Observaciones: con una ventana abierta sin botón de grabar, no hace nada (nunca graba la pantalla de atrás). `data-f2="false"` deja un botón afuera: `AlfaConfirmDialog` lo pone en las confirmaciones de tono peligro (borrar, anular), así F2 nunca borra. No actúa si la pantalla ya cortó F2 (`carga-directa.js`, `carga-compras.js`, punto de venta). Regla en AGENTS.md, "Teclas comunes de todo AlfaCore". `window.alfaTeclas.botonDeGrabar()` devuelve el botón que accionaría (sirve para probar).
+
 ### FiltroPeriodo
 
 - Tipo: Page

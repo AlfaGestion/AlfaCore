@@ -80,6 +80,14 @@ Usar cuando:
 
 - **Excepción obligatoria en movimientos: `TC` y `CUENTA` se graban sin relleno.** Usar `.Trim()`, nunca `CodigoPk.Format`, `PadRight` ni `PadLeft`, para el tipo de comprobante y la cuenta de cliente/proveedor/contabilidad en `V_MV_CPTE`, `MV_ASIENTOS`, `MV_APLICACION` y demás movimientos. Incluye variantes como `TC_ORIGEN`, `TCO_ORIGEN`, `TC_PRINT` y `TCORIGEN`. La regla de ancho fijo anterior corresponde a códigos maestros (unidad, moneda, vendedor, depósito, etc.), no a estos campos de movimiento. Conservar la representación de Alfa Gestión: `TC='CB'`, `CUENTA='112010681'`; verificar con `DATALENGTH` contra un registro equivalente legacy. Las comparaciones con `=` y `LEN` no sirven para detectar espacios finales; las concatenaciones sí pueden resultar distintas.
 
+## Teclas comunes de todo AlfaCore (obligatorio, pedido de Alberto 2026-12-23)
+
+Como en Alfa Gestión, en **todas** las pantallas y ventanas donde se cargan datos:
+
+- **F2 = Grabar / Aceptar.** Lo resuelve una sola rutina general, `wwwroot/js/alfa-teclas.js`: acciona el botón de grabar de la ventana abierta de más arriba o, si no hay ventana, el de la pantalla. Toma el botón marcado con `data-f2` (en `AlfaButton`: `data-f2="true"`) o, si no hay marcado, el único que dice Guardar…/Grabar…/Aceptar/Confirmar (si hay varios, el principal). Si el botón de grabar de una pantalla nueva no dice eso, o hay más de uno, **marcarlo con `data-f2`**. Las confirmaciones de borrar o anular no se aceptan con F2 (`data-f2="false"`). No escribir manejadores de F2 por pantalla: si la pantalla ya corta F2 por su cuenta (cargas de comprobantes, de compras, punto de venta), el general no actúa.
+- **Enter = Tab.** Enter avanza al campo siguiente y valida lo cargado igual que Tab (como la carga de comprobantes de ventas). No aplica a textos de varias líneas, botones ni buscadores donde Enter ya busca o elige.
+- **F4 = consultar clientes o artículos** con la ventana de consulta configurable (`VentanaConsulta`), en todo campo donde se ingresa un cliente o un artículo (carga de clientes, comprobantes, filtros de listados). F4 y no F5, porque F5 recarga la página en el navegador.
+
 ## Atajos estándar del punto de venta
 
 En el módulo web de Punto de Venta se deben conservar estos atajos y vincularlos a la misma acción del botón correspondiente:

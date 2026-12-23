@@ -7,7 +7,7 @@
 <AlfaDialog Open="Open" Title="@Titulo" Eyebrow="@Eyebrow" Size="AlfaDialogSize.Md" CloseOnBackdrop="false"
             Loading="Busy" ErrorMessage="@Error" OnClose="Cancelar">
     <ChildContent>
-        <div class="cobro" @onkeydown="Tecla">
+        <div class="cobro">
             <div class="cobro__resumen">
                 <div class="cobro__dato cobro__dato--total"><span>@TextoTotal</span><strong>@Dinero(Total)</strong></div>
                 <div class="cobro__dato"><span>Medios cargados</span><strong>@Dinero(Cobrado)</strong></div>
@@ -62,7 +62,7 @@
     </ChildContent>
     <Footer>
         <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="Busy" OnClick="_ => Cancelar()">@TextoVolver</AlfaButton>
-        <AlfaButton Icon="bi bi-check2-circle" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">@TextoAccion</AlfaButton>
+        <AlfaButton Icon="bi bi-check2-circle" data-f2="true" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">@TextoAccion</AlfaButton>
     </Footer>
 </AlfaDialog>
 
@@ -129,11 +129,6 @@
     }
 
     private Task Cancelar() => OnCancel.InvokeAsync();
-
-    private async Task Tecla(KeyboardEventArgs e)
-    {
-        if (e.Key == "F2") await ConfirmarAsync();
-    }
 
     private static string Texto(decimal importe) => importe.ToString("0.##", Ar);
     private static string Dinero(decimal importe) => "$ " + importe.ToString("N2", Ar);
