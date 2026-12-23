@@ -126,14 +126,24 @@ public sealed partial class CargaComprobantesService(
             var precios = new ArticuloPrecioResolverService();
             var (pricing, config) = await new CargaComprobantesSeleccionPrecios().ResolverConConfigAsync(cn, ctx.Usuario, directa, token);
             var resultados = await precios.SearchArticulosAsync(cn, pricing, texto, config.Retail ? 60 : 30, token, soloCarritoWeb);
-            if (!pricing.UsaListas || resultados.Count == 0) return resultados;
-            // Precio de lista como la grabación: oferta vigente a la fecha del comprobante e internos separados del final.
-            // En Retail se ocultan los artículos sin precio de venta en la lista (el maestro solo tiene costos).
-            var filas = await CargaComprobantesPreciosLista.LeerAsync(cn, pricing.IdLista, resultados.Select(x => x.IdArticulo), token);
+            if (resultados.Count == 0) return resultados;
             var datos = (await cn.QueryAsync<(string Articulo, decimal Internos, bool Exento)>(new CommandDefinition(
                 "SELECT LTRIM(RTRIM(IDARTICULO)),ISNULL(IMPUESTOS,0),CONVERT(bit,ISNULL(EXENTO,0)) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids;",
                 new { Ids = resultados.Select(x => x.IdArticulo).ToArray() }, cancellationToken: token)))
                 .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+            // Alícuota efectiva como la grabación: exento = 0; sin alícuota propia en el maestro rige la general (PIVA).
+            // Así el neto, el IVA y el total del renglón coinciden antes y después de validar.
+            foreach (var r in resultados)
+            {
+                var tasaEfectiva = datos.GetValueOrDefault(r.IdArticulo).Exento ? 0 : r.TasaIva == 0 ? ctx.AlicuotaGeneral : r.TasaIva;
+                if (tasaEfectiva == r.TasaIva) continue;
+                var (neto, conIva) = ArticuloPrecioResolverService.SplitPrice(pricing.PreciosConIva ? r.PrecioUnitarioConIva : r.PrecioUnitarioNeto, tasaEfectiva, pricing.PreciosConIva);
+                r.TasaIva = tasaEfectiva; r.PrecioUnitarioNeto = neto; r.PrecioUnitarioConIva = conIva;
+            }
+            if (!pricing.UsaListas) return resultados;
+            // Precio de lista como la grabación: oferta vigente a la fecha del comprobante e internos separados del final.
+            // En Retail se ocultan los artículos sin precio de venta en la lista (el maestro solo tiene costos).
+            var filas = await CargaComprobantesPreciosLista.LeerAsync(cn, pricing.IdLista, resultados.Select(x => x.IdArticulo), token);
             var fecha = (directa.Fecha ?? DateTime.Today).Date;
             var clase = Math.Clamp(pricing.ClasePrecio, 1, 8);
             var lista = new List<CrmCotizacionArticuloDto>();

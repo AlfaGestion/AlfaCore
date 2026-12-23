@@ -1,0 +1,29 @@
+/*
+    2026-12-23 · Carga de comprobantes: completa las columnas de ALFACORE_VENTAS_CARGA_OPERACION.
+    En bases donde 2026-10-15-007 y 2026-10-15-008 se aplicaron ANTES de que 2026-10-14-004 creara la tabla,
+    esos scripts terminaron en OK sin hacer nada (salen con RETURN si la tabla no existe) y la tabla quedó sin
+    Borrador, Tc ni FacturaAsociadaId: grabar fallaba con el error SQL 207. Se repite su contenido, idempotente.
+    Compatibility level 100.
+*/
+IF OBJECT_ID(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'U') IS NULL RETURN;
+
+IF COL_LENGTH(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'Borrador') IS NULL
+    ALTER TABLE dbo.ALFACORE_VENTAS_CARGA_OPERACION ADD Borrador uniqueidentifier NULL;
+GO
+
+IF OBJECT_ID(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION')
+                   AND name = N'UX_ALFACORE_VENTAS_CARGA_BORRADOR')
+    EXEC (N'CREATE UNIQUE INDEX UX_ALFACORE_VENTAS_CARGA_BORRADOR ON dbo.ALFACORE_VENTAS_CARGA_OPERACION(Borrador) WHERE Borrador IS NOT NULL;');
+GO
+
+IF OBJECT_ID(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'Tc') IS NULL
+    ALTER TABLE dbo.ALFACORE_VENTAS_CARGA_OPERACION ADD Tc nvarchar(4) NOT NULL
+        CONSTRAINT DF_ALFACORE_VENTAS_CARGA_TC DEFAULT N'FC';
+GO
+
+IF OBJECT_ID(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.ALFACORE_VENTAS_CARGA_OPERACION', N'FacturaAsociadaId') IS NULL
+    ALTER TABLE dbo.ALFACORE_VENTAS_CARGA_OPERACION ADD FacturaAsociadaId int NULL;
+GO
