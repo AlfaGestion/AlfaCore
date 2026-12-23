@@ -577,7 +577,7 @@
         if (int.TryParse(args.Value?.ToString(), out var id) && _templates.FirstOrDefault(x => x.IdTemplate == id) is { } template) await SelectTemplateAsync(template);
     }
 
-    private Task SelectTemplateAsync(DocumentTemplateDto template)
+    private async Task SelectTemplateAsync(DocumentTemplateDto template)
     {
         _selected = template;
         _paperBeforeTicket = null;
@@ -593,10 +593,11 @@
         _tienePortada = template.TienePortada;
         _portadaPreviewUrl = _tienePortada ? $"/api/documentos/plantillas/{template.IdTemplate}/portada?v={Guid.NewGuid():N}" : null;
         UpdatePageHeader();
-        return Task.CompletedTask;
+        if (EsProduccionDocumento)
+            await PreviewProduccionAsync();
     }
 
-    private Task NuevaAsync()
+    private async Task NuevaAsync()
     {
         _paperBeforeTicket = null;
         _selected = new DocumentTemplateDto { IdTemplate = 0, TipoDocumento = _tipoDocumento };
@@ -616,7 +617,8 @@
         _portadaPreviewUrl = null;
         UpdatePageHeader();
         StateHasChanged();
-        return Task.CompletedTask;
+        if (EsProduccionDocumento)
+            await PreviewProduccionAsync();
     }
 
     // El botón "Editar original" vive en la barra superior (MainPageHeader, otro componente) --
