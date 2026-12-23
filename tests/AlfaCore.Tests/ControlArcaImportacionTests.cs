@@ -1,4 +1,5 @@
 using System.Reflection;
+using AlfaCore.Common;
 using AlfaCore.Models;
 using AlfaCore.Services;
 using Dapper;
@@ -409,6 +410,12 @@ public sealed class ControlArcaImportacionPruebasTests(ITestOutputHelper output)
                 "SELECT IMPORTE FROM dbo.MV_ASIENTOS WHERE TC='FC' AND SUCURSAL=@s AND NUMERO=@n AND LETRA='A' AND LTRIM(RTRIM(CUENTA))=@c;",
                 new { s = pv.ToString("0000"), n = numero.ToString("00000000"), c = esperadaVentas }));
             await AssertDatosDeLaFicha(cn, "V_MV_CPTE", "VT_CLIENTES", "FC", idVenta, cli.Codigo);
+            // El trigger FMT_V_MV_CPTE_INS pisa unidad y usuario si falta UNEGOCIO_DESTINO (FERNANDEZF2 22/12/2026).
+            var grabado = await cn.QuerySingleAsync<(string? Unidad, string? Destino, string? Usuario)>(
+                "SELECT UNEGOCIO, UNEGOCIO_DESTINO, LTRIM(RTRIM(USUARIO)) FROM dbo.V_MV_CPTE WHERE TC='FC' AND IDCOMPROBANTE=@id;", new { id = idVenta });
+            Assert.Equal(CodigoPk.Format(ctxVentas.Unidad, 4), grabado.Unidad);
+            Assert.Equal(grabado.Unidad, grabado.Destino);
+            Assert.Equal("IMPORTACION", grabado.Usuario);
         }
         finally
         {

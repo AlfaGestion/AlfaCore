@@ -373,13 +373,15 @@ public sealed class ControlArcaImportacionService(ISessionService sessions, IApp
             ivaTotal = armado.Iva, netoCpte = armado.NetoGravado, noGravCpte = armado.NoGravado,
             cae = a.Cae.Length is > 0 and <= 14 ? a.Cae : null, codigoDgi = CodigoPk.Format(a.CodigoTipo.ToString(CultureInfo.InvariantCulture), 4)
         });
+        // UNEGOCIO_DESTINO va siempre: si falta UNEGOCIO, UNEGOCIO_DESTINO o USUARIO, el trigger legacy FMT_V_MV_CPTE_INS
+        // pisa UNEGOCIO con la unidad del login SQL en TA_USUARIOS (casi siempre NULL) y USUARIO con SYSTEM_USER.
         if (s.Ventas)
             await cn.ExecuteAsync(Q("""
                 INSERT dbo.V_MV_CPTE(TC,IDCOMPROBANTE,IDCOMPLEMENTO,CUENTA,FECHA,FECHAESTINICIO,FECHAESTFIN,NOMBRE,DOMICILIO,LOCALIDAD,CODIGOPOSTAL,IDPROVINCIA,TELEFONO,
                   DOCUMENTOTIPO,DOCUMENTONUMERO,CONDICIONIVA,IDCOND_CPRA_VTA,IMPORTE,Importe_S_IVA,ImporteIva,NetoGravado,NetoNoGravado,AlicIva,ImporteIva2,AlicIva2,IDMOTIVOCPRAVTA,IdVendedor,
-                  SUCURSAL,NUMERO,LETRA,UNEGOCIO,MONEDA,COTIZACION,USUARIO,FechaHora_Grabacion,Transmision,COMENTARIOS)
+                  SUCURSAL,NUMERO,LETRA,UNEGOCIO,UNEGOCIO_DESTINO,MONEDA,COTIZACION,USUARIO,FechaHora_Grabacion,Transmision,COMENTARIOS)
                 VALUES(@tc,@id,0,@cuenta,@fecha,@fecha,@fecha,@nombre,@domicilio,@localidad,@postal,@provincia,@telefono,@docTipo,@cuit,@ivaCond,@condicion,@total,@netoCpte,@ivaTotal,@netoCpte,@noGravCpte,
-                  @tasa1,ABS(@iva2),@tasa2,@motivo,@vendedor,@suc,@num,@letra,@unidad,'   1',1,@usuario,GETDATE(),@transmision,
+                  @tasa1,ABS(@iva2),@tasa2,@motivo,@vendedor,@suc,@num,@letra,@unidad,@unidad,'   1',1,@usuario,GETDATE(),@transmision,
                   N'Importado desde ARCA (Mis Comprobantes Emitidos) por AlfaCore');
                 """, p));
         else
