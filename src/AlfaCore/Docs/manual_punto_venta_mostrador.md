@@ -15,6 +15,8 @@ Lo prepara una sola vez el administrador, en **Ventas → Punto de Venta → Agr
 5. En **Lista de precios** elegí la lista con la que vende ese punto de venta. Sin lista, usa los precios del maestro de artículos. Un cliente que tiene lista propia sigue usando la suya.
 6. En **Clase de precio** elegí qué precio (1 a 8) usa. Si lo dejás en *Usar configuración general*, toma la clase de la configuración.
 7. En **Rubros que vende** marcá los rubros de ese punto de venta (por ejemplo, la librería solo *Librería*). El catálogo y los rubros del Mostrador, y la carta QR del salón, muestran solo esos artículos. Sin marcar ninguno (*Todos*) se ven todos.
+
+Para ordenar la pantalla con familias, rubros y artículos, editá el punto de venta, abrí la solapa **Catálogo** y elegí **Editar familias, rubros y artículos**. Esa opción abre el POS en modo edición de la botonera; allí podés ordenar, reemplazar y guardar los botones sin vender artículos.
 8. Dejá marcado **Activo** y tocá **Guardar**.
 
 Además conviene revisar:

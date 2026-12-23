@@ -823,6 +823,10 @@
                                         <small>Lista general: solo la ven los puntos de venta sin «Lista Top propia». Si el punto de venta tiene Top propio, su orden se cambia en el POS: Editar botones → TOP.</small>
                                     </div>
                                     <button type="button" class="btn btn--primary btn--sm" @onclick="AbrirEditorCatalogo"><i class="bi bi-pencil-square"></i> Editar destacados</button>
+                                    @if (_puntoVentaForm.Id is > 0 && !string.Equals(_puntoVentaForm.Modo, PuntoVentaModoKeys.Salon, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <button type="button" class="btn btn--ghost btn--sm" @onclick="AbrirEditorBotoneraAsync"><i class="bi bi-grid-3x3-gap"></i> Editar familias, rubros y artículos</button>
+                                    }
                                 </div>
 
                                 @if (_catalogos.Rubros.Count == 0)
@@ -1821,6 +1825,12 @@
 
         if (_articulosVendibles.Count > 0)
             _ = CargarMetricasCatalogoAsync();
+    }
+
+    private void AbrirEditorBotoneraAsync()
+    {
+        if (_puntoVentaForm.Id is not > 0) return;
+        Nav.NavigateTo(RouteContext.BuildRoute($"/ventas/punto-venta/mostrador?idPuntoVenta={_puntoVentaForm.Id.Value}&editarBotonera=1"));
     }
 
     private async Task CargarMetricasCatalogoAsync()

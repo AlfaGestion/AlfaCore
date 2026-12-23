@@ -10276,6 +10276,9 @@
     [SupplyParameterFromQuery(Name = "idPuntoVenta")]
     public int? IdPuntoVentaQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "editarBotonera")]
+    public string? EditarBotoneraQuery { get; set; }
+
     private bool EsCierrePedido => string.Equals(AccionPedidoQuery, "cerrar", StringComparison.OrdinalIgnoreCase);
 
     // Menú "Caja" del salón: abre el Mostrador con la ventana pedida (caja=...) y volver=salon.
@@ -10292,6 +10295,7 @@
     private string RutaSalonDesdeCaja => $"/ventas/punto-venta/salon?idPuntoVenta={IdPuntoVentaQuery}";
     private string? _accionCajaActiva;
     private bool _volviendoAlSalon;
+    private bool _edicionBotoneraSolicitada;
 
     private bool HayVentanaDeCajaAbierta => _showCashDetailModal || _showCashInOutModal || _showCorteXModal
         || _showCierreCajaModal || _cierreResultado is not null || _showAperturaModal || _showSaldosPorCajaModal || _showReprintModal
@@ -11103,6 +11107,14 @@
                 await RecoverPendingDraftAsync();
             else
                 _pendingDraftRecoveryChecked = true;
+
+            if (!_edicionBotoneraSolicitada
+                && (EditarBotoneraQuery is "1" or "true")
+                && _puedeEditarBotonera)
+            {
+                _edicionBotoneraSolicitada = true;
+                await EntrarEdicionBotoneraAsync();
+            }
         }
 
         if (_syncLayoutPanel)
