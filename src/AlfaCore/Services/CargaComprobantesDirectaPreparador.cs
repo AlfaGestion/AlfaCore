@@ -13,6 +13,8 @@ public sealed class CargaComprobantesDirectaPreparador
         if (!CargaComprobantesTipos.EsValido(draft.Tc)) throw new CargaComprobantesReglaException("Tipo de comprobante no admitido.");
         if (CargaComprobantesTipos.EsProforma(draft.Tc) && !ctx.UsaFacturaProforma)
             throw new CargaComprobantesReglaException("La factura proforma no está habilitada en la configuración de esta base (UsaFacturaProforma).");
+        if (CargaComprobantesTipos.EsProforma(draft.Tc) && !ctx.VerProformaUsuario)
+            throw new CargaComprobantesReglaException("Tu usuario no tiene permiso para cargar proformas (Autorización de tareas → Ver proforma).");
         if (CargaComprobantesTipos.RequiereAsociado(draft.Tc) ? draft.FacturaAsociadaId is null or <= 0 : draft.FacturaAsociadaId is not null)
             throw new CargaComprobantesReglaException(draft.Tc == "NCFP" ? "La nota de crédito proforma requiere la factura proforma asociada."
                 : "Las notas requieren una factura asociada; las facturas, proformas, presupuestos, pedidos y remitos no llevan asociado.");

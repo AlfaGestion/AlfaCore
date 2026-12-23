@@ -94,7 +94,7 @@ Una **factura proforma** (sin CAE) se corrige igual, con una **nota de crédito 
 
 ## Factura proforma
 
-En el comprobante directo, elegí **Factura proforma**. No pide CAE ni entra al libro de IVA, pero sí genera asiento y mueve stock según el talonario. Tocá **Grabar proforma** (valida y graba). El PDF se baja desde la carga o desde el historial.
+En el comprobante directo, elegí **Factura proforma**. No pide CAE ni entra al libro de IVA, pero sí genera asiento y mueve stock según el talonario. Tocá **Grabar proforma** (valida y graba). La proforma aparece solo si está habilitada en **Ventas → Configuración** (Habilitar proforma en Carga de Comprobantes), tu usuario tiene permiso (**Autorización de tareas → Ver proforma**) y la base tiene su talonario en la tabla de comprobantes. No depende de «Emitir comprobantes reales», porque no va a ARCA. El PDF se baja desde la carga o desde el historial.
 
 ## Facturación automática
 
