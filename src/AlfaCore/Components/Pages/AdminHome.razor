@@ -277,7 +277,11 @@
                         <h3>Bases registradas</h3>
                         <p>Bases del cliente seleccionado. "Lectura con IA" y "Conversaciones" indican qué bases recorren esos workers. "Asistente IA" habilita la base para consultarla desde Claude o ChatGPT (crea un usuario SQL de solo lectura).</p>
                     </div>
-                    <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-plus-lg" Disabled="@(!HasSelectedClient)" OnClick="_ => StartNewBase()">Registrar base</AlfaButton>
+                    <div class="adm-row-actions">
+                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-key" Disabled="@(_guardandoMcp || !_mcpEstado.EsquemaListo)"
+                                    OnClick="_ => PasarALlaveComunAsync()">Pasar a la llave común</AlfaButton>
+                        <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-plus-lg" Disabled="@(!HasSelectedClient)" OnClick="_ => StartNewBase()">Registrar base</AlfaButton>
+                    </div>
                 </div>
                 @if (!HasSelectedClient)
                 {
@@ -1133,6 +1137,29 @@
         if (!_mcpEstado.EsquemaListo) return "—";
         var n = CurrentBases.Count(b => McpAcceso(usuario, b.IdBase) is { Activo: true } && McpBaseHabilitada(b.IdBase));
         return n == 0 ? "—" : n == 1 ? "1 base" : $"{n} bases";
+    }
+
+    private async Task PasarALlaveComunAsync()
+    {
+        if (_guardandoMcp) return;
+        if (!await ConfirmAsync(
+                "Pasar a la llave común",
+                "¿Pasar a la llave común las bases del Asistente IA que este servidor puede leer?",
+                "Pasar",
+                "Solo cambia cómo se guarda la clave de cada base, para que la lean los dos servidores. No toca los usuarios SQL ni corta las conexiones de Claude o ChatGPT. Hacelo en los dos servidores, después de cargar la llave en ambos."))
+            return;
+        _guardandoMcp = true;
+        _error = string.Empty;
+        _message = string.Empty;
+        try
+        {
+            var r = await McpSvc.PasarALlaveComunAsync();
+            _message = $"Servidor {r.Servidor}: {r.Pasadas.Count} base(s) pasadas a la llave común."
+                       + (r.DeOtroServidor.Count > 0 ? $" {r.DeOtroServidor.Count} se habilitaron desde el otro servidor ({string.Join(", ", r.DeOtroServidor)}): apretá el mismo botón allá." : "")
+                       + $" En total, {r.ConLlaveComun} base(s) ya usan la llave común.";
+        }
+        catch (AlfaCore.Services.AppUserFacingException ex) { _error = ex.UserMessage; }
+        finally { _guardandoMcp = false; }
     }
 
     private async Task CambiarBaseMcpAsync(AlfaCore.Models.AdminBaseDto item, bool habilitar)

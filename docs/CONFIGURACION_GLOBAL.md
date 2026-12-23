@@ -80,10 +80,10 @@ Los **informes al cliente** de los tickets (solapa Informes, botón **Generar co
 
 Variable de entorno **de máquina** `ALFACORE_LLAVE_COMUN` (decisión de Alberto, 21/12/2026). Con ella se cifra la clave del login de solo lectura que el Asistente IA y el MCP usan para cada base (`ALFA_CENTRAL.MCP_BASE.ClaveCifrada`), y cualquier servidor que tenga la **misma** llave la puede leer. Sin la variable se sigue cifrando con DPAPI, que solo puede leer el servidor donde se habilitó la base.
 
-- Valor: 32 bytes al azar en base64. **El mismo en todos los servidores web** (.32 y .53). Nunca va al repo, a la base ni a un `.env` del proyecto; la copia de respaldo la guarda Alberto.
-- Generarla una sola vez (PowerShell): `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
-- Cargarla en cada servidor: Panel de control → Sistema → Configuración avanzada → Variables de entorno → **Variables del sistema** → Nueva → `ALFACORE_LLAVE_COMUN`. Después reiniciar el servicio de AlfaCore (y el del MCP si corre aparte).
-- Después de cargarla, volver a habilitar cada base desde Administrar (una vez, desde cualquier servidor): la clave pasa de "dpapi:" a "aes:". Las que no se vuelvan a habilitar siguen funcionando como antes en su servidor.
+- Valor: 32 bytes al azar en base64. **El mismo en todos los servidores web** (.32 y .53). Nunca va al repo, a la base ni a un `.env` del proyecto; la copia de respaldo se guarda en el administrador de contraseñas de ALFA NET.
+- Generarla una sola vez (PowerShell): `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)` (sirve en Windows PowerShell 5.1; el atajo `RandomNumberGenerator::GetBytes(32)` solo existe en PowerShell 7)
+- Cargarla en cada servidor: Panel de control → Sistema → Configuración avanzada → Variables de entorno → **Variables del sistema** → Nueva → `ALFACORE_LLAVE_COMUN`. Después reiniciar el servidor (IIS no toma variables de máquina nuevas hasta reiniciar). El MCP corre en .53 (`AlfaCoreMcp`) y tiene que estar publicado con `scripts\actualizar_mcp.bat` en una versión que lea "aes:" antes de pasar las bases.
+- Con la llave cargada en los dos servidores: en Administrar → Bases registradas, botón **Pasar a la llave común**, una vez **en cada servidor** (cada uno solo puede leer las "dpapi:" que se habilitaron desde él). Vuelve a cifrar la clave ("dpapi:" → "aes:") sin tocar los logins SQL ni revocar las conexiones de Claude/ChatGPT (`MCP_REFRESH_TOKEN`); por eso es mejor que deshabilitar y volver a habilitar. Las bases habilitadas después ya se guardan con "aes:".
 - Si se pierde la llave: generar una nueva, cargarla en los servidores y volver a habilitar las bases. No se pierden datos.
 
 ## Conciliación bancaria inteligente

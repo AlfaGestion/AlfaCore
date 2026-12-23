@@ -19,6 +19,7 @@ public interface ICentralMcpService
     Task<McpHabilitacionResultadoDto> HabilitarBaseAsync(int idBase, CancellationToken ct = default);
     Task<McpHabilitacionResultadoDto> HabilitarBaseAutoservicioAsync(int idBase, string usuario, CancellationToken ct = default);
     Task DeshabilitarBaseAsync(int idBase, CancellationToken ct = default);
+    Task<McpLlaveComunResultadoDto> PasarALlaveComunAsync(CancellationToken ct = default);
     Task<McpAccesosGuardadosDto> GuardarAccesosAsync(string usuario, string idCliente, IReadOnlyCollection<int> idBases, bool invitar, CancellationToken ct = default);
 }
 
@@ -432,6 +433,52 @@ public sealed class CentralMcpService(IConfiguration configuration, IAppUserSess
         if (!await EsquemaListoAsync(cn, ct))
             throw new InvalidOperationException("Falta aplicar en ALFA_CENTRAL el script 2026-11-27-042__alfa_central_mcp_multibase.sql.");
     }
+
+    // ---- llave común entre servidores ----------------------------------------------------------------------------------
+    /// <summary>
+    /// Vuelve a cifrar con la llave común (ALFACORE_LLAVE_COMUN) las claves de MCP_BASE guardadas con DPAPI que ESTE servidor
+    /// puede leer. No toca los logins SQL ni revoca conexiones de Claude/ChatGPT. Las que se habilitaron desde otro servidor
+    /// quedan como estaban: hay que apretar lo mismo en ese servidor.
+    /// </summary>
+    public Task<McpLlaveComunResultadoDto> PasarALlaveComunAsync(CancellationToken ct = default)
+        => LoggedAsync("PasarALlaveComun", async () =>
+        {
+            EnsureAdmin();
+            if (ClaveBaseMcp.LlaveComun() is null)
+                throw new InvalidOperationException($"Este servidor no tiene cargada la variable {ClaveBaseMcp.VariableLlaveComun}: cargala, reiniciá y volvé a intentar.");
+
+            await using var cn = new SqlConnection(CentralCs);
+            await RequireEsquemaAsync(cn, ct);
+            var filas = (await cn.QueryAsync<(int IdBase, string ClaveCifrada)>(new CommandDefinition(
+                $"SELECT IdBase, ClaveCifrada FROM dbo.MCP_BASE WHERE ClaveCifrada LIKE '{ClaveBaseMcp.Prefijo}%';", cancellationToken: ct))).ToList();
+
+            var pasadas = new List<int>();
+            var deOtroServidor = new List<int>();
+            foreach (var fila in filas)
+            {
+                string clave;
+                try { clave = ClaveBaseMcp.Descifrar(fila.ClaveCifrada); }
+                catch (System.Security.Cryptography.CryptographicException) { deOtroServidor.Add(fila.IdBase); continue; }
+
+                var nueva = ClaveBaseMcp.Cifrar(clave);
+                if (!ClaveBaseMcp.EstaCifradaConLlaveComun(nueva) || ClaveBaseMcp.Descifrar(nueva) != clave)
+                    throw new InvalidOperationException("La llave común no cifró bien la clave: no se cambió nada más. Revisá la variable del servidor.");
+
+                // Solo si nadie la cambió mientras tanto (por ejemplo, otro servidor haciendo lo mismo).
+                var n = await cn.ExecuteAsync(new CommandDefinition(
+                    "UPDATE dbo.MCP_BASE SET ClaveCifrada = @nueva WHERE IdBase = @IdBase AND ClaveCifrada = @vieja;",
+                    new { nueva, fila.IdBase, vieja = fila.ClaveCifrada }, cancellationToken: ct));
+                if (n == 1) pasadas.Add(fila.IdBase);
+            }
+
+            var conLlaveComun = await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                $"SELECT COUNT(*) FROM dbo.MCP_BASE WHERE ClaveCifrada LIKE '{ClaveBaseMcp.PrefijoAes}%';", cancellationToken: ct));
+
+            await events.LogAuditAsync("Central", "McpPasarALlaveComun", "MCP_BASE", Environment.MachineName,
+                $"Claves pasadas a la llave común desde {Environment.MachineName}: {pasadas.Count}. De otro servidor: {deOtroServidor.Count}.",
+                new { Pasadas = pasadas, DeOtroServidor = deOtroServidor, ConLlaveComun = conLlaveComun }, ct);
+            return new McpLlaveComunResultadoDto(Environment.MachineName, pasadas, deOtroServidor, conLlaveComun);
+        }, ct);
 
     private async Task<T> LoggedAsync<T>(string action, Func<Task<T>> operation, CancellationToken ct)
     {

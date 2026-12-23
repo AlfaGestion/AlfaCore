@@ -153,4 +153,7 @@ public sealed record McpEstadoClienteDto(bool EsquemaListo, IReadOnlyDictionary<
 /// <summary>VistasConError: vistas del esquema dir que la actualizacion no pudo crear en esa base (null = todas bien).</summary>
 public sealed record McpHabilitacionResultadoDto(string Login, string? VistasConError);
 
+/// <summary>Resultado de pasar las claves de MCP_BASE a la llave común desde un servidor.</summary>
+public sealed record McpLlaveComunResultadoDto(string Servidor, IReadOnlyList<int> Pasadas, IReadOnlyList<int> DeOtroServidor, int ConLlaveComun);
+
 public sealed record McpAccesosGuardadosDto(int Agregadas, int Quitadas, bool InvitacionEnviada);
