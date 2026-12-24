@@ -158,27 +158,19 @@ public sealed class PuntoVentaAnticiposService(
 
             // La consulta rápida de F9 no debe abrir una segunda búsqueda pesada
             // sobre los movimientos para cada página. El detalle del pedido sigue
-            // verificando las cobranzas; para búsquedas acotadas conservamos el
-            // fallback legacy para mostrar la seña histórica en el listado.
+            // verificando las cobranzas; para el listado buscamos únicamente por
+            // PRVENTA, evitando recorrer observaciones largas de toda la historia.
             if (idsSinResumenLegacy.Count > 0 && buscar.Length > 0)
             {
-                var referencias = idsSinResumenLegacy.Select(x => $"Cob.NP {x}").ToArray();
                 var anticipos = await cn.QueryAsync<AnticipoListadoRow>(new CommandDefinition("""
-                    SELECT CASE
-                               WHEN LTRIM(RTRIM(ISNULL(PRVENTA, ''))) <> '' THEN LTRIM(RTRIM(PRVENTA))
-                               ELSE REPLACE(LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(OBSERVACIONES, N'')))), N'Cob.NP ', N'')
-                           END AS IdNotaPedido,
+                    SELECT LTRIM(RTRIM(PRVENTA)) AS IdNotaPedido,
                            SUM(CONVERT(decimal(18,2), ISNULL(IMPORTE, 0))) AS Importe
                     FROM dbo.V_MV_CPTE
-                    WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
+                    WHERE TC IN ('CB', ' CB', '  CB', 'CBCT', ' CBCT', '  CBCT', 'CBFP', ' CBFP', '  CBFP')
                       AND ISNULL(ANULADA, 0) = 0
-                      AND (LTRIM(RTRIM(ISNULL(PRVENTA, ''))) IN @Ids
-                           OR LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(OBSERVACIONES, N'')))) IN @Referencias)
-                    GROUP BY CASE
-                               WHEN LTRIM(RTRIM(ISNULL(PRVENTA, ''))) <> '' THEN LTRIM(RTRIM(PRVENTA))
-                               ELSE REPLACE(LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(OBSERVACIONES, N'')))), N'Cob.NP ', N'')
-                           END;
-                    """, new { Ids = idsSinResumenLegacy, Referencias = referencias }, cancellationToken: token));
+                      AND PRVENTA IN @Ids
+                    GROUP BY LTRIM(RTRIM(PRVENTA));
+                    """, new { Ids = idsSinResumenLegacy }, cancellationToken: token));
                 foreach (var anticipo in anticipos)
                     anticiposPorNp[anticipo.IdNotaPedido.Trim()] = anticipo.Importe;
             }
