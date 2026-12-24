@@ -26,10 +26,6 @@ public sealed class PuntoVentaAnticiposService(
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
-            var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
-                ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
-                : string.Empty;
-
             // Orden elegido entre dos literales fijos (nunca texto del usuario).
             var orden = filtro.OrdenarPorEntrega
                 ? "CASE WHEN n.FechaEntrega IS NULL THEN 1 ELSE 0 END, n.FechaEntrega ASC, n.ID ASC"
@@ -51,12 +47,9 @@ public sealed class PuntoVentaAnticiposService(
                         CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
                         CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
                         CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
-                        CONVERT(bit, CASE WHEN @TipoComprobante = 'NP' AND (NOT EXISTS
-                            (SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
-                             WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
-                               AND LTRIM(RTRIM(s.TC)) = @TipoComprobante
-                               AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                               AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql}) THEN 1 ELSE 0 END) AS Facturada,
+                        -- Se determina después de paginar. Calcularlo aquí obligaba a recorrer
+                        -- la vista de saldos para todos los pedidos históricos antes del TOP/OFFSET.
+                        CONVERT(bit, 0) AS Facturada,
                         CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                     FROM dbo.V_MV_CPTE c
                     WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
@@ -125,6 +118,30 @@ public sealed class PuntoVentaAnticiposService(
             if (tieneSiguiente)
                 items.RemoveAt(items.Count - 1);
 
+            // La verificación pesada de facturación se limita a los pedidos visibles de esta
+            // página. Es equivalente al cálculo anterior, pero evita recorrer toda la historia.
+            var idsPagina = items.Select(x => x.Id).Distinct().ToArray();
+            var idsFacturados = new HashSet<int>();
+            if (tipoComprobante == "NP" && idsPagina.Length > 0)
+            {
+                var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
+                    ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                    : string.Empty;
+                var facturados = await cn.QueryAsync<int>(new CommandDefinition($"""
+                    SELECT c.ID
+                    FROM dbo.V_MV_CPTE c
+                    WHERE c.ID IN @Ids
+                      AND LTRIM(RTRIM(c.TC)) = 'NP'
+                      AND (NOT EXISTS (
+                          SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
+                          WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
+                            AND LTRIM(RTRIM(s.TC)) = 'NP'
+                            AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
+                            AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql});
+                    """, new { Ids = idsPagina }, cancellationToken: token));
+                idsFacturados = facturados.ToHashSet();
+            }
+
             var anticiposPorNp = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
             var idsSinResumenLegacy = new List<string>();
             foreach (var item in items)
@@ -174,7 +191,7 @@ public sealed class PuntoVentaAnticiposService(
                     TotalAnticiposVigentes = anticiposPorNp.TryGetValue(x.IdComprobante.Trim(), out var anticipo) ? anticipo : null,
                     TotalAnticiposVerificado = anticiposPorNp.ContainsKey(x.IdComprobante.Trim()),
                     EstadoAnticipos = anticiposPorNp.ContainsKey(x.IdComprobante.Trim()) ? "VERIFICADO" : "SIN_SEÑA", EstadoComprobante = x.EstadoComprobante,
-                    Facturada = x.Facturada,
+                    Facturada = idsFacturados.Contains(x.Id),
                     EstadoProduccion = x.EstadoProduccion, EstadoEntrega = x.EstadoEntrega
                 }).ToList(),
                 // No se ejecuta COUNT(*) OVER(): F9 debe traer la primera página sin recorrer
