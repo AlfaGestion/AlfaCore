@@ -24,6 +24,8 @@ public sealed class PuntoVentaAnticiposService(
             var sucursal = (filtro.Sucursal ?? string.Empty).Trim();
             var unidad = (filtro.Unidad ?? string.Empty).Trim();
             var busquedaEsComprobante = EsBusquedaExacta(buscar);
+            // Para texto usamos prefijo: la consulta anterior con "%texto%" obligaba a
+            // revisar todos los pedidos y no podía aprovechar los índices disponibles.
             var condicionBusqueda = busquedaEsComprobante
                 ? "AND (c.IDCOMPROBANTE IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.CUENTA IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.DOCUMENTONUMERO IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar))"
                 : "AND (@Buscar = '' OR c.IDCOMPROBANTE LIKE @BuscarLike OR c.CUENTA LIKE @BuscarLike OR c.NOMBRE LIKE @BuscarLike OR c.TELEFONO LIKE @BuscarLike OR c.DOCUMENTONUMERO LIKE @BuscarLike)";
@@ -98,7 +100,7 @@ public sealed class PuntoVentaAnticiposService(
             var items = (await cn.QueryAsync<PuntoVentaNpResumenRow>(new CommandDefinition(sql, new
             {
                 Buscar = buscar,
-                BuscarLike = $"%{buscar.Replace("%", "[%]").Replace("_", "[_]")}%",
+                BuscarLike = $"{buscar.Replace("%", "[%]").Replace("_", "[_]")}%",
                 TipoComprobante = tipoComprobante,
                 Estado = estado,
                 Desde = filtro.Desde?.Date,
