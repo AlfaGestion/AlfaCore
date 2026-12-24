@@ -11,8 +11,8 @@
             <div class="cobro__resumen">
                 <div class="cobro__dato cobro__dato--total"><span>@TextoTotal</span><strong>@Dinero(Total)</strong></div>
                 <div class="cobro__dato"><span>Medios cargados</span><strong>@Dinero(Cobrado)</strong></div>
-                <div class="@($"cobro__dato {(Falta == 0 ? "cobro__dato--ok" : "cobro__dato--falta")}")">
-                    <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? "Falta" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
+                <div class="@($"cobro__dato {(Falta == 0 || (Falta < 0 && PermiteExceso) ? "cobro__dato--ok" : "cobro__dato--falta")}")">
+                    <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? "Falta" : PermiteExceso ? "Anticipo" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
                 </div>
             </div>
 
@@ -57,7 +57,7 @@
                                 OnClick="_ => AgregarFila()">Agregar medio de pago</AlfaButton>
                 </div>
             }
-            <p class="cobro__ayuda">Los medios tienen que sumar exactamente el total. F2 confirma.</p>
+            <p class="cobro__ayuda">@(PermiteExceso ? "Si los medios suman más que el total, la diferencia queda como anticipo del cliente. F2 confirma." : "Los medios tienen que sumar exactamente el total. F2 confirma.")</p>
         </div>
     </ChildContent>
     <Footer>
@@ -76,6 +76,8 @@
     [Parameter] public string TextoAccion { get; set; } = "Cobrar y grabar";
     [Parameter] public string TextoVolver { get; set; } = "Volver";
     [Parameter] public decimal Total { get; set; }
+    /// <summary>Permite cobrar más que el total (Ventas: la diferencia queda como anticipo).</summary>
+    [Parameter] public bool PermiteExceso { get; set; }
     [Parameter] public string? Eyebrow { get; set; }
     [Parameter] public IReadOnlyList<CargaComprobantesOpcionFiltro> Medios { get; set; } = [];
     /// <summary>Medios con los que arranca (los de la carga anterior); si no cubren el total se parte de un solo medio con el total.</summary>
@@ -96,7 +98,7 @@
         if (_inicializado) return;
         _inicializado = true; _enfocar = true;
         _filas.Clear();
-        if (Inicial.Count > 1 && Inicial.Sum(x => x.Importe) == Total)
+        if (Inicial.Count > 1 && Inicial.Sum(x => x.Importe) == Total || (PermiteExceso && Inicial.Sum(x => x.Importe) > Total))
             foreach (var pago in Inicial) _filas.Add(new() { Codigo = pago.CodigoMedioPago, Importe = Texto(pago.Importe) });
         else if (Medios.Count > 0)
         {
@@ -114,7 +116,7 @@
 
     private decimal Cobrado => _filas.Sum(x => Parsear(x.Importe) ?? 0);
     private decimal Falta => decimal.Round(Total - Cobrado, 2);
-    private bool PuedeCobrar => _filas.Count > 0 && Falta == 0 && _filas.All(x => x.Codigo.Length > 0 && Parsear(x.Importe) is > 0);
+    private bool PuedeCobrar => _filas.Count > 0 && (Falta == 0 || (PermiteExceso && Falta < 0)) && _filas.All(x => x.Codigo.Length > 0 && Parsear(x.Importe) is > 0);
 
     private void AgregarFila()
     {

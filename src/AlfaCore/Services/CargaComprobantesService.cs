@@ -127,14 +127,21 @@ public sealed partial class CargaComprobantesService(
             var (pricing, config) = await new CargaComprobantesSeleccionPrecios().ResolverConConfigAsync(cn, ctx.Usuario, directa, token);
             var resultados = await precios.SearchArticulosAsync(cn, pricing, texto, config.Retail ? 60 : 30, token, soloCarritoWeb);
             if (resultados.Count == 0) return resultados;
-            var datos = (await cn.QueryAsync<(string Articulo, decimal Internos, bool Exento)>(new CommandDefinition(
-                "SELECT LTRIM(RTRIM(IDARTICULO)),ISNULL(IMPUESTOS,0),CONVERT(bit,ISNULL(EXENTO,0)) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids;",
+            var datos = (await cn.QueryAsync<(string Articulo, decimal Internos, bool Exento, bool PideEquivalencia, string Unidad)>(new CommandDefinition(
+                "SELECT LTRIM(RTRIM(IDARTICULO)),ISNULL(IMPUESTOS,0),CONVERT(bit,ISNULL(EXENTO,0)),CONVERT(bit,ISNULL(PideEquivalencia,0)),LTRIM(RTRIM(ISNULL(IDUNIDAD,''))) FROM dbo.V_MA_ARTICULOS WHERE LTRIM(RTRIM(IDARTICULO)) IN @Ids;",
                 new { Ids = resultados.Select(x => x.IdArticulo).ToArray() }, cancellationToken: token)))
                 .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
             // Alícuota efectiva como la grabación: exento = 0; sin alícuota propia en el maestro rige la general (PIVA).
             // Así el neto, el IVA y el total del renglón coinciden antes y después de validar.
+            var piden = resultados.Where(x => datos.GetValueOrDefault(x.IdArticulo).PideEquivalencia).Select(x => x.IdArticulo).ToList();
+            var unidadesEquiv = piden.Count == 0 ? null : await CargaComprobantesUnidades.LeerAsync(cn, piden, token);
             foreach (var r in resultados)
             {
+                var dato = datos.GetValueOrDefault(r.IdArticulo);
+                r.PideEquivalencia = dato.PideEquivalencia;
+                // Sugerencia de la equivalencia (bultos por unidad) con la misma tabla S_TA_EQUIV que usa el legacy.
+                if (dato.PideEquivalencia && unidadesEquiv is not null && unidadesEquiv.BultosSugeridos(r.IdArticulo, dato.Unidad, 1000) is { } mil)
+                    r.BultosPorUnidad = mil / 1000m;
                 var tasaEfectiva = datos.GetValueOrDefault(r.IdArticulo).Exento ? 0 : r.TasaIva == 0 ? ctx.AlicuotaGeneral : r.TasaIva;
                 if (tasaEfectiva == r.TasaIva) continue;
                 var (neto, conIva) = ArticuloPrecioResolverService.SplitPrice(pricing.PreciosConIva ? r.PrecioUnitarioConIva : r.PrecioUnitarioNeto, tasaEfectiva, pricing.PreciosConIva);
@@ -380,6 +387,7 @@ public sealed partial class CargaComprobantesService(
                     LTRIM(RTRIM(ISNULL(cl.TELEFONO,''))) Telefono, LTRIM(RTRIM(ISNULL(cl.MAIL,''))) Mail,
                     LTRIM(RTRIM(ISNULL(cl.IdVendedor,''))) VendedorCodigo, ISNULL(LTRIM(RTRIM(vd.Nombre)),'') VendedorNombre,
                     ISNULL(LTRIM(RTRIM(cv.Descripcion)),'') CondicionVenta, ISNULL(cv.CantidadDias,0) DiasVencimiento,
+                    LTRIM(RTRIM(ISNULL(cl.idCond_Cpra_Vta,''))) CondicionVentaCodigo, LTRIM(RTRIM(ISNULL(cl.IdMotivoVta,''))) MotivoVentaCodigo,
                     ISNULL(cl.Limite_Credito,0) LimiteCredito, CONVERT(decimal(9,4), ISNULL(cl.Descuento,0)) Descuento, CONVERT(bit, ISNULL(cl.BLOQUEO,0) | ISNULL(cl.Dada_De_Baja,0)) Bloqueado
                 FROM dbo.VT_CLIENTES cl
                 LEFT JOIN dbo.TA_TIPODOCUMENTO td ON LTRIM(RTRIM(td.CODIGO)) = LTRIM(RTRIM(cl.DOCUMENTO_TIPO))
@@ -390,6 +398,11 @@ public sealed partial class CargaComprobantesService(
                 WHERE LTRIM(RTRIM(cl.CODIGO)) = @Cliente;
                 """, new { Cliente = cliente.Trim() }, cancellationToken: token));
             if (resumen is null) return null;
+            // Lugar de entrega propio del cliente (VT_CLIENTES.LugarEntrega), si la base tiene la columna.
+            resumen.LugarEntrega = await cn.ExecuteScalarAsync<string?>(new CommandDefinition("""
+                IF COL_LENGTH('dbo.VT_CLIENTES','LugarEntrega') IS NULL SELECT CONVERT(nvarchar(200),'');
+                ELSE EXEC sp_executesql N'SELECT LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(200),LugarEntrega),N''''))) FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO))=@C', N'@C varchar(20)', @C=@Cliente;
+                """, new { Cliente = cliente.Trim() }, cancellationToken: token)) ?? "";
             // Reparto/acopio por defecto del cliente (FCC_Sin_OC), si la base tiene la columna.
             resumen.IncluirEnReparto = await cn.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 IF COL_LENGTH('dbo.MA_CUENTASADIC','FCC_Sin_OC') IS NULL SELECT CONVERT(bit,0);

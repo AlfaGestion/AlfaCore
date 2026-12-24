@@ -33,11 +33,20 @@ public sealed class ResumenDiaService(
     IPermissionService permisos,
     IGestionDashboardService gestion,
     ICierreCajaService cierre,
-    IAppEventService events) : IResumenDiaService
+    IAppEventService events,
+    ICentralAdminService centralAdmin) : IResumenDiaService
 {
+    /// <summary>Raíces de menú de gestión (ventas, compras/caja): sin ninguna activa el resumen no tiene qué mostrar.</summary>
+    private static readonly string[] ClavesGestion = ["D60", "D6000", "D75", "D50", "D80"];
+
     public async Task<ResumenDia?> ObtenerAsync(CancellationToken ct = default)
     {
         if (!await permisos.HasAccessAsync(PermisosWebCatalogo.ResumenDelDia, ct))
+            return null;
+
+        // Un cliente que solo contrató otros módulos (ej. Conversaciones) no ve ventas/caja/stock en cero.
+        var filtro = await centralAdmin.GetModuloMenuFiltroParaClienteActualAsync(ct);
+        if (filtro is not null && !ClavesGestion.Any(k => filtro.MenuKeysActivos.Contains(k) || filtro.OpcionesIncluidasActivas.Contains(k)))
             return null;
 
         var hoy = DateTime.Today;

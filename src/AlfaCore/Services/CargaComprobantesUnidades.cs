@@ -43,6 +43,20 @@ public sealed class CargaComprobantesUnidades
             Convertir(articulo,unidad,unidadKg,cantidad,equivalencias)??0,Convertir(articulo,unidad,unidadM3,cantidad,equivalencias)??0);
     }
 
+    /// <summary>Artículo que pide equivalencia: cantidad y equivalente (bultos) cargados a mano; kilos y m3 salen de S_TA_EQUIV.</summary>
+    public Cantidades ResolverEquivalenciaManual(string articulo,string unidad,decimal cantidad,decimal bultos)
+    {
+        if(bultos<=0 || bultos>9999999 || decimal.Round(bultos,4)!=bultos || unidadBl.Length==0)
+            throw new CargaComprobantesReglaException("Ingresá bultos positivos con hasta cuatro decimales y configurá su unidad (UNIDADDEMEDIDA_BL).");
+        if(cantidad<=0 || cantidad>9999999)
+            throw new CargaComprobantesReglaException("La cantidad está fuera del rango permitido.");
+        return new(cantidad,bultos,Convertir(articulo,unidad,unidadKg,cantidad,equivalencias)??0,Convertir(articulo,unidad,unidadM3,cantidad,equivalencias)??0);
+    }
+
+    /// <summary>Bultos que corresponden a una cantidad según S_TA_EQUIV (sugerencia inicial de la equivalencia); null si no hay.</summary>
+    public decimal? BultosSugeridos(string articulo,string unidad,decimal cantidad)
+        => unidadBl.Length==0 ? null : Convertir(articulo,unidad,unidadBl,cantidad,equivalencias);
+
     public static decimal? Convertir(string articulo,string unidad,string destino,decimal cantidad,IReadOnlyList<Equivalencia> equivalencias)
     {
         static bool Igual(string a,string b)=>string.Equals(a.Trim(),b.Trim(),StringComparison.OrdinalIgnoreCase);

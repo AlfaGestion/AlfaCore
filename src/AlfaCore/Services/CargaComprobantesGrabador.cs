@@ -120,6 +120,23 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
                     EXEC sp_executesql N'UPDATE dbo.V_MV_CPTE SET IdReparto=-1 WHERE ID=@Id', N'@Id int', @Id=@Id;
                 """, new { Id = id }, tx, cancellationToken: ct));
         }
+        if (plan.Directa is { } entrega && (!string.IsNullOrWhiteSpace(entrega.LugarEntrega) || entrega.FechaEntrega.HasValue))
+        {
+            // Lugar de entrega como V_mv_vta (FrmDatosReparto): 100 caracteres en TRANSPORTE_NOMBRE y 100 en TRANSPORTE_DOMICILIO.
+            var lugar = (entrega.LugarEntrega ?? "").Replace("'", " ").Trim();
+            if (lugar.Length > 0)
+                await cn.ExecuteAsync(new CommandDefinition("""
+                    IF COL_LENGTH('dbo.V_MV_CPTE','TRANSPORTE_NOMBRE') IS NOT NULL AND COL_LENGTH('dbo.V_MV_CPTE','TRANSPORTE_DOMICILIO') IS NOT NULL
+                        EXEC sp_executesql N'UPDATE dbo.V_MV_CPTE SET TRANSPORTE_NOMBRE=@N,TRANSPORTE_DOMICILIO=@D WHERE ID=@Id',
+                            N'@N nvarchar(100),@D nvarchar(100),@Id int', @N=@Nombre, @D=@Domicilio, @Id=@Id;
+                    """, new { Id = id, Nombre = lugar.Length > 100 ? lugar[..100] : lugar,
+                        Domicilio = lugar.Length > 100 ? lugar[100..Math.Min(lugar.Length, 200)] : "" }, tx, cancellationToken: ct));
+            if (entrega.FechaEntrega.HasValue)
+                await cn.ExecuteAsync(new CommandDefinition("""
+                    IF COL_LENGTH('dbo.V_MV_CPTE','FechaEntrega') IS NOT NULL
+                        EXEC sp_executesql N'UPDATE dbo.V_MV_CPTE SET FechaEntrega=@F WHERE ID=@Id', N'@F datetime,@Id int', @F=@Fecha, @Id=@Id;
+                    """, new { Id = id, Fecha = entrega.FechaEntrega.Value.Date }, tx, cancellationToken: ct));
+        }
         // AuxCoeficiente es un coeficiente en el detalle comercial (VB6 12431), no la cantidad base de stock.
         var secuencia = 0;
         // Misma escritura de detalle/stock: solo difiere la fuente de los datos de entrada.

@@ -39,7 +39,7 @@ public sealed class CargaComprobantesRepository
             WHERE LTRIM(RTRIM(CLAVE)) IN ('EntregaParcialRemito','DescargaStockRemitos','CantidadDecimales','CantidadDecimalesVentas',
                 'PreciosFinales','PreciosFinalesNeto','RevalorizaRemitos','PIVA','AjustaRedondeoTotal','PV_EFACTURA',
                 'UsaFacturaProforma','RobaIvaProforma','UsaFacturaProformaSinRegistracion','ArtExentoaNoGrav','TPV_COMPROBANTE_DEFAULT',
-                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto');
+                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto','PideLugarEntrega');
             """, transaction: transaction, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
         contexto.EntregaParcial = valores.GetValueOrDefault("ENTREGAPARCIALREMITO") == "SI";
         contexto.ArtExentoANoGrav = valores.GetValueOrDefault("ARTEXENTOANOGRAV") == "SI";
@@ -47,6 +47,7 @@ public sealed class CargaComprobantesRepository
         contexto.PreciosFinales = valores.GetValueOrDefault("PRECIOSFINALES") == "SI";
         contexto.UsaModuloRepartos = valores.GetValueOrDefault("USAMODULOREPARTOS") == "SI";
         contexto.FijarEgresoPorReparto = valores.GetValueOrDefault("FIJAREGRESOPORREPARTO") == "SI";
+        contexto.PideLugarEntrega = valores.GetValueOrDefault("PIDELUGARENTREGA") == "SI";
         contexto.DescargaStockPorReparto = valores.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI";
         contexto.UsaFacturaProforma = valores.GetValueOrDefault("USAFACTURAPROFORMA") == "SI";
         // Tipo con el que arranca un comprobante nuevo (el mismo de la base que usa el punto de venta).
@@ -104,11 +105,18 @@ public sealed class CargaComprobantesRepository
                 ISNULL(LTRIM(RTRIM(UnidadNegocio)),'') Grupo
             FROM dbo.V_TA_Deposito WHERE @AdminCentral=1 OR ISNULL(LTRIM(RTRIM(UnidadNegocio)),'') IN ('',@UnidadNegocio)
             ORDER BY IdDeposito;
+            SELECT LTRIM(RTRIM(IDCond_Cpra_Vta)) Codigo,LTRIM(RTRIM(ISNULL(Descripcion,''))) Descripcion,
+                CONVERT(nvarchar(10),ISNULL(CantidadDias,0)) Grupo
+            FROM dbo.V_TA_Cpra_Vta WHERE LTRIM(RTRIM(IDCond_Cpra_Vta))<>'' ORDER BY IDCond_Cpra_Vta;
+            SELECT LTRIM(RTRIM(IdMotivoVta)) Codigo,LTRIM(RTRIM(ISNULL(Descripcion,''))) Descripcion
+            FROM dbo.V_TA_MotivoVta WHERE LTRIM(RTRIM(IdMotivoVta))<>'' ORDER BY IdMotivoVta;
             """, new { contexto.AdminCentral, contexto.UnidadNegocio }, transaction, cancellationToken: ct));
         contexto.Vendedores = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
         contexto.Zonas = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
         contexto.UnidadesNegocio = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
         contexto.Depositos = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
+        contexto.CondicionesVenta = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
+        contexto.MotivosVenta = (await filtros.ReadAsync<CargaComprobantesOpcionFiltro>()).ToList();
         await new CargaComprobantesSeleccionPrecios().CargarCatalogosAsync(cn, contexto, ct, transaction);
         return contexto;
     }

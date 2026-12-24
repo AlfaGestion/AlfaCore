@@ -31,6 +31,18 @@ public sealed class CargaComprobantesDirecta
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? IncluirEnReparto { get; set; }
+    /// <summary>Condición de venta elegida (V_TA_Cpra_Vta); null = la del cliente. Con 0 días es contado, desde 1 día es cuenta corriente.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CondicionVenta { get; set; }
+    /// <summary>Motivo de venta elegido (V_TA_MotivoVta); null = el del cliente.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? MotivoVenta { get; set; }
+    /// <summary>Lugar de entrega (hasta 200 caracteres: V_MV_CPTE.TRANSPORTE_NOMBRE + TRANSPORTE_DOMICILIO, como FrmDatosReparto).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LugarEntrega { get; set; }
+    /// <summary>Fecha de entrega (V_MV_CPTE.FechaEntrega); null = la del comprobante.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? FechaEntrega { get; set; }
     public List<CargaComprobantesDirectaLinea> Lineas { get; set; } = [];
     /// <summary>
     /// Descuento final sobre todo el comprobante, en porcentaje (para redondear o bonificar). Se reparte entre los renglones
@@ -83,6 +95,9 @@ public sealed class CargaComprobantesDirectaLinea
     public decimal? PrecioUnitarioNeto { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? Descuento { get; set; }
+    /// <summary>Artículo con PideEquivalencia: <see cref="Bultos"/> es la cantidad equivalente cargada a mano y no convierte la cantidad.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PideEquivalencia { get; set; }
 }
 
 /// <summary>Datos del cliente elegido en la carga directa (tarjeta del encabezado).</summary>
@@ -101,6 +116,11 @@ public sealed class CargaComprobantesClienteResumen
     public string VendedorCodigo { get; set; } = "";
     public string VendedorNombre { get; set; } = "";
     public string CondicionVenta { get; set; } = "";
+    /// <summary>Código de la condición de venta del cliente (la descripción está en <see cref="CondicionVenta"/>).</summary>
+    public string CondicionVentaCodigo { get; set; } = "";
+    public string MotivoVentaCodigo { get; set; } = "";
+    /// <summary>LugarEntrega del cliente; vacío si no tiene (el legacy toma entonces domicilio y localidad).</summary>
+    public string LugarEntrega { get; set; } = "";
     public int DiasVencimiento { get; set; }
     public string ListaCodigo { get; set; } = "";
     public string ListaNombre { get; set; } = "";

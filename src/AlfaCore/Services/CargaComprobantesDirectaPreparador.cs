@@ -28,6 +28,8 @@ public sealed class CargaComprobantesDirectaPreparador
         if (conceptos.Any(x => string.IsNullOrWhiteSpace(x.Concepto) || x.Concepto!.Trim().Length > 250 || x.Cantidad != 1 ||
                 x.PrecioUnitarioNeto is not { } importe || importe < 0 || importe > 999999999 || decimal.Round(importe, 4) != importe || x.Descuento.HasValue || x.Bultos.HasValue))
             throw new CargaComprobantesReglaException("Cada otro concepto necesita un texto de hasta 250 caracteres y un importe sin IVA de cero o más (cantidad 1, sin descuento).");
+        if ((draft.LugarEntrega ?? "").Trim().Length > 200)
+            throw new CargaComprobantesReglaException("El lugar de entrega admite hasta 200 caracteres.");
         if (draft.Observaciones.Length > 1000 || (!ctx.AdminCentral && draft.UnidadNegocio.Trim() != ctx.UnidadNegocio.Trim()))
             throw new CargaComprobantesReglaException("Revisá la unidad de negocio y las observaciones (hasta 1000 caracteres).");
         if (draft.EsPedidoPortal)
@@ -75,13 +77,12 @@ public sealed class CargaComprobantesDirectaPreparador
         var rows = articulos.Count == 0 ? new List<Articulo>() : (await cn.QueryAsync<Articulo>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(a.IDARTICULO)) Codigo,a.DESCRIPCION Descripcion,LTRIM(RTRIM(a.IDUNIDAD)) Unidad,
                 ISNULL(a.TasaIVA,0) Iva,CONVERT(bit,ISNULL(a.EXENTO,0)) Exento,ISNULL(a.PRECIO{clase},0) PrecioMaestro,ISNULL(p.Precio{clase},0) PrecioLista,
-                ISNULL(a.IMPUESTOS,0) Internos,
+                ISNULL(a.IMPUESTOS,0) Internos,CONVERT(bit,ISNULL(a.PideEquivalencia,0)) PideEquivalencia,
                 CASE WHEN ISNULL(a.Suspendido,0)<>0 OR ISNULL(a.SuspendidoV,0)<>0 THEN 'está suspendido para la venta'
                     WHEN ISNULL(LTRIM(RTRIM(a.IDUNIDAD)),'')='' THEN 'no tiene unidad de medida cargada'
                     WHEN ISNULL(a.USASERIE,0)<>0 THEN 'usa números de serie'
                     WHEN ISNULL(a.USALOTE,0)<>0 THEN 'usa lotes'
                     WHEN ISNULL(a.UsaTalle,0)<>0 THEN 'usa talles'
-                    WHEN ISNULL(a.PideEquivalencia,0)<>0 THEN 'pide equivalencia de unidades'
                     WHEN ISNULL(a.PideMedidas,0)<>0 THEN 'pide medidas'
                     WHEN ISNULL(a.EnComodato,0)<>0 THEN 'está en comodato'
                     WHEN ISNULL(a.IMPUESTOS,0)<>0 AND @PreciosFinales=0 THEN 'tiene impuestos internos (requiere PreciosFinales=SI)'
@@ -143,9 +144,17 @@ public sealed class CargaComprobantesDirectaPreparador
                 continue;
             }
             var a = rows.Single(x => string.Equals(x.Codigo, item.Articulo.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (CargaComprobantesTipos.EsCredito(draft.Tc) && item.Bultos.HasValue)
+            // PideEquivalencia (V_mv_vta.PideEquivalencias): la cantidad equivalente se carga a mano y no convierte la cantidad.
+            // Los pedidos (NP) y las notas de crédito no la piden: ahí se ignora lo que haya quedado cargado.
+            var pideEquivalencia = a.PideEquivalencia && draft.Tc != "NP" && !CargaComprobantesTipos.EsCredito(draft.Tc);
+            var bultosCargados = a.PideEquivalencia && !pideEquivalencia ? null : item.Bultos;
+            if (CargaComprobantesTipos.EsCredito(draft.Tc) && bultosCargados.HasValue)
                 throw new CargaComprobantesReglaException("La nota de crédito conserva las unidades y cantidades de su factura; ingresá la cantidad a acreditar.");
-            var medidas = unidades!.Resolver(a.Codigo,a.Unidad,item.Cantidad,item.Bultos);
+            if (pideEquivalencia && bultosCargados is not > 0)
+                throw new CargaComprobantesReglaException($"El artículo {a.Codigo} {a.Descripcion.Trim()} pide equivalencia de unidades: ingresá la cantidad equivalente (bultos).");
+            var medidas = pideEquivalencia
+                ? unidades!.ResolverEquivalenciaManual(a.Codigo, a.Unidad, item.Cantidad, bultosCargados!.Value)
+                : unidades!.Resolver(a.Codigo,a.Unidad,item.Cantidad,bultosCargados);
             var tasa = a.Exento ? 0 : a.Iva == 0 ? ctx.AlicuotaGeneral : a.Iva;
             // Precio de lista (clsTotales.ImporteLista): oferta por fecha y ofertas por cantidad; sin fila, el maestro.
             // PreciosFinales: el interno (importe fijo por unidad del maestro) está dentro del precio final y se separa antes del IVA.
@@ -201,6 +210,7 @@ public sealed class CargaComprobantesDirectaPreparador
         public decimal PrecioMaestro { get; set; }
         public decimal PrecioLista { get; set; }
         public decimal Internos { get; set; }
+        public bool PideEquivalencia { get; set; }
         public string Motivo { get; set; } = "";
     }
 

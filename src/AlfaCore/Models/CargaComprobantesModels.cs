@@ -256,6 +256,11 @@ public sealed class CargaComprobantesContexto
     public bool UsaModuloRepartos { get; set; }
     /// <summary>FijarEgresoPorReparto: toda salida de stock va a reparto (tilde fijo).</summary>
     public bool FijarEgresoPorReparto { get; set; }
+    /// <summary>PideLugarEntrega: el lugar de entrega se pide siempre al grabar.</summary>
+    public bool PideLugarEntrega { get; set; }
+    /// <summary>Condiciones de venta (V_TA_Cpra_Vta); Grupo = días de plazo (0 = contado).</summary>
+    public IReadOnlyList<CargaComprobantesOpcionFiltro> CondicionesVenta { get; set; } = [];
+    public IReadOnlyList<CargaComprobantesOpcionFiltro> MotivosVenta { get; set; } = [];
     /// <summary>DescargaStockxReparto: lo marcado en reparto no descarga stock (queda comprometido hasta la entrega).</summary>
     public bool DescargaStockPorReparto { get; set; }
     public int Decimales { get; set; } = 2;

@@ -94,12 +94,21 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 (clave.EndsWith("DESDE") ? fecha.Date < limite.Date : fecha.Date > limite.Date))
                 throw new CargaComprobantesReglaException("La fecha de factura está fuera del rango operativo configurado.");
         }
+        // Condición y motivo de venta elegidos en la carga (como los campos IDCOND_CPRA_VTA e IdMotivoVta de V_mv_vta).
+        if (directa is not null && !string.IsNullOrWhiteSpace(directa.CondicionVenta) && await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM dbo.V_TA_Cpra_Vta WHERE LTRIM(RTRIM(IDCond_Cpra_Vta))=@Codigo;
+            """, new { Codigo = directa.CondicionVenta.Trim() }, tx, cancellationToken: ct)) != 1)
+            throw new CargaComprobantesReglaException("La condición de venta elegida no existe.");
+        if (directa is not null && !string.IsNullOrWhiteSpace(directa.MotivoVenta) && await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM dbo.V_TA_MotivoVta WHERE LTRIM(RTRIM(IdMotivoVta))=@Codigo;
+            """, new { Codigo = directa.MotivoVenta.Trim() }, tx, cancellationToken: ct)) != 1)
+            throw new CargaComprobantesReglaException("El motivo de venta elegido no existe.");
         // La cabecera directa proviene del cliente actual; no se inserta un origen auxiliar.
         // Con sucursal del cliente, la condición de venta, el motivo, el IVA y los controles salen de la sucursal.
         var sucursalCuenta = directa?.SucursalCuenta ?? 0;
         var receptor = directa is null ? "dbo.VT_CLIENTES" : CargaComprobantesReceptor.Fuente(sucursalCuenta);
         var fuenteCabecera = directa is null ? "dbo.V_MV_CPTE" : $"""
-            (SELECT 0 ID,CODIGO CUENTA,idCond_Cpra_Vta IDCOND_CPRA_VTA,IdMotivoVta IDMOTIVOCPRAVTA,
+            (SELECT 0 ID,CODIGO CUENTA,COALESCE(NULLIF(@CondicionDirecta,''),idCond_Cpra_Vta) IDCOND_CPRA_VTA,COALESCE(NULLIF(@MotivoDirecto,''),IdMotivoVta) IDMOTIVOCPRAVTA,
                 CONVERT(nvarchar(15),'') CodigoImputacion FROM {receptor} r WHERE LTRIM(RTRIM(CODIGO))=@ClienteDirecto)
             """;
         var datos = await cn.QuerySingleAsync<Datos>(new CommandDefinition($"""
@@ -126,7 +135,8 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             LEFT JOIN dbo.V_TA_INPUT_VENTAS imp ON LTRIM(RTRIM(imp.IdMotivoVta))=LTRIM(RTRIM(c.IDMOTIVOCPRAVTA))
                 AND LTRIM(RTRIM(imp.CondIva))=LTRIM(RTRIM(cl.IVA))
             WHERE c.ID=@Id;
-            """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim(), SucursalCuenta = sucursalCuenta }, tx, cancellationToken: ct));
+            """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim(), SucursalCuenta = sucursalCuenta,
+                CondicionDirecta = (directa?.CondicionVenta ?? "").Trim(), MotivoDirecto = (directa?.MotivoVenta ?? "").Trim() }, tx, cancellationToken: ct));
         // NoFacturaVencidos = SI: como FiltroCptesVencidos del legacy; el procedimiento decide (FC/FP, no contado, vencidos > 7 días).
         if (cfg.GetValueOrDefault("NOFACTURAVENCIDOS") == "SI")
         {

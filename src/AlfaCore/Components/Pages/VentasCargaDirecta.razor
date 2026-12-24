@@ -49,7 +49,7 @@
                 }
             </section>
             <nav class="directa-tabs" role="tablist" aria-label="Encabezado del comprobante">
-                @foreach (var (clave, texto) in SolapasCabecera)
+                @foreach (var (clave, texto) in Solapas)
                 {
                     <button type="button" role="tab" tabindex="-1" class="directa-tab @(_cabTab == clave && _cabAbierta ? "is-active" : "")"
                             aria-selected="@(_cabTab == clave && _cabAbierta)" @onclick="() => ElegirSolapa(clave)">@texto@(clave == "cli" && _clienteResumen is { Bloqueado: true } ? " ⚠" : "")</button>
@@ -84,6 +84,21 @@
                 }
                 else { <span class="directa-muted">Elegí el cliente para ver sus datos.</span> }
             </section>
+            @if (!PortalMode)
+            {
+                <section class="directa-panel directa-fields directa-panel--entrega" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "ent"))">
+                    <AlfaSelect Label="Condición de venta" Value="@_draft.CondicionVenta" ValueChanged="CondicionVentaChanged" Disabled="@(Bloqueado || !Editable)"
+                        Options="@CondicionesVenta" Placeholder="@CondicionDelCliente" />
+                    <AlfaSelect Label="Motivo de venta" Value="@_draft.MotivoVenta" ValueChanged="v => Cambiar(() => _draft.MotivoVenta = string.IsNullOrEmpty(v) ? null : v)"
+                        Disabled="@(Bloqueado || !Editable)" Options="@MotivosVenta" Placeholder="@MotivoDelCliente" />
+                    <AlfaInput Label="Lugar de entrega" Value="@_lugar1" ValueChanged="v => LugarCambiado(v, null)" MaxLength="100" Disabled="@Bloqueado"
+                        HelpText="@(RepartoMarcado || _contexto?.PideLugarEntrega == true ? "Se graba con el comprobante." : "Se graba solo si lo cambiás.")" />
+                    <AlfaInput Label="Domicilio de entrega" Value="@_lugar2" ValueChanged="v => LugarCambiado(null, v)" MaxLength="100" Disabled="@Bloqueado" />
+                    <AlfaInput Type="date" Label="Fecha de entrega" Value="@((_fechaEntrega ?? _draft.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+                        ValueChanged="v => LugarCambiado(null, null, v)" Disabled="@Bloqueado" />
+                    <p class="directa-muted directa-entrega-nota">@TextoCondicion</p>
+                </section>
+            }
             <section class="directa-panel directa-panel--obs" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "obs"))">
                 <AlfaInput Label="Observaciones" Value="@_draft.Observaciones" ValueChanged="v => Cambiar(() => _draft.Observaciones = v ?? string.Empty)" MaxLength="1000" Disabled="@Bloqueado" />
             </section>
@@ -136,7 +151,7 @@
                                 }
                             </td>
                             <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Cantidad {item.Articulo}")" value="@Num(item.Cantidad)"
-                                @onchange="e => CantidadChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || item.Bultos.HasValue)" /></td>
+                                @onchange="e => CantidadChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || (item.Bultos.HasValue && !item.PideEquivalencia))" /></td>
                             @if (!PortalMode)
                             {
                                 <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Bultos {item.Articulo}")" value="@(item.Bultos is { } b ? Num(b) : "")"
@@ -162,7 +177,7 @@
                                     <AlfaIconButton Icon="bi-tags" Label="Precios de la lista"
                                         OnClick="() => _detallePrecios = _detallePrecios == item.Articulo ? null : item.Articulo" />
                                 }
-                                <AlfaIconButton Icon="bi-pencil" Label="Editar línea: carga sus datos en la fila de ingreso" Disabled="@(Bloqueado || item.Bultos.HasValue)"
+                                <AlfaIconButton Icon="bi-pencil" Label="Editar línea: carga sus datos en la fila de ingreso" Disabled="@(Bloqueado || (item.Bultos.HasValue && !item.PideEquivalencia))"
                                     OnClick="() => EditarLineaAsync(item)" />
                                 <AlfaIconButton Icon="bi-trash" Label="Quitar línea" Disabled="@Bloqueado"
                                     OnClick="() => Cambiar(() => { _draft.Lineas.Remove(item); if (ReferenceEquals(item, _editando)) LimpiarNuevaLinea(); })" />
@@ -217,7 +232,14 @@
                             @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
                         @if (!PortalMode)
                         {
-                            <td></td>
+                            <td class="num">
+                                @if (NuevaPideEquivalencia)
+                                {
+                                    <input id="cd-bultos" class="directa-cell" inputmode="decimal" aria-label="Cantidad equivalente (bultos)" placeholder="Equiv." value="@_nuevoBultos"
+                                        title="El artículo pide equivalencia: cargá la cantidad equivalente en bultos."
+                                        @oninput="e => _nuevoBultos = e.Value?.ToString() ?? string.Empty" @onkeydown="BultosKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" />
+                                }
+                            </td>
                         }
                         <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
                             @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
@@ -366,7 +388,7 @@
 }
 @if (_cobroAbierto && _plan is { } cobro)
 {
-    <CargaComprobantesCobroDialog Open="true" Total="@cobro.Liquidacion.Total" Eyebrow="@($"{cobro.Tc} {cobro.Letra} · {_clienteResumen?.RazonSocial}")"
+    <CargaComprobantesCobroDialog Open="true" PermiteExceso="true" Total="@cobro.Liquidacion.Total" Eyebrow="@($"{cobro.Tc} {cobro.Letra} · {_clienteResumen?.RazonSocial}")"
         Medios="_mediosPago" Inicial="_draft.Pagos" Busy="_busy" OnConfirm="CobrarYGrabarAsync" OnCancel="CancelarCobro" />
 }
 @if (_confirmarSalida)
@@ -414,7 +436,13 @@
            && (!idbase.HasValue || cliente.IdBase == idbase.Value);
 
     // Línea nueva (al pie de la grilla).
-    private string _nuevoCodigo = "", _nuevoCantidad = "1", _nuevoPrecio = "", _nuevoDto = "";
+    private string _nuevoCodigo = "", _nuevoCantidad = "1", _nuevoPrecio = "", _nuevoDto = "", _nuevoBultos = "";
+    // Artículo con PideEquivalencia (V_mv_vta.PideEquivalencias): además de la cantidad se carga su equivalente en bultos.
+    // Los pedidos (NP) y las notas de crédito no la piden, como en el legacy.
+    private bool PideEquivalencia(CrmCotizacionArticuloDto? a) => a is { PideEquivalencia: true } && _draft.Tc != "NP" && !EsCredito;
+    private bool NuevaPideEquivalencia => PideEquivalencia(_nuevoArticulo);
+    private static decimal BultosSugeridos(CrmCotizacionArticuloDto a, decimal cantidad)
+        => decimal.Round(cantidad * (a.BultosPorUnidad ?? 1m), 4, MidpointRounding.ToEven);
     private CrmCotizacionArticuloDto? _nuevoArticulo;
     /// <summary>Renglón que se está editando en la fila de ingreso (null = línea nueva).</summary>
     private CargaComprobantesDirectaLinea? _editando;
@@ -512,7 +540,7 @@
         try
         {
             var resumen = await Service.GetClienteDirectaAsync(codigo, _lifetime.Token);
-            if (!_disposed && _cliente?.Codigo == codigo) { _clienteResumen = resumen; AjustarPagos(); StateHasChanged(); }
+            if (!_disposed && _cliente?.Codigo == codigo) { _clienteResumen = resumen; if (resumen is not null) AplicarLugarDelCliente(resumen); AjustarPagos(); StateHasChanged(); }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _clienteResumen = null; }
     }
@@ -766,7 +794,7 @@
 
     // ---- Cobranza de contado (condición de venta con 0 días) ----
     private IReadOnlyList<CargaComprobantesOpcionFiltro> _mediosPago = [];
-    private bool EsContado => _clienteResumen is { DiasVencimiento: <= 0 } && CargaComprobantesCobranzaContado.Cobra(_draft.Tc);
+    private bool EsContado => _clienteResumen is not null && DiasCondicion <= 0 && CargaComprobantesCobranzaContado.Cobra(_draft.Tc);
     // Un medio con el total (como el cobro rápido del POS); se cambia o se agregan otros.
     private void AjustarPagos()
     {
@@ -854,6 +882,7 @@
             foreach (var a in _articulos.Values) { a.PrecioUnitarioConIva = 0; a.PrecioUnitarioNeto = 0; }
             LimpiarEdiciones(); LimpiarNuevaLinea();
             _draft.Vendedor = null; _clienteResumen = null; _draft.Pagos.Clear(); _draft.IncluirEnReparto = null;
+            _draft.CondicionVenta = null; _draft.MotivoVenta = null; _lugarEditado = false; _lugar1 = _lugar2 = ""; _fechaEntrega = null;
         });
         _ = CargarClienteResumenAsync();
         if (cliente is not null) _ = FocoAsync("cd-codigo");
@@ -942,7 +971,68 @@
     // ---- Cabecera: tipo y cliente siempre visibles; el resto en solapas ----
     private string _cabTab = "comp";
     private bool _cabAbierta = true;
-    private static readonly (string Clave, string Texto)[] SolapasCabecera = [("comp", "Comprobante"), ("cli", "Datos del cliente"), ("obs", "Observaciones")];
+    private (string Clave, string Texto)[] Solapas => PortalMode
+        ? [("comp", "Comprobante"), ("cli", "Datos del cliente"), ("obs", "Observaciones")]
+        : [("comp", "Comprobante"), ("cli", "Datos del cliente"), ("ent", "Condición y entrega"), ("obs", "Observaciones")];
+
+    // ---- Condición de venta, motivo y lugar de entrega (V_mv_vta: IDCOND_CPRA_VTA, IdMotivoVta, FrmDatosReparto) ----
+    private IReadOnlyList<AlfaSelectOption> CondicionesVenta => (_contexto?.CondicionesVenta ?? [])
+        .Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}{(int.TryParse(x.Grupo, out var d) && d <= 0 ? " (contado)" : "")}")).ToList();
+    private IReadOnlyList<AlfaSelectOption> MotivosVenta => (_contexto?.MotivosVenta ?? [])
+        .Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList();
+    private string CondicionDelCliente => _clienteResumen is not { } c || c.CondicionVenta.Length == 0 ? "Del cliente" : $"Del cliente: {c.CondicionVenta}";
+    private string MotivoDelCliente
+    {
+        get
+        {
+            var codigo = _clienteResumen?.MotivoVentaCodigo ?? "";
+            var motivo = (_contexto?.MotivosVenta ?? []).FirstOrDefault(x => Igual(x.Codigo, codigo));
+            return codigo.Length == 0 ? "Del cliente" : $"Del cliente: {codigo}{(motivo is null ? "" : $" · {motivo.Descripcion}")}";
+        }
+    }
+    /// <summary>Días de plazo de la condición vigente: la elegida o, si no, la del cliente. Desde 1 día es cuenta corriente; 0 es contado.</summary>
+    private int DiasCondicion
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_draft.CondicionVenta)
+                && (_contexto?.CondicionesVenta ?? []).FirstOrDefault(x => Igual(x.Codigo, _draft.CondicionVenta)) is { } c && int.TryParse(c.Grupo, out var dias))
+                return dias;
+            return _clienteResumen?.DiasVencimiento ?? 0;
+        }
+    }
+    private string TextoCondicion => _clienteResumen is null ? "Elegí el cliente."
+        : DiasCondicion <= 0 ? "Contado: se cobra al grabar."
+        : $"Cuenta corriente a {DiasCondicion} días: vence el {(_draft.Fecha ?? DateTime.Today).AddDays(DiasCondicion):dd/MM/yyyy}.";
+    private void CondicionVentaChanged(string? valor)
+        => Cambiar(() => { _draft.CondicionVenta = string.IsNullOrEmpty(valor) ? null : valor; _draft.Pagos.Clear(); AjustarPagos(); });
+    private string _lugar1 = "", _lugar2 = "";
+    private DateTime? _fechaEntrega;
+    private bool _lugarEditado;
+    private void LugarCambiado(string? lugar, string? domicilio, string? fecha = null)
+    {
+        if (lugar is not null) _lugar1 = lugar;
+        if (domicilio is not null) _lugar2 = domicilio;
+        if (fecha is not null) _fechaEntrega = DateTime.TryParse(fecha, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f.Date : null;
+        _lugarEditado = true;
+        Cambiar(() => { });
+    }
+    /// <summary>Como el legacy: el lugar de entrega del cliente o, si no tiene, su domicilio y localidad (100 + 100 caracteres).</summary>
+    private void AplicarLugarDelCliente(CargaComprobantesClienteResumen c)
+    {
+        if (_lugarEditado) return;
+        var lugar = c.LugarEntrega.Length > 0 ? c.LugarEntrega : $"{c.Domicilio} {c.Localidad}".Trim();
+        _lugar1 = lugar.Length > 100 ? lugar[..100].TrimEnd() : lugar;
+        _lugar2 = lugar.Length > 100 ? lugar[100..Math.Min(lugar.Length, 200)].Trim() : "";
+    }
+    /// <summary>Lugar y fecha de entrega al borrador: con reparto marcado, PideLugarEntrega=SI o si el usuario los tocó.</summary>
+    private void FijarEntregaEnBorrador()
+    {
+        var guarda = _draft.Lineas.Count > 0 && ((MuestraReparto && RepartoMarcado) || _contexto?.PideLugarEntrega == true || _lugarEditado);
+        var texto = (_lugar1.Trim().PadRight(100) + _lugar2.Trim()).TrimEnd();
+        _draft.LugarEntrega = guarda && texto.Length > 0 ? texto : null;
+        _draft.FechaEntrega = guarda ? _fechaEntrega ?? _draft.Fecha ?? DateTime.Today : null;
+    }
     private void ElegirSolapa(string clave)
     {
         // Clic en la solapa activa pliega el encabezado para dejar más lugar al detalle.
@@ -1028,7 +1118,7 @@
                 var exacto = await Service.GetArticuloPorCodigoDirectaAsync(directa, candidato.Codigo, _lifetime.Token);
                 if (exacto is null) continue;
                 await PrepararNuevaLineaAsync(exacto, candidato.Precio);
-                if (candidato.Cantidad is { } c) { _nuevoCantidad = Num(c); await AgregarNuevaLineaAsync(); }
+                if (candidato.Cantidad is { } c) { _nuevoCantidad = Num(c); _nuevoBultos = PideEquivalencia(exacto) ? Num(BultosSugeridos(exacto, c)) : ""; await AgregarNuevaLineaAsync(); }
                 return;
             }
             // Como Alfa: lo escrito que no es un código pasa a la ventana de consulta como primer filtro.
@@ -1043,6 +1133,27 @@
     {
         if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
         if (!Avanza(e)) return;
+        // Equivalencia: con la cantidad cargada se sugiere su equivalente y se pasa por él (V_mv_vta.PideEquivalencias).
+        if (NuevaPideEquivalencia)
+        {
+            if (ParseNumero(_nuevoCantidad) is > 0 and var cant && _nuevoArticulo is { } art) _nuevoBultos = Num(BultosSugeridos(art, cant));
+            await FocoAsync("cd-bultos"); return;
+        }
+        await PasoSiguienteTrasCantidadAsync();
+    }
+    private async Task BultosKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
+        if (!Avanza(e)) return;
+        if (ParseNumero(_nuevoBultos) is not > 0)
+        {
+            _feedback = AppUiMessage.Warning("Equivalencia", "El artículo pide equivalencia: ingresá la cantidad equivalente (bultos) mayor a cero.");
+            await FocoAsync("cd-bultos"); return;
+        }
+        await PasoSiguienteTrasCantidadAsync();
+    }
+    private async Task PasoSiguienteTrasCantidadAsync()
+    {
         // Como Alfa: se pasa por el precio si falta, si el artículo lo pide (CodPidePrecio) o si ConfirmaPrecio=SI.
         var pidePrecio = Pantalla.CodigoPidePrecio.Length > 0 && Igual(_nuevoArticulo?.IdArticulo, Pantalla.CodigoPidePrecio);
         if (PuedeEditarPrecio && (_editando is not null || Pantalla.ConfirmaPrecio || pidePrecio || (ParseNumero(_nuevoPrecio) ?? 0) == 0)) await FocoAsync("cd-precio");
@@ -1065,6 +1176,7 @@
     private async Task PrepararNuevaLineaAsync(CrmCotizacionArticuloDto articulo, decimal? precioBalanza = null)
     {
         _nuevoArticulo = articulo; _nuevoCodigo = articulo.IdArticulo; _nuevoCantidad = "1"; _nuevoDto = ""; _feedback = null;
+        _nuevoBultos = PideEquivalencia(articulo) ? Num(BultosSugeridos(articulo, 1)) : "";
         // El precio embebido en un código de balanza manda; si la base trabaja con precios finales viene con IVA.
         _nuevoPrecio = Num(precioBalanza is { } p
             ? decimal.Round(_contexto?.PreciosFinales == true ? p / (1 + articulo.TasaIva / 100m) : p, 4)
@@ -1075,7 +1187,7 @@
     // Edita un renglón cargado: sus datos suben a la fila de ingreso; Enter lo reemplaza en su lugar, Esc cancela.
     private async Task EditarLineaAsync(CargaComprobantesDirectaLinea item)
     {
-        if (Bloqueado || item.EsConcepto || item.Bultos.HasValue) return;
+        if (Bloqueado || item.EsConcepto || (item.Bultos.HasValue && !item.PideEquivalencia)) return;
         if (!_articulos.TryGetValue(item.Articulo, out var a))
         {
             _feedback = AppUiMessage.Warning("No se puede editar", $"No tengo los datos del artículo {item.Articulo}: quitá el renglón y volvé a cargarlo.");
@@ -1083,6 +1195,7 @@
         }
         _editando = item; _nuevoArticulo = a; _nuevoCodigo = item.Articulo; _nuevoCantidad = Num(item.Cantidad);
         _nuevoPrecio = Num(PrecioNeto(item)); _nuevoDto = item.Descuento is { } d ? Num(d) : ""; _feedback = null;
+        _nuevoBultos = item.PideEquivalencia && item.Bultos is { } bu ? Num(bu) : "";
         _ = MostrarImagenDeAsync(a.IdArticulo);
         await FocoAsync("cd-cantidad");
     }
@@ -1101,6 +1214,17 @@
             _feedback = AppUiMessage.Warning("Cantidad inválida", "Ingresá una cantidad mayor a cero.");
             await FocoAsync("cd-cantidad"); return;
         }
+        // Equivalencia manual (si falta, se sugiere con S_TA_EQUIV, como el cuadro de FrmPideEquivalencia).
+        decimal? bultosManual = null;
+        if (NuevaPideEquivalencia)
+        {
+            bultosManual = ParseNumero(_nuevoBultos) is > 0 and var bm ? bm : BultosSugeridos(a, cantidad.Value);
+            if (bultosManual is not > 0)
+            {
+                _feedback = AppUiMessage.Warning("Equivalencia", "El artículo pide equivalencia: ingresá la cantidad equivalente (bultos).");
+                await FocoAsync("cd-bultos"); return;
+            }
+        }
         var precio = PuedeEditarPrecio ? ParseNumero(_nuevoPrecio) : null;
         var descuento = MostrarDto && PuedeEditarDescuento ? ParseNumero(_nuevoDto) : null;
         var editando = _editando is not null && _draft.Lineas.Contains(_editando) ? _editando : null;
@@ -1111,15 +1235,19 @@
             if (editando is not null)
             {
                 linea = editando; linea.Cantidad = cantidad.Value;
+                if (bultosManual is { } be) AjustarEquivalencia(linea, a, be);
                 if (PuedeEditarPrecio) linea.PrecioUnitarioNeto = precio is { } pe && pe >= 0 && pe != a.PrecioUnitarioNeto ? pe : null;
                 if (MostrarDto && PuedeEditarDescuento) linea.Descuento = descuento is { } de && de >= 0 ? de : null;
             }
             else
             {
                 var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
+                var bultosAnteriores = existente?.Bultos;
                 if (existente is not null) existente.Cantidad += cantidad.Value;
                 else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value });
                 linea = existente ?? _draft.Lineas[^1];
+                // Al sumar sobre un renglón con equivalencia, el equivalente también se suma.
+                if (bultosManual is { } bs) AjustarEquivalencia(linea, a, existente is null ? bs : (bultosAnteriores ?? 0) + bs);
                 if (precio is { } pr && pr >= 0 && pr != a.PrecioUnitarioNeto) linea.PrecioUnitarioNeto = pr;
                 if (descuento is { } dn && dn >= 0) linea.Descuento = dn;
             }
@@ -1138,11 +1266,24 @@
             var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
             if (existente is not null) existente.Cantidad++;
             else _draft.Lineas.Add(new() { Articulo = a.IdArticulo });
+            AjustarEquivalencia(existente ?? _draft.Lineas[^1], a);
         });
     }
-    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; _nuevoDto = ""; _editando = null; }
+    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; _nuevoDto = ""; _nuevoBultos = ""; _editando = null; }
+    /// <summary>Marca el renglón de un artículo que pide equivalencia y le deja la cantidad equivalente (manual o sugerida).</summary>
+    private static void AjustarEquivalencia(CargaComprobantesDirectaLinea linea, CrmCotizacionArticuloDto a, decimal? bultos = null)
+    {
+        if (!a.PideEquivalencia) return;
+        linea.PideEquivalencia = true;
+        linea.Bultos = bultos ?? BultosSugeridos(a, linea.Cantidad);
+    }
 
-    private void CantidadChanged(CargaComprobantesDirectaLinea item, string? value) => Cambiar(() => item.Cantidad = ParseNumero(value) ?? 0);
+    private void CantidadChanged(CargaComprobantesDirectaLinea item, string? value) => Cambiar(() =>
+    {
+        item.Cantidad = ParseNumero(value) ?? 0;
+        // Con equivalencia, el equivalente acompaña a la cantidad (sugerido por S_TA_EQUIV) y se puede corregir en su celda.
+        if (item.PideEquivalencia && item.Cantidad > 0 && _articulos.TryGetValue(item.Articulo, out var art)) item.Bultos = BultosSugeridos(art, item.Cantidad);
+    });
     private void BultosChanged(CargaComprobantesDirectaLinea item, string? value)
     { if (!EsCredito) Cambiar(() => item.Bultos = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
     private void PrecioChanged(CargaComprobantesDirectaLinea item, string? value)
@@ -1244,6 +1385,7 @@
                     var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, articulo.IdArticulo));
                     if (existente is not null) existente.Cantidad += elegida.Cantidad;
                     else _draft.Lineas.Add(new() { Articulo = articulo.IdArticulo, Cantidad = elegida.Cantidad });
+                    AjustarEquivalencia(existente ?? _draft.Lineas[^1], articulo);
                 });
                 agregados++;
             }
@@ -1290,6 +1432,7 @@
         if (!int.TryParse(_talonario, out var tal)) throw new CargaComprobantesReglaException("Elegí el talonario.");
         // El reparto/acopio por defecto es el del cliente: se fija en el borrador antes de validar.
         _draft.IncluirEnReparto = MuestraReparto ? RepartoMarcado : null;
+        FijarEntregaEnBorrador();
         var plan = await Service.ValidarDirectaAsync(_draft, tal, _lifetime.Token);
         if (_disposed || version != _contextVersion) return;
         foreach (var linea in plan.Origen.Lineas.Where(x => !x.EsConcepto))
@@ -1413,6 +1556,7 @@
         _draft = new(); _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
         _plan = null; _resultado = null; _feedback = null; _operacion = Guid.NewGuid(); _intento = false; _talonario = null;
         _cobroAbierto = false; _confirmar = false;
+        _lugarEditado = false; _lugar1 = _lugar2 = ""; _fechaEntrega = null; _nuevoBultos = "";
     }
     private string? _destinoPendiente;
     private bool _salidaLibre;

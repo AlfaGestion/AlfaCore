@@ -21,7 +21,7 @@ public static class CargaComprobantesCobranzaContado
     public static string TcCobranza(string tc) => tc == "FP" ? "CBFP" : "CBCT";
 
     /// <summary>
-    /// Valida los medios de pago contra MA_CUENTAS (MEDIODEPAGO) y que cubran exactamente el total.
+    /// Valida los medios de pago contra MA_CUENTAS (MEDIODEPAGO) y que cubran el total; si suman más, la diferencia queda como anticipo del cliente.
     /// Un único medio sin importe se completa con el total de la factura.
     /// </summary>
     public static async Task<List<CargaComprobantesPago>> ValidarAsync(SqlConnection cn, SqlTransaction? tx,
@@ -34,8 +34,8 @@ public static class CargaComprobantesCobranzaContado
         var normalizados = pagos.Count == 1 && pagos[0].Importe == 0
             ? [new CargaComprobantesPago { CodigoMedioPago = pagos[0].CodigoMedioPago.Trim(), Importe = total }]
             : pagos.Select(x => new CargaComprobantesPago { CodigoMedioPago = x.CodigoMedioPago.Trim(), Importe = x.Importe }).ToList();
-        if (normalizados.Any(x => x.Importe <= 0) || normalizados.Sum(x => x.Importe) != total)
-            throw new CargaComprobantesReglaException($"Los medios de pago suman {normalizados.Sum(x => x.Importe):N2} y el comprobante {total:N2}: tienen que coincidir.");
+        if (normalizados.Any(x => x.Importe <= 0) || normalizados.Sum(x => x.Importe) < total)
+            throw new CargaComprobantesReglaException($"Los medios de pago suman {normalizados.Sum(x => x.Importe):N2} y el comprobante {total:N2}: no alcanzan para cubrirlo.");
         var cuentas = (await cn.QueryAsync<(string Codigo, string Descripcion, string Medio, string Moneda, bool Habilitada)>(new CommandDefinition("""
             SELECT LTRIM(RTRIM(CODIGO)),ISNULL(LTRIM(RTRIM(DESCRIPCION)),''),UPPER(ISNULL(LTRIM(RTRIM(MEDIODEPAGO)),'')),
                 ISNULL(LTRIM(RTRIM(MONEDA)),''),CONVERT(bit,CASE WHEN ISNULL(TITULO,0)=0 AND ISNULL(BLOQUEO,0)=0 AND ISNULL(Dada_De_Baja,0)=0 THEN 1 ELSE 0 END)
@@ -60,8 +60,9 @@ public static class CargaComprobantesCobranzaContado
         int facturaId, string comprobanteFactura, decimal total, CancellationToken ct)
     {
         var pagos = plan.Cobranza ?? [];
-        if (pagos.Count == 0 || pagos.Sum(x => x.Importe) != total)
-            throw new CargaComprobantesReglaException("Los medios de pago no coinciden con el total de la factura. No se grabó nada.");
+        var cobrado = pagos.Sum(x => x.Importe);
+        if (pagos.Count == 0 || cobrado < total)
+            throw new CargaComprobantesReglaException("Los medios de pago no cubren el total de la factura. No se grabó nada.");
         var tcCobranza = TcCobranza(plan.Tc);
         var sucursal = plan.PuntoVenta.ToString("0000");
         // FN_OBTIENE_PROXIMO_NUMERO_CPTE con bloqueo: máximo del punto y letra X más uno.
@@ -85,7 +86,7 @@ public static class CargaComprobantesCobranzaContado
         {
             FacturaId = facturaId, Tc = tcCobranza, IdCobranza = idCobranza, Sucursal = sucursal, Numero = nro,
             TcCont = tcContable, Subdiario = CodigoPk.Format(string.IsNullOrWhiteSpace(subdiario) ? "CB" : subdiario, 4),
-            plan.Periodo, Mes = plan.Fecha.Month, Fecha = plan.Fecha.Date, Total = total,
+            plan.Periodo, Mes = plan.Fecha.Month, Fecha = plan.Fecha.Date, Total = total, Cobrado = cobrado,
             Detalle = $"Cob.{plan.Tc} {comprobanteFactura}", Caja = CodigoPk.Format(plan.Caja.Length == 0 ? "1" : plan.Caja, 4),
             Usuario = CodigoPk.Format(plan.Usuario, 50), Unidad = CodigoPk.Format(plan.UnidadNegocio, 4),
             CuentaCliente = plan.CuentaCliente.Trim()
@@ -99,7 +100,7 @@ public static class CargaComprobantesCobranzaContado
              SUCURSAL,NUMERO,LETRA,FechaHora_Grabacion)
             OUTPUT inserted.ID INTO @Insertado
             SELECT @Tc,@IdCobranza,0,f.FECHA,f.FECHA,f.FECHA,f.CUENTA,f.NOMBRE,f.DOMICILIO,f.TELEFONO,f.LOCALIDAD,f.IDPROVINCIA,
-                f.CODIGOPOSTAL,f.DOCUMENTOTIPO,f.DOCUMENTONUMERO,f.CONDICIONIVA,f.IDCOND_CPRA_VTA,f.IMPORTE,f.IMPORTE_S_IVA,f.ImporteIva,f.MONEDA,1,
+                f.CODIGOPOSTAL,f.DOCUMENTOTIPO,f.DOCUMENTONUMERO,f.CONDICIONIVA,f.IDCOND_CPRA_VTA,@Cobrado,f.IMPORTE_S_IVA,f.ImporteIva,f.MONEDA,1,
                 f.IdVendedor,f.CLASEPRECIO,f.UNEGOCIO_DESTINO,f.IdLista,f.IDMOTIVOCPRAVTA,f.IdDeposito,f.AlicIva,0,0,f.UNEGOCIO,f.Usuario,
                 @Sucursal,@Numero,'X',GETDATE()
             FROM dbo.V_MV_CPTE f WHERE f.ID=@FacturaId;
@@ -111,7 +112,7 @@ public static class CargaComprobantesCobranzaContado
             """, p, tx, cancellationToken: ct));
         p.Add("Asiento", asiento);
         // Cliente al haber por el total; cada medio de pago al debe (sp_web_creaLineaAsiento).
-        var renglones = new List<(string Cuenta, string Dh, decimal Importe)> { (plan.CuentaCliente.Trim(), "H", total) };
+        var renglones = new List<(string Cuenta, string Dh, decimal Importe)> { (plan.CuentaCliente.Trim(), "H", cobrado) };
         renglones.AddRange(pagos.Select(x => (x.CodigoMedioPago.Trim(), "D", x.Importe)));
         var secuencia = 0;
         foreach (var (cuenta, dh, importe) in renglones)
@@ -122,7 +123,7 @@ public static class CargaComprobantesCobranzaContado
                 (CUENTA,SECUENCIA,MES_OPERATIVO,[NUMERO ASIENTO],FECHA,FechaSubdiario,DETALLE,TC,SUCURSAL,NUMERO,LETRA,[DEBE-HABER],IMPORTE,
                  MONEDA,COTIZACION,PERIODO,CABIMPORTE,TIPO_REG,CONTABILIZADO,FECHAHORA_GRABACION,USUARIO_LOGEADO,IDCAJAS,UNEGOCIO)
                 VALUES(@CuentaAsiento,@Secuencia,@Mes,@Asiento,@Fecha,@Fecha,@Detalle,@TcCont,@Sucursal,@Numero,'X',@Dh,@Importe,
-                 '   1',1,@Periodo,@Total,@Subdiario,0,GETDATE(),@Usuario,@Caja,@Unidad);
+                 '   1',1,@Periodo,@Cobrado,@Subdiario,0,GETDATE(),@Usuario,@Caja,@Unidad);
                 """, p, tx, cancellationToken: ct));
         }
         var balance = await cn.ExecuteScalarAsync<decimal>(new CommandDefinition("""
@@ -130,6 +131,7 @@ public static class CargaComprobantesCobranzaContado
             WHERE PERIODO=@Periodo AND MES_OPERATIVO=@Mes AND TIPO_REG=@Subdiario AND [NUMERO ASIENTO]=@Asiento;
             """, p, tx, cancellationToken: ct));
         if (balance != 0) throw new CargaComprobantesReglaException("El asiento de la cobranza no balancea; se revierte toda la grabación.");
+        // Aplicación de la cobranza a la factura por su total; si se cobró de más, el resto queda sin aplicar (anticipo del cliente).
         // Aplicación de la cobranza a la factura (sp_web_CreaAplicacionCobranzaFactura).
         await cn.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.MV_APLICACION

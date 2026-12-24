@@ -107,6 +107,10 @@ public sealed class CrmCotizacionArticuloDto
     public decimal PrecioUnitarioNeto { get; set; }
     public decimal TasaIva { get; set; }
     public decimal PrecioUnitarioConIva { get; set; }
+    /// <summary>Carga directa: el artículo pide equivalencia (se carga la cantidad equivalente a mano).</summary>
+    public bool PideEquivalencia { get; set; }
+    /// <summary>Carga directa: bultos que equivalen a una unidad del artículo según S_TA_EQUIV (sugerencia inicial); null si no hay.</summary>
+    public decimal? BultosPorUnidad { get; set; }
 }
 
 // Línea sugerida por el asistente de IA a partir de un pedido en lenguaje natural.
