@@ -125,7 +125,7 @@ La opción **Relaciona Cobranzas con Notas de Pedidos** (`RelacionaCBaNP`) se ad
 - Desde el detalle podés imprimir la **nota de pedido** o un **ticket general de producción**. El ticket de producción muestra únicamente cliente, entrega, observaciones y cantidades pendientes; no incluye precios ni cobranzas.
 - El avance se calcula desde las cantidades preparadas de las líneas: **Pendiente**, **En preparación** o **Listo**. Es un estado operativo separado del estado contable de la NP.
 - Desde el detalle podés abrir **Abrir facturación de esta NP**. La pantalla de Carga de Comprobantes queda filtrada por esa nota; allí se revisan cantidades, pendientes, simulación, permisos y confirmación antes de grabar.
-- Cuando se facturan todos los renglones, la consulta muestra la marca **FACTURADA ✓**. En ese estado no se permite editar ni volver a facturar: solo aparece **Marcar entregado y finalizar**. Al confirmarlo, el pedido queda **FINALIZADO** y deja de estar pendiente.
+- Cuando se facturan todos los renglones, la consulta muestra la marca **FACTURADA ✓**. En ese estado no se permite volver a facturar, pero sí corregir los datos del pedido; también aparece **Marcar entregado y finalizar**. Al confirmarlo, el pedido queda **FINALIZADO** y deja de estar pendiente.
 - Al generar una **NP**, podés informar fecha y hora de entrega y observaciones. La nota queda pendiente de facturar y no genera cobranza ni asiento.
 - Si la factura se hizo fuera de este punto de venta, tildá **Ya facturada** antes de generar la NP. Después, en la consulta, la nota mostrará **FACTURADA ✓** y solo permitirá **Marcar entregado y finalizar**.
 

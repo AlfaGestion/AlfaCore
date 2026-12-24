@@ -8319,8 +8319,8 @@
                     @if (EsNotaPedido)
                     {
                         <label class="pos-settings-modal__check-field pos-np-facturada-check">
-                            <input type="checkbox" @bind="_npYaFacturadaInput" />
-                            <span><strong>Ya facturada</strong><small>Usalo si la factura se hizo fuera de este punto de venta. Luego solo se podrá marcar como entregada.</small></span>
+                            <input type="checkbox" @bind="_npYaFacturadaInput" disabled="@(_editandoNotaPedidoId is > 0)" />
+                            <span><strong>Ya facturada</strong><small>Usalo si la factura se hizo fuera de este punto de venta. El pedido se puede corregir, pero no volver a facturar.</small></span>
                         </label>
                     }
                     @if (PideAnticipo && _settings.RelacionaCobranzasConNotasPedido)
@@ -8973,7 +8973,7 @@
                             @foreach (var encargo in _npAnticiposListado!.Items)
                             {
                                 var puedeFacturar = PuedeFacturarEncargo(encargo);
-                                var puedeEditar = _npConsultaTipo == "NP" && PuedeFacturarEncargo(encargo);
+                                var puedeEditar = _npConsultaTipo == "NP" && PuedeEditarEncargo(encargo);
                                 <tr class="pos-encargos-table__row @ClaseEntregaEncargo(encargo.FechaEntrega)" @ondblclick="() => AbrirEncargoDesdeDobleClickAsync(encargo)" title="Doble clic para abrir el comprobante">
                                     <td>@(encargo.Fecha?.ToString("dd/MM/yyyy") ?? "-")</td>
                                     <td><strong>@encargo.IdComprobante</strong></td>
@@ -9070,8 +9070,8 @@
                         <span>La factura ya está registrada. Al confirmar, el pedido queda finalizado.</span>
                     }
                     @if (_npConsultaTipo == "NP"
-                        && !np.Facturada
                         && !string.Equals(np.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(np.EstadoComprobante, "CERRADA", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(np.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase))
                     {
                         <button type="button" class="btn btn--secondary" @onclick="() => EditarNotaPedidoAsync(np)">
@@ -13003,6 +13003,11 @@
            && !string.Equals(encargo.EstadoComprobante, "CERRADA", StringComparison.OrdinalIgnoreCase)
            && !encargo.Facturada;
 
+    private static bool PuedeEditarEncargo(PuntoVentaNpResumenDto encargo)
+        => !string.Equals(encargo.EstadoComprobante, "ANULADA", StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(encargo.EstadoComprobante, "FINALIZADA", StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(encargo.EstadoComprobante, "CERRADA", StringComparison.OrdinalIgnoreCase);
+
     private async Task MarcarPedidoEntregadoAsync(PuntoVentaNpAnticiposDto pedido)
     {
         if (!pedido.Facturada || _npAnticiposLoading)
@@ -13065,7 +13070,7 @@
 
     private async Task EditarEncargoDesdeListadoAsync(PuntoVentaNpResumenDto encargo)
     {
-        if (_npConsultaTipo != "NP" || !PuedeFacturarEncargo(encargo) || _npAnticiposLoading)
+        if (_npConsultaTipo != "NP" || !PuedeEditarEncargo(encargo) || _npAnticiposLoading)
             return;
 
         try
@@ -13251,7 +13256,7 @@
             _npFechaEntregaDateInput = np.FechaEntrega?.Date;
             _npHoraEntregaInput = np.FechaEntrega is { } entrega ? TimeOnly.FromDateTime(entrega) : null;
             _npObservacionesInput = np.Observaciones.Trim();
-            _npYaFacturadaInput = false;
+            _npYaFacturadaInput = np.Facturada;
             _needScanFocus = true;
         }
         catch (Exception ex)
