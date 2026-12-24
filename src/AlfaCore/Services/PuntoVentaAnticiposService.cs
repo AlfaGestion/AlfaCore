@@ -23,6 +23,10 @@ public sealed class PuntoVentaAnticiposService(
             var offset = checked((pagina - 1) * tamano);
             var sucursal = (filtro.Sucursal ?? string.Empty).Trim();
             var unidad = (filtro.Unidad ?? string.Empty).Trim();
+            var busquedaEsComprobante = EsBusquedaExacta(buscar);
+            var condicionBusqueda = busquedaEsComprobante
+                ? "AND (c.IDCOMPROBANTE IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.CUENTA IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.DOCUMENTONUMERO IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar))"
+                : "AND (@Buscar = '' OR c.IDCOMPROBANTE LIKE @BuscarLike OR c.CUENTA LIKE @BuscarLike OR c.NOMBRE LIKE @BuscarLike OR c.TELEFONO LIKE @BuscarLike OR c.DOCUMENTONUMERO LIKE @BuscarLike)";
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
@@ -54,13 +58,7 @@ public sealed class PuntoVentaAnticiposService(
                     FROM dbo.V_MV_CPTE c
                     WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
                       AND (@IncluirAnuladas = 1 OR ISNULL(c.ANULADA, 0) = 0)
-                      AND (@Buscar = '' OR LTRIM(RTRIM(c.IDCOMPROBANTE)) LIKE @BuscarLike
-                           OR LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) LIKE @BuscarLike
-                           OR LTRIM(RTRIM(ISNULL(c.NOMBRE, ''))) LIKE @BuscarLike
-                           OR LTRIM(RTRIM(ISNULL(c.TELEFONO, ''))) LIKE @BuscarLike
-                           OR LTRIM(RTRIM(ISNULL(c.DOCUMENTONUMERO, ''))) LIKE @BuscarLike
-                           OR CONVERT(nvarchar(max), ISNULL(c.COMENTARIOS, N'')) LIKE @BuscarLike
-                           OR CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')) LIKE @BuscarLike)
+                      {condicionBusqueda}
                       AND (@Desde IS NULL OR c.FECHA >= @Desde)
                       AND (@Hasta IS NULL OR c.FECHA < DATEADD(day, 1, @Hasta))
                       AND (@EntregaDesde IS NULL OR c.FECHAENTREGA >= @EntregaDesde)
@@ -231,6 +229,14 @@ public sealed class PuntoVentaAnticiposService(
 
     private static string NormalizarTipoConsulta(string? tipoComprobante)
         => string.Equals(tipoComprobante?.Trim(), "RM", StringComparison.OrdinalIgnoreCase) ? "RM" : "NP";
+
+    private static bool EsBusquedaExacta(string buscar)
+    {
+        if (buscar.Length < 6)
+            return false;
+        var sinLetraFinal = buscar.TrimEnd('X', 'x');
+        return sinLetraFinal.Length >= 6 && sinLetraFinal.All(char.IsDigit);
+    }
 
     private string ConnectionString => sessionService.GetConnectionString().Length > 0
         ? sessionService.GetConnectionString()
