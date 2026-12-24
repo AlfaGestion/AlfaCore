@@ -11,8 +11,8 @@
             <div class="cobro__resumen">
                 <div class="cobro__dato cobro__dato--total"><span>@TextoTotal</span><strong>@Dinero(Total)</strong></div>
                 <div class="cobro__dato"><span>Medios cargados</span><strong>@Dinero(Cobrado)</strong></div>
-                <div class="@($"cobro__dato {(Falta == 0 || (Falta < 0 && PermiteExceso) ? "cobro__dato--ok" : "cobro__dato--falta")}")">
-                    <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? "Falta" : PermiteExceso ? "Anticipo" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
+                <div class="@($"cobro__dato {(Falta == 0 || (Falta < 0 && PermiteExceso) || (Falta > 0 && PermiteParcial) ? "cobro__dato--ok" : "cobro__dato--falta")}")">
+                    <span>@(Falta == 0 ? "Diferencia" : Falta > 0 ? (PermiteParcial ? "Saldo pendiente" : "Falta") : PermiteExceso ? "Anticipo" : "Sobra")</span><strong>@Dinero(Math.Abs(Falta))</strong>
                 </div>
             </div>
 
@@ -42,11 +42,11 @@
                                 <td class="num">
                                     <input class="cobro__campo cobro__campo--importe" inputmode="decimal" aria-label="@($"Importe {indice + 1}")"
                                            value="@fila.Importe" disabled="@Busy" @ref="_refImporte[indice]"
-                                           @onchange="e => { fila.Importe = e.Value?.ToString() ?? string.Empty; }" />
+                                           @onchange="e => { fila.Importe = e.Value?.ToString() ?? string.Empty; _avisoParcial = false; }" />
                                 </td>
                                 <td class="cobro__acc">
                                     <AlfaIconButton Icon="bi-trash" Label="Quitar medio de pago" Disabled="@(Busy || _filas.Count == 1)"
-                                                    OnClick="() => _filas.Remove(fila)" />
+                                                    OnClick="() => { _filas.Remove(fila); _avisoParcial = false; }" />
                                 </td>
                             </tr>
                         }
@@ -57,12 +57,16 @@
                                 OnClick="_ => AgregarFila()">Agregar medio de pago</AlfaButton>
                 </div>
             }
-            <p class="cobro__ayuda">@(PermiteExceso ? "Si los medios suman más que el total, la diferencia queda como anticipo del cliente. F2 confirma." : "Los medios tienen que sumar exactamente el total. F2 confirma.")</p>
+            <p class="cobro__ayuda">@(TextoAyuda)</p>
+            @if (_avisoParcial && Falta > 0)
+            {
+                <p class="cobro__ayuda" role="alert"><strong>Pago parcial:</strong> faltan @Dinero(Falta) y el comprobante quedará con ese saldo pendiente. Tocá «Confirmar pago parcial» para seguir o corregí los importes.</p>
+            }
         </div>
     </ChildContent>
     <Footer>
         <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="Busy" OnClick="_ => Cancelar()">@TextoVolver</AlfaButton>
-        <AlfaButton Icon="bi bi-check2-circle" data-f2="true" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">@TextoAccion</AlfaButton>
+        <AlfaButton Icon="bi bi-check2-circle" data-f2="true" Disabled="@(Busy || !PuedeCobrar)" OnClick="_ => ConfirmarAsync()">@(_avisoParcial && Falta > 0 ? "Confirmar pago parcial" : TextoAccion)</AlfaButton>
     </Footer>
 </AlfaDialog>
 
@@ -78,6 +82,9 @@
     [Parameter] public decimal Total { get; set; }
     /// <summary>Permite cobrar más que el total (Ventas: la diferencia queda como anticipo).</summary>
     [Parameter] public bool PermiteExceso { get; set; }
+    /// <summary>Permite pagar menos que el total, con un aviso previo (queda saldo pendiente).</summary>
+    [Parameter] public bool PermiteParcial { get; set; }
+    private bool _avisoParcial;
     [Parameter] public string? Eyebrow { get; set; }
     [Parameter] public IReadOnlyList<CargaComprobantesOpcionFiltro> Medios { get; set; } = [];
     /// <summary>Medios con los que arranca (los de la carga anterior); si no cubren el total se parte de un solo medio con el total.</summary>
@@ -96,7 +103,7 @@
     {
         if (!Open) { _inicializado = false; return; }
         if (_inicializado) return;
-        _inicializado = true; _enfocar = true;
+        _inicializado = true; _enfocar = true; _avisoParcial = false;
         _filas.Clear();
         if (Inicial.Count > 1 && Inicial.Sum(x => x.Importe) == Total || (PermiteExceso && Inicial.Sum(x => x.Importe) > Total))
             foreach (var pago in Inicial) _filas.Add(new() { Codigo = pago.CodigoMedioPago, Importe = Texto(pago.Importe) });
@@ -114,12 +121,21 @@
         try { await _refImporte[0].FocusAsync(); } catch (Exception) { /* el diálogo se está abriendo: el foco no es crítico */ }
     }
 
+    private string TextoAyuda => (PermiteExceso, PermiteParcial) switch
+    {
+        (true, true) => "Podés pagar menos (queda saldo pendiente, con aviso) o más (la diferencia queda como anticipo). F2 confirma.",
+        (true, false) => "Si los medios suman más que el total, la diferencia queda como anticipo. F2 confirma.",
+        (false, true) => "Si pagás menos que el total, queda saldo pendiente (te avisamos antes de confirmar). F2 confirma.",
+        _ => "Los medios tienen que sumar exactamente el total. F2 confirma."
+    };
+
     private decimal Cobrado => _filas.Sum(x => Parsear(x.Importe) ?? 0);
     private decimal Falta => decimal.Round(Total - Cobrado, 2);
-    private bool PuedeCobrar => _filas.Count > 0 && (Falta == 0 || (PermiteExceso && Falta < 0)) && _filas.All(x => x.Codigo.Length > 0 && Parsear(x.Importe) is > 0);
+    private bool PuedeCobrar => _filas.Count > 0 && (Falta == 0 || (PermiteExceso && Falta < 0) || (PermiteParcial && Falta > 0)) && _filas.All(x => x.Codigo.Length > 0 && Parsear(x.Importe) is > 0);
 
     private void AgregarFila()
     {
+        _avisoParcial = false;
         if (Medios.Count == 0) return;
         _filas.Add(new() { Codigo = Medios[0].Codigo, Importe = Falta > 0 ? Texto(Falta) : "" });
     }
@@ -127,6 +143,7 @@
     private async Task ConfirmarAsync()
     {
         if (!PuedeCobrar) return;
+        if (Falta > 0 && !_avisoParcial) { _avisoParcial = true; return; }
         await OnConfirm.InvokeAsync(_filas.Select(x => new CargaComprobantesPago { CodigoMedioPago = x.Codigo, Importe = Parsear(x.Importe)!.Value }).ToList());
     }
 

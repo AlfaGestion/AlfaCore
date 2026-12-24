@@ -213,7 +213,7 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
         if (CargaComprobantesTipos.EsCredito(tcDestino) && asociado.Fiscal is not null && liquidacion.Total > asociado.Saldo + 0.01m)
             throw new CargaComprobantesReglaException($"La nota de crédito ({liquidacion.Total:N2}) supera el saldo acreditable de la factura ({asociado.Saldo:N2}).");
         var totalFiscal = CargaComprobantesDesgloseFiscal.Crear(liquidacion).Total;
-        var cobranza = contado ? await CargaComprobantesCobranzaContado.ValidarAsync(cn, tx, directa!.Pagos, totalFiscal, ct) : null;
+        var cobranza = contado ? await CargaComprobantesCobranzaContado.ValidarAsync(cn, tx, directa!.Pagos, totalFiscal, datos.CuentaCliente, ct) : null;
         // ObtieneEQCpteCont: NCFP usa su propio código si no hay EQU_NCFP. Sin asiento no hay comprobante contable.
         var tc = !generaAsiento ? "" : cfg.GetValueOrDefault("EQU_" + tcDestino, "") is { Length: > 0 } equ ? equ.Trim()
             : tcDestino == "NCFP" ? "NCFP" : "";

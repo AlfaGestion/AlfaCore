@@ -11,7 +11,7 @@ public partial class ComprasCarga
     private string? _pagoError;
     private OrdenPagoSolicitud? _pagoSolicitud;
     private OrdenPagoResultado? _pagoResultado;
-    private decimal _pagoTotal,_pagoRetencion;
+    private decimal _pagoTotal,_pagoRetencion,_pagoImporteFactura;
     private string _pagoEtiqueta="",_pagoComprobante="",_avisoPago="";
     private IReadOnlyList<CargaComprobantesOpcionFiltro> _pagoMedios=[];
 
@@ -38,7 +38,7 @@ public partial class ComprasCarga
             Detalle=$"Pago de contado {_borrador.Tipo} {doc.Comprobante}",Comprobantes=[new OrdenPagoImporte(doc.Clave,doc.Saldo)]};
         var retencion=await Pagos.CalcularRetencionAsync(solicitud,ct);
         solicitud.Retencion=retencion.Aplica?retencion.Importe:0m;
-        _pagoSolicitud=solicitud;_pagoRetencion=solicitud.Retencion;_pagoTotal=doc.Saldo-solicitud.Retencion;_pagoMedios=medios;
+        _pagoSolicitud=solicitud;_pagoImporteFactura=doc.Saldo;_pagoRetencion=solicitud.Retencion;_pagoTotal=doc.Saldo-solicitud.Retencion;_pagoMedios=medios;
         _pagoComprobante=$"{_borrador.Tipo} {doc.Comprobante}";
         _pagoEtiqueta=$"{_borrador.Tipo} {doc.Comprobante} · {_proveedor?.Nombre}"+(_pagoRetencion>0?$" · retención de Ganancias {Dinero(_pagoRetencion)}":"");
         _pagoAbierto=true;
@@ -57,15 +57,37 @@ public partial class ComprasCarga
         try
         {
             solicitud.Medios=pagos.Select(p=>new OrdenPagoMedioLinea{Cuenta=p.CodigoMedioPago,Importe=p.Importe}).ToList();
+            // Pago total, parcial (paga menos que el saldo) o con anticipo (paga más: lo que sobra queda a favor del proveedor).
+            var cobrado=pagos.Sum(p=>p.Importe);
+            solicitud.ConfirmaAnticipo=cobrado>_pagoTotal;
+            var parcial=cobrado<_pagoTotal;
+            solicitud.Comprobantes=[new OrdenPagoImporte(solicitud.Comprobantes[0].Clave,_pagoImporteFactura)];solicitud.Retencion=_pagoRetencion;
+            if(parcial)await AjustarPagoParcialAsync(solicitud,cobrado,_vida.Token);
             _pagoResultado=await Pagos.GrabarAsync(solicitud,_vida.Token);
             _pagoAbierto=false;
-            _feedback=AppUiMessage.Success("Pago registrado",$"{_pagoResultado.Tc} {_pagoResultado.Comprobante} · {Dinero(_pagoResultado.Importe)}. La factura quedó cancelada.");
+            _feedback=AppUiMessage.Success("Pago registrado",$"{_pagoResultado.Tc} {_pagoResultado.Comprobante} · {Dinero(_pagoResultado.Importe)}. "+(_pagoResultado.Anticipo>0?$"Quedó un anticipo de {Dinero(_pagoResultado.Anticipo)} a favor del proveedor.":parcial?"Pago parcial: la factura queda con saldo pendiente.":"La factura quedó cancelada."));
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
             _pagoError=ex is InvalidOperationException||ex is AppUserFacingException?ex.Message:"No se pudo registrar el pago. La factura ya está registrada: podés reintentar o pagarla desde Orden de pago.";
         }
         finally{_pagoBusy=false;if(!_disposed){Header();await InvokeAsync(StateHasChanged);}}
+    }
+
+    /// <summary>Pago parcial: baja el importe a pagar de la factura a lo que cubren los medios más la retención que corresponde a ese importe.</summary>
+    private async Task AjustarPagoParcialAsync(OrdenPagoSolicitud solicitud,decimal medios,CancellationToken ct)
+    {
+        var original=solicitud.Comprobantes[0];
+        var retencion=_pagoRetencion;
+        for(var i=0;i<4;i++)
+        {
+            solicitud.Comprobantes=[new OrdenPagoImporte(original.Clave,Math.Min(original.Importe,medios+retencion))];
+            var calc=await Pagos.CalcularRetencionAsync(solicitud,ct);
+            var nueva=calc.Aplica?calc.Importe:0m;
+            if(nueva==retencion)break;
+            retencion=nueva;
+        }
+        solicitud.Retencion=retencion;
     }
 
     private void PagarDespues(){_pagoAbierto=false;_feedback=AppUiMessage.Info("Pago pendiente","La factura quedó registrada sin pagar. Podés pagarla con «Pagar ahora» o desde Orden de pago.");Header();}

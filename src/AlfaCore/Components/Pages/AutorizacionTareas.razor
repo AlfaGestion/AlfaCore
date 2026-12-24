@@ -197,7 +197,7 @@
 
                         <div class="auth-comprobantes-rapidos auth-assignments">
                             <h4>Comprobantes habilitados</h4>
-                            <small>Definí qué comprobantes puede seleccionar en el Punto de Venta.</small>
+                            <small>Definí qué comprobantes puede seleccionar en el Punto de Venta y en la Carga de comprobantes.</small>
                             @foreach (var comprobante in ComprobantesPuntoVenta)
                             {
                                 <label class="auth-toggle">
@@ -371,7 +371,11 @@
         (PuntoVentaComprobantePermissionKeys.Factura, "EFC · Factura electrónica"),
         (PuntoVentaComprobantePermissionKeys.Proforma, "FP · Factura proforma"),
         (PuntoVentaComprobantePermissionKeys.NotaPedido, "NP · Nota de pedido"),
-        (PuntoVentaComprobantePermissionKeys.Remito, "RM · Remito interno")
+        (PuntoVentaComprobantePermissionKeys.Remito, "RM · Remito interno"),
+        (PuntoVentaComprobantePermissionKeys.NotaCredito, "NC · Nota de crédito"),
+        (PuntoVentaComprobantePermissionKeys.NotaCreditoProforma, "NCFP · Nota de crédito proforma"),
+        (PuntoVentaComprobantePermissionKeys.NotaDebito, "ND · Nota de débito"),
+        (PuntoVentaComprobantePermissionKeys.Presupuesto, "PR · Presupuesto")
     ];
 
     private bool _canSave => _treeLoaded && !_loadingTree && !string.IsNullOrWhiteSpace(_selectedUser) && _dirty && !string.IsNullOrWhiteSpace(_selectedUNegocio);

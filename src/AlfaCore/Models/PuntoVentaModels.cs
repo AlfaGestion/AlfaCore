@@ -41,6 +41,16 @@ public static class PuntoVentaComprobantePermissionKeys
     public const string Remito = "D6054-COMPROBANTE-RM";
     public const string NotaCredito = "D6054-COMPROBANTE-NC";
     public const string NotaCreditoProforma = "D6054-COMPROBANTE-NCFP";
+    public const string NotaDebito = "D6054-COMPROBANTE-ND";
+    public const string Presupuesto = "D6054-COMPROBANTE-PR";
+
+    /// <summary>Clave de permiso de un tipo de comprobante de la Carga de comprobantes (FC, NC, ND, FP, NCFP, PR, NP, RM); vacío si no se controla.</summary>
+    public static string ParaTc(string tc) => tc.Trim().ToUpperInvariant() switch
+    {
+        "ND" => NotaDebito,
+        "PR" => Presupuesto,
+        var otro => Para(otro)
+    };
 
     public static string Para(string comprobante) => comprobante.Trim().ToUpperInvariant() switch
     {

@@ -258,6 +258,8 @@ public sealed class CargaComprobantesContexto
     public bool FijarEgresoPorReparto { get; set; }
     /// <summary>PideLugarEntrega: el lugar de entrega se pide siempre al grabar.</summary>
     public bool PideLugarEntrega { get; set; }
+    /// <summary>CUENTACONSUMIDORFINAL: ese cliente paga exacto (sin pago parcial ni anticipo).</summary>
+    public string CuentaConsumidorFinal { get; set; } = "";
     /// <summary>Condiciones de venta (V_TA_Cpra_Vta); Grupo = días de plazo (0 = contado).</summary>
     public IReadOnlyList<CargaComprobantesOpcionFiltro> CondicionesVenta { get; set; } = [];
     public IReadOnlyList<CargaComprobantesOpcionFiltro> MotivosVenta { get; set; } = [];

@@ -7,6 +7,7 @@
 @inject IPageHeaderService PageHeader
 @inject IAppUiOperationService UiOps
 @inject ISessionService Sessions
+@inject AlfaCore.Services.IPermissionService PermissionSvc
 @inject IAppUserSessionService Users
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
@@ -18,7 +19,7 @@
 @implements IDisposable
 
 <PageTitle>@(PortalMode ? "Nuevo pedido | Portal Cliente" : "Carga directa | AlfaCore")</PageTitle>
-<div class="gd-page gd directa-page">
+<div class="gd-page gd directa-page" style="@(_catalogoAbierto && !PortalMode ? "display:none" : null)">
     <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
     @* Avisa antes de abandonar con renglones sin grabar: menú, Volver del navegador, recargar o cerrar la pestaña. *@
     @if (!PortalMode) { <NavigationLock OnBeforeInternalNavigation="ProtegerNavegacion" ConfirmExternalNavigation="@HayCargaSinGrabar" /> }
@@ -358,7 +359,7 @@
 @if (_catalogoAbierto && _cliente is not null && !PortalMode)
 {
     @* Catálogo a pantalla completa (el carrito web de siempre) con los precios de este cliente; al volver suma lo elegido. *@
-    <div class="directa-catalogo-capa">
+    <div class="directa-catalogo-capa" style="position:fixed;inset:var(--alfa-topbar-height,44px) 0 0 0;z-index:1000;overflow:auto;padding:16px;background:var(--alfa-bg-page,var(--alfa-bg-surface,#0f1115))">
         <CatalogoCarrito idweb="@idweb" idbase="@idbase" IdInsert="0" Embedded="true"
                          ClienteSeleccion="@_cliente.Codigo" ClienteSeleccionNombre="@(_clienteResumen?.RazonSocial ?? _cliente.Descripcion)"
                          OnSeleccionConfirmada="CatalogoConfirmadoAsync" OnSeleccionCancelada="CerrarCatalogo" />
@@ -388,7 +389,7 @@
 }
 @if (_cobroAbierto && _plan is { } cobro)
 {
-    <CargaComprobantesCobroDialog Open="true" PermiteExceso="true" Total="@cobro.Liquidacion.Total" Eyebrow="@($"{cobro.Tc} {cobro.Letra} · {_clienteResumen?.RazonSocial}")"
+    <CargaComprobantesCobroDialog Open="true" PermiteExceso="@(!EsConsumidorFinal)" PermiteParcial="@(!EsConsumidorFinal)" Total="@cobro.Liquidacion.Total" Eyebrow="@($"{cobro.Tc} {cobro.Letra} · {_clienteResumen?.RazonSocial}")"
         Medios="_mediosPago" Inicial="_draft.Pagos" Busy="_busy" OnConfirm="CobrarYGrabarAsync" OnCancel="CancelarCobro" />
 }
 @if (_confirmarSalida)
@@ -488,9 +489,24 @@
     private bool PermiteConceptos => Editable || EsCredito;
     // FC/NC/ND siempre; el resto solo si la base tiene su talonario en la tabla de comprobantes (como V_mv_vta).
     private IReadOnlyList<AlfaSelectOption> TiposComprobante => CargaComprobantesTipos.Todos
+        .Where(TipoAutorizado)
         .Where(x => CargaComprobantesTipos.EsElectronico(x.Tc) || x.Tc == _draft.Tc ||
             ((_contexto?.TalonariosDirecta ?? []).Any(t => t.Tc == x.Tc) && (!CargaComprobantesTipos.EsProforma(x.Tc) || (_contexto?.UsaFacturaProforma == true && _contexto.VerProformaUsuario))))
         .Select(x => new AlfaSelectOption(x.Tc, x.Descripcion)).ToList();
+    // Comprobantes habilitados por usuario (Autorización de tareas → «Comprobantes habilitados», igual que el Punto de Venta).
+    private HashSet<string>? _tiposAutorizados;
+    private bool TipoAutorizado((string Tc, string Descripcion) x) => PortalMode || _tiposAutorizados is null || _tiposAutorizados.Contains(x.Tc);
+    private async Task CargarTiposAutorizadosAsync()
+    {
+        var permisos = await Task.WhenAll(CargaComprobantesTipos.Todos.Select(async x =>
+        {
+            var clave = PuntoVentaComprobantePermissionKeys.ParaTc(x.Tc);
+            return (x.Tc, permitido: clave.Length == 0 || await PermissionSvc.HasAccessAsync(clave, _lifetime.Token));
+        }));
+        var permitidos = permisos.Where(p => p.permitido).Select(p => p.Tc).ToHashSet();
+        // Base sin la actualización de tareas (nadie habilitado): no se bloquea la carga, como el Punto de Venta.
+        _tiposAutorizados = permitidos.Count == 0 ? null : permitidos;
+    }
     private static string DescripcionNoElectronico(CargaComprobantesPlanGrabacion plan)
     {
         var stock = plan.DescargaStock ? ", stock" : "";
@@ -703,6 +719,7 @@
         var contexto = await Service.GetContextoAsync(_lifetime.Token);
         if (_disposed || version != _contextVersion) return;
         _contexto = contexto;
+        if (!PortalMode) await CargarTiposAutorizadosAsync();
         if (PortalMode)
         {
             var cliente = CatalogoClienteSession.CurrentClient!;
@@ -794,6 +811,9 @@
 
     // ---- Cobranza de contado (condición de venta con 0 días) ----
     private IReadOnlyList<CargaComprobantesOpcionFiltro> _mediosPago = [];
+    /// <summary>El cliente es la cuenta de consumidor final configurada: paga exacto, sin parcial ni anticipo.</summary>
+    private bool EsConsumidorFinal => _contexto is { CuentaConsumidorFinal.Length: > 0 } c && _cliente is not null
+        && string.Equals(c.CuentaConsumidorFinal.Trim(), _cliente.Codigo.Trim(), StringComparison.OrdinalIgnoreCase);
     private bool EsContado => _clienteResumen is not null && DiasCondicion <= 0 && CargaComprobantesCobranzaContado.Cobra(_draft.Tc);
     // Un medio con el total (como el cobro rápido del POS); se cambia o se agregan otros.
     private void AjustarPagos()
@@ -1550,6 +1570,8 @@
         var tc = _contexto?.TcDefault;
         if (!string.IsNullOrWhiteSpace(tc) && TiposComprobante.Any(o => o.Value == tc))
             _draft.Tc = tc;
+        else if (!PortalMode && TiposComprobante.Count > 0 && TiposComprobante.All(o => o.Value != _draft.Tc))
+            _draft.Tc = TiposComprobante[0].Value;
     }
         private void ReiniciarCarga()
     {

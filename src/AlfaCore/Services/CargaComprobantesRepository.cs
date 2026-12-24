@@ -39,7 +39,7 @@ public sealed class CargaComprobantesRepository
             WHERE LTRIM(RTRIM(CLAVE)) IN ('EntregaParcialRemito','DescargaStockRemitos','CantidadDecimales','CantidadDecimalesVentas',
                 'PreciosFinales','PreciosFinalesNeto','RevalorizaRemitos','PIVA','AjustaRedondeoTotal','PV_EFACTURA',
                 'UsaFacturaProforma','RobaIvaProforma','UsaFacturaProformaSinRegistracion','ArtExentoaNoGrav','TPV_COMPROBANTE_DEFAULT',
-                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto','PideLugarEntrega');
+                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto','PideLugarEntrega','CuentaConsumidorFinal');
             """, transaction: transaction, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
         contexto.EntregaParcial = valores.GetValueOrDefault("ENTREGAPARCIALREMITO") == "SI";
         contexto.ArtExentoANoGrav = valores.GetValueOrDefault("ARTEXENTOANOGRAV") == "SI";
@@ -48,6 +48,7 @@ public sealed class CargaComprobantesRepository
         contexto.UsaModuloRepartos = valores.GetValueOrDefault("USAMODULOREPARTOS") == "SI";
         contexto.FijarEgresoPorReparto = valores.GetValueOrDefault("FIJAREGRESOPORREPARTO") == "SI";
         contexto.PideLugarEntrega = valores.GetValueOrDefault("PIDELUGARENTREGA") == "SI";
+        contexto.CuentaConsumidorFinal = valores.GetValueOrDefault("CUENTACONSUMIDORFINAL", "").Trim();
         contexto.DescargaStockPorReparto = valores.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI";
         contexto.UsaFacturaProforma = valores.GetValueOrDefault("USAFACTURAPROFORMA") == "SI";
         // Tipo con el que arranca un comprobante nuevo (el mismo de la base que usa el punto de venta).

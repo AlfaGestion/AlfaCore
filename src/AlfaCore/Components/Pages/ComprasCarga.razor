@@ -324,7 +324,7 @@
 }
 @if(_pagoAbierto&&_pagoSolicitud is not null)
 {
-    <CargaComprobantesCobroDialog Open="true" Titulo="Pago de contado" TextoTotal="Total a pagar" TextoAccion="Pagar" TextoVolver="Pagar después"
+    <CargaComprobantesCobroDialog Open="true" Titulo="Pago de contado" TextoTotal="Total a pagar" TextoAccion="Pagar" TextoVolver="Pagar después" PermiteExceso="true" PermiteParcial="true"
         Total="@_pagoTotal" Eyebrow="@_pagoEtiqueta" Medios="_pagoMedios" Busy="_pagoBusy" Error="@_pagoError" OnConfirm="ConfirmarPagoAsync" OnCancel="PagarDespues" />
 }
 <AlfaDialog Open="_confirmarRegistro" Title="@TituloRegistro" Size="AlfaDialogSize.Lg" CloseOnBackdrop="false" Loading="_busy" OnClose="CerrarRegistro">
