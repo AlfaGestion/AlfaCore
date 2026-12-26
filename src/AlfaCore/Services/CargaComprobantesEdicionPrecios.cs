@@ -54,7 +54,7 @@ public sealed class CargaComprobantesEdicionPrecios
 
     public static (decimal Neto, decimal Final, decimal Descuento) Aplicar(CargaComprobantesDirectaLinea linea,
         string tc, CargaComprobantesPoliticaPrecio politica, decimal referenciaNeto, decimal referenciaFinal,
-        decimal tasa, int decimales, decimal referenciaDescuento = 0)
+        decimal tasa, int decimales, decimal referenciaDescuento = 0, bool permitePrecioCero = false)
     {
         if (!CargaComprobantesTipos.EsEditable(tc))
             throw new CargaComprobantesReglaException("La edición manual de precios/descuentos admite facturas, proformas, notas de débito, presupuestos, pedidos y remitos; las notas de crédito conservan sus precios históricos.");
@@ -63,7 +63,8 @@ public sealed class CargaComprobantesEdicionPrecios
             throw new CargaComprobantesReglaException("Tu usuario no tiene permiso para modificar el precio o el descuento solicitado.");
         var neto = linea.PrecioUnitarioNeto ?? referenciaNeto;
         var dto = linea.Descuento ?? referenciaDescuento;
-        if (neto <= 0 || neto > 99999999.9999m || dto < 0 || dto >= 100 ||
+        var bonificacion = permitePrecioCero && linea.PrecioUnitarioNeto == 0;
+        if ((neto <= 0 && !bonificacion) || neto < 0 || neto > 99999999.9999m || dto < 0 || dto >= 100 ||
             decimal.Round(neto,4) != neto || decimal.Round(dto,4) != dto || decimales is < 0 or > 4)
             throw new CargaComprobantesReglaException("Ingresá un precio neto positivo y un descuento entre 0 y menos de 100, con hasta cuatro decimales.");
         if (dto > (politica.MaximoDescuentoLinea ?? politica.MaximoDescuento))
@@ -72,7 +73,7 @@ public sealed class CargaComprobantesEdicionPrecios
         var efectivo = decimal.Round(decimal.Round(neto, decimales, MidpointRounding.ToEven) * (1 - dto / 100), 4, MidpointRounding.ToEven);
         var porCantidad = Math.Abs((referenciaNeto - efectivo) * linea.Cantidad);
         // Sin precio original no hay rebaja que medir (el tope del descuento de línea ya se controló arriba).
-        if (referenciaNeto > 0 && politica.MaximoDescuento != 100 && porCantidad > .1m &&
+        if (!bonificacion && referenciaNeto > 0 && politica.MaximoDescuento != 100 && porCantidad > .1m &&
             decimal.Round(referenciaNeto * (1 - politica.MaximoDescuento / 100),1,MidpointRounding.ToEven) >
                 decimal.Round(efectivo,1,MidpointRounding.ToEven) &&
             decimal.Round((referenciaNeto - efectivo) * 100 / referenciaNeto,2,MidpointRounding.ToEven) >

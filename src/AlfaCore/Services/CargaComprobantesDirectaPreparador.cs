@@ -184,7 +184,7 @@ public sealed class CargaComprobantesDirectaPreparador
             // En retail sin precio en la lista, lo calculado sale del maestro (un costo): no sirve de referencia.
             if (SinPrecioRetail(a.Codigo)) (neto, final, descuentoLista) = (0, 0, 0);
             // Como el escritorio: un artículo sin precio se factura con el precio que se escribe en la carga.
-            var precioAMano = item.PrecioUnitarioNeto is > 0;
+            var precioAMano = item.PrecioUnitarioNeto is > 0 || (ctx.PermitePrecioCero && item.PrecioUnitarioNeto == 0);
             if (neto <= 0 && !precioAMano && !EsPortal(ctx.Usuario))
                 throw new CargaComprobantesReglaException($"El artículo {a.Codigo} no tiene precio de venta: escribilo en el renglón o cargalo en la ficha del artículo.");
             if (neto <= 0)
@@ -207,7 +207,7 @@ public sealed class CargaComprobantesDirectaPreparador
             var editada = item.PrecioUnitarioNeto.HasValue || item.Descuento.HasValue;
             if (editada)
                 (neto, final, descuento) = CargaComprobantesEdicionPrecios.Aplicar(new()
-                { Articulo=item.Articulo,Cantidad=cantidadLinea,PrecioUnitarioNeto=item.PrecioUnitarioNeto,Descuento=item.Descuento }, draft.Tc, politica!, neto, final, tasa, ctx.Decimales, descuentoLista);
+                { Articulo=item.Articulo,Cantidad=cantidadLinea,PrecioUnitarioNeto=item.PrecioUnitarioNeto,Descuento=item.Descuento }, draft.Tc, politica!, neto, final, tasa, ctx.Decimales, descuentoLista, ctx.PermitePrecioCero);
             final += interno;
             lineas.Add(new() { Id = lineas.Count + 1, Secuencia = lineas.Count + 1, Articulo = a.Codigo, Descripcion = a.Descripcion,
                 Unidad = unidadLinea, UnidadBase = factorUnidad == 1 ? null : a.Unidad.Trim(), FactorUnidad = factorUnidad,

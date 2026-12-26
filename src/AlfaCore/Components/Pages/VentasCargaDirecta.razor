@@ -174,7 +174,7 @@
                             @if (_nuevoArticulo is { UnidadesVenta.Count: > 1 } nu)
                             {
                                 <select id="cd-um" class="directa-cell" aria-label="Unidad de medida" title="Unidad de medida (equivalencias del artículo en S_TA_EQUIV)"
-                                    @onchange="e => NuevaUnidadChanged(e.Value?.ToString())" disabled="@(NuevaLineaBloqueada || EsCredito)">
+                                    @onchange="e => NuevaUnidadChanged(e.Value?.ToString())" @onkeydown="UnidadKeyDown" disabled="@(NuevaLineaBloqueada || EsCredito)">
                                     @foreach (var u in nu.UnidadesVenta)
                                     {
                                         <option value="@u.Codigo" title="@u.Nombre" selected="@Igual(u.Codigo, UnidadNueva)">@u.Codigo</option>
@@ -1250,6 +1250,11 @@
             _feedback = AppUiMessage.Error("No se pudo buscar el artículo", ex is CargaComprobantesReglaException ? ex.Message : "Volvé a intentar.");
         }
     }
+    private async Task UnidadKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
+        if (e.Key == "Enter") await FocoAsync("cd-cantidad");
+    }
     private async Task CantidadKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
@@ -1303,7 +1308,8 @@
             ? decimal.Round(_contexto?.PreciosFinales == true ? p / (1 + articulo.TasaIva / 100m) : p, 4)
             : articulo.PrecioUnitarioNeto);
         _ = MostrarImagenDeAsync(articulo.IdArticulo);
-        await FocoAsync("cd-cantidad");
+        // Con varias unidades (S_TA_EQUIV) se pasa por la UM, como la columna UD del legacy; Tab/Enter siguen a la cantidad.
+        await FocoAsync(articulo.UnidadesVenta.Count > 1 && !EsCredito ? "cd-um" : "cd-cantidad");
     }
     // Edita un renglón cargado: sus datos suben a la fila de ingreso; Enter lo reemplaza en su lugar, Esc cancela.
     private async Task EditarLineaAsync(CargaComprobantesDirectaLinea item)
@@ -1350,6 +1356,15 @@
             }
         }
         var precio = PuedeEditarPrecio ? ParseNumero(_nuevoPrecio) : null;
+        if (precio == 0 && a.PrecioUnitarioNeto != 0)
+        {
+            if (_contexto?.PermitePrecioCero != true)
+            {
+                _feedback = AppUiMessage.Warning("Precio cero no permitido", "Para cargar renglones sin cargo (bonificaciones) activá «Permitir precio cero» en la configuración de la carga de comprobantes.");
+                await FocoAsync("cd-precio"); return;
+            }
+            _feedback = AppUiMessage.Warning("Precio cero", $"El artículo {a.IdArticulo} se carga con precio 0 (bonificación).");
+        }
         var descuento = MostrarDto && PuedeEditarDescuento ? ParseNumero(_nuevoDto) : null;
         var editando = _editando is not null && _draft.Lineas.Contains(_editando) ? _editando : null;
         Cambiar(() =>
@@ -1365,7 +1380,7 @@
             }
             else
             {
-                var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo) && Igual(x.Unidad ?? a.UnidadBase, unidadSel ?? a.UnidadBase));
+                var existente = _contexto?.ConsolidaRenglones != true ? null : _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo) && Igual(x.Unidad ?? a.UnidadBase, unidadSel ?? a.UnidadBase) && x.PrecioUnitarioNeto is null);
                 var bultosAnteriores = existente?.Bultos;
                 if (existente is not null) existente.Cantidad += cantidad.Value;
                 else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value, Unidad = unidadSel });
@@ -1387,7 +1402,7 @@
         Cambiar(() =>
         {
             _articulos[a.IdArticulo] = a;
-            var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
+            var existente = _contexto?.ConsolidaRenglones != true ? null : _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
             if (existente is not null) existente.Cantidad++;
             else _draft.Lineas.Add(new() { Articulo = a.IdArticulo });
             AjustarEquivalencia(existente ?? _draft.Lineas[^1], a);

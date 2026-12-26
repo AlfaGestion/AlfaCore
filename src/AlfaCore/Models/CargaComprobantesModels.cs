@@ -262,6 +262,10 @@ public sealed class CargaComprobantesContexto
     public string CuentaConsumidorFinal { get; set; } = "";
     /// <summary>CARGA-VENTAS-PIDE-BULTOS=SI: la fila de ingreso pide la cantidad de bultos (si no, se calcula sola).</summary>
     public bool PideBultosEnCarga { get; set; }
+    /// <summary>CARGA-VENTAS-CONSOLIDA-RENGLONES=SI: el mismo artículo y unidad se suman en un renglón (por defecto NO).</summary>
+    public bool ConsolidaRenglones { get; set; }
+    /// <summary>CARGA-VENTAS-PERMITE-PRECIO-CERO=SI: se acepta un renglón con precio 0 (bonificación).</summary>
+    public bool PermitePrecioCero { get; set; }
     /// <summary>CARGA-VENTAS-BULTOS-IGUAL-CANTIDAD (por defecto SI, como el legacy): sin equivalencia en BL, bultos = cantidad.</summary>
     public bool BultosIgualCantidad { get; set; } = true;
     /// <summary>Condiciones de venta (V_TA_Cpra_Vta); Grupo = días de plazo (0 = contado).</summary>
