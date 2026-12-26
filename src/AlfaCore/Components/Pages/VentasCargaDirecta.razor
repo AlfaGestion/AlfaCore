@@ -159,56 +159,6 @@
                 </thead>
                 <tbody>
                     @{ var lineasArticulo = _draft.Lineas.Where(x => !x.EsConcepto).ToList(); }
-                    <tr class="directa-nueva">
-                        <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
-                        <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
-                            value="@_nuevoCodigo" @oninput="e => { _nuevoCodigo = e.Value?.ToString() ?? string.Empty; _nuevoArticulo = null; }"
-                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" readonly="@(_editando is not null)" /></td>
-                        <td class="directa-nueva__desc">
-                            @if (_nuevoArticulo is { } na) { @na.Descripcion }
-                            else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
-                            else { <span class="directa-muted">Código, código de barras o de balanza y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
-                            @if (_editando is not null) { <span class="directa-muted"> · Editando: Enter guarda el cambio, Esc cancela</span> }
-                        </td>
-                        <td class="col-um">
-                            @if (_nuevoArticulo is { UnidadesVenta.Count: > 1 } nu)
-                            {
-                                <select id="cd-um" class="directa-cell" aria-label="Unidad de medida" title="Unidad de medida (equivalencias del artículo en S_TA_EQUIV)"
-                                    @onchange="e => NuevaUnidadChanged(e.Value?.ToString())" @onkeydown="UnidadKeyDown" disabled="@(NuevaLineaBloqueada || EsCredito)">
-                                    @foreach (var u in nu.UnidadesVenta)
-                                    {
-                                        <option value="@u.Codigo" title="@u.Nombre" selected="@Igual(u.Codigo, UnidadNueva)">@u.Codigo</option>
-                                    }
-                                </select>
-                            }
-                            else { @_nuevoArticulo?.UnidadBase }
-                        </td>
-                        <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
-                            @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
-                        @if (!PortalMode)
-                        {
-                            <td class="num">
-                                @if (MostrarBultosIngreso)
-                                {
-                                    <input id="cd-bultos" class="directa-cell" inputmode="decimal" aria-label="Cantidad equivalente (bultos)" placeholder="@(NuevaPideEquivalencia ? "Equiv." : "Auto")" value="@_nuevoBultos"
-                                        title="@(NuevaPideEquivalencia ? "El artículo pide equivalencia: cargá la cantidad equivalente en bultos." : "Bultos: si lo dejás vacío se calcula con la equivalencia (S_TA_EQUIV) o toma la cantidad.")"
-                                        @oninput="e => _nuevoBultos = e.Value?.ToString() ?? string.Empty" @onkeydown="BultosKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" />
-                                }
-                            </td>
-                        }
-                        <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
-                            @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
-                            disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarPrecio)" /></td>
-                        @if (MostrarDto)
-                        {
-                            <td class="num"><input id="cd-dto" class="directa-cell" inputmode="decimal" aria-label="Descuento %" value="@_nuevoDto"
-                                @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
-                                disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
-                        }
-                        <td class="num col-iva">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
-                        <td></td>
-                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
-                    </tr>
                     @for (var i = 0; i < lineasArticulo.Count; i++)
                     {
                         var item = lineasArticulo[i];
@@ -352,6 +302,56 @@
                                 <td class="col-acc"><AlfaIconButton Icon="bi-trash" Label="Quitar concepto" Disabled="@Bloqueado" OnClick="() => Cambiar(() => _draft.Lineas.Remove(concepto))" /></td>
                             </tr>
                         }
+                    <tr class="directa-nueva">
+                        <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
+                        <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
+                            value="@_nuevoCodigo" @oninput="e => { _nuevoCodigo = e.Value?.ToString() ?? string.Empty; _nuevoArticulo = null; }"
+                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" readonly="@(_editando is not null)" /></td>
+                        <td class="directa-nueva__desc">
+                            @if (_nuevoArticulo is { } na) { @na.Descripcion }
+                            else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
+                            else { <span class="directa-muted">Código, código de barras o de balanza y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
+                            @if (_editando is not null) { <span class="directa-muted"> · Editando: Enter guarda el cambio, Esc cancela</span> }
+                        </td>
+                        <td class="col-um">
+                            @if (_nuevoArticulo is { UnidadesVenta.Count: > 1 } nu)
+                            {
+                                <select id="cd-um" class="directa-cell" aria-label="Unidad de medida" title="Unidad de medida (equivalencias del artículo en S_TA_EQUIV)"
+                                    @onchange="e => NuevaUnidadChanged(e.Value?.ToString())" @onkeydown="UnidadKeyDown" disabled="@(NuevaLineaBloqueada || EsCredito)">
+                                    @foreach (var u in nu.UnidadesVenta)
+                                    {
+                                        <option value="@u.Codigo" title="@u.Nombre" selected="@Igual(u.Codigo, UnidadNueva)">@u.Codigo</option>
+                                    }
+                                </select>
+                            }
+                            else { @_nuevoArticulo?.UnidadBase }
+                        </td>
+                        <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
+                            @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
+                        @if (!PortalMode)
+                        {
+                            <td class="num">
+                                @if (MostrarBultosIngreso)
+                                {
+                                    <input id="cd-bultos" class="directa-cell" inputmode="decimal" aria-label="Cantidad equivalente (bultos)" placeholder="@(NuevaPideEquivalencia ? "Equiv." : "Auto")" value="@_nuevoBultos"
+                                        title="@(NuevaPideEquivalencia ? "El artículo pide equivalencia: cargá la cantidad equivalente en bultos." : "Bultos: si lo dejás vacío se calcula con la equivalencia (S_TA_EQUIV) o toma la cantidad.")"
+                                        @oninput="e => _nuevoBultos = e.Value?.ToString() ?? string.Empty" @onkeydown="BultosKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" />
+                                }
+                            </td>
+                        }
+                        <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
+                            @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
+                            disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarPrecio)" /></td>
+                        @if (MostrarDto)
+                        {
+                            <td class="num"><input id="cd-dto" class="directa-cell" inputmode="decimal" aria-label="Descuento %" value="@_nuevoDto"
+                                @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
+                                disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
+                        }
+                        <td class="num col-iva">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
+                        <td></td>
+                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
+                    </tr>
                     </tbody>
                 </table>
             }

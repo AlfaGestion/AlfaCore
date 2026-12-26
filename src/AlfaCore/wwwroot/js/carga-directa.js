@@ -35,6 +35,9 @@ window.cargaDirecta = (function () {
             const el = document.getElementById(id);
             if (el && !el.disabled && document.activeElement !== el) {
                 el.focus();
+                // La fila de ingreso va al final: el visor baja para mostrar lo ultimo cargado sobre ella.
+                const caja = el.closest('tr.directa-nueva') && el.closest('.directa-scroll');
+                if (caja) caja.scrollTop = caja.scrollHeight;
                 if (!seleccionado && typeof el.select === 'function') { el.select(); }
                 seleccionado = true;
             } else if (el && document.activeElement === el) {
