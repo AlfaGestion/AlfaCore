@@ -85,6 +85,8 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             ExentoCabecera = plan.Origen.ExentoIvaArticulos || (CargaComprobantesTipos.EsProforma(plan.Tc) && liquidacion.Iva == 0),
             DocTipo = solicitud?.DocTipo ?? docManual?.DocTipo, DocNro = solicitud?.DocNro ?? docManual?.DocNro
         });
+        // FECHAESTINICIO = fecha de entrega o, si no se informa, la del comprobante (V_mv_vta): por ella filtra el reparto.
+        p.Add("FechaInicio", plan.Directa?.FechaEntrega?.Date ?? plan.Fecha);
         p.Add("NetoInsumos", netoInsumos);
         p.Add("NetoOtros", netoOtros);
         p.Add("ClaseDirecta", plan.ClasePrecio);
@@ -107,14 +109,14 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
         var id = await cn.ExecuteScalarAsync<int>(new CommandDefinition($"""
             DECLARE @Insertado TABLE(ID int);
             INSERT INTO dbo.V_MV_CPTE
-            (TC,IDCOMPROBANTE,IDCOMPLEMENTO,FECHA,FECHAESTFIN,CUENTA,NOMBRE,DOMICILIO,TELEFONO,LOCALIDAD,IDPROVINCIA,CODIGOPOSTAL,
+            (TC,IDCOMPROBANTE,IDCOMPLEMENTO,FECHA,FECHAESTFIN,FECHAESTINICIO,CUENTA,NOMBRE,DOMICILIO,TELEFONO,LOCALIDAD,IDPROVINCIA,CODIGOPOSTAL,
              DOCUMENTOTIPO,DOCUMENTONUMERO,CONDICIONIVA,IDCOND_CPRA_VTA,CLASEPRECIO,OBSERVACIONES,
              TCORIGEN,COMPROBANTEORIGEN,COMPLEMENTOORIGEN,IMPORTE,IMPORTE_S_IVA,IDMOTIVOCPRAVTA,IdVendedor,
              ImporteInsumos,ImporteServicios,ImporteOtrosConceptos,ImporteIva,NetoGravado,NetoNoGravado,IdDeposito,
              IdMotivoStock,IdLista,AlicIva,ImporteIva2,AlicIva2,ImpIva3,AlicIva3,Moneda,Cotizacion,SucursalCuenta,SUCURSAL,NUMERO,LETRA,UNEGOCIO,Usuario,
              UNEGOCIO_DESTINO,FechaHora_Grabacion,CodCpteAfip,Recepcion,ExentoIVAArticulos,ImporteImpuestosInternos)
             OUTPUT inserted.ID INTO @Insertado
-            SELECT @Tc,@Comprobante,0,@Fecha,@Vencimiento,@Cuenta,cl.RAZON_SOCIAL,
+            SELECT @Tc,@Comprobante,0,@Fecha,@Vencimiento,@FechaInicio,@Cuenta,cl.RAZON_SOCIAL,
                 LEFT(LTRIM(RTRIM(ISNULL(cl.CALLE,'')))+' '+LTRIM(RTRIM(ISNULL(cl.NUMERO,''))),50),
                 -- Códigos de provincia con relleno legacy de 4 (FK a TA_ESTADOS): hay clientes grabados como '16'.
                 cl.TELEFONO,cl.LOCALIDAD,NULLIF(RIGHT(SPACE(4)+LTRIM(RTRIM(ISNULL(cl.PROVINCIA,''))),4),SPACE(4)),cl.CPOSTAL,

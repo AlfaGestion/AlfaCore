@@ -26,11 +26,11 @@
     }
     else
     {
-        <section class="rec-salida" aria-label="Punto de salida">
+        <section class="rec-salida" aria-label="Punto de salida" @onkeydown="@(e => e.Key == "Enter" && _r.Salida.Punto is null ? BuscarSalidaAsync() : Task.CompletedTask)">
             <AlfaInput Label="Sale de" Value="@_r.Salida.Domicilio" ValueChanged="v => SalidaChanged(() => _r.Salida.Domicilio = v ?? string.Empty)" MaxLength="100" Placeholder="Calle y altura del depósito" Disabled="@(!Editable)" Class="rec-salida__calle" />
             <AlfaInput Label="Localidad" Value="@_r.Salida.Localidad" ValueChanged="v => SalidaChanged(() => _r.Salida.Localidad = v ?? string.Empty)" MaxLength="100" Disabled="@(!Editable)" />
             <AlfaInput Type="time" Label="Hora" Value="@GuiaRecorridoOptimizador.Hora(_r.Salida.Hora)" ValueChanged="HoraChanged" Disabled="@(!Editable)" />
-            <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-pin-map" Disabled="@(!Editable)" OnClick="_ => AbrirUbicar(null)">@(_r.Salida.Punto is null ? "Ubicar la salida" : "Cambiar la ubicación")</AlfaButton>
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="@(_r.Salida.Punto is null ? "bi bi-search" : "bi bi-pin-map")" Disabled="@(!Editable)" OnClick="_ => BuscarSalidaAsync()">@(_r.Salida.Punto is null ? "Buscar en el mapa" : "Cambiar la ubicación")</AlfaButton>
             <div class="rec-salida__tildes">
                 <AlfaCheckbox Value="@_r.Salida.Vuelve" ValueChanged="v => { _r.Salida.Vuelve = v == true; Cambio(); }" Disabled="@(!Editable)">Vuelve al punto de salida</AlfaCheckbox>
                 <AlfaCheckbox Value="@_salidaHabitual" ValueChanged="v => { _salidaHabitual = v == true; Cambio(); }" Disabled="@(!Editable)">Usarla en las próximas guías</AlfaCheckbox>
@@ -139,19 +139,24 @@
 
 @if (_dialogo == Dialogo.Ubicar && _r is not null)
 {
-    var (dom, loc) = _parada is null ? (_r.Salida.Domicilio, _r.Salida.Localidad) : (_parada.Domicilio, _parada.Localidad);
-    <AlfaDialog Open="true" Title="@(_parada is null ? "Ubicar el punto de salida" : $"Ubicar {_parada.Nombre}")" Description="@string.Join(" · ", new[] { dom, loc }.Where(x => x.Length > 0))" ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
+    <AlfaDialog Open="true" Title="@(_parada is null ? "Ubicar el punto de salida" : $"Ubicar {_parada.Nombre}")" ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo"
+        Description="@(_parada is null ? "Escribí la dirección y tocá Buscar: aparece marcada en el mapa." : "Podés corregir la dirección para buscarla mejor: no cambia la ficha del cliente.")">
         <ChildContent>
             <div class="rec-dialogo">
+                <div class="rec-dialogo" @onkeydown="@(e => e.Key == "Enter" ? BuscarAsync() : Task.CompletedTask)">
+                <AlfaInput Label="Calle y altura" Value="@_buscarDomicilio" ValueChanged="v => { _buscarDomicilio = v ?? string.Empty; _errorDialogo = null; }" MaxLength="100" Placeholder="Pellegrini 344" />
+                <AlfaInput Label="Localidad" Value="@_buscarLocalidad" ValueChanged="v => { _buscarLocalidad = v ?? string.Empty; _errorDialogo = null; }" MaxLength="100" Placeholder="Marcos Paz, Buenos Aires" />
+                </div>
+                <strong>¿No aparece? Marcala vos</strong>
                 @if (ConMapa) { <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-hand-index" OnClick="_ => MarcarEnElMapa()">Marcar en el mapa</AlfaButton> }
                 <AlfaInput Label="Coordenadas" Value="@_coordenadas" ValueChanged="v => { _coordenadas = v ?? string.Empty; _errorDialogo = null; }" MaxLength="1000" Placeholder="-34.783293, -58.835707"
                     HelpText="En Google Maps, clic derecho sobre el lugar y clic en los números para copiarlos." />
-                @if ((dom + loc).Trim().Length > 0) { <a class="rec-link" href="@GuiaRecorridoCalculo.EnlaceBuscar(dom, loc)" target="_blank" rel="noopener noreferrer"><i class="bi bi-map" aria-hidden="true"></i> Buscar la dirección en Google Maps</a> }
+                @if ((_buscarDomicilio + _buscarLocalidad).Trim().Length > 0) { <a class="rec-link" href="@GuiaRecorridoCalculo.EnlaceBuscar(_buscarDomicilio, _buscarLocalidad)" target="_blank" rel="noopener noreferrer"><i class="bi bi-map" aria-hidden="true"></i> Buscar la dirección en Google Maps</a> }
             </div>
         </ChildContent>
         <Footer>
             <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
-            <AlfaButton Icon="bi bi-check2" Disabled="@(_coordenadas.Trim().Length == 0)" OnClick="_ => AceptarCoordenadas()">Aceptar</AlfaButton>
+            <AlfaButton Icon="@(_coordenadas.Trim().Length > 0 ? "bi bi-check2" : "bi bi-search")" Disabled="@_busy" OnClick="_ => AceptarUbicarAsync()">@(_coordenadas.Trim().Length > 0 ? "Usar las coordenadas" : "Buscar")</AlfaButton>
         </Footer>
     </AlfaDialog>
 }
@@ -245,7 +250,7 @@ else if (_dialogo == Dialogo.Descartar)
     private GuiaParada? _parada;
     private AppUiMessage? _feedback;
     private bool _busy, _disposed, _cambios, _salidaHabitual, _dibujar;
-    private string _coordenadas = "", _claveEditada = "", _mapaError = "";
+    private string _buscarDomicilio = "", _buscarLocalidad = "", _coordenadas = "", _claveEditada = "", _mapaError = "";
     private string? _errorDialogo;
     private string _enlace = "", _qr = "";
     private bool _copiado;
@@ -319,7 +324,9 @@ else if (_dialogo == Dialogo.Descartar)
         return RunAsync(async () =>
         {
             var r = _r!;
-            if (r.Salida.Punto is null) { aviso = AppUiMessage.Warning("Falta el punto de salida", "Completá de dónde sale el vehículo y ubicalo en el mapa."); return; }
+            // Lo que todavía no está en el mapa se busca acá, sin pedir otro paso.
+            if ((r.Salida.Punto is null || r.Paradas.Any(p => p.Punto is null)) && await Service.UbicarAsync(r, _lifetime.Token) > 0) _cambios = true;
+            if (r.Salida.Punto is null) { aviso = AppUiMessage.Warning("Falta el punto de salida", r.Salida.Domicilio.Trim().Length == 0 ? "Escribí en «Sale de» la calle y la altura del depósito, y la localidad." : "No se encontró la dirección de «Sale de». Revisala y tocá «Buscar en el mapa»."); return; }
             var antes = r.Paradas.Select(p => p.Clave).ToList();
             r.Paradas = await Task.Run(() => GuiaRecorridoOptimizador.Armar(r, _lifetime.Token), _lifetime.Token);
             var plan = GuiaRecorridoOptimizador.Planificar(r);
@@ -338,7 +345,47 @@ else if (_dialogo == Dialogo.Descartar)
 
     /// <summary>Al cambiar la dirección de salida, la ubicación anterior ya no vale.</summary>
     private void SalidaChanged(Action cambio) { cambio(); _r!.Salida.Punto = null; Cambio(); }
-    private void AbrirUbicar(GuiaParada? p) { _parada = p; _coordenadas = ""; _errorDialogo = null; _dialogo = Dialogo.Ubicar; }
+    private Task BuscarSalidaAsync()
+    {
+        if (!Editable) return Task.CompletedTask;
+        AbrirUbicar(null);
+        // Con la dirección ya escrita se busca directamente; el cuadro queda para corregirla si no aparece.
+        return _r!.Salida.Punto is null && _buscarDomicilio.Trim().Length > 0 ? BuscarAsync() : InvokeAsync(StateHasChanged);
+    }
+    private Task AceptarUbicarAsync()
+    {
+        if (_coordenadas.Trim().Length == 0) return BuscarAsync();
+        AceptarCoordenadas(); return InvokeAsync(StateHasChanged);
+    }
+    private async Task BuscarAsync()
+    {
+        if (!Editable) return;
+        var (p, dom, loc) = (_parada, _buscarDomicilio.Trim(), _buscarLocalidad.Trim());
+        if (GuiaRecorridoCalculo.DireccionCompleta(dom, loc) is not { Calle: not null, Localidad.Length: >= 3 }) { _errorDialogo = "Hacen falta la calle con su altura y la localidad."; return; }
+        (GuiaPunto? Punto, GuiaPunto? Centro) hallado = default; var respondio = false;
+        CerrarDialogo();
+        await RunAsync(async () =>
+        {
+            hallado = await Service.BuscarDireccionAsync(dom, loc, p is null ? null : _r!.Salida.Punto, _lifetime.Token); respondio = true;
+            if (hallado.Punto is null) return;
+            if (p is null) (_r!.Salida.Domicilio, _r.Salida.Localidad, _r.Salida.Punto) = (dom, loc, hallado.Punto);
+            else (p.Punto, p.Confirmada, p.Modificada) = (hallado.Punto, false, true);
+            _cambios = true; _ubicando = null;
+        }, () => hallado.Punto is null ? null : AppUiMessage.Success(p is null ? "Salida encontrada" : "Dirección encontrada",
+            (ConMapa ? $"Quedó marcada en el mapa{(p is null ? " con la letra S" : "")}. Si no es ahí, arrastrá el punto hasta el lugar correcto." : "La ubicación es aproximada.")));
+        if (_disposed || !respondio) return;
+        if (hallado.Punto is { } punto) { await CentrarAsync(punto); return; }
+        // No apareció: se vuelve al cuadro con lo escrito, y el mapa queda en la localidad para marcarla.
+        (_parada, _buscarDomicilio, _buscarLocalidad, _dialogo) = (p, dom, loc, Dialogo.Ubicar);
+        _errorDialogo = "No se encontró esa dirección. Revisá cómo está escrita la calle, o marcala en el mapa.";
+        StateHasChanged();
+        await CentrarAsync(hallado.Centro);
+    }
+    private void AbrirUbicar(GuiaParada? p)
+    {
+        (_buscarDomicilio, _buscarLocalidad) = p is null ? (_r!.Salida.Domicilio, _r.Salida.Localidad) : (p.Domicilio, p.Localidad);
+        _parada = p; _coordenadas = ""; _errorDialogo = null; _dialogo = Dialogo.Ubicar;
+    }
     private void CerrarDialogo() { _dialogo = Dialogo.Ninguno; _errorDialogo = null; }
     private void MarcarEnElMapa() { _ubicando = _parada?.Clave ?? ""; _dibujar = true; CerrarDialogo(); }
     private void AceptarCoordenadas()

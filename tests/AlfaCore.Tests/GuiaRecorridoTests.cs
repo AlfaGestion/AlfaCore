@@ -109,6 +109,14 @@ public sealed class GuiaRecorridoCalculoTests
     public void LocalidadSinAclaraciones(string texto, string esperado) => Assert.Equal(esperado, GuiaRecorridoCalculo.LocalidadLimpia(texto));
 
     [Theory]
+    [InlineData("pellegrini 344, buenos aires, argentina", "marcos paz", "pellegrini 344", "marcos paz", "Buenos Aires")]
+    [InlineData("Pellegrini 344, Marcos Paz, Bs. As.", "", "Pellegrini 344", "Marcos Paz", "Buenos Aires")]
+    [InlineData("Pellegrini 344, Mendoza", "San Martín, Córdoba", "Pellegrini 344", "San Martín", "Córdoba")]
+    [InlineData("9 de Julio, 345", "Marcos Paz", "9 de Julio, 345", "Marcos Paz", "")]
+    [InlineData("Pellegrini", "Marcos Paz", null, "Marcos Paz", "")]
+    public void DireccionEscritaEntera(string domicilio, string localidad, string? calle, string lugar, string provincia) => Assert.Equal((calle, lugar, provincia), GuiaRecorridoCalculo.DireccionCompleta(domicilio, localidad));
+
+    [Theory]
     [InlineData("marcos paz, bs. as.", "marcos paz", "Buenos Aires")]
     [InlineData("Marcos Paz Bs As", "Marcos Paz", "Buenos Aires")]
     [InlineData("San Martín, Mendoza", "San Martín", "Mendoza")]
@@ -269,7 +277,8 @@ public sealed class GuiaRecorridoSqlTests
     internal sealed class UbicadorFijo : IUbicadorDirecciones
     {
         public Task<GuiaPunto?> UbicarAsync(string domicilio, string localidad, GuiaPunto? cerca, CancellationToken ct = default)
-            => Task.FromResult(GuiaRecorridoCalculo.DireccionBuscable(domicilio) is { } d ? new GuiaPunto(-34.78 - d.Length / 1000d, -58.83) : null);
+            => Task.FromResult(domicilio.StartsWith("Inexistente") ? null : GuiaRecorridoCalculo.DireccionBuscable(domicilio) is { } d ? new GuiaPunto(-34.78 - d.Length / 1000d, -58.83) : null);
+        public Task<GuiaPunto?> UbicarLocalidadAsync(string localidad, CancellationToken ct = default) => Task.FromResult<GuiaPunto?>(new(-34.78, -58.83));
     }
     internal static void Registrar(IServiceCollection s, string conexion)
     {

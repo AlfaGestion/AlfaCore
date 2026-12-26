@@ -51,7 +51,7 @@ Si la guía tiene un recorrido grabado, los comprobantes salen en orden de entre
 El recorrido es el orden en que se entregan los comprobantes de una guía, con su mapa. Abrí la guía y pulsá [[bi:signpost-split]] **Recorrido**. Los comprobantes de un mismo cliente y domicilio forman una sola parada.
 
 1. Completá **Sale de** y **Localidad** con la dirección del depósito, y la **Hora** de salida. Con **Usarla en las próximas guías** tildado, no hay que volver a cargarlos.
-2. Pulsá [[bi:geo-alt]] **Ubicar direcciones**. El sistema busca las que no tienen ubicación.
+2. Tocá [[bi:search]] **Buscar en el mapa** (o Enter): la salida aparece marcada con la letra **S**. Si no es ahí, arrastrala. Con [[bi:geo-alt]] **Ubicar direcciones** el sistema busca también las paradas que no tienen ubicación.
 3. Revisá las **aproximadas** (en naranja). Si el lugar es correcto, tocá **Está bien**; si no, arrastrá el pin en el mapa.
 4. Pulsá [[bi:magic]] **Armar recorrido** para que el sistema proponga el orden, y cambialo si hace falta arrastrando las paradas o con las flechas. [[bi:arrow-down-up]] **Invertir el orden** da vuelta todo el recorrido.
 5. Pulsá [[bi:floppy]] **Grabar**.
@@ -60,7 +60,7 @@ Las ubicaciones quedan guardadas para las próximas guías. Las confirmadas del 
 
 ### Cómo se arma el recorrido
 
-**Armar recorrido** busca primero que ninguna entrega caiga fuera del horario del cliente, y después terminar antes y con menos kilómetros. No graba: podés revisar el orden y corregirlo.
+**Armar recorrido** ubica solo lo que falte y busca primero que ninguna entrega caiga fuera del horario del cliente, y después terminar antes y con menos kilómetros. No graba: podés revisar el orden y corregirlo.
 
 Si una entrega tiene que ir sí o sí en un lugar del orden, tocá [[bi:unlock]] en la parada para fijarla: **Armar recorrido** acomoda las demás alrededor. Las paradas sin ubicación quedan al final.
 
@@ -74,7 +74,7 @@ Quedan guardados para ese domicilio al grabar el recorrido. Si una entrega cae f
 
 ### Si una dirección no aparece
 
-Hace falta calle, altura y localidad. Podés sumar la provincia después de una coma, por ejemplo **San Martín, Mendoza**: conviene si hay otra localidad con el mismo nombre. La búsqueda usa los servicios públicos Georef y OpenStreetMap (© colaboradores de OpenStreetMap); a veces el punto queda sobre la calle, pero no a la altura exacta. Si no la encuentra, tocá [[bi:pin-map]] en la parada y marcala en el mapa o pegá las coordenadas copiadas de Google Maps.
+Hace falta calle, altura y localidad. Podés sumar la provincia después de una coma, por ejemplo **San Martín, Mendoza**: conviene si hay otra localidad con el mismo nombre. La búsqueda usa los servicios públicos Georef y OpenStreetMap (© colaboradores de OpenStreetMap); a veces el punto queda sobre la calle, pero no a la altura exacta. Si no la encuentra, tocá [[bi:pin-map]] en la parada: podés corregir la calle y volver a **Buscar** (no cambia la ficha del cliente), marcarla en el mapa o pegar las coordenadas copiadas de Google Maps.
 
 ### Seguir el reparto
 

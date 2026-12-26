@@ -92,11 +92,16 @@ public sealed class DireccionesUbicador(GeorefUbicador georef, NominatimUbicador
         Exception? falla = null;
         try { if (await georef.UbicarAsync(domicilio, localidad, cerca, ct) is { } p) return p; }
         catch (Exception ex) when (SinServicio(ex, ct)) { falla = ex; }
-        var (calle, (lugar, provincia)) = (GuiaRecorridoCalculo.DireccionBuscable(domicilio), GuiaRecorridoCalculo.LugarBuscable(localidad));
+        var (calle, lugar, provincia) = GuiaRecorridoCalculo.DireccionCompleta(domicilio, localidad);
         if (calle is null || lugar.Length < 3) return null;
         try { return await nominatim.UbicarAsync(calle, lugar, provincia, cerca, ct); }
         // Si Georef contestó que no la tiene, alcanza con esa respuesta; si fallaron los dos, se avisa.
         catch (Exception ex) when (SinServicio(ex, ct)) { return falla is null ? null : throw new HttpRequestException("No responde ningún servicio de direcciones.", falla); }
+    }
+
+    public async Task<GuiaPunto?> UbicarLocalidadAsync(string localidad, CancellationToken ct = default)
+    {
+        try { return await georef.UbicarLocalidadAsync(localidad, ct); } catch (Exception ex) when (SinServicio(ex, ct)) { return null; }
     }
 
     private static bool SinServicio(Exception ex, CancellationToken ct) => ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested;

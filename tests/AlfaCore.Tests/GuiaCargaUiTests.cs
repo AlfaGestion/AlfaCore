@@ -225,6 +225,62 @@ public sealed class GuiaCargaUiTests
         await CapturarAsync(capturas);
     }
 
+    /// <summary>La dirección escrita se busca sola y queda marcada; si no aparece se puede corregir. Sin base de datos ni internet.</summary>
+    [Fact]
+    public async Task BuscarLaSalidaYLasParadas()
+    {
+        var r = new GuiaRecorrido { Guia = new() { Comprobante = "000100000068X" }, Paradas = [new() { Cuenta = "1", ClaveDomicilio = "D", Nombre = "Marcos Romero", Domicilio = "Melgar 1142", Localidad = "Marcos Paz" }] };
+        var buscadas = new List<(string, string)>(); var sinServicio = false;
+        Task<(GuiaPunto?, GuiaPunto?)> Buscar(string dom, string loc)
+        {
+            buscadas.Add((dom, loc));
+            return sinServicio ? Task.FromException<(GuiaPunto?, GuiaPunto?)>(new InvalidOperationException("Los servicios de direcciones no responden."))
+                : Task.FromResult<(GuiaPunto?, GuiaPunto?)>(dom.StartsWith("Pellegrini 344") || dom.StartsWith("Ramón") ? (new(-34.78, -58.84), null) : (null, new(-34.784, -58.835)));
+        }
+        var fake = DispatchProxy.Create<IGuiaRecorridoService, CargaComprobantesUiTests.EventOnlyProxy>();
+        ((CargaComprobantesUiTests.EventOnlyProxy)(object)fake).Handler = (m, a) => m.Name switch
+        {
+            "VerAsync" => Task.FromResult(r), "BuscarDireccionAsync" => Buscar((string)a![0]!, (string)a[1]!), "UbicarAsync" => Task.FromResult(0), _ => null
+        };
+        var services = new ServiceCollection(); services.AddLogging(); GuiaRecorridoSqlTests.Registrar(services, "Server=no-usa-base;Connect Timeout=1"); services.AddSingleton(fake);
+        services.AddSingleton<NavigationManager, CargaComprobantesUiTests.TestNavigation>(); services.AddSingleton<IPageHeaderService, PageHeaderService>(); services.AddSingleton<IAppUiOperationService, AppUiOperationService>();
+        services.AddSingleton<IRouteContextService>(DispatchProxy.Create<IRouteContextService, CargaComprobantesUiTests.EventOnlyProxy>()); services.AddSingleton<Microsoft.JSInterop.IJSRuntime, SinJs>();
+        var activador = new Activador { Guia = "000100000068X" }; services.AddSingleton<IComponentActivator>(activador);
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var capturas = new List<(string, string)>();
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await renderer.RenderComponentAsync<LogisticaRecorrido>(); var p = activador.Paginas.OfType<LogisticaRecorrido>().Single();
+            string Html() => System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
+            object? Campo(string n) => p.GetType().GetField(n, Priv)!.GetValue(p);
+            void Poner(string n, string v) => p.GetType().GetField(n, Priv)!.SetValue(p, v);
+            async Task Llamar(string m, params object?[] a) { if (p.GetType().GetMethod(m, Priv)!.Invoke(p, a) is Task t) await t; typeof(ComponentBase).GetMethod("StateHasChanged", Priv)!.Invoke(p, null); }
+
+            // Sin dirección: pide escribirla. Con una que no existe: vuelve al cuadro con lo escrito.
+            await Llamar("BuscarSalidaAsync"); Assert.Empty(buscadas); Assert.Contains("Escribí la dirección y tocá Buscar", Html());
+            Poner("_buscarDomicilio", "Pellegrini"); Poner("_buscarLocalidad", "Marcos Paz"); await Llamar("BuscarAsync");
+            Assert.Empty(buscadas); Assert.Contains("la calle con su altura", (string)Campo("_errorDialogo")!);
+            Poner("_buscarDomicilio", "Pelegrini 344"); await Llamar("AceptarUbicarAsync");
+            Assert.Null(r.Salida.Punto); Assert.Contains("No se encontró esa dirección", Html()); Assert.Contains("value=\"Pelegrini 344\"", Html()); capturas.Add(("32-no-aparece", root.ToHtmlString()));
+            Poner("_buscarDomicilio", "Pellegrini 344"); await Llamar("AceptarUbicarAsync");
+            Assert.Equal(("Pellegrini 344", "Marcos Paz", new GuiaPunto(-34.78, -58.84)), (r.Salida.Domicilio, r.Salida.Localidad, r.Salida.Punto)); Assert.True((bool)Campo("_cambios")!); Assert.Contains("Cambiar la ubicación", Html());
+
+            // Con la dirección escrita en «Sale de» se busca directo, sin abrir nada.
+            await Llamar("SalidaChanged", () => { r.Salida.Domicilio = "Pellegrini 344, buenos aires"; }); Assert.Null(r.Salida.Punto); Assert.Contains("Buscar en el mapa", Html());
+            await Llamar("BuscarSalidaAsync"); Assert.NotNull(r.Salida.Punto); Assert.Contains("Salida encontrada", Html()); Assert.Equal("Ninguno", Campo("_dialogo")!.ToString()); capturas.Add(("33-salida", root.ToHtmlString()));
+
+            // En una parada se corrige lo que se busca, no el domicilio del cliente, y queda aproximada.
+            await Llamar("AbrirUbicar", r.Paradas[0]); Assert.Contains("no cambia la ficha del cliente", Html());
+            Poner("_buscarDomicilio", "Ramón Melgar 1142"); await Llamar("AceptarUbicarAsync");
+            Assert.NotNull(r.Paradas[0].Punto); Assert.False(r.Paradas[0].Confirmada); Assert.True(r.Paradas[0].Modificada); Assert.Equal("Melgar 1142", r.Paradas[0].Domicilio);
+
+            // Si el servicio no responde se avisa, sin decir que la dirección está mal.
+            sinServicio = true; await Llamar("AbrirUbicar", r.Paradas[0]); await Llamar("AceptarUbicarAsync"); Assert.Contains("no responden", Html()); Assert.DoesNotContain("No se encontró esa dirección", Html());
+        });
+        await CapturarAsync(capturas);
+    }
+
     private static async Task CapturarAsync(List<(string, string)> capturas)
     {
         if (Environment.GetEnvironmentVariable("LOGISTICA_UI_SHOTS") is { Length: > 0 } shots && CargaComprobantesBrowserFactAttribute.BrowserPath is { } browserPath)

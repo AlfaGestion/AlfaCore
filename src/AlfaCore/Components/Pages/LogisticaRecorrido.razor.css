@@ -55,3 +55,4 @@
     .rec-enlaces { margin-left: 0; }
     .rec-dia { grid-template-columns: minmax(0, 1fr); padding-bottom: .5rem; border-bottom: 1px solid var(--alfa-border-default); width: 100%; }
 }
+.rec-dialogo > .rec-dialogo { width: 100%; }

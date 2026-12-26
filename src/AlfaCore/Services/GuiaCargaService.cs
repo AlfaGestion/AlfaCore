@@ -217,8 +217,10 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
     // ── Pendientes ──────────────────────────────────────────────────────────────────────────────
 
     // Cabecera de un comprobante de ventas, como la muestra el reparto.
-    private const string ColumnasCpte = """
-        LTRIM(RTRIM(c.TC)) Tc, LTRIM(RTRIM(c.IDCOMPROBANTE)) Comprobante, c.FECHA Fecha, c.FECHAESTINICIO Entrega, LTRIM(RTRIM(ISNULL(c.CUENTA,''))) Cuenta,
+    // La entrega es FECHAESTINICIO, como en Alfa Gestión; si falta (carga de AlfaCore anterior al 26/12/2026), la fecha del comprobante.
+    private const string FechaDeEntrega = "ISNULL(c.FECHAESTINICIO, c.FECHA)";
+    private const string ColumnasCpte = $"""
+        LTRIM(RTRIM(c.TC)) Tc, LTRIM(RTRIM(c.IDCOMPROBANTE)) Comprobante, c.FECHA Fecha, {FechaDeEntrega} Entrega, LTRIM(RTRIM(ISNULL(c.CUENTA,''))) Cuenta,
         LTRIM(RTRIM(ISNULL(c.NOMBRE,''))) Nombre, LTRIM(RTRIM(ISNULL(c.DOMICILIO,''))) Domicilio, LTRIM(RTRIM(ISNULL(c.LOCALIDAD,''))) Localidad,
         LTRIM(RTRIM(ISNULL(c.IdPalm,''))) Zona, LTRIM(RTRIM(ISNULL(c.IdVendedor,''))) Vendedor, LTRIM(RTRIM(ISNULL(c.IdDeposito,''))) Deposito,
         LTRIM(RTRIM(ISNULL(c.UNEGOCIO_DESTINO,''))) Destino, ISNULL(cv.Descripcion,'') Condicion,
@@ -235,8 +237,8 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
         where.Add(notas
             ? "c.TC = 'NP' AND ISNULL(c.IdReparto,0) <> -2 AND EXISTS (SELECT 1 FROM dbo.V_NP_Pendientes p WHERE p.TC = c.TC AND p.IDCOMPROBANTE = c.IDCOMPROBANTE)"
             : "c.IdReparto = -1 AND c.TC IN @tipos");
-        if (f.Desde is not null) where.Add("c.FECHAESTINICIO >= @desde");
-        if (f.Hasta is not null) where.Add("c.FECHAESTINICIO < @hasta");
+        if (f.Desde is not null) where.Add($"{FechaDeEntrega} >= @desde");
+        if (f.Hasta is not null) where.Add($"{FechaDeEntrega} < @hasta");
         if (f.Chofer.Length > 0) where.Add("LTRIM(RTRIM(ISNULL(c.CHOFER,''))) = @Chofer");
         if (f.Unidad.Length > 0) where.Add("LTRIM(RTRIM(ISNULL(c.UNEGOCIO,''))) = @Unidad");
         if (f.Vendedores.Count > 0) where.Add("LTRIM(RTRIM(ISNULL(c.IdVendedor,''))) IN @Vendedores");

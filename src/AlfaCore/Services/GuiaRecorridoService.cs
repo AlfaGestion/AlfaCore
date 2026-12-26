@@ -10,6 +10,8 @@ public interface IGuiaRecorridoService
     Task<GuiaRecorrido> VerAsync(string guia, CancellationToken ct = default);
     /// <summary>Busca las direcciones de las paradas sin ubicar (y la salida). Las deja como aproximadas en <paramref name="r"/>, sin grabar. Devuelve cuántas encontró.</summary>
     Task<int> UbicarAsync(GuiaRecorrido r, CancellationToken ct = default);
+    /// <summary>Busca una sola dirección. Si no aparece, <c>Centro</c> es el de la localidad, para acercar el mapa.</summary>
+    Task<(GuiaPunto? Punto, GuiaPunto? Centro)> BuscarDireccionAsync(string domicilio, string localidad, GuiaPunto? cerca, CancellationToken ct = default);
     /// <summary>Graba la salida, el orden y las ubicaciones que cambiaron; con <paramref name="salidaHabitual"/>, también propone esa salida en las próximas guías.</summary>
     Task GrabarAsync(GuiaRecorrido r, bool salidaHabitual, CancellationToken ct = default);
     Task GrabarConfiguracionAsync(string claveMapa, int minutosParada, int velocidad, CancellationToken ct = default);
@@ -169,10 +171,21 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
             }
             return encontradas;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (SinServicio(ex, ct)) { throw Regla(NoResponden); }
+    }, ct);
+
+    private const string NoResponden = "Los servicios de direcciones no responden. Probá más tarde o ubicá las paradas a mano.";
+    private static bool SinServicio(Exception ex, CancellationToken ct) => ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested;
+
+    public Task<(GuiaPunto? Punto, GuiaPunto? Centro)> BuscarDireccionAsync(string domicilio, string localidad, GuiaPunto? cerca, CancellationToken ct = default) => Correr("Buscar dirección", async _ =>
+    {
+        try
         {
-            throw Regla("Los servicios de direcciones no responden. Probá más tarde o ubicá las paradas a mano.");
+            if (await ubicador.UbicarAsync(domicilio, localidad, cerca, ct) is { } p) return ((GuiaPunto?)p, (GuiaPunto?)null);
+            var (_, lugar, provincia) = GuiaRecorridoCalculo.DireccionCompleta(domicilio, localidad);
+            return (null, await ubicador.UbicarLocalidadAsync($"{lugar}, {provincia}", ct));
         }
+        catch (Exception ex) when (SinServicio(ex, ct)) { throw Regla(NoResponden); }
     }, ct);
 
     public Task GrabarAsync(GuiaRecorrido r, bool salidaHabitual, CancellationToken ct = default) => Correr("Grabar recorrido", async cn =>

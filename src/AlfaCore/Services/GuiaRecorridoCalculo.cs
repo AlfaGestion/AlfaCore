@@ -71,6 +71,22 @@ public static class GuiaRecorridoCalculo
         return (partes[0], provincia.Length > 0 ? provincia : Provincia(partes[0]) == Caba ? Caba : "");
     }
 
+    /// <summary>
+    /// Calle, localidad y provincia para buscar. Entiende la dirección escrita entera en la calle ("Pellegrini 344, Marcos Paz, Buenos Aires"):
+    /// lo que sigue a la altura completa la localidad y la provincia que falten. Calle null si no tiene altura.
+    /// </summary>
+    public static (string? Calle, string Localidad, string Provincia) DireccionCompleta(string? domicilio, string? localidad)
+    {
+        var calle = DireccionBuscable(domicilio);
+        var (lugar, provincia) = LugarBuscable(localidad);
+        if (calle is null || Regex.Match(calle, @"^(?<calle>.*?\d\w*)\s*,\s*(?<resto>\D+)$") is not { Success: true } m) return (calle, lugar, provincia);
+        calle = m.Groups["calle"].Value;
+        var resto = m.Groups["resto"].Value;
+        if (lugar.Length == 0) (lugar, provincia) = LugarBuscable(resto);
+        else if (provincia.Length == 0) provincia = resto.Split(',').Select(Provincia).FirstOrDefault(p => p.Length > 0) ?? "";
+        return (calle, lugar, provincia);
+    }
+
     /// <summary>Lo que se puede buscar en Georef: sin piso ni departamento. Null si no hay calle con altura.</summary>
     public static string? DireccionBuscable(string? domicilio)
     {
