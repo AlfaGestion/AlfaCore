@@ -105,34 +105,99 @@ En **Stock → Reportes**, la solapa **Consumo vs mínimo** compara lo que se co
 
 ## Producción
 
-Para comercios que elaboran lo que venden. El recorrido es: **pedido → plan → orden → confirmación**, y con la confirmación entra el stock. Entran al plan los artículos que tienen tildado **Artículo de producción** (ficha del artículo → **Fórmula**). Los pedidos se siguen en **Ventas → Preparación de pedidos**.
+Para comercios que elaboran lo que venden (panadería, confitería, rotisería, sandwichería). El recorrido es: **pedido → plan → orden → obrador → stock**, y con la confirmación de la orden entra el stock del producto. Cada orden es propia de AlfaCore: no usa la orden de producción de Alfa Gestión.
+
+Qué pantalla usar para cada paso:
+
+| Paso | Pantalla |
+|---|---|
+| Dar de alta los sectores | **Archivos › Tablas › Sectores de producción** |
+| Definir qué se fabrica y con qué | Ficha del artículo, solapa **Fórmula** |
+| Cargar y seguir los pedidos | **Ventas → Preparación de pedidos** y **Ventas → Pedidos y producción** |
+| Decidir cuánto fabricar | **Stock → Plan de producción** |
+| Fabricar y confirmar | **Stock → Órdenes de producción** y **Stock → Obrador** |
+| Preparar, reunir y entregar | **Ventas → Comandas por sector** |
+
+### Antes de empezar: artículos, fórmulas y sectores
+
+1. **Sectores.** Se dan de alta en **Archivos › Tablas › Sectores de producción** (código, descripción, orden y si está activo). Si cambiás la descripción de un sector, se cambia sola en los artículos, el plan, las órdenes y las comandas. Un sector en uso no se puede borrar: se desactiva y deja de ofrecerse, pero lo que ya lo tenía sigue funcionando.
+2. **Fórmula del artículo.** En la ficha del artículo, solapa **Fórmula**, se cargan los insumos que lleva (es la misma fórmula que la solapa Insumos de Alfa Gestión). Hay tres casos y no se mezclan:
+   - **Artículo de producción** (por ejemplo una medialuna): se fabrica antes de venderlo, tiene stock propio y entra al plan. Al venderlo baja solo su stock; los insumos se descuentan al producir, no al vender.
+   - **Es combo** (por ejemplo «café con leche + 2 medialunas»): se arma al vender. No tiene stock propio y el plan lo abre en sus componentes. Exige tener fórmula. **Es combo** y **Artículo de producción** son excluyentes: al tildar una se destilda la otra. La marca **no se carga sola**: hay que tildarla artículo por artículo.
+   - **Ninguno de los dos:** se arma al vender y descuenta insumos en cada venta, pero el plan no lo desglosa.
+3. **Sector del artículo.** En la misma solapa se elige el **Sector de producción**. Si no se elige, toma el sector del rubro del artículo.
+4. **Fórmulas de varios niveles.** Un insumo puede tener su propia fórmula (la masa de Viena lleva harina, sal y levadura). En el plan figura como **se elabora** y se suman sus ingredientes a las materias primas.
 
 ### Plan de producción
 
-En **Stock → Plan de producción** ves cuánto conviene producir.
+En **Stock → Plan de producción** ves cuánto conviene fabricar.
 
-1. Elegí la **Fecha de producción** y cuántos días de pedidos sumar por adelantado. Con **Sumar venta esperada** se agrega lo que se suele vender ese día de la semana.
-2. Tocá **Calcular**. Por artículo se ven los pedidos, la venta esperada, el mínimo, el stock (si es negativo cuenta como 0), las órdenes pendientes, la necesidad y **A producir**, que se puede corregir.
-3. Si producís por tandas, cargá la **Tanda** de cada artículo, tocá **Guardar tandas y sectores** y **Recalcular propuesta con las tandas**.
-4. Revisá **Materias primas necesarias**. **Copiar faltantes para Compras** deja la lista lista para pegar en una planilla. Ojo con las unidades (kilos y gramos).
-5. Tocá **Generar órdenes**: se crea una orden por sector.
+1. Elegí la **Fecha de producción** (viene mañana) y en **Pedidos de los próximos … días** cuántos días de pedidos sumar por adelantado.
+2. Elegí el **Turno** (**Todo el día**, **Turno mañana** o **Turno tarde**) y, si hace falta, un sector.
+3. Tocá **Calcular**. Por artículo se ven los **Pedidos**, la **Venta esperada**, el **Mínimo**, el **Stock** (si es negativo cuenta como 0), las **OP pendientes**, lo que **Falta** y **A producir**.
+4. Corregí **A producir** si hace falta. Si producís por tandas, cargá la **Tanda** de cada artículo, tocá **Guardar tandas y sectores** y después **Recalcular propuesta con las tandas**: la cantidad se redondea hacia arriba a la tanda.
+5. Revisá **Materias primas necesarias**. **Copiar faltantes para Compras** deja la lista (código, descripción, cantidad y unidad) lista para pegar en una planilla. Ojo con las unidades (kilos y gramos).
+6. Tocá **Generar órdenes**: se crea una orden por sector (y por turno, si elegiste uno).
 
-Si cargan pedidos después de generar las órdenes, tocá **Calcular** y **Actualizar pedidos** para vincularlos.
+La cuenta de cada renglón es: **Pedidos + Mínimo + Venta esperada − Stock − OP pendientes**, redondeada a la tanda. Los pedidos que ya están **Listos** no se vuelven a producir.
 
-### Sectores de producción
+**Combos y packs.** Los pedidos de un combo no tienen línea propia: se suman a sus componentes. Si 10 promos llevan 2 medialunas, la medialuna muestra 20. Si un componente lleva otra receta (la pizza del pack lleva prepizza), la receta de adentro muestra **+ N para otras recetas** y el stock y las órdenes se descuentan en cada nivel.
 
-Los sectores se dan de alta en **Archivos › Tablas › Sectores de producción**. Para elegir el sector de cada rubro, abrí **Sectores de producción** en la pantalla del plan, asignalos y tocá **Guardar sectores**. Si un artículo va a otro sector que el de su rubro, se cambia en la columna **Sector** del plan o en la solapa **Fórmula** del artículo.
+**Turnos.** El turno **mañana** toma los pedidos que se entregan antes de la hora de corte; el turno **tarde**, el resto, y parte de lo que sobra de la mañana. La hora de corte se configura (ver más abajo). Una orden sin turno cuenta como de la mañana.
+
+**Venta esperada.** Con **Sumar venta esperada** se agrega lo que se suele vender ese día de la semana en el mostrador (promedio de las últimas semanas). Con **Mostrador sin encargos** el promedio no cuenta las ventas que salieron de un pedido, porque esas ya están en los pedidos del plan.
+
+**Si cargan pedidos después de generar las órdenes**, tocá **Calcular** y **Actualizar pedidos**: reparte el stock y las órdenes abiertas entre los pedidos y vincula los nuevos con la orden que ya existe, sin generar otra.
+
+### Eventos y planificar mostrador
+
+Para fechas especiales (Nochebuena, Día de la Madre) donde el promedio de semanas no sirve.
+
+- **Eventos.** En el panel **Eventos** del plan tocá **Agregar evento** y completá el nombre, las fechas del evento, desde qué fecha del año anterior se compara y el porcentaje de aumento o baja. Al calcular el plan de esas fechas con **Sumar venta esperada**, la venta esperada es la del mismo día del año anterior más el porcentaje, menos los encargos que ya están cargados, y aparece el aviso con el nombre del evento. **Quitar** borra el evento; desmarcar **Activo** lo deja guardado pero sin usar. No se guarda un evento sin nombre ni con fecha de comparación igual o posterior a la del evento.
+- **Planificar mostrador (evento, promedio y encargos).** Es un panel que arma el cálculo en tres columnas editables: encargos, mostrador previsto y stock aplicable. Elegí el criterio: **Mismo evento del año anterior**, **Objetivo total del mismo evento** (el mostrador previsto es el total menos los encargos, nunca negativo) o **Promedio de los últimos días equivalentes** (no necesita evento). Podés corregir a mano encargos, referencia, stock o tanda: **Fabricar** y el total se recalculan en el momento. **Generar órdenes** crea las órdenes con lo que figura en **Fabricar** e **Imprimir** saca la hoja.
 
 ### Órdenes de producción
 
-En **Stock → Órdenes de producción** está cada orden con sus artículos, sus materias primas y **Para qué se produce** (qué pedidos cubre).
+En **Stock → Órdenes de producción** está cada orden con su turno, sus artículos, sus materias primas y **Para qué se produce** (qué pedidos cubre y cuánto queda para mostrador y reposición). El filtro **Solo abiertas** esconde las ya confirmadas o anuladas.
 
 - **Imprimir hoja** imprime la orden elegida.
-- **Iniciar producción** la pasa a En producción.
-- **Confirmar producción**: cargá la cantidad que salió de verdad. El producto ingresa al stock y, si tu empresa lo tiene configurado, salen las materias primas. Necesitás permiso de **Movimientos de stock**.
-- **Anular** sirve mientras no esté confirmada.
-- **Ver rendimiento y merma** compara lo planificado contra lo producido entre **Desde** y **Hasta**.
+- **Iniciar producción** la pasa a **En producción**; sus pedidos pasan a **En preparación**.
+- **Confirmar producción**: cargá la cantidad que salió de verdad. El producto ingresa al stock con un comprobante **IR** y, si tu empresa lo tiene configurado, salen las materias primas con un comprobante **VS**. Necesitás el permiso de **Movimientos de stock**. Un pedido pasa a **Listo** cuando lo producido alcanza para completarlo; si salió menos, queda con su porcentaje de avance.
+- **Anular** sirve mientras la orden no esté confirmada: sus pedidos vuelven a **Nuevo** y deja de contar como orden pendiente.
+- **Ver rendimiento y merma** compara lo planificado contra lo producido entre **Desde** y **Hasta** (las órdenes anuladas no cuentan).
 
 ### Obrador
 
-**Stock → Obrador** es la pantalla para tablet: las órdenes abiertas para hoy, las atrasadas y las de mañana, con botones por sector. Tocá **Empezar**, ajustá la cantidad real con **−** y **+** y tocá **Terminé** para confirmarla.
+**Stock → Obrador** es la pantalla para tablet, con botones grandes: las órdenes abiertas **para hoy y atrasadas** y las de mañana, con botones por sector y el turno de cada una. Tocá **Empezar**, ajustá la cantidad real con **−** y **+** y tocá **Terminé** para confirmarla.
+
+### Pedidos, comandas y entrega
+
+Los pedidos se siguen en **Ventas**, no en Stock:
+
+- **Preparación de pedidos** muestra cada nota de pedido en su columna (Nuevo, Planificado, En preparación, Listo, Entregado) con la marca roja **Atrasado**.
+- **Pedidos y producción** reúne el día completo: mandar a producción, preparar, reunir y entregar.
+- **Comandas por sector** tiene cuatro solapas: **Comandas** (un ticket por pedido y sector, con QR), **Cierre por sector** (se escribe o se lee con la cámara el QR, se cargan operario, bultos y ubicación y se toca **Marcar terminado**), **Pedidos internos** (lo que un sector le pasa a otro, con **Enviado** y **Recibido**) y **Reunión de bultos (F9)** (se reúnen los bultos de cada sector y se avisa que el pedido puede pasar por Caja).
+
+Un pedido interno pendiente puede bloquear el cierre del sector que lo espera. Es configurable (ver más abajo).
+
+### Configuración
+
+Las opciones del módulo están en la configuración de la empresa; las claves se buscan por su nombre.
+
+| Clave | Para qué sirve |
+|---|---|
+| `PROD_DESCUENTA_INSUMOS` | Con `SI`, al confirmar una orden salen las materias primas (VS). Si la unidad de la fórmula no coincide con la del artículo, no confirma y avisa. |
+| `PROD_HORA_CORTE_TURNO` | Hora que separa el turno mañana del turno tarde. |
+| `PROD_USA_VENTA_ESPERADA` y `PROD_SEMANAS_VENTA_ESPERADA` | Si el plan abre sumando la venta esperada y cuántas semanas promedia. |
+| `PROD_MOSTRADOR_SIN_ENCARGOS` | Con `NO`, el plan abre con **Mostrador sin encargos** desmarcado. |
+| `PROD_DIAS_ANTICIPO_PLAN` y `PROD_DIAS_ATRASADOS_PLAN` | Cuántos días de pedidos por adelantado y de atrasados entran al plan. |
+| `PROD_INTERNOS_BLOQUEAN_CIERRE` | Con `NO`, un sector puede cerrar un pedido aunque le falte recibir un pedido interno. |
+| `PROD_AVISO_LISTO_WHATSAPP` y `PROD_WA_LISTO_PLANTILLA` | Avisar por WhatsApp al cliente cuando el pedido está listo. Requiere una plantilla de solo texto aprobada por Meta con tres datos: cliente, pedido y entrega. Con `PROD_WA_LISTO_PRUEBA` se manda solo a un celular de prueba. |
+
+### Si algo no sale
+
+- **El artículo no aparece en el plan:** abrí su ficha y revisá que tenga la fórmula y esté tildado **Artículo de producción**.
+- **Un combo no suma a sus componentes:** falta tildar **Es combo** en el combo, o el componente no está marcado como artículo de producción.
+- **No deja confirmar la producción:** falta el permiso de **Movimientos de stock**, o con el descuento de insumos activado hay una unidad de la fórmula sin equivalencia.
+- **Pedidos que no figuran en la orden:** tocá **Actualizar pedidos** en el plan.
+- **Una cantidad de materias primas parece mal:** revisá las unidades de la fórmula (kilos contra gramos).

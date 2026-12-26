@@ -96,6 +96,7 @@ public static class AyudaManuales
         ("/ventas/reclamo-saldos","ventas-modulo","Reclamo de saldos"),
         ("/ventas/comparativo","ventas-modulo","Comparativo de ventas y compras"),
         ("/ventas/pedidos/tablero","ventas-modulo","Pedidos y producción"),
+        ("/ventas/pedidos/sectores","ventas-modulo","Pedidos y producción"),
         ("/ventas/pedidos","ventas-modulo","Preparación de pedidos"),
         ("/ventas/vendedores","ventas-modulo","Vendedores y unidades de negocio"),
         ("/ventas/unidades-negocio","ventas-modulo","Vendedores y unidades de negocio"),
