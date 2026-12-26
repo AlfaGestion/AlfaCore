@@ -79,7 +79,7 @@ public static class GuiaSeguimientoCalculo
         return new()
         {
             Empresa = empresa, Guia = GuiaCargaCalculo.Numero(r.Guia.Comprobante), Fecha = r.Guia.Fecha.ToString("dd/MM/yyyy"), Chofer = r.Guia.NombreChofer.Trim(), Vehiculo = r.Guia.Vehiculo.Trim(),
-            Salida = GuiaRecorridoOptimizador.Hora(r.Salida.Hora), Abierta = abierta, Iniciado = r.Seguimiento?.Inicio is not null, Terminado = r.Seguimiento?.Fin is not null,
+            Salida = GuiaRecorridoOptimizador.Hora(r.Salida.Hora), Abierta = abierta, Iniciado = r.Seguimiento?.Inicio is not null, Terminado = r.Seguimiento?.Fin is not null, RecibioObligatorio = r.RecibioObligatorio,
             Paradas = r.Paradas.Select((p, i) => new RepartoParada
             {
                 Clave = p.Clave, Nombre = p.Nombre, Domicilio = string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(x => x.Length > 0)), Lugar = p.LugarEntrega,

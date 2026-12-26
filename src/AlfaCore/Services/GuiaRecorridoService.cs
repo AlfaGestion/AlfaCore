@@ -14,7 +14,7 @@ public interface IGuiaRecorridoService
     Task<(GuiaPunto? Punto, GuiaPunto? Centro)> BuscarDireccionAsync(string domicilio, string localidad, GuiaPunto? cerca, CancellationToken ct = default);
     /// <summary>Graba la salida, el orden y las ubicaciones que cambiaron; con <paramref name="salidaHabitual"/>, también propone esa salida en las próximas guías.</summary>
     Task GrabarAsync(GuiaRecorrido r, bool salidaHabitual, CancellationToken ct = default);
-    Task GrabarConfiguracionAsync(string claveMapa, int minutosParada, int velocidad, CancellationToken ct = default);
+    Task GrabarConfiguracionAsync(string claveMapa, int minutosParada, int velocidad, bool recibioObligatorio, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -24,7 +24,7 @@ public interface IGuiaRecorridoService
 public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessionService users, IPermissionService permissions, IAppEventService events,
     IGuiaCargaService guias, IUbicadorDirecciones ubicador, IConfiguration configuracion) : LogisticaEjecutor(sessions, users, permissions, events), IGuiaRecorridoService
 {
-    internal const string ClaveMapa = "LOGISTICA_GOOGLE_MAPS_KEY", ClaveMinutos = "LOGISTICA_RECORRIDO_MINUTOS", ClaveVelocidad = "LOGISTICA_RECORRIDO_KMH";
+    internal const string ClaveMapa = "LOGISTICA_GOOGLE_MAPS_KEY", ClaveMinutos = "LOGISTICA_RECORRIDO_MINUTOS", ClaveVelocidad = "LOGISTICA_RECORRIDO_KMH", ClaveRecibio = "LOGISTICA_RECIBIO_OBLIGATORIO";
     private const string FaltaActualizar = "Falta actualizar la base para los recorridos (ALFACORE_LOGISTICA_RECORRIDO). Reiniciá AlfaCore para aplicar la actualización.";
 
     private Task<T> Correr<T>(string accion, Func<SqlConnection, Task<T>> f, CancellationToken ct) => EjecutarAsync(GuiaCargaService.MenuKey, accion, f, ct);
@@ -55,10 +55,11 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
     {
         var r = new GuiaRecorrido { Guia = d, Paradas = GuiaRecorridoCalculo.Ordenar(GuiaRecorridoCalculo.Paradas(d.Comprobantes), await OrdenAsync(cn, d.Comprobante, ct)) };
         await CargarUbicacionesAsync(cn, r.Paradas, ct);
-        var cfg = (await cn.QueryAsync<(string Clave, string Valor)>(Cmd("SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(VALOR,''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN (@ClaveMinutos,@ClaveVelocidad);",
-            new { ClaveMinutos, ClaveVelocidad }, null, ct))).ToLookup(x => x.Clave, x => x.Valor);
+        var cfg = (await cn.QueryAsync<(string Clave, string Valor)>(Cmd("SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(VALOR,''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN (@ClaveMinutos,@ClaveVelocidad,@ClaveRecibio);",
+            new { ClaveMinutos, ClaveVelocidad, ClaveRecibio }, null, ct))).ToLookup(x => x.Clave, x => x.Valor);
         if (int.TryParse(cfg[ClaveMinutos].FirstOrDefault(), out var minutos) && minutos is >= 0 and <= 240) r.MinutosParada = minutos;
         if (int.TryParse(cfg[ClaveVelocidad].FirstOrDefault(), out var kmh) && kmh is >= 5 and <= 120) r.Velocidad = kmh;
+        r.RecibioObligatorio = string.Equals(cfg[ClaveRecibio].FirstOrDefault(), "SI", StringComparison.OrdinalIgnoreCase);
         // Las tablas de horarios vienen en un script posterior al del recorrido.
         if (!await ExisteTablaAsync(cn, null, "ALFACORE_LOGISTICA_ENTREGA_HORARIO", ct)) return r;
         await CargarEntregasAsync(cn, r.Paradas, ct);
@@ -242,7 +243,7 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         return true;
     }, ct);
 
-    public Task GrabarConfiguracionAsync(string claveMapa, int minutosParada, int velocidad, CancellationToken ct = default) => Correr("Grabar configuración", cn =>
+    public Task GrabarConfiguracionAsync(string claveMapa, int minutosParada, int velocidad, bool recibioObligatorio, CancellationToken ct = default) => Correr("Grabar configuración", cn =>
     {
         if (minutosParada is < 0 or > 240) throw Regla("Los minutos por parada van de 0 a 240.");
         if (velocidad is < 5 or > 120) throw Regla("La velocidad promedio va de 5 a 120 km/h.");
@@ -251,6 +252,6 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         return cn.ExecuteAsync(Cmd("""
             UPDATE dbo.TA_CONFIGURACION SET VALOR = @valor WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @clave;
             IF @@ROWCOUNT = 0 INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR) VALUES (N'LOGISTICA', @clave, @valor);
-            """, new[] { (ClaveMapa, Corto(propia, 100)), (ClaveMinutos, minutosParada.ToString()), (ClaveVelocidad, velocidad.ToString()) }.Select(x => new { clave = x.Item1, valor = x.Item2 }).ToList(), null, ct));
+            """, new[] { (ClaveMapa, Corto(propia, 100)), (ClaveMinutos, minutosParada.ToString()), (ClaveVelocidad, velocidad.ToString()), (ClaveRecibio, recibioObligatorio ? "SI" : "NO") }.Select(x => new { clave = x.Item1, valor = x.Item2 }).ToList(), null, ct));
     }, ct);
 }

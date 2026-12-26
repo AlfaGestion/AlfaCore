@@ -84,12 +84,13 @@ En el teléfono, el chofer:
 
 1. Toca **Iniciar el reparto** y acepta compartir la ubicación.
 2. En cada parada tiene **Cómo llegar**, **Llamar** y las indicaciones. Al terminar toca **Entregado** (todo o una parte, y quién recibió) o **No entregado** (con el motivo). Con **Corregir** deshace lo que marcó.
-3. Al final toca **Terminar el reparto**.
+3. Al final toca **Terminar el reparto**. Si quedaron paradas sin marcar, le muestra cuáles son y le pide un motivo: se registran como **no entregadas**. Con **Seguir repartiendo** puede volver y corregirlas.
 
 Si se queda sin señal puede seguir marcando: queda guardado en el teléfono y se envía solo, con la hora en que lo marcó.
 
 En la pantalla del recorrido ves cuántas entregas lleva, cuáles no se hicieron y por qué, el atraso y su última posición; se actualiza cada medio minuto. La lista de guías también muestra cuántas lleva.
 
+- Para que el chofer no pueda marcar una entrega sin anotar quién recibió, tildá **El chofer tiene que anotar quién recibió** en [[bi:gear]] **Configurar**, en el menú de más acciones. Vale para toda la empresa.
 - La ubicación llega solo mientras el chofer tiene esa página a la vista. Con Google Maps abierto o el teléfono bloqueado queda la última, y dice hace cuánto fue.
 - **Marcada a … km del domicilio** avisa que el teléfono estaba lejos al registrar la entrega.
 - Una entrega **no entregada** sigue en la guía: para volver a repartirla, sacala con **Pasar a pendiente**.

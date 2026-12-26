@@ -292,7 +292,7 @@ public sealed class GuiaRecorridoSqlTests
     {
         private sealed class Xy { public string Codigo { get; set; } = ""; public double? X { get; set; } public double? Y { get; set; } public int? Transmision { get; set; } }
         private List<Xy> _fichas = []; private readonly Dictionary<string, List<dynamic>> _filas = []; private List<(string Clave, string? Valor)> _config = [];
-        private const string Claves = "('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH')";
+        private const string Claves = "('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH','LOGISTICA_RECIBIO_OBLIGATORIO')";
         public async Task TomarConfiguracionAsync(SqlConnection cn)
             => _config = (await cn.QueryAsync<(string, string?)>($"SELECT CLAVE, VALOR FROM dbo.TA_CONFIGURACION WHERE CLAVE IN {Claves}")).ToList();
         public async Task RestaurarConfiguracionAsync(SqlConnection cn)
@@ -334,10 +334,10 @@ public sealed class GuiaRecorridoSqlTests
         var rr = new Restaurador(conexion); await rr.TomarConfiguracionAsync(cn);
         try
         {
-            await s.GrabarConfiguracionAsync("CLAVE-PROPIA", 12, 25); Assert.Equal("CLAVE-PROPIA", (await s.VerAsync(guia)).ClaveMapa);
+            await s.GrabarConfiguracionAsync("CLAVE-PROPIA", 12, 25, true); var x = await s.VerAsync(guia); Assert.Equal(("CLAVE-PROPIA", true), (x.ClaveMapa, x.RecibioObligatorio));
             foreach (var clave in new[] { "", "CLAVE-SERVIDOR" })
             {
-                await s.GrabarConfiguracionAsync(clave, 12, 25); var r = await s.VerAsync(guia); Assert.Equal(("CLAVE-SERVIDOR", ""), (r.ClaveMapa, r.ClaveMapaPropia));
+                await s.GrabarConfiguracionAsync(clave, 12, 25, false); var r = await s.VerAsync(guia); Assert.False(r.RecibioObligatorio); Assert.Equal(("CLAVE-SERVIDOR", ""), (r.ClaveMapa, r.ClaveMapaPropia));
                 Assert.Equal("", await cn.ExecuteScalarAsync<string>("SELECT VALOR FROM dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY'"));
             }
         }
@@ -405,7 +405,7 @@ public sealed class GuiaRecorridoSqlTests
             var g2 = (await guias.GrabarAsync(new() { Fecha = DateTime.Today, Comprobantes = [K("000100000097R")] }, Guid.NewGuid())).Comprobante; rg.Guias.Add(g2);
             var r2 = await s.VerAsync(g2);
             Assert.False(r2.Grabado); Assert.True(r2.TieneSalidaHabitual); Assert.Equal(450, r2.Salida.Hora); Assert.Equal("Córdoba 451", r2.Salida.Domicilio); Assert.NotNull(r2.Salida.Punto);
-            if (r2.ClaveMapa.Length == 0) { await s.GrabarConfiguracionAsync("CLAVE-PRUEBA", 12, 25); var c = await s.VerAsync(g2); Assert.Equal(("CLAVE-PRUEBA", 12, 25), (c.ClaveMapa, c.MinutosParada, c.Velocidad)); }
+            if (r2.ClaveMapa.Length == 0) { await s.GrabarConfiguracionAsync("CLAVE-PRUEBA", 12, 25, false); var c = await s.VerAsync(g2); Assert.Equal(("CLAVE-PRUEBA", 12, 25), (c.ClaveMapa, c.MinutosParada, c.Velocidad)); }
             await guias.AnularAsync(g2);
             await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.GrabarAsync(r2, false));
         }

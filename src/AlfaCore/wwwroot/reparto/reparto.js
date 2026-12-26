@@ -28,10 +28,11 @@
     }
     function hora(f) { return ('0' + f.getHours()).slice(-2) + ':' + ('0' + f.getMinutes()).slice(-2); }
 
-    function anotar(e) {
+    // sinLugar: el aviso no se marca en el domicilio y la ubicación del teléfono no dice nada de esa parada.
+    function anotar(e, sinLugar) {
         e.t = Date.now();
         e.id = e.t + '-' + Math.random().toString(36).slice(2, 8);
-        if (ultima && e.t - ultima.t < 120000) { e.lat = ultima.lat; e.lng = ultima.lng; e.precision = ultima.precision; }
+        if (!sinLugar && ultima && e.t - ultima.t < 120000) { e.lat = ultima.lat; e.lng = ultima.lng; e.precision = ultima.precision; }
         // De las posiciones sin mandar interesa solo la última.
         if (e.tipo === 'posicion') cola = cola.filter(function (x) { return x.tipo !== 'posicion' || x.enviando; });
         cola.push(e);
@@ -151,7 +152,7 @@
                 el('button', { class: 'principal', onclick: function () { anotar({ tipo: 'inicio' }); vigilar(); dibujar(); } }, 'Iniciar el reparto'),
                 el('p', {}, 'Mientras dure el reparto y esta página esté abierta, la oficina ve tu ubicación. Se corta al terminarlo.')),
             el('ol', { class: 'paradas' }, d.paradas.map(function (p, i) { return parada(p, i, marca, abierta === null ? p === sigue : abierta === p.clave); })),
-            marca && el('footer', {}, el('button', { class: sigue ? 'secundario' : 'principal', onclick: function () { terminar(total - hechas); } }, 'Terminar el reparto')),
+            marca && el('footer', {}, el('button', { class: sigue ? 'secundario' : 'principal', onclick: terminar }, 'Terminar el reparto')),
             d.terminado && d.abierta && !vencido && el('footer', {}, el('p', {}, 'Reparto terminado.'),
                 el('button', { class: 'secundario', onclick: function () { anotar({ tipo: 'inicio' }); vigilar(); dibujar(); } }, 'Seguir repartiendo'))].filter(Boolean));
         window.scrollTo(0, y);
@@ -191,25 +192,44 @@
     function campo(texto, atributos) { var i = el('input', Object.assign({ type: 'text', autocomplete: 'off' }, atributos)); return { nodo: el('label', {}, texto, i), valor: function () { return i.value.trim(); } }; }
     function opcion(nombre, valor, texto, elegida) { return el('label', { class: 'opcion' }, el('input', { type: 'radio', name: nombre, value: valor, checked: elegida }), texto); }
 
+    function elegido() { var x = document.querySelector('dialog input[type=radio]:checked'); return x ? x.value : ''; }
+
     function marcar(p, entregado) {
         var obs = campo('Observación (opcional)', { maxlength: 200 });
-        function elegido() { var x = document.querySelector('dialog input[type=radio]:checked'); return x ? x.value : ''; }
         function listo(estado, motivo, recibio) { abierta = null; anotar({ tipo: 'entrega', clave: p.clave, estado: estado, motivo: motivo, recibio: recibio, observacion: obs.valor() }); }
         if (entregado) {
-            var quien = campo('Quién recibió (opcional)', { maxlength: 60, autocapitalize: 'words' });
+            var obligatorio = datos.recibioObligatorio, quien = campo(obligatorio ? 'Quién recibió' : 'Quién recibió (opcional)', { maxlength: 60, autocapitalize: 'words' });
             dialogo(p.nombre, el('div', { class: 'campos' }, el('fieldset', {}, el('legend', {}, 'Qué se entregó'), opcion('que', 'E', 'Todo', true), opcion('que', 'P', 'Una parte')), quien.nodo, obs.nodo), 'Confirmar', 'bien', function () {
                 if (elegido() === 'P' && !obs.valor()) return 'Escribí en la observación qué quedó sin entregar.';
+                if (obligatorio && !quien.valor()) return 'Escribí quién recibió.';
                 listo(elegido(), '', quien.valor());
             });
-        } else dialogo(p.nombre, el('div', { class: 'campos' }, el('fieldset', {}, el('legend', {}, 'Por qué no se entregó'), MOTIVOS.map(function (m) { return opcion('motivo', m, m); })), obs.nodo), 'Confirmar', 'no', function () {
-            var m = elegido();
-            if (!m) return 'Elegí un motivo.';
-            if (m === 'Otro' && !obs.valor()) return 'Contá en la observación qué pasó.';
+        } else dialogo(p.nombre, el('div', { class: 'campos' }, motivos('Por qué no se entregó'), obs.nodo), 'Confirmar', 'no', function () {
+            var m = elegido(), mal = faltaMotivo(m, obs.valor());
+            if (mal) return mal;
             listo('N', m, '');
         });
     }
-    function terminar(faltan) {
-        dialogo('Terminar el reparto', el('p', {}, faltan ? (faltan === 1 ? 'Queda 1 parada sin marcar.' : 'Quedan ' + faltan + ' paradas sin marcar.') : 'Ya marcaste todas las paradas.'), 'Terminar', 'principal', function () { anotar({ tipo: 'fin' }); setTimeout(vigilar, 0); });
+    function motivos(titulo) { return el('fieldset', {}, el('legend', {}, titulo), MOTIVOS.map(function (m) { return opcion('motivo', m, m); })); }
+    function faltaMotivo(m, observacion) { return !m ? 'Elegí un motivo.' : m === 'Otro' && !observacion ? 'Contá en la observación qué pasó.' : ''; }
+    // Ninguna parada queda sin explicar: las que faltan se dan por no entregadas, con un motivo.
+    function terminar() {
+        function sinMarcar() { return vista().paradas.filter(function (p) { return !p.estado; }); }
+        function fin() { anotar({ tipo: 'fin' }); setTimeout(vigilar, 0); }
+        var faltan = sinMarcar(), una = faltan.length === 1;
+        if (!faltan.length) return dialogo('Terminar el reparto', el('p', {}, 'Ya marcaste todas las paradas.'), 'Terminar', 'principal', fin);
+        var obs = campo('Observación (opcional)', { maxlength: 200 });
+        dialogo('Terminar el reparto', el('div', { class: 'campos' },
+            el('p', {}, una ? 'Queda 1 parada sin marcar:' : 'Quedan ' + faltan.length + ' paradas sin marcar:'),
+            el('ul', { class: 'faltan' }, faltan.map(function (p) { return el('li', {}, p.nombre); })),
+            el('p', { class: 'gris' }, (una ? 'Se va a registrar como no entregada.' : 'Se van a registrar como no entregadas, con el mismo motivo.') + ' Si entregaste alguna, cancelá y marcala.'),
+            motivos(una ? 'Por qué no se entregó' : 'Por qué no se entregaron'), obs.nodo), 'Terminar', 'no', function () {
+            var m = elegido(), mal = faltaMotivo(m, obs.valor());
+            if (mal) return mal;
+            abierta = null;
+            sinMarcar().forEach(function (p) { anotar({ tipo: 'entrega', clave: p.clave, estado: 'N', motivo: m, recibio: '', observacion: obs.valor() }, true); });
+            fin();
+        });
     }
 
     // ── Arranque ───────────────────────────────────────────────────────────────────────────────

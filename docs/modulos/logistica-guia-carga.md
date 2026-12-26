@@ -63,6 +63,9 @@ El chofer marca las entregas en `/{idweb}/reparto/{clave}`, sin usuario. La ofic
   y se mandan en orden; un service worker con alcance `/{idweb}/reparto/` guarda la página.
 - El teléfono manda hace cuánto pasó cada cosa, no la hora: la fecha la pone la base. Repetir un envío no cambia nada y un aviso viejo no pisa a uno nuevo.
 - Tablas: `ALFACORE_LOGISTICA_SEGUIMIENTO` (inicio, fin y última posición; no se guarda el trayecto) y `_SEGUIMIENTO_ENTREGA` (E entregada, P en parte, N no entregada).
+- Al terminar con paradas sin marcar, la página pide un motivo y las manda como `N`, sin ubicación (no se marcaron en el domicilio).
+- `TA_CONFIGURACION` `LOGISTICA_RECIBIO_OBLIGATORIO` (`SI`/`NO`, por defecto no): lo exige la página. El servidor no rechaza una entrega sin ese dato:
+  puede venir de un teléfono que estaba sin señal cuando se cambió la opción.
 - No modifica `V_MV_CPTE`, el stock ni la guía: una entrega no hecha se resuelve desde la guía.
 - El navegador corta la ubicación con la página en segundo plano o la pantalla bloqueada, y la exige con HTTPS. Seguimiento continuo requiere una app nativa.
 - No hay foto ni firma de quien recibe.

@@ -86,6 +86,76 @@ public sealed class GuiaSeguimientoCalculoTests
     public void ElTipoDeEnlaceEstaEnElCheck() => Assert.All(PublicLinkTipos.All, t => { Assert.True(t.Length <= 10); Assert.Contains($"'{t}'", PublicLinkTipos.CheckConstraintScript); });
 }
 
+/// <summary>La página del chofer en un celular, sin base: el servicio está en memoria.</summary>
+public sealed class RepartoChoferPaginaTests
+{
+    private sealed class Reparto(RepartoDatos datos) : IRepartoChoferService
+    {
+        public List<RepartoEvento> Avisos { get; } = [];
+        public Task<RepartoDatos?> VerAsync(string idWeb, string clave, CancellationToken ct = default) { lock (Avisos) return Task.FromResult<RepartoDatos?>(datos); }
+        public Task<IReadOnlyList<int>?> RegistrarAsync(string idWeb, string clave, IReadOnlyList<RepartoEvento> eventos, CancellationToken ct = default)
+        {
+            lock (Avisos)
+                foreach (var e in eventos)
+                {
+                    Avisos.Add(e);
+                    if (e.Tipo == RepartoEvento.Inicio) (datos.Iniciado, datos.Terminado) = (true, false);
+                    if (e.Tipo == RepartoEvento.Fin) datos.Terminado = true;
+                    if (e.Tipo == RepartoEvento.Entrega) { var p = datos.Paradas.Single(x => x.Clave == e.Clave); (p.Estado, p.Motivo, p.Recibio, p.Hora) = (e.Estado, e.Motivo ?? "", e.Recibio ?? "", "10:00"); }
+                }
+            return Task.FromResult<IReadOnlyList<int>?>([]);
+        }
+    }
+
+    [CargaComprobantesBrowserFact]
+    public async Task PideQuienRecibioYElMotivoDeLoQueFalta()
+    {
+        var s = new Reparto(new()
+        {
+            Empresa = "Prueba", Guia = "0001-00000001 X", Fecha = "28/12/2026", Abierta = true, RecibioObligatorio = true,
+            Paradas = Enumerable.Range(1, 4).Select(i => new RepartoParada { Clave = $"C{i}|D", Nombre = $"Cliente {i}", Domicilio = $"Calle {i}", Comprobantes = "RM 1" }).ToList()
+        });
+        var b = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/wwwroot"), EnvironmentName = "Production" });
+        b.Logging.ClearProviders(); b.WebHost.UseUrls("http://127.0.0.1:0"); b.Services.AddRateLimiter(RepartoChoferEndpoints.AgregarLimite); b.Services.AddSingleton<IRepartoChoferService>(s);
+        await using var app = b.Build(); app.UseStaticFiles(); app.UseRateLimiter(); app.MapRepartoChoferEndpoints();
+        await app.StartAsync();
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true, ExecutablePath = CargaComprobantesBrowserFactAttribute.BrowserPath });
+        await using var celular = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 390, Height = 780 }, HasTouch = true, IsMobile = true, Permissions = ["geolocation"], Geolocation = new() { Latitude = -34.78f, Longitude = -58.83f, Accuracy = 15 } });
+        var page = await celular.NewPageAsync(); var errores = new List<string>(); page.PageError += (_, e) => errores.Add(e); page.SetDefaultTimeout(10000);
+        ILocator Boton(string t) => page.GetByRole(AriaRole.Button, new() { Name = t, Exact = true });
+        async Task Avisos(Func<List<RepartoEvento>, bool> ok) { for (var i = 0; ; i++) { lock (s.Avisos) if (ok(s.Avisos)) return; Assert.True(i < 40, "No llegó al servidor"); await Task.Delay(250); } }
+        async Task Foto(string n)
+        {
+            if (Environment.GetEnvironmentVariable("LOGISTICA_UI_SHOTS") is { Length: > 0 } d) { Directory.CreateDirectory(d); await page.ScreenshotAsync(new() { Path = Path.Combine(d, n + ".png") }); }
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), n + ": desborda a lo ancho");
+            Assert.DoesNotMatch("false|undefined|null|NaN", await page.InnerTextAsync("body"));
+        }
+
+        await page.GotoAsync(app.Urls.Single().Replace("127.0.0.1", "localhost") + "/prueba/reparto/" + new string('a', 24));
+        await Boton("Iniciar el reparto").ClickAsync(); await Avisos(a => a.Any(e => e.Tipo == RepartoEvento.Posicion));
+        await Boton("Entregado").ClickAsync(); await Boton("Confirmar").ClickAsync();
+        Assert.True(await page.GetByText("Escribí quién recibió.").IsVisibleAsync()); await Foto("40-chofer-recibio");
+        await page.GetByLabel("Quién recibió", new() { Exact = true }).FillAsync("Ana"); await Boton("Confirmar").ClickAsync();
+        await Avisos(a => a.Any(e => e is { Clave: "C1|D", Estado: "E", Recibio: "Ana", Lat: not null }));
+
+        // Faltan tres: cancelar no marca nada; sin motivo no termina.
+        await Boton("Terminar el reparto").ClickAsync(); await page.GetByText("Quedan 3 paradas sin marcar:").WaitForAsync();
+        Assert.Equal(["Cliente 2", "Cliente 3", "Cliente 4"], await page.Locator("dialog li").AllInnerTextsAsync());
+        await Boton("Cancelar").ClickAsync(); Assert.True(await page.GetByText("1 de 4").IsVisibleAsync());
+        await Boton("Terminar el reparto").ClickAsync(); await Boton("Terminar").ClickAsync(); Assert.True(await page.GetByText("Elegí un motivo.").IsVisibleAsync());
+        await page.GetByLabel("Otro").CheckAsync(); await Boton("Terminar").ClickAsync(); Assert.True(await page.GetByText("Contá en la observación qué pasó.").IsVisibleAsync());
+        await page.GetByLabel("No llegué a tiempo").CheckAsync(); await Foto("41-chofer-faltan");
+        await Boton("Terminar").ClickAsync(); await page.GetByText("Reparto terminado.").WaitForAsync();
+        await Avisos(a => a[^1].Tipo == RepartoEvento.Fin);
+        // Las que faltaban llegan antes que el fin, con el motivo y sin la ubicación: no se marcaron en el domicilio.
+        lock (s.Avisos) Assert.Equal(["C2|D", "C3|D", "C4|D"], s.Avisos.Where(e => e is { Estado: "N", Motivo: "No llegué a tiempo", Lat: null }).Select(e => e.Clave));
+        await Foto("42-chofer-terminado"); Assert.True(await page.GetByText("4 de 4").IsVisibleAsync());
+        Assert.Empty(errores);
+        await app.StopAsync();
+    }
+}
+
 /// <summary>El circuito entero contra la base de pruebas: la oficina comparte la guía, el chofer la abre en un celular y marca con y sin señal.</summary>
 [Collection("StockSql")]
 public sealed class GuiaSeguimientoSqlTests

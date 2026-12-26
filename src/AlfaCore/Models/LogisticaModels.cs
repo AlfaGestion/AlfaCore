@@ -194,6 +194,8 @@ public sealed class GuiaRecorrido
     public bool TieneSalidaHabitual { get; set; }
     /// <summary>Minutos de descarga por parada y km/h promedio, si no se dice otra cosa.</summary>
     public int MinutosParada { get; set; } = 10; public int Velocidad { get; set; } = 30;
+    /// <summary>El chofer no puede marcar una entrega sin decir quién recibió.</summary>
+    public bool RecibioObligatorio { get; set; }
     public bool BultosPorCantidad { get; set; }
     /// <summary>Clave de Google Maps cargada en esta base; vacía si usa la general.</summary>
     public string ClaveMapaPropia { get; set; } = "";
@@ -251,6 +253,7 @@ public sealed class RepartoDatos
     /// <summary>Se puede marcar: la guía no está finalizada en la oficina.</summary>
     public bool Abierta { get; set; }
     public bool Iniciado { get; set; } public bool Terminado { get; set; }
+    public bool RecibioObligatorio { get; set; }
     public IReadOnlyList<RepartoParada> Paradas { get; set; } = [];
 }
 public sealed class RepartoParada

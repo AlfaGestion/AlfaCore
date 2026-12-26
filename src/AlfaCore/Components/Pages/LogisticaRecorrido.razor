@@ -207,6 +207,7 @@ else if (_dialogo == Dialogo.Configurar)
             <div class="rec-dialogo">
                 <AlfaInput Type="number" Label="Minutos de descarga por parada" Value="@_minutos" ValueChanged="v => _minutos = v ?? string.Empty" />
                 <AlfaInput Type="number" Label="Velocidad promedio (km/h)" Value="@_velocidad" ValueChanged="v => _velocidad = v ?? string.Empty" HelpText="Con semáforos y tránsito: entre 20 y 30 en ciudad, más en ruta." />
+                <AlfaCheckbox Value="@_recibioObligatorio" ValueChanged="v => _recibioObligatorio = v == true">El chofer tiene que anotar quién recibió</AlfaCheckbox>
                 <AlfaInput Label="@(_r!.ClaveMapaGeneral.Length > 0 ? "Clave propia de Google Maps (opcional)" : "Clave de Google Maps")" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
                     HelpText="@(_r.ClaveMapaGeneral.Length > 0 ? "Vacía, el mapa usa la clave general de Alfa. Cargá una solo si la empresa tiene la suya." : "Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore.")" />
             </div>
@@ -258,7 +259,7 @@ else if (_dialogo == Dialogo.Descartar)
     private sealed class DiaEdicion { public int Dia { get; init; } public string Nombre { get; init; } = ""; public bool Recibe { get; set; } public string[] Horas { get; } = ["", "", "", ""]; }
     private List<DiaEdicion> _dias = [];
     private bool _siempre;
-    private string _minutos = "", _velocidad = "", _indicaciones = "";
+    private string _minutos = "", _velocidad = "", _indicaciones = ""; private bool _recibioObligatorio;
     // Clave de la parada que se está marcando en el mapa; vacío es el punto de salida.
     private string? _ubicando;
     private int? _baseInicial;
@@ -525,8 +526,8 @@ else if (_dialogo == Dialogo.Descartar)
         var clave = _claveEditada.Trim(); if (clave == _r!.ClaveMapaGeneral) clave = ""; var (cambiaClave, sinMapa) = (clave != _r.ClaveMapaPropia, _r.ClaveMapa.Length == 0); CerrarDialogo();
         return RunAsync(async () =>
         {
-            await Service.GrabarConfiguracionAsync(clave, minutos, velocidad, _lifetime.Token);
-            (_r.MinutosParada, _r.Velocidad) = (minutos, velocidad);
+            await Service.GrabarConfiguracionAsync(clave, minutos, velocidad, _recibioObligatorio, _lifetime.Token);
+            (_r.MinutosParada, _r.Velocidad, _r.RecibioObligatorio) = (minutos, velocidad, _recibioObligatorio);
             // Google Maps se carga una vez por página: para cambiar una clave por otra hay que volver a abrirla.
             _r.ClaveMapaPropia = clave; if (sinMapa) _mapaError = "";
         }, () => AppUiMessage.Success("Configuración grabada", cambiaClave ? "Recargá la página para que el mapa use la clave nueva." : ""));
@@ -578,7 +579,7 @@ else if (_dialogo == Dialogo.Descartar)
             Accion("ubicar", "Ubicar direcciones", "bi-geo-alt", UbicarTodasAsync, _r!.Paradas.All(p => p.Punto is not null) && _r.Salida.Punto is not null, titulo: "Busca las direcciones que no tienen ubicación");
             Accion("invertir", "Invertir el orden", "bi-arrow-down-up", InvertirAsync);
         }
-        if (_r is not null) Accion("configurar", "Configurar", "bi-gear", () => { (_claveEditada, _minutos, _velocidad, _errorDialogo, _dialogo) = (_r.ClaveMapaPropia, _r.MinutosParada.ToString(), _r.Velocidad.ToString(), null, Dialogo.Configurar); return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
+        if (_r is not null) Accion("configurar", "Configurar", "bi-gear", () => { (_claveEditada, _minutos, _velocidad, _recibioObligatorio, _errorDialogo, _dialogo) = (_r.ClaveMapaPropia, _r.MinutosParada.ToString(), _r.Velocidad.ToString(), _r.RecibioObligatorio, null, Dialogo.Configurar); return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
         PageHeader.Set(new PageHeaderConfig
         {
             ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",
