@@ -34,7 +34,9 @@ graba en un sistema se ve en el otro.
   (coordenadas por domicilio) y `ALFACORE_LOGISTICA_SALIDA` (salida habitual, una para toda la empresa: se graba con unidad vacía).
 - Las coordenadas confirmadas del domicilio principal se graban además en `MA_CUENTASADIC` (`X` = latitud, `Y` = longitud), de donde
   las lee la app de pedidos por wsAlfa. Las aproximadas nunca van ahí.
-- Direcciones: Georef (`GeorefUbicador`), público y sin clave. Recibe calle, altura y localidad; no el cliente. No se usa el
+- Direcciones (`DireccionesUbicador`): Georef y, si no la encuentra o no responde, Nominatim (OpenStreetMap; una consulta por segundo en todo
+  el servidor). Públicos y sin clave. Reciben calle, altura y localidad; no el cliente. `NominatimUbicador` es copia de `geocode-cliente` de
+  wsAlfa: AlfaCore no llama a wsAlfa. No se usa el
   geocodificador de Google porque sus coordenadas no se pueden guardar más de 30 días.
 - Mapa: Google Maps JavaScript API (`wwwroot/js/logistica-mapa.js`). Clave en `TA_CONFIGURACION` `LOGISTICA_GOOGLE_MAPS_KEY` o, si falta,
   `GoogleMaps:ApiKey` del servidor. Llega al navegador: hay que restringirla por dominio en Google Cloud.

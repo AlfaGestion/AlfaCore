@@ -8,7 +8,7 @@ namespace AlfaCore.Services;
 public interface IGuiaRecorridoService
 {
     Task<GuiaRecorrido> VerAsync(string guia, CancellationToken ct = default);
-    /// <summary>Busca en Georef las paradas sin ubicar (y la salida). Las deja como aproximadas en <paramref name="r"/>, sin grabar. Devuelve cuántas encontró.</summary>
+    /// <summary>Busca las direcciones de las paradas sin ubicar (y la salida). Las deja como aproximadas en <paramref name="r"/>, sin grabar. Devuelve cuántas encontró.</summary>
     Task<int> UbicarAsync(GuiaRecorrido r, CancellationToken ct = default);
     /// <summary>Graba la salida, el orden y las ubicaciones que cambiaron; con <paramref name="salidaHabitual"/>, también propone esa salida en las próximas guías.</summary>
     Task GrabarAsync(GuiaRecorrido r, bool salidaHabitual, CancellationToken ct = default);
@@ -168,7 +168,7 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            throw Regla("El servicio de direcciones (Georef) no responde. Probá más tarde o ubicá las paradas a mano.");
+            throw Regla("Los servicios de direcciones no responden. Probá más tarde o ubicá las paradas a mano.");
         }
     }, ct);
 

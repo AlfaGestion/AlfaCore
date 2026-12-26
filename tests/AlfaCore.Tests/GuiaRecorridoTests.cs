@@ -9,6 +9,45 @@ using Xunit;
 
 namespace AlfaCore.Tests;
 
+public sealed class GuiaRecorridoUbicadorTests
+{
+    private const string Osm = """
+        [{"lat":"-31.40","lon":"-64.20","address":{"road":"Sarmiento","house_number":"100","city":"Córdoba","state":"Córdoba"}},
+         {"lat":"-34.78","lon":"-58.84","address":{"road":"Sarmiento","town":"Marcos Paz","state":"Buenos Aires"}},
+         {"lat":"-34.79","lon":"-58.85","address":{"town":"Marcos Paz","state":"Buenos Aires"}},
+         {"lat":"-34.60","lon":"-58.38","address":{"road":"Sarmiento","suburb":"San Nicolás","state":"Ciudad Autónoma de Buenos Aires"}}]
+        """;
+    private sealed class Red(Func<Uri, (System.Net.HttpStatusCode, string)> f) : HttpMessageHandler, IHttpClientFactory
+    {
+        public List<Uri> Pedidos { get; } = [];
+        public HttpClient CreateClient(string name) => new(this, false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage m, CancellationToken ct) { lock (Pedidos) Pedidos.Add(m.RequestUri!); var (s, t) = f(m.RequestUri!); return Task.FromResult(new HttpResponseMessage(s) { Content = new StringContent(t, System.Text.Encoding.UTF8, "application/json") }); }
+    }
+    private static Task<GuiaPunto?> Ubicar(Red red, string domicilio = "Sarmiento 100", string localidad = "MARCOS PAZ (M)") => new DireccionesUbicador(new(red), new(red)).UbicarAsync(domicilio, localidad, null);
+
+    [Fact]
+    public void NominatimSoloAceptaCallesDeLaLocalidad()
+    {
+        var json = JsonSerializer.Deserialize<JsonElement>(Osm);
+        Assert.Equal(new GuiaPunto(-34.78, -58.84), NominatimUbicador.Elegir(json, "Marcos Paz", null));
+        Assert.Equal(new GuiaPunto(-34.60, -58.38), NominatimUbicador.Elegir(json, "Capital Federal", null));
+        Assert.Null(NominatimUbicador.Elegir(json, "Mercedes", null)); Assert.Null(NominatimUbicador.Elegir(JsonSerializer.Deserialize<JsonElement>("{}"), "Marcos Paz", null));
+    }
+
+    [Fact]
+    public async Task UsaNominatimSoloSiGeorefNoLaTiene()
+    {
+        var ok = System.Net.HttpStatusCode.OK; bool Georef(Uri u) => u.Host.StartsWith("apis.datos");
+        var red = new Red(u => Georef(u) ? (ok, """{"direcciones":[{"ubicacion":{"lat":-34.7,"lon":-58.8}}]}""") : throw new InvalidOperationException());
+        Assert.Equal(new GuiaPunto(-34.7, -58.8), await Ubicar(red));
+        red = new(u => (ok, Georef(u) ? """{"direcciones":[]}""" : Osm)); Assert.Equal(new GuiaPunto(-34.78, -58.84), await Ubicar(red)); Assert.DoesNotContain("%28M%29", red.Pedidos[^1].Query);
+        red = new(u => (Georef(u) ? System.Net.HttpStatusCode.ServiceUnavailable : ok, Osm)); Assert.NotNull(await Ubicar(red));
+        red = new(u => (Georef(u) ? ok : System.Net.HttpStatusCode.TooManyRequests, """{"direcciones":[]}""")); Assert.Null(await Ubicar(red));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Ubicar(new(_ => (System.Net.HttpStatusCode.ServiceUnavailable, ""))));
+        red = new(_ => throw new InvalidOperationException()); Assert.Null(await Ubicar(red, "sin altura"));
+    }
+}
+
 public sealed class GuiaRecorridoCalculoTests
 {
     private static GuiaParada P(string cuenta, GuiaPunto? punto = null, string domicilio = "") => new() { Cuenta = cuenta, ClaveDomicilio = "D", Domicilio = domicilio, Localidad = "MARCOS PAZ", Punto = punto };

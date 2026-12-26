@@ -69,7 +69,7 @@ Quedan guardados para ese domicilio al grabar el recorrido. Si una entrega cae f
 
 ### Si una dirección no aparece
 
-Hace falta calle, altura y localidad. Si igual no la encuentra, tocá [[bi:pin-map]] en la parada y marcala en el mapa o pegá las coordenadas copiadas de Google Maps.
+Hace falta calle, altura y localidad. La búsqueda usa los servicios públicos Georef y OpenStreetMap (© colaboradores de OpenStreetMap); a veces el punto queda sobre la calle, pero no a la altura exacta. Si no la encuentra, tocá [[bi:pin-map]] en la parada y marcala en el mapa o pegá las coordenadas copiadas de Google Maps.
 
 ### Seguir el reparto
 

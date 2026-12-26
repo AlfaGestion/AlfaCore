@@ -14,7 +14,7 @@ public interface IUbicadorDirecciones
 /// Georef, el servicio público de direcciones del Estado argentino (apis.datos.gob.ar/georef). No usa clave y sus resultados se pueden
 /// guardar. Solo recibe la calle, la altura y la localidad: ni la cuenta ni el nombre del cliente.
 /// </summary>
-public sealed class GeorefUbicador(IHttpClientFactory http) : IUbicadorDirecciones
+public sealed class GeorefUbicador(IHttpClientFactory http)
 {
     public const string HttpClientName = "Georef";
 

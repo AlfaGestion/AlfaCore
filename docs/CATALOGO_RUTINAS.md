@@ -1051,6 +1051,14 @@ Criterio aplicado:
 - Datos que usa: `ICentralPublicLinkService`, `ICentralBasesService`, tablas de seguimiento, `MV_VIAJES`.
 - Observaciones: sin usuario; autoriza la clave del enlace. Rutas en `RepartoChoferEndpoints`, página en `wwwroot/reparto`.
 
+### DireccionesUbicador / NominatimUbicador
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/NominatimUbicador.cs`
+- Propósito: coordenadas aproximadas de una dirección argentina: primero Georef y, si no la encuentra o no responde, Nominatim (OpenStreetMap).
+- Datos que usa: `GeorefUbicador`, nominatim.openstreetmap.org.
+- Observaciones: es la implementación de `IUbicadorDirecciones`. Respeta una consulta por segundo a Nominatim y descarta calles homónimas de otra localidad.
+
 ### GeorefUbicador
 
 - Tipo: Service

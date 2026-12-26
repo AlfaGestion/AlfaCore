@@ -483,7 +483,15 @@ public class Program
         builder.Services.AddScoped<IGuiaSeguimientoService, GuiaSeguimientoService>();
         builder.Services.AddScoped<IRepartoChoferService, RepartoChoferService>();
         builder.Services.AddHttpClient(GeorefUbicador.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
-        builder.Services.AddScoped<IUbicadorDirecciones, GeorefUbicador>();
+        builder.Services.AddHttpClient(NominatimUbicador.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("AlfaCore/1.0");
+            client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
+        });
+        builder.Services.AddScoped<GeorefUbicador>();
+        builder.Services.AddScoped<NominatimUbicador>();
+        builder.Services.AddScoped<IUbicadorDirecciones, DireccionesUbicador>();
         builder.Services.AddScoped<ILogisticaMaestrosService, LogisticaMaestrosService>();
         builder.Services.AddScoped<IStockComprobanteService, StockComprobanteService>();
         builder.Services.AddScoped<IStockReportesService, StockReportesService>();
