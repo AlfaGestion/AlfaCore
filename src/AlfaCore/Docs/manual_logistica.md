@@ -33,11 +33,39 @@ La fecha, el chofer y el vehículo de una guía grabada no se cambian. Una guía
 
 ### Imprimir
 
+Si la guía tiene un recorrido grabado, los comprobantes salen en orden de entrega y se suma la **Hoja de recorrido para el chofer**.
+
 [[bi:printer]] **Imprimir** saca en PDF o Excel la **Guía de carga**, el **Consolidado de artículos** (todo lo que hay que cargar, sumado por artículo) y la **Cuenta corriente de los clientes** del reparto, que puede dejar afuera los comprobantes del día de la guía.
 
 ### Anular
 
 [[bi:x-circle]] **Anular** está en el menú de más acciones. Los comprobantes vuelven a pendiente. Si la empresa descarga el stock por reparto, el stock también vuelve.
+
+## Recorrido de la guía
+
+El recorrido es el orden en que se entregan los comprobantes de una guía, con su mapa. Abrí la guía y pulsá [[bi:signpost-split]] **Recorrido**. Los comprobantes de un mismo cliente y domicilio forman una sola parada.
+
+1. Completá **Sale de** y **Localidad** con la dirección del depósito. Si siempre salís del mismo lugar, tildá **Usarla en las próximas guías**.
+2. Pulsá [[bi:geo-alt]] **Ubicar direcciones**. El sistema busca las que no tienen ubicación.
+3. Revisá las **aproximadas** (en naranja). Si el lugar es correcto, tocá **Está bien**; si no, arrastrá el pin en el mapa.
+4. Ordená las paradas arrastrándolas o con las flechas. [[bi:arrow-down-up]] **Invertir el orden** da vuelta todo el recorrido.
+5. Pulsá [[bi:floppy]] **Grabar**.
+
+Las ubicaciones quedan guardadas para las próximas guías. Las confirmadas del domicilio principal del cliente las usa también la app de pedidos.
+
+### Si una dirección no aparece
+
+Hace falta calle, altura y localidad. Si igual no la encuentra, tocá [[bi:pin-map]] en la parada y marcala en el mapa o pegá las coordenadas copiadas de Google Maps.
+
+### Llevar el recorrido en el teléfono
+
+**Navegar**, en cada parada, abre Google Maps con el camino desde donde está el teléfono. La hoja impresa trae códigos QR que abren el recorrido de a cuatro paradas.
+
+Los kilómetros que muestra la pantalla son en línea recta: por calle son más.
+
+### Activar el mapa
+
+Para ver el mapa hace falta una clave de Google Maps, que se carga una sola vez en [[bi:gear]] **Configurar mapa**, en el menú de más acciones. Sin la clave se puede ordenar, grabar, imprimir y abrir el recorrido en Google Maps.
 
 ## Choferes de las guías de carga
 

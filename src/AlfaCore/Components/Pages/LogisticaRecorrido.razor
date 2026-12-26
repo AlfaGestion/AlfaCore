@@ -1,0 +1,339 @@
+@page "/logistica/guias-carga/recorrido"
+@page "/{idweb}/{idbase:int}/logistica/guias-carga/recorrido"
+@using System.Globalization
+@using AlfaCore.Services
+@inject IGuiaRecorridoService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IAppUserSessionService Users
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@implements IAsyncDisposable
+
+<PageTitle>Recorrido | AlfaCore</PageTitle>
+<div class="gd-page gd rec-page">
+    <AlfaNotification Message="@_feedback" />
+    @if (_r is null)
+    {
+        @if (_busy) { <AlfaEmptyState Loading="true" Title="Cargando el recorrido…" /> }
+    }
+    else if (_r.Paradas.Count == 0)
+    {
+        <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="La guía no tiene entregas" Message="Agregale comprobantes a la guía para armar el recorrido." />
+    }
+    else
+    {
+        <section class="rec-salida" aria-label="Punto de salida">
+            <AlfaInput Label="Sale de" Value="@_r.Salida.Domicilio" ValueChanged="v => SalidaChanged(() => _r.Salida.Domicilio = v ?? string.Empty)" MaxLength="100" Placeholder="Calle y altura del depósito" Disabled="@(!Editable)" Class="rec-salida__calle" />
+            <AlfaInput Label="Localidad" Value="@_r.Salida.Localidad" ValueChanged="v => SalidaChanged(() => _r.Salida.Localidad = v ?? string.Empty)" MaxLength="100" Disabled="@(!Editable)" />
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-pin-map" Disabled="@(!Editable)" OnClick="_ => AbrirUbicar(null)">@(_r.Salida.Punto is null ? "Ubicar la salida" : "Cambiar la ubicación")</AlfaButton>
+            <div class="rec-salida__tildes">
+                <AlfaCheckbox Value="@_r.Salida.Vuelve" ValueChanged="v => { _r.Salida.Vuelve = v == true; Cambio(); }" Disabled="@(!Editable)">Vuelve al punto de salida</AlfaCheckbox>
+                <AlfaCheckbox Value="@_salidaHabitual" ValueChanged="v => { _salidaHabitual = v == true; Cambio(); }" Disabled="@(!Editable)">Usarla en las próximas guías</AlfaCheckbox>
+            </div>
+        </section>
+
+        <div class="rec-resumen">
+            <span><strong>@_r.Paradas.Count</strong> @(_r.Paradas.Count == 1 ? "parada" : "paradas")</span>
+            <span title="Suma de las distancias rectas entre paradas: por calle es más largo"><strong>@GuiaRecorridoCalculo.KmTotal(_r.Salida.Punto, _r.Paradas, _r.Salida.Vuelve).ToString("N1", Ar)</strong> km en línea recta</span>
+            @if (_r.Paradas.Count(p => p.Punto is null) is > 0 and var sin) { <span class="rec-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @sin sin ubicar</span> }
+            @if (_r.Paradas.Count(p => p.Punto is not null && !p.Confirmada) is > 0 and var aprox) { <span class="rec-alerta">@aprox con ubicación aproximada</span> }
+            <span class="rec-enlaces">
+                @foreach (var t in GuiaRecorridoCalculo.Tramos(GuiaRecorridoCalculo.Lugar(_r.Salida.Punto, _r.Salida.Domicilio, _r.Salida.Localidad), _r.Paradas, _r.Salida.Vuelve, GuiaRecorridoCalculo.ParadasPorEnlace))
+                {
+                    <a href="@t.Url" target="_blank" rel="noopener noreferrer"><i class="bi bi-map" aria-hidden="true"></i> @t.Texto en Google Maps</a>
+                }
+            </span>
+        </div>
+
+        <div class="rec-cuerpo">
+            <AlfaSortable Tag="ol" Class="rec-paradas" OnReorder="ReordenarAsync">
+                @for (var i = 0; i < _r.Paradas.Count; i++)
+                {
+                    var (n, p) = (i, _r.Paradas[i]);
+                    <li @key="p.Clave" class="rec-parada @(p.Clave == _ubicando ? "is-ubicando" : null)" draggable="@(Editable ? "true" : "false")" data-sort-key="@p.Clave">
+                        <button type="button" class="rec-numero @(p.Punto is null ? "is-sin" : p.Confirmada ? null : "is-aprox")" title="Ver en el mapa" aria-label="@($"Ver la parada {n + 1} en el mapa")" disabled="@(p.Punto is null || !ConMapa)" @onclick="() => CentrarAsync(p.Punto)">@(n + 1)</button>
+                        <div class="rec-datos">
+                            <strong>@p.Nombre</strong>
+                            <span>@(p.Domicilio.Length + p.Localidad.Length == 0 ? "Sin domicilio" : string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(x => x.Length > 0)))</span>
+                            @if (p.LugarEntrega.Length > 0) { <span>Entrega: @p.LugarEntrega</span> }
+                            <small>@string.Join(", ", p.Comprobantes.Select(c => $"{c.Tc} {GuiaCargaCalculo.Numero(c.Comprobante)}")) · @Cant(p.Comprobantes.Sum(c => _r.BultosPorCantidad ? c.Cantidad : c.Bultos)) bultos · @Cant(p.Comprobantes.Sum(c => c.Kilos)) kg</small>
+                            <span class="rec-estado">
+                                @if (p.Nueva) { <span class="badge-state badge-state--warn">Nueva en la guía</span> }
+                                @if (p.Punto is null) { <span class="badge-state badge-state--danger">Sin ubicar</span> }
+                                else if (!p.Confirmada)
+                                {
+                                    <span class="badge-state badge-state--warn">Aproximada</span>
+                                    @if (Editable) { <button type="button" class="rec-link" @onclick="() => Ubicada(p, p.Punto, true)">Está bien</button> }
+                                }
+                                @if (GuiaRecorridoCalculo.EnlaceNavegar(p) is { Length: > 0 } url) { <a class="rec-link" href="@url" target="_blank" rel="noopener noreferrer"><i class="bi bi-sign-turn-right" aria-hidden="true"></i> Navegar</a> }
+                            </span>
+                        </div>
+                        @if (Editable)
+                        {
+                            <div class="rec-botones">
+                                <AlfaIconButton Icon="bi bi-chevron-up" Label="@($"Subir la parada {n + 1}")" Tooltip="Subir" Size="AlfaSize.Sm" Disabled="@(n == 0)" OnClick="_ => ReordenarAsync(AlfaSortable.Mover(Claves, p.Clave, -1))" />
+                                <AlfaIconButton Icon="bi bi-chevron-down" Label="@($"Bajar la parada {n + 1}")" Tooltip="Bajar" Size="AlfaSize.Sm" Disabled="@(n == _r.Paradas.Count - 1)" OnClick="_ => ReordenarAsync(AlfaSortable.Mover(Claves, p.Clave, 1))" />
+                                <AlfaIconButton Icon="bi bi-pin-map" Label="@($"Ubicar la parada {n + 1}")" Tooltip="Ubicar" Size="AlfaSize.Sm" OnClick="_ => AbrirUbicar(p)" />
+                            </div>
+                        }
+                    </li>
+                }
+            </AlfaSortable>
+            <div class="rec-mapa">
+                @if (_ubicando is not null)
+                {
+                    <div class="rec-ubicando" role="status"><span>Tocá en el mapa dónde queda <strong>@NombreUbicando</strong>.</span><button type="button" class="rec-link" @onclick="() => { _ubicando = null; }">Cancelar</button></div>
+                }
+                @if (ConMapa) { <div class="rec-mapa__lienzo" @ref="_lienzo" aria-label="Mapa del recorrido"></div> }
+                else
+                {
+                    <AlfaEmptyState Title="@(_mapaError.Length > 0 ? "No se puede mostrar el mapa" : "Falta configurar el mapa")"
+                        Message="@(_mapaError.Length > 0 ? _mapaError : "Con «Configurar mapa» cargás la clave de Google Maps de la empresa. Mientras tanto podés ordenar las paradas y abrir el recorrido en Google Maps.")" />
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (_dialogo == Dialogo.Ubicar && _r is not null)
+{
+    var (dom, loc) = _parada is null ? (_r.Salida.Domicilio, _r.Salida.Localidad) : (_parada.Domicilio, _parada.Localidad);
+    <AlfaDialog Open="true" Title="@(_parada is null ? "Ubicar el punto de salida" : $"Ubicar {_parada.Nombre}")" Description="@string.Join(" · ", new[] { dom, loc }.Where(x => x.Length > 0))" ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
+        <ChildContent>
+            <div class="rec-dialogo">
+                @if (ConMapa) { <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-hand-index" OnClick="_ => MarcarEnElMapa()">Marcar en el mapa</AlfaButton> }
+                <AlfaInput Label="Coordenadas" Value="@_coordenadas" ValueChanged="v => { _coordenadas = v ?? string.Empty; _errorDialogo = null; }" MaxLength="1000" Placeholder="-34.783293, -58.835707"
+                    HelpText="En Google Maps, clic derecho sobre el lugar y clic en los números para copiarlos." />
+                @if ((dom + loc).Trim().Length > 0) { <a class="rec-link" href="@GuiaRecorridoCalculo.EnlaceBuscar(dom, loc)" target="_blank" rel="noopener noreferrer"><i class="bi bi-map" aria-hidden="true"></i> Buscar la dirección en Google Maps</a> }
+            </div>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
+            <AlfaButton Icon="bi bi-check2" Disabled="@(_coordenadas.Trim().Length == 0)" OnClick="_ => AceptarCoordenadas()">Aceptar</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+}
+else if (_dialogo == Dialogo.Mapa)
+{
+    <AlfaDialog Open="true" Title="Configurar mapa" OnClose="CerrarDialogo">
+        <ChildContent>
+            <div class="rec-dialogo">
+                <AlfaInput Label="Clave de Google Maps" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
+                    HelpText="Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore. Vale para todos los usuarios de la empresa." />
+            </div>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
+            <AlfaButton Icon="bi bi-floppy" Disabled="@_busy" OnClick="_ => GrabarClaveAsync()">Grabar</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+}
+else if (_dialogo == Dialogo.Descartar)
+{
+    <AlfaConfirmDialog Open="true" Title="Descartar los cambios" Message="Se pierden el orden y las ubicaciones que no grabaste." ConfirmLabel="Descartar" OnConfirm="Volver" OnCancel="CerrarDialogo" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "guia")] public string? Guia { get; set; }
+
+    private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
+    private enum Dialogo { Ninguno, Ubicar, Mapa, Descartar }
+    private Dialogo _dialogo;
+    private GuiaRecorrido? _r;
+    private GuiaParada? _parada;
+    private AppUiMessage? _feedback;
+    private bool _busy, _disposed, _cambios, _salidaHabitual, _dibujar;
+    private string _coordenadas = "", _claveEditada = "", _mapaError = "";
+    private string? _errorDialogo;
+    // Clave de la parada que se está marcando en el mapa; vacío es el punto de salida.
+    private string? _ubicando;
+    private int? _baseInicial;
+    private string _usuarioInicial = "";
+    private ElementReference _lienzo;
+    private DotNetObjectReference<LogisticaRecorrido>? _ref;
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private bool Editable => !_busy && _r?.Guia.Editable == true;
+    private bool ConMapa => _r?.ClaveMapa.Length > 0 && _mapaError.Length == 0;
+    private List<string> Claves => _r!.Paradas.Select(p => p.Clave).ToList();
+    private string NombreUbicando => _ubicando == "" ? "el punto de salida" : _r?.Paradas.FirstOrDefault(p => p.Clave == _ubicando)?.Nombre ?? "";
+    private static string Cant(decimal x) => x.ToString("#,##0.##", Ar);
+
+    // ---------------------------------------------------------------- Ciclo de vida
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId;
+        _usuarioInicial = Users.CurrentUser?.UserName ?? "";
+        Sessions.SessionChanged += ContextChanged; Users.StateChanged += ContextChanged;
+        UpdateHeader();
+    }
+    protected override Task OnInitializedAsync() => CargarAsync();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) UpdateHeader();
+        if (!_dibujar || _disposed || !ConMapa || _r is null || _r.Paradas.Count == 0) return;
+        _dibujar = false;
+        _ref ??= DotNetObjectReference.Create(this);
+        var puntos = _r.Paradas.Select((p, i) => (p.Clave, p.Punto, Etiqueta: (i + 1).ToString(Ar), Titulo: $"{i + 1}. {p.Nombre}", p.Confirmada)).Prepend(("", _r.Salida.Punto, "S", "Salida", true))
+            .Where(x => x.Item2 is not null).Select(x => new { clave = x.Item1, lat = x.Item2!.Lat, lng = x.Item2.Lng, etiqueta = x.Item3, titulo = x.Item4, confirmada = x.Item5 }).ToList();
+        var linea = puntos.Select(p => new { p.lat, p.lng }).ToList();
+        if (_r.Salida.Vuelve && _r.Salida.Punto is { } s) linea.Add(new { lat = s.Lat, lng = s.Lng });
+        try { await Js.InvokeVoidAsync("alfaLogisticaMapa.dibujar", _lifetime.Token, _lienzo, _ref, _r.ClaveMapa, new { puntos, linea, editable = Editable, ubicando = _ubicando is not null }); }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { }
+        catch (JSException) { _mapaError = "No se pudo cargar Google Maps. Revisá la conexión a internet."; UpdateHeader(); StateHasChanged(); }
+    }
+
+    private Task CargarAsync() => RunAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(Guia)) { Nav.NavigateTo(RouteContext.BuildRoute("/logistica/guias-carga")); return; }
+        _r = await Service.VerAsync(Guia.Trim(), _lifetime.Token);
+        _cambios = _salidaHabitual = false; _ubicando = null;
+    });
+
+    // ---------------------------------------------------------------- Orden
+
+    private void Cambio() { _cambios = true; _dibujar = true; UpdateHeader(); }
+    private Task ReordenarAsync(IReadOnlyList<string> claves)
+    {
+        if (!Editable) return Task.CompletedTask;
+        _r!.Paradas = AlfaSortable.Reordenar(_r.Paradas, claves, p => p.Clave);
+        Cambio();
+        return InvokeAsync(StateHasChanged);
+    }
+    private Task InvertirAsync() { _r!.Paradas.Reverse(); Cambio(); return InvokeAsync(StateHasChanged); }
+
+    // ---------------------------------------------------------------- Ubicaciones
+
+    /// <summary>Al cambiar la dirección de salida, la ubicación anterior ya no vale.</summary>
+    private void SalidaChanged(Action cambio) { cambio(); _r!.Salida.Punto = null; Cambio(); }
+    private void AbrirUbicar(GuiaParada? p) { _parada = p; _coordenadas = ""; _errorDialogo = null; _dialogo = Dialogo.Ubicar; }
+    private void CerrarDialogo() { _dialogo = Dialogo.Ninguno; _errorDialogo = null; }
+    private void MarcarEnElMapa() { _ubicando = _parada?.Clave ?? ""; _dibujar = true; CerrarDialogo(); }
+    private void AceptarCoordenadas()
+    {
+        if (GuiaRecorridoCalculo.LeerCoordenadas(_coordenadas) is not { } punto) { _errorDialogo = "No se entienden las coordenadas. Pegalas así: -34.783293, -58.835707"; return; }
+        Ubicada(_parada, punto, true); CerrarDialogo();
+    }
+    private void Ubicada(GuiaParada? p, GuiaPunto punto, bool confirmada)
+    {
+        if (!Editable) return;
+        if (p is null) _r!.Salida.Punto = punto;
+        else (p.Punto, p.Confirmada, p.Modificada) = (punto, confirmada, true);
+        _ubicando = null; Cambio();
+    }
+    [JSInvokable] public Task PinMovido(string clave, double lat, double lng) => InvokeAsync(() =>
+    {
+        if (_r is null || GuiaRecorridoCalculo.Punto(lat, lng) is not { } punto) return;
+        var p = _r.Paradas.FirstOrDefault(x => x.Clave == clave);
+        if (clave.Length > 0 && p is null) return;
+        Ubicada(p, punto, true); StateHasChanged();
+    });
+    [JSInvokable] public Task MapaTocado(double lat, double lng) => _ubicando is { } clave ? PinMovido(clave, lat, lng) : Task.CompletedTask;
+    [JSInvokable] public Task ClaveRechazada() => InvokeAsync(() =>
+    {
+        _mapaError = "Google Maps rechazó la clave: revisá en Google Cloud que esté activa, con facturación, y que admita esta dirección web."; _ubicando = null; UpdateHeader(); StateHasChanged();
+    });
+    private async Task CentrarAsync(GuiaPunto? p)
+    {
+        if (p is null || !ConMapa) return;
+        try { await Js.InvokeVoidAsync("alfaLogisticaMapa.centrar", _lifetime.Token, _lienzo, p.Lat, p.Lng); } catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException) { }
+    }
+    private Task UbicarTodasAsync()
+    {
+        var n = 0;
+        return RunAsync(async () => { n = await Service.UbicarAsync(_r!, _lifetime.Token); if (n > 0) _cambios = true; }, () =>
+        {
+            var faltan = _r!.Paradas.Count(p => p.Punto is null) + (_r.Salida.Punto is null ? 1 : 0);
+            var resto = faltan == 0 ? "" : faltan == 1 ? " Queda 1 sin ubicar: marcala a mano." : $" Quedan {faltan} sin ubicar: marcalas a mano.";
+            return n == 0 ? AppUiMessage.Warning("No se encontraron direcciones", "Revisá que tengan calle, altura y localidad, o marcalas a mano.")
+                : AppUiMessage.Success(n == 1 ? "1 dirección encontrada" : $"{n} direcciones encontradas", "Son aproximadas: revisalas antes de grabar." + resto);
+        });
+    }
+
+    // ---------------------------------------------------------------- Grabar
+
+    private Task GrabarAsync() => RunAsync(async () =>
+    {
+        await Service.GrabarAsync(_r!, _salidaHabitual, _lifetime.Token);
+        _r = await Service.VerAsync(_r!.Guia.Comprobante, _lifetime.Token);
+        _cambios = _salidaHabitual = false; _ubicando = null;
+    }, () => AppUiMessage.Success("Recorrido grabado", "La guía se lista y se imprime en este orden."));
+    private Task GrabarClaveAsync()
+    {
+        var clave = _claveEditada.Trim(); CerrarDialogo();
+        // Google Maps se carga una vez por página: con otra clave hay que volver a abrirla.
+        return RunAsync(async () =>
+        {
+            await Service.GrabarClaveMapaAsync(clave, _lifetime.Token);
+            if (_r!.ClaveMapa.Length == 0) { _r.ClaveMapa = clave; _mapaError = ""; }
+        }, () => AppUiMessage.Success("Clave grabada", "Si el mapa no aparece, recargá la página."));
+    }
+    private Task CancelarAsync() { if (_cambios) { _dialogo = Dialogo.Descartar; return InvokeAsync(StateHasChanged); } Volver(); return Task.CompletedTask; }
+    private void Volver() => Nav.NavigateTo(RouteContext.BuildRoute($"/logistica/guias-carga?guia={Uri.EscapeDataString((Guia ?? "").Trim())}"));
+
+    // ---------------------------------------------------------------- Infraestructura
+
+    private async Task RunAsync(Func<Task> action, Func<AppUiMessage?>? exito = null)
+    {
+        if (_busy || _disposed) return;
+        _busy = true; _feedback = null; UpdateHeader(); await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await UiOps.RunAsync(action, "Recorrido", _lifetime.Token);
+            if (!_disposed) { if (!result.Success) _feedback = result.Feedback; else if (exito?.Invoke() is { } ok) _feedback = ok; }
+        }
+        finally { _busy = false; _dibujar = true; if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); } }
+    }
+    private void ContextChanged()
+    {
+        if (_disposed) return;
+        var baseActual = Sessions.GetActiveSession()?.BaseId;
+        var usuarioActual = Users.CurrentUser?.UserName ?? "";
+        if (baseActual == _baseInicial && string.Equals(usuarioActual, _usuarioInicial, StringComparison.OrdinalIgnoreCase)) return;
+        _baseInicial = baseActual; _usuarioInicial = usuarioActual;
+        _ = InvokeAsync(() =>
+        {
+            _r = null; _dialogo = Dialogo.Ninguno; _cambios = false; _ubicando = null;
+            _feedback = AppUiMessage.Warning("Cambió la sesión", "Volvé a abrir la guía.");
+            UpdateHeader(); StateHasChanged();
+        });
+    }
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        var a = new List<PageHeaderAction>();
+        void Accion(string key, string label, string icono, Func<Task> click, bool deshabilitada = false, PageHeaderActionStyle estilo = PageHeaderActionStyle.Ghost, PageHeaderActionPriority prioridad = PageHeaderActionPriority.Normal, string titulo = "")
+            => a.Add(new() { Key = key, Label = label, Icon = icono, Style = estilo, Title = titulo, Disabled = _busy || deshabilitada, OnClick = click, Priority = prioridad });
+        var editable = _r is { Guia.Editable: true, Paradas.Count: > 0 };
+        if (editable) Accion("grabar", "Grabar", "bi-floppy", GrabarAsync, !_cambios && _r!.Grabado, PageHeaderActionStyle.Primary, PageHeaderActionPriority.Essential);
+        if (_cambios) Accion("cancelar", "Cancelar", "bi-x-circle", CancelarAsync, prioridad: PageHeaderActionPriority.Essential);
+        else Accion("volver", "Volver a la guía", "bi-arrow-left", CancelarAsync, prioridad: PageHeaderActionPriority.Essential);
+        if (editable)
+        {
+            Accion("ubicar", "Ubicar direcciones", "bi-geo-alt", UbicarTodasAsync, _r!.Paradas.All(p => p.Punto is not null) && _r.Salida.Punto is not null, titulo: "Busca las direcciones que no tienen ubicación");
+            Accion("invertir", "Invertir el orden", "bi-arrow-down-up", InvertirAsync);
+        }
+        if (_r is not null) Accion("mapa", "Configurar mapa", "bi-gear", () => { _claveEditada = _r.ClaveMapa; _dialogo = Dialogo.Mapa; return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",
+            Title = _r is null ? "Recorrido" : $"Recorrido de la guía {GuiaCargaCalculo.Numero(_r.Guia.Comprobante)}",
+            Breadcrumb = ["Logística", "Guía de carga", "Recorrido"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildLogistica(RouteContext, Nav, "guias"),
+            State = _busy ? PageHeaderState.Loading : PageHeaderState.Detail, Actions = a
+        });
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true; Sessions.SessionChanged -= ContextChanged; Users.StateChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+        try { if (_ref is not null) await Js.InvokeVoidAsync("alfaLogisticaMapa.soltar", _lienzo); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException) { }
+        _ref?.Dispose();
+    }
+}

@@ -73,6 +73,8 @@ public sealed class GuiaComprobante
     public string AplicadoEn { get; set; } = "";
     /// <summary>Guía abierta en la que ya está, al buscarlo para agregarlo.</summary>
     public string GuiaActual { get; set; } = "";
+    /// <summary>Número de parada en el recorrido grabado de la guía; 0 si no tiene.</summary>
+    public int Parada { get; set; }
     public GuiaComprobanteClave Clave => new(Tc, Comprobante, Complemento, Parcial);
 }
 
@@ -120,12 +122,59 @@ public sealed record GuiaPagina(IReadOnlyList<GuiaResumen> Filas, int Total, int
 public sealed class GuiaDetalle : GuiaResumen
 {
     public decimal CapKilos { get; set; } public decimal CapM3 { get; set; }
+    /// <summary>En orden de entrega si la guía tiene un recorrido grabado.</summary>
     public IReadOnlyList<GuiaComprobante> Comprobantes { get; set; } = [];
+    public bool TieneRecorrido { get; set; }
 }
 
-/// <summary>Reportes de la guía (los tres de FrmImpresion).</summary>
+// ── Recorrido ───────────────────────────────────────────────────────────────────────────────────
+
+public sealed record GuiaPunto(double Lat, double Lng);
+/// <summary>Un enlace a Google Maps con parte del recorrido.</summary>
+public sealed record GuiaTramo(string Texto, string Url);
+
+/// <summary>Una entrega del recorrido: un domicilio de un cliente, con todos sus comprobantes.</summary>
+public sealed class GuiaParada
+{
+    public string Cuenta { get; set; } = ""; public string ClaveDomicilio { get; set; } = "";
+    public string Nombre { get; set; } = ""; public string Domicilio { get; set; } = ""; public string Localidad { get; set; } = "";
+    /// <summary>Lugar de entrega escrito en la ficha del cliente.</summary>
+    public string LugarEntrega { get; set; } = "";
+    public GuiaPunto? Punto { get; set; }
+    /// <summary>La ubicación la confirmó una persona; si no, es aproximada.</summary>
+    public bool Confirmada { get; set; }
+    /// <summary>Es el domicilio de la ficha del cliente: al confirmarlo se graba también ahí.</summary>
+    public bool Principal { get; set; }
+    /// <summary>Se agregó a la guía después de grabar el recorrido.</summary>
+    public bool Nueva { get; set; }
+    /// <summary>La ubicación cambió y falta grabarla.</summary>
+    public bool Modificada { get; set; }
+    public IReadOnlyList<GuiaComprobante> Comprobantes { get; set; } = [];
+    public string Clave => $"{Cuenta}|{ClaveDomicilio}";
+}
+
+public sealed class GuiaSalida
+{
+    public string Domicilio { get; set; } = ""; public string Localidad { get; set; } = "";
+    public GuiaPunto? Punto { get; set; }
+    /// <summary>El vehículo vuelve al punto de salida.</summary>
+    public bool Vuelve { get; set; } = true;
+}
+
+public sealed class GuiaRecorrido
+{
+    public GuiaDetalle Guia { get; set; } = new();
+    public GuiaSalida Salida { get; set; } = new();
+    public List<GuiaParada> Paradas { get; set; } = [];
+    public bool Grabado { get; set; }
+    public bool BultosPorCantidad { get; set; }
+    /// <summary>Clave de Google Maps para mostrar el mapa en la pantalla; vacía si no está configurada.</summary>
+    public string ClaveMapa { get; set; } = "";
+}
+
+/// <summary>Reportes de la guía: los tres de FrmImpresion y la hoja de recorrido.</summary>
 [Flags]
-public enum GuiaReporte { Guia = 1, Consolidado = 2, CuentaCorriente = 4 }
+public enum GuiaReporte { Guia = 1, Consolidado = 2, CuentaCorriente = 4, Recorrido = 8 }
 
 public sealed record GuiaArchivo(byte[] Contenido, string Nombre, string Tipo);
 

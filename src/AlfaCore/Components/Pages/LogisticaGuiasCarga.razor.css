@@ -1,6 +1,7 @@
 .guia-page { display: flex; flex-direction: column; gap: 1rem; }
 .guia-muted { color: var(--alfa-text-secondary); font-size: .85rem; }
 .guia-nro { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.guia-parada { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; border-radius: 999px; background: #1d4ed8; color: #fff; font-size: .75rem; font-weight: 600; }
 .guia-obs { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .col-chk { width: 2.5rem; }

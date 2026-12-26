@@ -367,6 +367,7 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
                     """, new { Tc, guia }, null, ct)));
         }
         d.Comprobantes = filas; d.Cantidad = filas.Count;
+        await GuiaRecorridoService.OrdenarAsync(cn, d, ct);
         d.Importe = GuiaCargaCalculo.Totales(filas, false).Importe;
         return d;
     }
@@ -407,9 +408,9 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
               AND a.LETRA_ORIGEN = RIGHT(@comprobante,1) AND a.IDCOMPLEMENTO_ORIGEN = @complemento;
             """, new { Tc, origen = tc, comprobante, complemento }, tx, ct));
 
-    private sealed class Cabecera { public DateTime Fecha { get; set; } public DateTime? Finalizacion { get; set; } public bool Anulado { get; set; } }
+    internal sealed class Cabecera { public DateTime Fecha { get; set; } public DateTime? Finalizacion { get; set; } public bool Anulado { get; set; } }
 
-    private static async Task<Cabecera> BloquearGuiaAsync(SqlConnection cn, SqlTransaction tx, string guia, CancellationToken ct)
+    internal static async Task<Cabecera> BloquearGuiaAsync(SqlConnection cn, SqlTransaction tx, string guia, CancellationToken ct)
     {
         var c = await cn.QueryFirstOrDefaultAsync<Cabecera>(Cmd("SELECT FECHA Fecha, FECHA_FINALIZACION Finalizacion, ANULADO Anulado FROM dbo.MV_VIAJES WITH (UPDLOCK, HOLDLOCK) WHERE TC = @Tc AND IDCOMPROBANTE = @guia;",
             new { Tc, guia }, tx, ct)) ?? throw Regla($"La guía {GuiaCargaCalculo.Numero(guia)} no existe.");
@@ -700,8 +701,10 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
             SELECT TOP (1) LTRIM(RTRIM(VALOR)) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN ('NOMBREEMPRESA','NOMBRE','RAZONSOCIAL','RAZON_SOCIAL') AND LTRIM(RTRIM(ISNULL(VALOR,''))) <> ''
             ORDER BY CASE UPPER(LTRIM(RTRIM(CLAVE))) WHEN 'NOMBREEMPRESA' THEN 0 WHEN 'NOMBRE' THEN 1 ELSE 2 END;
             """, null, null, ct)) ?? Empresa;
+        var recorrido = reportes.HasFlag(GuiaReporte.Recorrido) ? await GuiaRecorridoService.LeerAsync(cn, d, ct) : null;
+        if (recorrido is { Grabado: false }) throw Regla("La guía no tiene un recorrido grabado.");
         var datos = new GuiaCargaExportador.Datos(empresa, d, articulos, cuentas.OrderBy(c => c.Nombre).ThenBy(c => c.Cuenta).ThenBy(c => c.Fecha).ToList(),
-            reportes, sinFechaDeGuia, (await LeerConfigAsync(cn, null, ct)).BultosPorCantidad);
+            reportes, sinFechaDeGuia, (await LeerConfigAsync(cn, null, ct)).BultosPorCantidad, recorrido);
         if (d.Editable) await ComprobanteAcciones.RegistrarSiPuedeAsync(cn, Tc, guia, ComprobanteAcciones.Impresion, Usuario, Proceso, ct);
         var nombre = $"guia-{guia}";
         return pdf ? new GuiaArchivo(GuiaCargaExportador.Pdf(datos), nombre + ".pdf", "application/pdf")

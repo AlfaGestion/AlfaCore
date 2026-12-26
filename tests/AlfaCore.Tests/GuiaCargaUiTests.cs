@@ -21,7 +21,7 @@ public sealed class GuiaCargaUiTests
     public async Task RecorridoDeLasPantallas()
     {
         var connection = Environment.GetEnvironmentVariable("LOGISTICA_TEST_SQL")!;
-        var services = new ServiceCollection(); services.AddLogging(); GuiaCargaSqlTests.Registrar(services, connection);
+        var services = new ServiceCollection(); services.AddLogging(); GuiaRecorridoSqlTests.Registrar(services, connection);
         services.AddSingleton<NavigationManager, CargaComprobantesUiTests.TestNavigation>();
         services.AddSingleton<IPageHeaderService, PageHeaderService>();
         services.AddSingleton<IAppUiOperationService, AppUiOperationService>();
@@ -33,12 +33,16 @@ public sealed class GuiaCargaUiTests
         var header = provider.GetRequiredService<IPageHeaderService>();
         var capturas = new List<(string, string)>();
         var restaurar = new GuiaCargaRestaurador(connection); await restaurar.TomarAsync();
+        await using (var cn = new Microsoft.Data.SqlClient.SqlConnection(connection))
+            await Dapper.SqlMapper.ExecuteAsync(cn, await File.ReadAllTextAsync(Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/App_Data/updates/2026-12-26-003__logistica_recorrido.sql")));
+        var recorridos = new GuiaRecorridoSqlTests.Restaurador(connection); await recorridos.TomarAsync();
         try
         {
             await renderer.Dispatcher.InvokeAsync(async () =>
             {
-                async Task<(object Page, Func<string> Html)> Abrir<T>() where T : IComponent
+                async Task<(object Page, Func<string> Html)> Abrir<T>(string? guia = null) where T : IComponent
                 {
+                    activador.Guia = guia;
                     var root = await renderer.RenderComponentAsync<T>();
                     var page = activador.Paginas.OfType<T>().Last();
                     for (var i = 0; i < 150 && (bool)page.GetType().GetField("_busy", Priv)!.GetValue(page)!; i++) await Task.Delay(100);
@@ -80,6 +84,27 @@ public sealed class GuiaCargaUiTests
                 Assert.Equal("PDF descargado", Campo<AppUiMessage>(g, "_feedback").Title);
                 await Llamar(g, "AlternarMarca", d.Comprobantes[0]);
                 capturas.Add(("05-ver", html()));
+                Assert.Contains(header.Current.Actions, x => x.Key == "recorrido" && !x.Disabled);
+
+                // Recorrido: ubicar, reordenar, marcar a mano y grabar.
+                var (rec, htmlR) = await Abrir<LogisticaRecorrido>(d.Comprobante);
+                var salida = Campo<GuiaRecorrido>(rec, "_r").Salida; (salida.Domicilio, salida.Localidad) = ("Córdoba 451", "Marcos Paz");
+                await Accion("ubicar");
+                var antes = Campo<GuiaRecorrido>(rec, "_r").Paradas.Select(p => p.Clave).ToList();
+                await Accion("invertir");
+                Assert.Equal(antes.AsEnumerable().Reverse(), Campo<GuiaRecorrido>(rec, "_r").Paradas.Select(p => p.Clave));
+                await Llamar(rec, "AbrirUbicar", Campo<GuiaRecorrido>(rec, "_r").Paradas[0]);
+                capturas.Add(("10-ubicar", htmlR()));
+                rec.GetType().GetField("_coordenadas", Priv)!.SetValue(rec, "Marcos Paz"); await Llamar(rec, "AceptarCoordenadas");
+                Assert.NotNull(rec.GetType().GetField("_errorDialogo", Priv)!.GetValue(rec));
+                rec.GetType().GetField("_coordenadas", Priv)!.SetValue(rec, "-34.70, -58.80"); await Llamar(rec, "AceptarCoordenadas");
+                Assert.True(Campo<GuiaRecorrido>(rec, "_r").Paradas[0].Confirmada);
+                capturas.Add(("11-recorrido", htmlR()));
+                await Accion("cancelar"); Assert.Contains("Descartar los cambios", htmlR()); await Llamar(rec, "CerrarDialogo");
+                await Accion("grabar");
+                Assert.Equal("Recorrido grabado", Campo<AppUiMessage>(rec, "_feedback").Title);
+                await Accion("mapa"); capturas.Add(("12-configurar", htmlR()));
+                await Llamar(g, "UpdateHeader");
                 await Accion("pendiente");
                 await Llamar(g, "QuitarAsync", new object?[] { null });
                 Assert.Single(Campo<GuiaDetalle>(g, "_detalle").Comprobantes);
@@ -108,7 +133,7 @@ public sealed class GuiaCargaUiTests
                 capturas.Add(("09-vehiculo", htmlV()));
             });
         }
-        finally { await restaurar.RestaurarAsync(); }
+        finally { await recorridos.RestaurarAsync(); await restaurar.RestaurarAsync(); }
 
         if (Environment.GetEnvironmentVariable("LOGISTICA_UI_SHOTS") is { Length: > 0 } shots && CargaComprobantesBrowserFactAttribute.BrowserPath is { } browserPath)
         {
@@ -140,6 +165,8 @@ public sealed class GuiaCargaUiTests
     private sealed class Activador : IComponentActivator
     {
         public List<IComponent> Paginas { get; } = [];
-        public IComponent CreateInstance(Type t) { var c = (IComponent)Activator.CreateInstance(t)!; Paginas.Add(c); return c; }
+        /// <summary>El ?guia= de la dirección, que acá no hay quien lo pase.</summary>
+        public string? Guia { get; set; }
+        public IComponent CreateInstance(Type t) { var c = (IComponent)Activator.CreateInstance(t)!; if (c is LogisticaRecorrido r) r.Guia = Guia; Paginas.Add(c); return c; }
     }
 }

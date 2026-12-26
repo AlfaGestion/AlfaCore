@@ -32,6 +32,7 @@
                 <AlfaCheckbox Value="@_reportes.HasFlag(GuiaReporte.Guia)" ValueChanged="_ => _reportes ^= GuiaReporte.Guia">Guía de carga</AlfaCheckbox>
                 <AlfaCheckbox Value="@_reportes.HasFlag(GuiaReporte.Consolidado)" ValueChanged="_ => _reportes ^= GuiaReporte.Consolidado">Consolidado de artículos</AlfaCheckbox>
                 <AlfaCheckbox Value="@_reportes.HasFlag(GuiaReporte.CuentaCorriente)" ValueChanged="_ => _reportes ^= GuiaReporte.CuentaCorriente">Cuenta corriente de los clientes</AlfaCheckbox>
+                @if (di.TieneRecorrido) { <AlfaCheckbox Value="@_reportes.HasFlag(GuiaReporte.Recorrido)" ValueChanged="_ => _reportes ^= GuiaReporte.Recorrido">Hoja de recorrido para el chofer</AlfaCheckbox> }
                 @if (_reportes.HasFlag(GuiaReporte.CuentaCorriente))
                 {
                     <AlfaCheckbox Value="@_sinFecha" ValueChanged="v => _sinFecha = v == true" Class="guia-sangria">No incluir comprobantes con fecha @di.Fecha.ToString("dd/MM/yyyy")</AlfaCheckbox>
@@ -110,6 +111,9 @@ else if (_dialogo == Dialogo.Descartar)
 }
 
 @code {
+    /// <summary>Guía a abrir directamente (al volver del recorrido).</summary>
+    [SupplyParameterFromQuery(Name = "guia")] public string? GuiaQuery { get; set; }
+
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
     private enum Modo { Lista, Ver, Nueva }
     private enum Dialogo { Ninguno, Imprimir, Mover, Zona, Traer, Pendiente, Grabar, Anular, Finalizar, Descartar }
@@ -162,7 +166,8 @@ else if (_dialogo == Dialogo.Descartar)
     private Task InicializarAsync() => RunAsync(async () =>
     {
         await CargarContextoAsync();
-        await CargarListaAsync();
+        if (!string.IsNullOrWhiteSpace(GuiaQuery)) await CargarGuiaAsync(GuiaQuery.Trim());
+        else await CargarListaAsync();
     });
     private async Task CargarContextoAsync()
     {
@@ -275,6 +280,7 @@ else if (_dialogo == Dialogo.Descartar)
     private RenderFragment RenderDatos(GuiaComprobante c) => @<text>
         <td>@c.Fecha.ToString("dd/MM/yyyy")</td>
         <td class="guia-nro">
+            @if (c.Parada > 0) { <span class="guia-parada" title="Parada del recorrido">@c.Parada</span> }
             @if (c.Parcial) { <i class="bi bi-arrow-return-right" title="Entrega parcial" aria-hidden="true"></i> }
             @c.Tc @GuiaCargaCalculo.Numero(c.Comprobante)@(c.Parcial ? $" · entrega {c.Complemento}" : "")@(c.Compra ? " · retiro" : "")
             @if (!c.Compra) { <ComprobanteVerAccion Tc="@c.Tc" Comprobante="@c.Comprobante" IdComplemento="@c.Complemento" Cuenta="@c.Cuenta" /> }
@@ -359,7 +365,7 @@ else if (_dialogo == Dialogo.Descartar)
     private Task AbrirImprimirAsync()
     {
         // En una reimpresión no se propone la cuenta corriente.
-        _reportes = GuiaReporte.Guia | GuiaReporte.Consolidado; _sinFecha = false;
+        _reportes = GuiaReporte.Guia | GuiaReporte.Consolidado | (_detalle?.TieneRecorrido == true ? GuiaReporte.Recorrido : 0); _sinFecha = false;
         return AbrirAsync(Dialogo.Imprimir);
     }
     private Task MoverAsync()
@@ -777,6 +783,8 @@ else if (_dialogo == Dialogo.Descartar)
                 const string marcar = "Marcá los comprobantes en la lista";
                 a.Add(Accion("volver", "Volver", "bi-arrow-left", VolverAsync, estilo: PageHeaderActionStyle.Primary, esencial: true));
                 a.Add(Accion("imprimir", "Imprimir", "bi-printer", AbrirImprimirAsync, esencial: true));
+                a.Add(Accion("recorrido", "Recorrido", "bi-signpost-split", () => { Nav.NavigateTo(RouteContext.BuildRoute($"/logistica/guias-carga/recorrido?guia={_detalle!.Comprobante}")); return Task.CompletedTask; },
+                    _detalle is null or { Comprobantes.Count: 0 }, titulo: "Orden de entrega y mapa"));
                 a.Add(Accion("mover", "Mover a otra guía", "bi-arrow-left-right", AbrirMoverAsync, sinMarcar, titulo: marcar));
                 a.Add(Accion("pendiente", "Pasar a pendiente", "bi-box-arrow-left", () => AbrirAsync(Dialogo.Pendiente), sinMarcar, titulo: marcar));
                 a.Add(Accion("zona", "Mover a zona", "bi-geo-alt", () => AbrirAsync(Dialogo.Zona), sinMarcar, titulo: marcar));

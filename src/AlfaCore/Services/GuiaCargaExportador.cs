@@ -4,17 +4,18 @@ using ClosedXML.Excel;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using QRCoder;
 
 namespace AlfaCore.Services;
 
 /// <summary>
 /// Reportes de la guía de carga, en PDF o Excel: guía de carga (V_MV_VIAJE), consolidado de artículos (V_MV_VIAJE_CONSOLIDADO) y cuenta
-/// corriente de los clientes del reparto (V_MV_VIAJE_MODCTACTE). Cada uno empieza en su página u hoja.
+/// corriente de los clientes del reparto (V_MV_VIAJE_MODCTACTE), y la hoja de recorrido para el chofer. Cada uno empieza en su página u hoja.
 /// </summary>
 internal static class GuiaCargaExportador
 {
     internal sealed record Datos(string Empresa, GuiaDetalle Guia, IReadOnlyList<GuiaArticulo> Articulos, IReadOnlyList<GuiaCuentaCorriente> Cuentas,
-        GuiaReporte Reportes, bool SinFechaDeGuia, bool BultosPorCantidad);
+        GuiaReporte Reportes, bool SinFechaDeGuia, bool BultosPorCantidad, GuiaRecorrido? Recorrido = null);
 
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
     private static string N(decimal v) => v.ToString("N2", Ar);
@@ -33,9 +34,9 @@ internal static class GuiaCargaExportador
 
     private static string Titulo(GuiaReporte r) => r switch
     {
-        GuiaReporte.Guia => "Guía de carga", GuiaReporte.Consolidado => "Consolidado de artículos", _ => "Cuenta corriente de clientes"
+        GuiaReporte.Guia => "Guía de carga", GuiaReporte.Consolidado => "Consolidado de artículos", GuiaReporte.Recorrido => "Hoja de recorrido", _ => "Cuenta corriente de clientes"
     };
-    private static IEnumerable<GuiaReporte> Elegidos(Datos d) => new[] { GuiaReporte.Guia, GuiaReporte.Consolidado, GuiaReporte.CuentaCorriente }.Where(r => d.Reportes.HasFlag(r));
+    private static IEnumerable<GuiaReporte> Elegidos(Datos d) => new[] { GuiaReporte.Recorrido, GuiaReporte.Guia, GuiaReporte.Consolidado, GuiaReporte.CuentaCorriente }.Where(r => d.Reportes.HasFlag(r));
 
     // ── PDF ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -48,7 +49,7 @@ internal static class GuiaCargaExportador
                 page.Margin(24);
                 page.DefaultTextStyle(x => x.FontSize(8));
                 page.Header().Element(x => Encabezado(x, d, r));
-                page.Content().PaddingTop(6).Element(x => { switch (r) { case GuiaReporte.Guia: Guia(x, d); break; case GuiaReporte.Consolidado: Consolidado(x, d); break; default: CuentaCorriente(x, d); break; } });
+                page.Content().PaddingTop(6).Element(x => { switch (r) { case GuiaReporte.Guia: Guia(x, d); break; case GuiaReporte.Consolidado: Consolidado(x, d); break; case GuiaReporte.Recorrido: Recorrido(x, d, d.Recorrido!); break; default: CuentaCorriente(x, d); break; } });
                 page.Footer().Row(row =>
                 {
                     row.RelativeItem().Text($"Emitido el {DateTime.Now:dd/MM/yyyy HH:mm}").FontColor(Colors.Grey.Darken1);
@@ -102,7 +103,7 @@ internal static class GuiaCargaExportador
             foreach (var c in d.Guia.Comprobantes)
             {
                 var estado = GuiaCargaCalculo.EstadoPago(c.Tc, c.Saldo, c.SaldoImporte);
-                t.Cell().Element(Celda).Column(i => { i.Item().Text(Cpte(c)).Bold(); i.Item().Text(F(c.Fecha)).FontColor(Colors.Grey.Darken1); });
+                t.Cell().Element(Celda).Column(i => { i.Item().Text((c.Parada > 0 ? $"{c.Parada}. " : "") + Cpte(c)).Bold(); i.Item().Text(F(c.Fecha)).FontColor(Colors.Grey.Darken1); });
                 t.Cell().Element(Celda).Text($"{c.Cuenta} · {c.Nombre}");
                 t.Cell().Element(Celda).Text(string.Join(" · ", new[] { c.Domicilio, c.Localidad, c.Zona.Length > 0 ? $"Zona {c.Zona}" : "" }.Where(v => v.Length > 0)));
                 t.Cell().Element(Celda).Text(string.Join(" · ", new[] { c.Condicion, estado }.Where(v => v.Length > 0)));
@@ -123,6 +124,52 @@ internal static class GuiaCargaExportador
             foreach (var firma in new[] { "Preparó", "Chofer", "Controló" })
                 row.RelativeItem().PaddingHorizontal(18).BorderTop(0.7f).PaddingTop(3).AlignCenter().Text(firma);
         });
+    });
+
+    /// <summary>Paradas en orden de entrega, con lugar para la firma y los QR que abren el recorrido en el teléfono del chofer.</summary>
+    private static void Recorrido(IContainer x, Datos d, GuiaRecorrido r) => x.Column(col =>
+    {
+        var salida = string.Join(" · ", new[] { r.Salida.Domicilio, r.Salida.Localidad }.Where(v => v.Length > 0));
+        col.Item().PaddingBottom(4).Text(t =>
+        {
+            t.Span("Salida: ").Bold(); t.Span(salida.Length > 0 ? salida : "—"); if (r.Salida.Vuelve) t.Span(" (con vuelta)");
+            t.Span("     Carga: ").Bold(); t.Span("al revés del recorrido, primero lo de la última parada.");
+        });
+        col.Item().Table(t =>
+        {
+            t.ColumnsDefinition(cd => { cd.ConstantColumn(24); cd.RelativeColumn(2.2f); cd.RelativeColumn(2.4f); cd.RelativeColumn(1.6f); cd.ConstantColumn(40); cd.ConstantColumn(44); cd.ConstantColumn(90); });
+            Cabeza(t, ("N°", false), ("Cliente", false), ("Domicilio", false), ("Comprobantes", false), ("Bultos", true), ("Kilos", true), ("Recibió / hora", false));
+            for (var n = 0; n < r.Paradas.Count; n++)
+            {
+                var p = r.Paradas[n];
+                t.Cell().Element(Celda).MinHeight(26).Text($"{n + 1}").FontSize(11).Bold();
+                t.Cell().Element(Celda).Text($"{p.Cuenta} · {p.Nombre}");
+                t.Cell().Element(Celda).Column(i =>
+                {
+                    i.Item().Text(string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(v => v.Length > 0)));
+                    if (p.LugarEntrega.Length > 0) i.Item().Text($"Entrega: {p.LugarEntrega}").Italic();
+                });
+                t.Cell().Element(Celda).Text(string.Join("\n", p.Comprobantes.Select(Cpte)));
+                t.Cell().Element(Celda).AlignRight().Text(C(p.Comprobantes.Sum(c => Bultos(d, c))));
+                t.Cell().Element(Celda).AlignRight().Text(C(p.Comprobantes.Sum(c => c.Kilos)));
+                t.Cell().Element(Celda).Text("");
+            }
+        });
+        var tramos = GuiaRecorridoCalculo.Tramos(GuiaRecorridoCalculo.Lugar(r.Salida.Punto, r.Salida.Domicilio, r.Salida.Localidad), r.Paradas, r.Salida.Vuelve, GuiaRecorridoCalculo.ParadasPorQr, desdeElTelefono: true);
+        if (tramos.Count == 0) return;
+        col.Item().PaddingTop(12).PaddingBottom(4).Text("Abrir en Google Maps con la cámara del teléfono").Bold();
+        using var qr = new QRCodeGenerator();
+        foreach (var fila in tramos.Chunk(5))
+            col.Item().ShowEntire().PaddingBottom(8).Row(row =>
+            {
+                foreach (var tramo in fila)
+                {
+                    using var codigo = qr.CreateQrCode(tramo.Url, QRCodeGenerator.ECCLevel.L);
+                    using var png = new PngByteQRCode(codigo);
+                    var imagen = png.GetGraphic(6);
+                    row.ConstantItem(108).Column(i => { i.Item().Width(96).Image(imagen); i.Item().Width(96).AlignCenter().Text(tramo.Texto); });
+                }
+            });
     });
 
     private static void Consolidado(IContainer x, Datos d) => x.Table(t =>
@@ -168,7 +215,7 @@ internal static class GuiaCargaExportador
         using var wb = new XLWorkbook();
         foreach (var r in Elegidos(d))
         {
-            var ws = wb.Worksheets.Add(r switch { GuiaReporte.Guia => "Guía", GuiaReporte.Consolidado => "Consolidado", _ => "Cuenta corriente" });
+            var ws = wb.Worksheets.Add(r switch { GuiaReporte.Guia => "Guía", GuiaReporte.Consolidado => "Consolidado", GuiaReporte.Recorrido => "Recorrido", _ => "Cuenta corriente" });
             ws.Cell(1, 1).Value = $"{Titulo(r)} N° {GuiaCargaCalculo.Numero(d.Guia.Comprobante)}{(d.Guia.Anulada ? " (ANULADA)" : "")}";
             ws.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
             ws.Cell(2, 1).Value = $"{d.Empresa} · Reparto {F(d.Guia.Fecha)} · Chofer {d.Guia.NombreChofer} · Vehículo {d.Guia.Vehiculo} · Precinto {d.Guia.Precinto}";
@@ -181,6 +228,14 @@ internal static class GuiaCargaExportador
                         {
                             Cpte(c), c.Fecha, c.Cuenta, c.Nombre, c.Domicilio, c.Localidad, c.Zona, c.Condicion, GuiaCargaCalculo.EstadoPago(c.Tc, c.Saldo, c.SaldoImporte),
                             Bultos(d, c), c.Kilos, c.M3, GuiaCargaCalculo.EsCredito(c.Tc) ? -c.Importe : c.Importe
+                        }));
+                    break;
+                case GuiaReporte.Recorrido:
+                    Hoja(ws, ["Parada", "Cuenta", "Cliente", "Domicilio", "Localidad", "Entrega", "Comprobantes", "Bultos", "Kilos"], 8,
+                        d.Recorrido!.Paradas.Select((p, i) => new object[]
+                        {
+                            (i + 1).ToString(Ar), p.Cuenta, p.Nombre, p.Domicilio, p.Localidad, p.LugarEntrega, string.Join(", ", p.Comprobantes.Select(Cpte)),
+                            p.Comprobantes.Sum(c => Bultos(d, c)), p.Comprobantes.Sum(c => c.Kilos)
                         }));
                     break;
                 case GuiaReporte.Consolidado:

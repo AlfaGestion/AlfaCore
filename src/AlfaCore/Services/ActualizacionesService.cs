@@ -409,6 +409,8 @@ public sealed class ActualizacionesService(
         // 2026-12-02: el 001 lo usó también soporte_partes_horas_origen; los del POS pasaron a 091/092 sin haberse aplicado en ninguna base.
         // 2026-12-14: el 2026-12-11-003 de la burbuja de ayuda chocaba con stock_reposicion_config; nunca salió de la rama de prueba.
         // 2026-12-15/16: la rama principal usó 040, 041 y 16-001 en paralelo; la burbuja pasa a 2026-12-16-090 (no se aplicó en ninguna base real).
+        // 2026-12-26: el 001 lo usó también logistica_guia_carga_menu_web, que lo conserva.
+        ["2026-12-26-001__ventas_carga_bultos_config.sql"] = "2026-12-26-002__ventas_carga_bultos_config.sql",
         ["2026-12-11-003__ayuda_asistente_burbuja_config.sql"] = "2026-12-16-090__ayuda_asistente_burbuja_config.sql",
         ["2026-12-14-001__ayuda_asistente_burbuja_config.sql"] = "2026-12-16-090__ayuda_asistente_burbuja_config.sql",
         ["2026-12-15-041__ayuda_asistente_burbuja_config.sql"] = "2026-12-16-090__ayuda_asistente_burbuja_config.sql",

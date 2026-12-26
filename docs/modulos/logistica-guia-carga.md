@@ -25,6 +25,23 @@ graba en un sistema se ve en el otro.
 | `RazonSocialPorUNeg` | No propone la unidad del usuario como filtro |
 | `UnidadDeMedida_BL` vacía | Los bultos son la cantidad |
 
+## Recorrido
+
+`/logistica/guias-carga/recorrido?guia=<número>`, con el permiso de la guía (`D010180-GUIAS`). No existe en el legacy.
+
+- Una parada es cuenta + domicilio + localidad normalizados (`GuiaRecorridoCalculo.Clave`).
+- Tablas propias: `ALFACORE_LOGISTICA_RECORRIDO` y `_RECORRIDO_PARADA` (salida y orden de cada guía), `ALFACORE_LOGISTICA_UBICACION`
+  (coordenadas por domicilio) y `ALFACORE_LOGISTICA_SALIDA` (salida habitual por unidad de negocio).
+- Las coordenadas confirmadas del domicilio principal se graban además en `MA_CUENTASADIC` (`X` = latitud, `Y` = longitud), de donde
+  las lee la app de pedidos por wsAlfa. Las aproximadas nunca van ahí.
+- Direcciones: Georef (`GeorefUbicador`), público y sin clave. Recibe calle, altura y localidad; no el cliente. No se usa el
+  geocodificador de Google porque sus coordenadas no se pueden guardar más de 30 días.
+- Mapa: Google Maps JavaScript API (`wwwroot/js/logistica-mapa.js`). Clave en `TA_CONFIGURACION` `LOGISTICA_GOOGLE_MAPS_KEY` o, si falta,
+  `GoogleMaps:ApiKey` del servidor. Llega al navegador: hay que restringirla por dominio en Google Cloud.
+- Los enlaces a Google Maps son los mismos de AlfaGO-Pedidos (`/maps/dir/?api=1`), sin clave: hasta 10 lugares por enlace en la
+  pantalla y 4 por QR, que es lo que admite el navegador de un celular.
+- Pendiente: orden automático con horarios de recepción y tiempos de descarga, y seguimiento de entregas.
+
 ## Diferencias con el legacy
 
 - Cada operación va en una transacción. `ALFACORE_LOGISTICA_OPERACION` evita grabar dos veces la misma guía.
@@ -38,5 +55,5 @@ graba en un sistema se ve en el otro.
 
 ## Pruebas
 
-`GuiaCargaTests` y `GuiaCargaUiTests`. Las de base requieren `LOGISTICA_TEST_SQL` apuntando a la base de pruebas ALFANET;
+`GuiaCargaTests`, `GuiaRecorridoTests` y `GuiaCargaUiTests`. Las de base requieren `LOGISTICA_TEST_SQL` apuntando a la base de pruebas ALFANET;
 graban, anulan y restauran lo que tocan. `LOGISTICA_UI_SHOTS` deja capturas y los reportes.

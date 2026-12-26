@@ -478,6 +478,9 @@ public class Program
         builder.Services.AddScoped<IStockMovimientosService, StockMovimientosService>();
         builder.Services.AddScoped<ICajaMovimientosService, CajaMovimientosService>();
         builder.Services.AddScoped<IGuiaCargaService, GuiaCargaService>();
+        builder.Services.AddScoped<IGuiaRecorridoService, GuiaRecorridoService>();
+        builder.Services.AddHttpClient(GeorefUbicador.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        builder.Services.AddScoped<IUbicadorDirecciones, GeorefUbicador>();
         builder.Services.AddScoped<ILogisticaMaestrosService, LogisticaMaestrosService>();
         builder.Services.AddScoped<IStockComprobanteService, StockComprobanteService>();
         builder.Services.AddScoped<IStockReportesService, StockReportesService>();

@@ -995,6 +995,14 @@ Criterio aplicado:
 - Datos que usa: `IGuiaCargaService`, `ComprobanteVerAccion`, `FiltroPeriodo`.
 - Observaciones: menú web `D010180-GUIAS`. Lista → Ver → Nueva con Smart Search en el header. Manual: sección «Guía de carga» de `src/AlfaCore/Docs/manual_logistica.md`; técnico: `docs/modulos/logistica-guia-carga.md`.
 
+### LogisticaRecorrido
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/LogisticaRecorrido.razor`
+- Propósito: recorrido de una guía de carga: punto de salida, orden manual de las paradas, ubicación en el mapa y enlaces a Google Maps.
+- Datos que usa: `IGuiaRecorridoService`, `AlfaSortable`, `wwwroot/js/logistica-mapa.js`.
+- Observaciones: se abre desde la guía, con su mismo permiso. Sin clave de Google Maps funciona todo menos el mapa.
+
 ### LogisticaChoferes / LogisticaVehiculos
 
 - Tipo: Page
@@ -1010,6 +1018,22 @@ Criterio aplicado:
 - Propósito: numera, graba, lista, modifica, finaliza, anula e imprime guías de carga en las tablas del legacy, cada operación en una transacción.
 - Datos que usa: `MV_VIAJES`, `MV_APLICACION`, `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MV_STOCK`, `V_MV_RESERVAS`, `VE_CPTES_SALDOS_TODOS`, `V_TA_CPTE`, `V_MV_CTROL_CPTE`, `MA_CHOFERES`, `MA_VEHICULOS`, `TA_CONFIGURACION`, `ALFACORE_LOGISTICA_OPERACION`.
 - Observaciones: descarga el stock con `StockComprobanteService.RegistrarAsync(fechaReparto)`. Reglas puras en `GuiaCargaCalculo`; PDF y Excel en `GuiaCargaExportador`.
+
+### GuiaRecorridoService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/GuiaRecorridoService.cs`
+- Propósito: lee y graba el recorrido de una guía, las ubicaciones de los domicilios de entrega y la salida habitual; ordena los comprobantes de la guía y sus reportes.
+- Datos que usa: `ALFACORE_LOGISTICA_RECORRIDO`, `ALFACORE_LOGISTICA_RECORRIDO_PARADA`, `ALFACORE_LOGISTICA_UBICACION`, `ALFACORE_LOGISTICA_SALIDA`, `MA_CUENTASADIC` (`X`, `Y`), `TA_CONFIGURACION` (`LOGISTICA_GOOGLE_MAPS_KEY`).
+- Observaciones: reglas puras en `GuiaRecorridoCalculo` (claves de domicilio, distancias, enlaces).
+
+### GeorefUbicador
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/UbicadorDirecciones.cs`
+- Propósito: coordenadas aproximadas de una dirección argentina con Georef (servicio público, sin clave).
+- Datos que usa: ninguno propio.
+- Observaciones: sin altura o sin localidad no busca. Si hay varias direcciones iguales devuelve la más cercana al punto dado.
 
 ### LogisticaMaestrosService
 

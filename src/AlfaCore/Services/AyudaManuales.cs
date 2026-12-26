@@ -179,6 +179,7 @@ public static class AyudaManuales
         ("/informes/novedades","informes","Escribir un comunicado (Informes → Comunicados)"),
         ("/novedades","informes","Dónde se ven"),
         ("/informes","informes","Artículos e informes"),
+        ("/logistica/guias-carga/recorrido","logistica","Recorrido de la guía"),
         ("/logistica/guias-carga","logistica","Guía de carga"),
         ("/logistica/choferes","logistica","Choferes de las guías de carga"),
         ("/logistica/vehiculos","logistica","Vehículos"),
