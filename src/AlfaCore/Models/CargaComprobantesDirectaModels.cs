@@ -43,6 +43,13 @@ public sealed class CargaComprobantesDirecta
     /// <summary>Fecha de entrega (V_MV_CPTE.FechaEntrega); null = la del comprobante.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? FechaEntrega { get; set; }
+    /// <summary>Factura ya emitida en la web de ARCA (talonario manual): número, CAE y vencimiento informados por el usuario.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? NumeroManual { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CaeManual { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? VtoCaeManual { get; set; }
     public List<CargaComprobantesDirectaLinea> Lineas { get; set; } = [];
     /// <summary>
     /// Descuento final sobre todo el comprobante, en porcentaje (para redondear o bonificar). Se reparte entre los renglones

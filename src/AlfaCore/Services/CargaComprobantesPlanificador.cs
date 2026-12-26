@@ -111,7 +111,7 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             (SELECT 0 ID,CODIGO CUENTA,COALESCE(NULLIF(@CondicionDirecta,''),idCond_Cpra_Vta) IDCOND_CPRA_VTA,COALESCE(NULLIF(@MotivoDirecto,''),IdMotivoVta) IDMOTIVOCPRAVTA,
                 CONVERT(nvarchar(15),'') CodigoImputacion FROM {receptor} r WHERE LTRIM(RTRIM(CODIGO))=@ClienteDirecto)
             """;
-        var datos = await cn.QuerySingleAsync<Datos>(new CommandDefinition($"""
+        var datos = await cn.QuerySingleOrDefaultAsync<Datos>(new CommandDefinition($"""
             SELECT LTRIM(RTRIM(cl.CTACODIGO)) CuentaCliente,LTRIM(RTRIM(cl.IVA)) CondicionIva,
                 ISNULL(iva.DESCRIPCION,'') CondicionDescripcion,
                 LTRIM(RTRIM(c.IDCOND_CPRA_VTA)) CondicionVenta,LTRIM(RTRIM(c.IDMOTIVOCPRAVTA)) Motivo,
@@ -136,7 +136,8 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
                 AND LTRIM(RTRIM(imp.CondIva))=LTRIM(RTRIM(cl.IVA))
             WHERE c.ID=@Id;
             """, new { contexto.Usuario, Id = origenId, ClienteDirecto = directa?.Cliente.Trim(), SucursalCuenta = sucursalCuenta,
-                CondicionDirecta = (directa?.CondicionVenta ?? "").Trim(), MotivoDirecto = (directa?.MotivoVenta ?? "").Trim() }, tx, cancellationToken: ct));
+                CondicionDirecta = (directa?.CondicionVenta ?? "").Trim(), MotivoDirecto = (directa?.MotivoVenta ?? "").Trim() }, tx, cancellationToken: ct))
+            ?? throw new CargaComprobantesReglaException(await ExplicarFaltaDeDatosAsync(cn, tx, contexto.Usuario, directa, ct));
         // NoFacturaVencidos = SI: como FiltroCptesVencidos del legacy; el procedimiento decide (FC/FP, no contado, vencidos > 7 días).
         if (cfg.GetValueOrDefault("NOFACTURAVENCIDOS") == "SI")
         {
@@ -204,10 +205,39 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             SELECT LTRIM(RTRIM(ISNULL(PDV,''))) FROM dbo.V_TA_UnidadNegocio WHERE LTRIM(RTRIM(Codigo))=@Unidad AND ISNULL(USAEFC,0)<>0;
             """, new { Unidad = origen.UnidadNegocio }, tx, cancellationToken: ct)) is { Length: > 0 } pdvUnidad && int.TryParse(pdvUnidad, out var pdv)
             ? pdv : contexto.PuntoVentaElectronico;
-        if (!electronico && punto is null or <= 0 or > 9999)
+        if (punto is null or <= 0 or > 9999)
             throw new CargaComprobantesReglaException($"El talonario no tiene un punto de venta válido para la letra {letra}. Revisalo en la tabla de comprobantes.");
-        if ((electronico && punto != puntoElectronico) || punto is null or <= 0 or > 9999)
-            throw new CargaComprobantesReglaException($"Elegí el talonario electrónico del punto {puntoElectronico} para la unidad del origen.");
+        // Como V_mv_vta: FC/NC/ND son electrónicas si el punto del talonario es el de factura electrónica (PV_EFACTURA, o el PDV de la unidad);
+        // si no, son manuales (papel o emitidas en la web de ARCA): no piden CAE y numeran con la tabla de comprobantes.
+        var manual = electronico && punto != puntoElectronico;
+        int? codigoAfip = null;
+        if (manual && CargaComprobantesTipos.LetraConNumeracion(letra))
+        {
+            // «Cpte AFIP» del talonario (CpteDGI + letra); si no está informado se usa el código fijo del tipo y la letra.
+            var columnaAfip = "CpteDGI" + letra;
+            var textoAfip = await cn.ExecuteScalarAsync<string?>(new CommandDefinition($"""
+                IF COL_LENGTH('dbo.V_TA_CPTE','{columnaAfip}') IS NOT NULL
+                    EXEC sp_executesql N'SELECT TOP (1) LTRIM(RTRIM(CONVERT(nvarchar(10),{columnaAfip}))) FROM dbo.V_TA_CPTE WHERE LTRIM(RTRIM(CODIGO))=@Tc AND Talonario=@Talonario',
+                        N'@Tc nvarchar(10),@Talonario int',@Tc=@TipoDestino,@Talonario=@TalonarioPlan;
+                """, new { TipoDestino = tcDestino, TalonarioPlan = talonario }, tx, cancellationToken: ct));
+            if (int.TryParse(textoAfip, out var propio) && propio > 0) codigoAfip = propio;
+        }
+        if (directa is not null && (directa.CaeManual?.Trim().Length > 0 || directa.NumeroManual.HasValue || directa.VtoCaeManual.HasValue))
+        {
+            if (!manual)
+                throw new CargaComprobantesReglaException("El número y el CAE manuales solo se usan en un talonario que no es el de factura electrónica. Este talonario es electrónico: quitá esos datos o elegí otro talonario.");
+            if (directa.NumeroManual is null or <= 0 or > 99999999)
+                throw new CargaComprobantesReglaException("El número del comprobante emitido en ARCA debe ser entre 1 y 99999999.");
+            var caeManual = directa.CaeManual?.Trim() ?? "";
+            if (caeManual.Length > 0 && (caeManual.Length != 14 || !caeManual.All(char.IsDigit) || directa.VtoCaeManual is null))
+                throw new CargaComprobantesReglaException("El CAE tiene 14 dígitos y hay que informar su vencimiento.");
+            if (caeManual.Length == 0 && directa.VtoCaeManual.HasValue)
+                throw new CargaComprobantesReglaException("Informaste el vencimiento del CAE pero no el CAE.");
+            if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(*) FROM dbo.V_MV_CPTE WHERE LTRIM(RTRIM(TC))=@Tc AND SUCURSAL=@Sucursal AND LETRA=@Letra AND TRY_CONVERT(bigint,NUMERO)=@Numero;",
+                new { Tc = tcDestino, Sucursal = punto.Value.ToString("0000"), Letra = letra, Numero = directa.NumeroManual.Value }, tx, cancellationToken: ct)) != 0)
+                throw new CargaComprobantesReglaException($"Ya existe el {tcDestino} {letra} {punto.Value:0000}-{directa.NumeroManual.Value:00000000}.");
+        }
         liquidacion = CargaComprobantesCalculador.Calcular(origen, contexto, cantidades, letra == "C");
         // Una nota de crédito no puede acreditar más que el saldo de su factura (total menos notas anteriores).
         if (CargaComprobantesTipos.EsCredito(tcDestino) && asociado.Fiscal is not null && liquidacion.Total > asociado.Saldo + 0.01m)
@@ -279,7 +309,7 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
             Cantidades = cantidades.OrderBy(x => x.LineaId).ToList(), Usuario = contexto.Usuario, UnidadNegocio = origen.UnidadNegocio,
             Fecha = fecha.Date, Vencimiento = fecha.Date.AddDays(datos.Dias), CondicionIva = datos.CondicionIva,
             CondicionVenta = datos.CondicionVenta, Motivo = datos.Motivo, Caja = datos.Caja, TcContable = tc,
-            Periodo = periodo, Subdiario = subdiario, Letra = letra, PuntoVenta = punto.Value,
+            Periodo = periodo, Subdiario = subdiario, Letra = letra, PuntoVenta = punto.Value, Manual = manual, CodigoAfip = codigoAfip,
             CuentaCliente = datos.CuentaCliente, CuentaVentas = cuentaVentas, CuentaIva = datos.CuentaIva,
             CuentaOtros = hayConceptos ? datos.CuentaOtros : null,
             CuentaInternos = liquidacion.ImpuestosInternos != 0 ? datos.CuentaInternos : null,
@@ -324,6 +354,24 @@ public sealed class CargaComprobantesPlanificador(CargaComprobantesRepository re
         public string DebeHaber { get; set; } = "";
         public string Stock { get; set; } = "";
     }
+    /// <summary>Cuando la consulta de datos comerciales no devuelve nada: dice qué falta y cómo resolverlo, en vez del error genérico.</summary>
+    private static async Task<string> ExplicarFaltaDeDatosAsync(SqlConnection cn, SqlTransaction? tx, string usuario, CargaComprobantesDirecta? directa, CancellationToken ct)
+    {
+        if (directa is null) return "No se encontraron los datos comerciales del comprobante de origen.";
+        var cliente = await cn.QuerySingleOrDefaultAsync<(string? Nombre, string? Condicion)>(new CommandDefinition(
+            "SELECT TOP (1) LTRIM(RTRIM(RAZON_SOCIAL)),LTRIM(RTRIM(ISNULL(idCond_Cpra_Vta,''))) FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO))=@Cliente;",
+            new { Cliente = directa.Cliente.Trim() }, tx, cancellationToken: ct));
+        if (cliente.Nombre is null) return $"El cliente {directa.Cliente.Trim()} no existe. Elegí el cliente de nuevo.";
+        var condicion = string.IsNullOrWhiteSpace(directa.CondicionVenta) ? cliente.Condicion ?? "" : directa.CondicionVenta.Trim();
+        if (condicion.Length == 0 || await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.V_TA_Cpra_Vta WHERE LTRIM(RTRIM(IDCond_Cpra_Vta))=@Condicion;", new { Condicion = condicion }, tx, cancellationToken: ct)) == 0)
+            return $"El cliente {cliente.Nombre} no tiene una condición de venta válida. Elegila en la solapa «Condición y entrega» (por ejemplo Contado) o cargala en la ficha del cliente.";
+        if (await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.TA_USUARIOS WHERE UPPER(LTRIM(RTRIM(NOMBRE)))=UPPER(@Usuario);", new { Usuario = usuario }, tx, cancellationToken: ct)) == 0)
+            return $"Tu usuario ({usuario}) no está en la tabla de usuarios del sistema. Pedile al administrador que lo cargue en Seguridad.";
+        return "No se pudieron obtener los datos comerciales del cliente (condición de venta o motivo). Revisalos en la ficha del cliente.";
+    }
+
     private sealed class Datos
     {
         public string CuentaCliente { get; set; } = "";

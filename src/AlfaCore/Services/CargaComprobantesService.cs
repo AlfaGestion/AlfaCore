@@ -676,7 +676,11 @@ public sealed partial class CargaComprobantesService(
         catch (Exception ex)
         {
             EnsureContext(sessionId, user, system);
-            const string generico = "No se pudo completar la operación de comprobantes. Revisá el resultado y recuperá la operación antes de intentar emitir nuevamente.";
+            // Validar/consultar no graba nada: no hay nada que recuperar. Grabar/emitir sí puede haber dejado una operación a medias.
+            var soloConsulta = action.StartsWith("Validar", StringComparison.Ordinal) || action.StartsWith("Consultar", StringComparison.Ordinal) || action is "ArticulosDirecta" or "Contexto";
+            var generico = soloConsulta
+                ? "No se pudo validar el comprobante y no se grabó nada. Revisá el cliente, la condición de venta, el talonario y los artículos, y volvé a intentar. Si el problema sigue, pasale el código a soporte."
+                : "No se pudo completar la grabación. Antes de reintentar, revisá en Consultas de ventas si el comprobante quedó grabado; si no, volvé a intentar. Si el problema sigue, pasale el código a soporte.";
             // Rechazo de la base (trigger, campo largo, dato faltante, código inexistente): decir qué campo corregir.
             var sql = ex as Microsoft.Data.SqlClient.SqlException ?? ex.InnerException as Microsoft.Data.SqlClient.SqlException;
             var message = sql is null ? generico : $"{CargaComprobantesErroresSql.Explicar(sql)} Si ya estabas grabando, revisá el resultado antes de reintentar.";

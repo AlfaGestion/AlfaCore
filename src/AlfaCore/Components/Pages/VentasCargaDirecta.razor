@@ -35,7 +35,8 @@
         @* Encabezado como en Alfa: primero el cliente; unidad de negocio arrastra depósito y talonario (2026-10-22).
            El orden de ingreso sale de TA_CONFIGURACION (Sec_*, como ObtieneTabIndex del legacy) y la lista de precios solo
            se muestra si la base usa listas. Queda fijo arriba mientras se scrollea la grilla. *@
-        <header class="directa-head">
+        <header class="directa-head directa-bloque">
+            <span class="directa-bloque__rotulo">Encabezado</span>
             @* Siempre a la vista: tipo y cliente. El resto se agrupa en solapas (clic en la solapa activa para plegar) y libera lugar para el detalle. *@
             <section class="directa-head__main" aria-label="Datos de la factura">
                 @CampoTipo
@@ -98,6 +99,18 @@
                     <AlfaInput Type="date" Label="Fecha de entrega" Value="@((_fechaEntrega ?? _draft.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
                         ValueChanged="v => LugarCambiado(null, null, v)" Disabled="@Bloqueado" />
                     <p class="directa-muted directa-entrega-nota">@TextoCondicion</p>
+                    @if (CargaComprobantesTipos.EsElectronico(_draft.Tc))
+                    {
+                        @* Talonario que no es el de factura electrónica: factura manual o ya emitida en la web de ARCA. *@
+                        <AlfaInput Label="Número emitido en ARCA" Value="@(_draft.NumeroManual?.ToString())" Disabled="@Bloqueado" MaxLength="8"
+                            ValueChanged="v => Cambiar(() => _draft.NumeroManual = long.TryParse(v, out var n) && n > 0 ? n : null)"
+                            HelpText="Solo si el talonario no es de factura electrónica y ya la emitiste en la web de ARCA." />
+                        <AlfaInput Label="CAE" Value="@_draft.CaeManual" Disabled="@Bloqueado" MaxLength="14"
+                            ValueChanged="v => Cambiar(() => _draft.CaeManual = string.IsNullOrWhiteSpace(v) ? null : v.Trim())" />
+                        <AlfaInput Type="date" Label="Vencimiento del CAE" Disabled="@Bloqueado"
+                            Value="@(_draft.VtoCaeManual?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+                            ValueChanged="v => Cambiar(() => _draft.VtoCaeManual = DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f.Date : null)" />
+                    }
                 </section>
             }
             <section class="directa-panel directa-panel--obs" role="tabpanel" hidden="@(!(_cabAbierta && _cabTab == "obs"))">
@@ -118,6 +131,18 @@
         @* Grilla como la carga de comprobantes de Alfa: Código → Tab → Cantidad → Tab → Precio → Tab → línea siguiente
            (Enter también sirve). F4 abre la ventana de consulta configurable (en Alfa era F5, que en el navegador recarga) y F2
            graba como en Alfa. *@
+        <section class="directa-bloque directa-bloque--detalle" aria-label="Detalle de artículos">
+            <header class="directa-bloque__cab">
+                <h3>Detalle de artículos</h3>
+                <span class="directa-muted">@_draft.Lineas.Count(x => !x.EsConcepto) ítem(s)@(_draft.Lineas.Any(x => x.EsConcepto) ? $" · {_draft.Lineas.Count(x => x.EsConcepto)} concepto(s)" : "")</span>
+                @if (!PortalMode && _contexto?.Pantalla.MuestraImagen == true)
+                {
+                    <span class="directa-bloque__acc"><AlfaIconButton Icon="@(_imagenOculta ? "bi-image" : "bi-image-fill")" Label="@(_imagenOculta ? "Mostrar la imagen del artículo" : "Ocultar la imagen del artículo")"
+                        OnClick="() => _imagenOculta = !_imagenOculta" /></span>
+                }
+            </header>
+            <div class="directa-bloque__cuerpo">
+            <div class="directa-detalle-col">
         <div class="directa-scroll">
             <table class="directa-table">
                 <thead>
@@ -165,7 +190,7 @@
                                 <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Descuento {item.Articulo}")" value="@Num(DescuentoLinea(item))" title="@(item.Descuento is null && DescuentoLinea(item) > 0 ? "Descuento automático por cantidad (lista de precios)" : null)"
                                     @onchange="e => DescuentoChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || !PuedeEditarDescuento)" /></td>
                             }
-                            <td class="num">@((art?.TasaIva ?? 0).ToString("0.##", Ar))</td>
+                            <td class="num col-iva">@((art?.TasaIva ?? 0).ToString("0.##", Ar))</td>
                             <td class="num">@Dinero(TotalLinea(item))</td>
                             <td class="col-acc">
                                 @if (item.PrecioUnitarioNeto is not null || item.Descuento is not null)
@@ -251,7 +276,7 @@
                                 @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
                                 disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
                         }
-                        <td class="num">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
+                        <td class="num col-iva">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
                         <td></td>
                         <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
                     </tr>
@@ -305,16 +330,29 @@
                 </table>
             }
         </section>
-
-        <section class="directa-pie" aria-label="@(_plan is null ? "Totales" : "Liquidación validada")">
-            @if (MostrarImagen && _imagenCodigo is not null)
+            </div>
+            @if (MostrarImagen)
             {
-                <figure class="directa-pie__img">
-                    @if (!string.IsNullOrEmpty(_imagenUrl)) { <img src="@_imagenUrl" alt="" onerror="this.style.visibility='hidden'" /> }
-                    else { <span class="directa-muted">Sin imagen</span> }
-                    <figcaption>@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)</figcaption>
-                </figure>
+                <aside class="directa-imagen" aria-label="Imagen del artículo">
+                    @if (_imagenCodigo is null)
+                    {
+                        <p class="directa-muted">Al cargar o editar un artículo se muestra su imagen acá.</p>
+                    }
+                    else
+                    {
+                        <figure>
+                            @if (!string.IsNullOrEmpty(_imagenUrl)) { <img src="@_imagenUrl" alt="@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /> }
+                            <span class="directa-muted directa-imagen__vacia" hidden="@(!string.IsNullOrEmpty(_imagenUrl))">@(string.IsNullOrEmpty(_imagenUrl) ? "Este artículo no tiene imagen." : "No se pudo cargar la imagen del artículo.")</span>
+                            <figcaption>@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)</figcaption>
+                        </figure>
+                    }
+                </aside>
             }
+            </div>
+        </section>
+
+        <section class="directa-pie directa-bloque" aria-label="@(_plan is null ? "Totales" : "Liquidación validada")">
+            <span class="directa-pie__rotulo">Totales</span>
             <span>Ítems: <strong>@_draft.Lineas.Count(x => !x.EsConcepto)</strong></span>
             <span>Cantidad: <strong>@Num(_draft.Lineas.Where(x => !x.EsConcepto).Sum(x => x.Cantidad))</strong></span>
             @if (_draft.Lineas.Any(x => x.EsConcepto)) { <span>Conceptos: <strong>@_draft.Lineas.Count(x => x.EsConcepto)</strong></span> }
@@ -339,18 +377,13 @@
             {
                 <span class="directa-pie__dto-cliente">Descuento del cliente @Num(DescuentoClientePct)% incluido en el total</span>
             }
-            @if (!PortalMode && _contexto?.Pantalla.MuestraImagen == true)
-            {
-                <AlfaIconButton Icon="@(_imagenOculta ? "bi-image" : "bi-image-fill")" Label="@(_imagenOculta ? "Mostrar la imagen del artículo" : "Ocultar la imagen del artículo")"
-                    OnClick="() => _imagenOculta = !_imagenOculta" />
-            }
         </section>
 
         @if (_plan is { } p)
         {
             <p class="directa-help">@p.Tc @p.Letra · Punto @p.PuntoVenta · Lista: @(string.IsNullOrEmpty(p.Origen.Lista) ? "Maestro de artículos" : p.Origen.Lista) · Clase: @p.ClasePrecio ·
                 Vencimiento @p.Vencimiento.ToString("dd/MM/yyyy") · Stock: @(!p.DescargaStock ? "no mueve stock" : p.SignoStock == 1 ? "entrada de artículos" : "salida de artículos") ·
-                @(p.EsElectronico ? "CAE, libro de IVA y asiento" : p.GeneraAsiento ? "asiento, sin libro de IVA ni CAE" : "sin asiento, libro de IVA ni cuenta corriente")</p>
+                @(p.Manual ? "manual: asiento y libro de IVA, sin pedir CAE" : p.EsElectronico ? "CAE, libro de IVA y asiento" : p.GeneraAsiento ? "asiento, sin libro de IVA ni CAE" : "sin asiento, libro de IVA ni cuenta corriente")</p>
         }
     }
 </div>
@@ -382,10 +415,10 @@
 {
     <AlfaConfirmDialog Open="true" Title="@(_contexto?.EmisionReal == true ? "Confirmar comprobante REAL" : "Confirmar comprobante de prueba")"
         Message="@($"{confirmacion.Tc} {confirmacion.Letra} · Punto {confirmacion.PuntoVenta} · Total {Dinero(confirmacion.Liquidacion.Total)}")"
-        SecondaryMessage="@(confirmacion.EsElectronico ? (_contexto?.EmisionReal == true
+        SecondaryMessage="@(confirmacion.UsaArca ? (_contexto?.EmisionReal == true
             ? "COMPROBANTE REAL con validez fiscal: se pedirá CAE en ARCA producción y se grabarán comprobante, artículos, stock y asiento."
             : "Se solicitará CAE y se grabarán comprobante, artículos, stock y asiento en la base de homologación.") : DescripcionNoElectronico(confirmacion))"
-        ConfirmLabel="@(confirmacion.EsElectronico ? "Emitir y grabar" : "Grabar")" OnConfirm="GrabarAsync" OnCancel="() => _confirmar = false" />
+        ConfirmLabel="@(confirmacion.UsaArca ? "Emitir y grabar" : "Grabar")" OnConfirm="GrabarAsync" OnCancel="() => _confirmar = false" />
 }
 @if (_cobroAbierto && _plan is { } cobro)
 {
@@ -509,6 +542,9 @@
     }
     private static string DescripcionNoElectronico(CargaComprobantesPlanGrabacion plan)
     {
+        if (plan.Manual)
+            return $"Comprobante manual (el talonario no es el de factura electrónica): se grabarán comprobante, artículos, stock, asiento y libro de IVA con el código ARCA {plan.TipoAfipGrabar?.ToString() ?? "-"}. No se pide CAE a ARCA"
+                + (string.IsNullOrWhiteSpace(plan.Directa?.CaeManual) ? "." : $"; se registra el CAE informado ({plan.Directa!.CaeManual}).");
         var stock = plan.DescargaStock ? ", stock" : "";
         return plan.GeneraAsiento
             ? $"Se grabarán {CargaComprobantesTipos.Descripcion(plan.Tc).ToLowerInvariant()}, artículos{stock} y asiento. No se solicita CAE ni se afecta el libro de IVA."
@@ -546,7 +582,9 @@
     private string ClaseDelCliente => _contexto?.Retail == true ? $"Fija (Retail): {_contexto.ClaseRetail}"
         : _clienteResumen is not { } c ? "Del cliente"
         : $"Del cliente: {c.Clase}{(c.ClaseNombre.Length == 0 ? "" : $" · {c.ClaseNombre}")}";
-    private string VendedorDelCliente => _clienteResumen is not { } c || c.VendedorCodigo.Length == 0 ? "Del cliente"
+    private string VendedorDelCliente => _clienteResumen is null ? "Del cliente"
+        : _clienteResumen.VendedorCodigo.Length == 0 ? "El cliente no tiene vendedor"
+        : _clienteResumen is not { } c ? "Del cliente"
         : $"Del cliente: {c.VendedorCodigo}{(c.VendedorNombre.Length == 0 ? "" : $" · {c.VendedorNombre}")}";
 
     private async Task CargarClienteResumenAsync()
@@ -911,6 +949,7 @@
     private void TipoChanged(string? value) => Cambiar(() =>
     {
         _draft.Tc = value ?? "FC"; _talonario = null; LimpiarAsociado(); LimpiarEdiciones(); AjustarPagos();
+        if (!CargaComprobantesTipos.EsElectronico(_draft.Tc)) { _draft.NumeroManual = null; _draft.CaeManual = null; _draft.VtoCaeManual = null; }
         if (!Editable) { _draft.ListaPrecio = null; _draft.ClasePrecio = null; }
         AplicarDefaultsUnidad();
     });
@@ -1000,14 +1039,27 @@
         .Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}{(int.TryParse(x.Grupo, out var d) && d <= 0 ? " (contado)" : "")}")).ToList();
     private IReadOnlyList<AlfaSelectOption> MotivosVenta => (_contexto?.MotivosVenta ?? [])
         .Select(x => new AlfaSelectOption(x.Codigo, $"{x.Codigo} · {x.Descripcion}")).ToList();
-    private string CondicionDelCliente => _clienteResumen is not { } c || c.CondicionVenta.Length == 0 ? "Del cliente" : $"Del cliente: {c.CondicionVenta}";
+    private string CondicionDelCliente => _clienteResumen is not { } c ? "Del cliente"
+        : c.CondicionVenta.Length == 0 ? "El cliente no tiene condición: elegí una"
+        : $"Del cliente: {c.CondicionVenta}";
+    /// <summary>La condición que se usaría al grabar (la elegida o la del cliente) existe en la tabla de condiciones de venta.</summary>
+    private bool CondicionEfectivaValida
+    {
+        get
+        {
+            var codigo = (_draft.CondicionVenta ?? _clienteResumen?.CondicionVentaCodigo ?? "").Trim();
+            return codigo.Length > 0 && (_contexto?.CondicionesVenta ?? []).Any(x => Igual(x.Codigo, codigo));
+        }
+    }
     private string MotivoDelCliente
     {
         get
         {
             var codigo = _clienteResumen?.MotivoVentaCodigo ?? "";
             var motivo = (_contexto?.MotivosVenta ?? []).FirstOrDefault(x => Igual(x.Codigo, codigo));
-            return codigo.Length == 0 ? "Del cliente" : $"Del cliente: {codigo}{(motivo is null ? "" : $" · {motivo.Descripcion}")}";
+            return _clienteResumen is null ? "Del cliente"
+                : codigo.Length == 0 ? "El cliente no tiene motivo: elegí uno"
+                : $"Del cliente: {codigo}{(motivo is null ? "" : $" · {motivo.Descripcion}")}";
         }
     }
     /// <summary>Días de plazo de la condición vigente: la elegida o, si no, la del cliente. Desde 1 día es cuenta corriente; 0 es contado.</summary>
@@ -1450,6 +1502,12 @@
         _plan = null;
         var version = _contextVersion;
         if (!int.TryParse(_talonario, out var tal)) throw new CargaComprobantesReglaException("Elegí el talonario.");
+        // Sin condición de venta no se puede calcular el vencimiento ni si es contado: se avisa antes de ir al servidor y se abre la solapa.
+        if (!CondicionEfectivaValida)
+        {
+            _cabTab = "ent"; _cabAbierta = true;
+            throw new CargaComprobantesReglaException("Falta la condición de venta: el cliente no tiene una válida. Elegila en la solapa «Condición y entrega» (por ejemplo Contado o Cuenta corriente) o cargala en la ficha del cliente.");
+        }
         // El reparto/acopio por defecto es el del cliente: se fija en el borrador antes de validar.
         _draft.IncluirEnReparto = MuestraReparto ? RepartoMarcado : null;
         FijarEntregaEnBorrador();

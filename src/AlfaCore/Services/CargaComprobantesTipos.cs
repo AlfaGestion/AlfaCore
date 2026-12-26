@@ -14,6 +14,22 @@ public static class CargaComprobantesTipos
         ("PR", "Presupuesto"), ("NP", "Nota de pedido"), ("RM", "Remito")
     ];
 
+    /// <summary>
+    /// Código de comprobante ARCA fijo por tipo y letra, como FEobtenerCodigoComprobanteElectronicoAfip del legacy
+    /// (sin Mi PyME): FC 1/6/11/51/19, ND 2/7/12/52/20, NC 3/8/13/53/21 para A/B/C/M/E. Sin código para X ni R.
+    /// </summary>
+    public static int? CodigoArcaFijo(string? tc, string? letra)
+    {
+        var l = (letra ?? "").Trim().ToUpperInvariant();
+        var columna = l switch { "A" => 0, "B" => 1, "C" => 2, "M" => 3, "E" => 4, _ => -1 };
+        if (columna < 0) return null;
+        int[]? codigos = (tc ?? "").Trim().ToUpperInvariant() switch
+        {
+            "FC" => [1, 6, 11, 51, 19], "ND" => [2, 7, 12, 52, 20], "NC" => [3, 8, 13, 53, 21], _ => null
+        };
+        return codigos?[columna];
+    }
+
     public static bool EsValido(string? tc) => Todos.Any(x => x.Tc == tc);
     public static string Descripcion(string? tc) => Todos.FirstOrDefault(x => x.Tc == tc).Descripcion ?? tc ?? "";
     public static bool EsElectronico(string? tc) => tc is "FC" or "NC" or "ND";

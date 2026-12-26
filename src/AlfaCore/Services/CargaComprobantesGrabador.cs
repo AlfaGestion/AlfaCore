@@ -44,6 +44,18 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             "SELECT Solicitud FROM dbo.ALFACORE_VENTAS_HOMO_PRUEBA WHERE Operacion=@Operacion;",
             new { Operacion = operacion }, tx, cancellationToken: ct));
         var solicitud = solicitudJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<ArcaCaeSolicitudDto>(solicitudJson);
+        // Manual con CAE de la web de ARCA: tipo y número de documento del cliente para el registro electrónico.
+        (int DocTipo, string DocNro)? docManual = null;
+        if (plan.Manual && !string.IsNullOrWhiteSpace(cae))
+        {
+            var cliente = await cn.QuerySingleOrDefaultAsync<(string? Descripcion, string? Numero)>(new CommandDefinition($"""
+                SELECT ISNULL(doc.DESCRIPCION,'') Descripcion,LTRIM(RTRIM(c.NUMERO_DOCUMENTO)) Numero
+                FROM {CargaComprobantesReceptor.Fuente(plan.Origen.SucursalCuenta)} c
+                LEFT JOIN dbo.TA_TIPODOCUMENTO doc ON LTRIM(RTRIM(doc.CODIGO))=LTRIM(RTRIM(c.DOCUMENTO_TIPO))
+                WHERE LTRIM(RTRIM(c.CODIGO))=@Cuenta;
+                """, new { Cuenta = plan.Origen.Cuenta.Trim() }, tx, cancellationToken: ct));
+            docManual = ArcaCodigosAfip.ResolverDocumento(cliente.Descripcion, cliente.Numero);
+        }
         var p = new DynamicParameters(new
         {
             Id = plan.OrigenId, Comprobante = comprobante, Sucursal = sucursal, Numero = nro, plan.Letra,
@@ -60,16 +72,18 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             // V_mv_vta: los impuestos internos van al libro en LIVA_EXENTO.
             ExentoLibro = (plan.ArtExentoANoGrav ? fiscal.Exento : 0) + fiscal.Internos, Internos = fiscal.Internos,
             Alicuota = slots[0].Alicuota, Iva1 = slots[0].Iva,
-            Alicuota2 = slots[1].Alicuota, Iva2 = slots[1].Iva, Alicuota3 = slots[2].Alicuota, Iva3 = slots[2].Iva, Cae = plan.EsElectronico ? cae : null,
-            VtoCae = plan.EsElectronico ? (DateTime?)vencimientoCae : null,
+            Alicuota2 = slots[1].Alicuota, Iva2 = slots[1].Iva, Alicuota3 = slots[2].Alicuota, Iva3 = slots[2].Iva, Cae = plan.EsElectronico && (!plan.Manual || !string.IsNullOrWhiteSpace(cae)) ? cae : null,
+            VtoCae = plan.EsElectronico && (!plan.Manual || !string.IsNullOrWhiteSpace(cae)) ? (DateTime?)vencimientoCae : null,
             TcOrigen = plan.Asociado is not null ? CargaComprobantesTipos.TcAsociado(plan.Tc) : plan.Directa is null && plan.Origenes is null ? plan.Origen.Tc.Trim() : null,
             CpteOrigen = plan.AsociadoComprobante ?? (plan.Directa is null && plan.Origenes is null ? plan.Origen.Comprobante : null),
             MotivoStock = CodigoPk.Format(plan.MotivoStock, 4), Operacion = operacion.ToString(),
-            TipoAfip = plan.EsElectronico ? (int?)plan.TipoArca : null, Punto = plan.PuntoVenta, NumeroFiscal = numero,
+            TipoAfip = plan.TipoAfipGrabar, Punto = plan.PuntoVenta, NumeroFiscal = numero,
             SignoStock = plan.SignoStock == 0 ? -1 : plan.SignoStock, AfectaIva = plan.EsElectronico,
+            // V_MV_CPTE_ELECTRONICOS (CAE, QR): con ARCA siempre; en manuales solo si se informó el CAE emitido en la web de ARCA.
+            RegistraElectronico = plan.UsaArca || (plan.Manual && !string.IsNullOrWhiteSpace(cae)),
             SignoLibro = plan.SentidoContable == "H" ? -1 : 1,
             ExentoCabecera = plan.Origen.ExentoIvaArticulos || (CargaComprobantesTipos.EsProforma(plan.Tc) && liquidacion.Iva == 0),
-            DocTipo = solicitud?.DocTipo, DocNro = solicitud?.DocNro
+            DocTipo = solicitud?.DocTipo ?? docManual?.DocTipo, DocNro = solicitud?.DocNro ?? docManual?.DocNro
         });
         p.Add("NetoInsumos", netoInsumos);
         p.Add("NetoOtros", netoOtros);
@@ -320,7 +334,7 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
              IMPORTE,IDCOMPROBANTE,IDCOMPROBANTE_ORIGEN,IDCOMPLEMENTO_ORIGEN,UNEGOCIO)
             VALUES(@Cuenta,@Tc,@Sucursal,@Numero,@Letra,@TcOrigen,LEFT(@CpteOrigen,4),SUBSTRING(@CpteOrigen,5,8),RIGHT(@CpteOrigen,1),
                 CASE WHEN @TipoDestino IN ('NC','ND','NCFP') THEN @Total ELSE @Neto END,@Comprobante,@CpteOrigen,0,@Unidad);
-            IF @AfectaIva=1
+            IF @RegistraElectronico=1
             INSERT INTO dbo.V_MV_CPTE_ELECTRONICOS
             (IdRequerimiento,CantReg,Presta_Serv,TC,IdComprobante,Tipo_Doc,Nro_Doc,Tipo_Cpte,Punto_Vta,Cpte_Desde,Cpte_Hasta,
              Imp_Total,Imp_NoGrav,Imp_NetoGrav,Imp_ImpuestoLiquidado,Imp_Impuestos_Rni,Imp_OPExentas,Fecha_Cpte,Resultado,CAE,VtoCAE,Archivado)
@@ -348,7 +362,8 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
         return new() { Operacion = operacion, OrigenId = plan.OrigenId, Borrador = plan.Directa?.Borrador, UnidadNegocio = plan.UnidadNegocio,
             Tc = plan.Tc, FacturaAsociadaId = plan.Directa?.FacturaAsociadaId,
             Estado = "GRABADA", FacturaId = id, Comprobante = comprobante, NumeroAsiento = numeroAsiento, Cobranza = cobranza,
-            Cae = plan.EsElectronico ? cae : null, Vencimiento = plan.EsElectronico ? vencimientoCae : null };
+            Cae = plan.EsElectronico && (!plan.Manual || !string.IsNullOrWhiteSpace(cae)) ? cae : null,
+            Vencimiento = plan.EsElectronico && (!plan.Manual || !string.IsNullOrWhiteSpace(cae)) ? vencimientoCae : null };
     }
 
     private static DynamicParameters Agregar(DynamicParameters p, string key, object value) { p.Add(key, value); return p; }

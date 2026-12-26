@@ -26,7 +26,19 @@ public sealed class CargaComprobantesPlanGrabacion
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? AsociadoHuella { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string Tc => Directa?.Tc ?? "FC";
+    /// <summary>Comprobante fiscal (FC/NC/ND): libro de IVA y asiento. Puede ser electrónico (CAE por ARCA) o manual.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool EsElectronico => AlfaCore.Services.CargaComprobantesTipos.EsElectronico(Tc);
+    /// <summary>Fiscal en un talonario que no es el de factura electrónica (manual o cargada desde la web de ARCA): no pide CAE.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Manual { get; set; }
+    /// <summary>Código de comprobante ARCA informado en el talonario (Cpte AFIP) para los manuales; null = el que corresponde al tipo y la letra.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? CodigoAfip { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsaArca => EsElectronico && !Manual;
+    /// <summary>CodCpteAfip que se graba: solo en fiscales; el del talonario si está informado, si no el del tipo y la letra (sin código para X).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int? TipoAfipGrabar => !EsElectronico ? null
+        : Manual ? CodigoAfip ?? AlfaCore.Services.CargaComprobantesTipos.CodigoArcaFijo(Tc, Letra)
+        : TipoArca > 0 ? TipoArca : null;
     /// <summary>Sin cuenta contable de comprobante no hay asiento (PR/NP/RM, o proforma con UsaFacturaProformaSinRegistracion).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool GeneraAsiento => TcContable.Length > 0;
     [System.Text.Json.Serialization.JsonIgnore] public int TipoArca => TiposDocumentoCore.Fiscal(TiposDocumentoCore.TipoParaComprobante(Tc, Letra))?.CodigoArca ?? 0;

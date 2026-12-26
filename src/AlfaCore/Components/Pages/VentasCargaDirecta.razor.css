@@ -1,8 +1,23 @@
 .directa-page { display: flex; flex-direction: column; gap: var(--alfa-space-16, 16px); padding: var(--alfa-space-24, 24px); min-width: 0; font-size: var(--alfa-font-body, 13px); }
-/* Encabezado compacto: tipo y cliente siempre a la vista, el resto en solapas plegables. Fijo arriba al scrollear la grilla. */
-.directa-head { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 8px;
+/* Tres bloques con su lugar: Encabezado (arriba), Detalle de artículos (con su propio scroll, incluye otros conceptos e imagen) y Totales (abajo). */
+.directa-bloque { border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); background: var(--alfa-bg-surface); }
+.directa-bloque__rotulo, .directa-pie__rotulo { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--alfa-text-secondary, #a6abb5); }
+.directa-bloque--detalle { display: flex; flex-direction: column; min-width: 0; }
+.directa-bloque__cab { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--alfa-border-default); }
+.directa-bloque__cab h3 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--alfa-text-secondary, #a6abb5); }
+.directa-bloque__acc { margin-left: auto; }
+.directa-bloque__cuerpo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; padding: 12px 14px; min-width: 0; }
+.directa-detalle-col { flex: 1 1 560px; min-width: 0; }
+.directa-imagen { flex: 0 0 220px; max-width: 100%; padding: 10px; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); }
+.directa-imagen figure { display: flex; flex-direction: column; gap: 8px; margin: 0; align-items: center; text-align: center; }
+.directa-imagen img { width: 100%; max-height: 200px; object-fit: contain; border-radius: var(--alfa-radius-4, 4px); background: var(--alfa-bg-input, #1d2027); }
+.directa-imagen figcaption { font-size: 12px; color: var(--alfa-text-secondary, #a6abb5); }
+.directa-imagen__vacia[hidden] { display: none; }
+.directa-imagen p { margin: 0; font-size: 12px; }
+/* Encabezado compacto: tipo y cliente siempre a la vista, el resto en solapas plegables. */
+.directa-head { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 8px;
     border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); background: var(--alfa-bg-surface);
-    box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .6); }
+    }
 .directa-head__main { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(280px, 3fr) auto; gap: var(--alfa-space-12, 12px); align-items: end; }
 .directa-reparto { display: inline-flex; align-items: center; gap: 8px; padding-bottom: 8px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .directa-reparto input { width: 16px; height: 16px; accent-color: var(--alfa-accent, #4f9efa); }
@@ -18,7 +33,10 @@
 .directa-help { margin: 0; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; }
 .directa-muted { color: var(--alfa-text-secondary, #a6abb5); }
 
-.directa-scroll { overflow-x: auto; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); }
+.directa-scroll { overflow: auto; max-height: clamp(280px, calc(100dvh - 480px), 900px); border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); }
+.directa-scroll .directa-table > thead th { position: sticky; top: 0; z-index: 2; }
+/* La fila de ingreso queda siempre a la vista al pie del scroll, sobre fondo opaco. */
+.directa-scroll .directa-nueva td { position: sticky; bottom: 0; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent), color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent)), var(--alfa-bg-surface); }
 .directa-table { width: 100%; min-width: 980px; border-collapse: collapse; }
 .directa-table th, .directa-table td { padding: 6px 8px; border-bottom: 1px solid var(--alfa-border-default); text-align: left; vertical-align: middle; }
 .directa-table th { background: var(--alfa-bg-surface); color: var(--alfa-text-secondary, #a6abb5); font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
@@ -62,8 +80,17 @@
 .directa-table--busqueda tbody tr { cursor: pointer; }
 .directa-table--busqueda tbody tr.is-active td { background: color-mix(in srgb, var(--alfa-accent, #4f9efa) 22%, transparent); }
 
-@media(max-width: 900px) { .directa-head__main { grid-template-columns: 1fr; } }
-@media(max-width: 650px) { .directa-pie__total { margin-left: 0; } }
+@media(max-width: 900px) {
+    .directa-head__main { grid-template-columns: 1fr; }
+    .directa-page { padding: var(--alfa-space-8, 8px); gap: 10px; }
+    .directa-scroll { max-height: 55dvh; }
+    .directa-table { min-width: 720px; }
+    .directa-table .col-iva { display: none; }
+    .directa-bloque__cuerpo { padding: 8px; }
+    .directa-imagen { flex: 1 1 100%; }
+    .directa-pie { gap: 8px 14px; }
+}
+@media(max-width: 650px) { .directa-pie__total { margin-left: 0; padding-left: 0; border-left: 0; width: 100%; } .directa-tab { padding: 6px 9px; } }
 
 /* Tarjeta del cliente elegido. */
 .directa-cliente-card {
@@ -86,7 +113,7 @@
 .directa-cliente-card ::deep .alfa-button { margin-left: auto; }
 
 /* Otros conceptos: texto libre e importe sin IVA. */
-.directa-conceptos { margin-top: 12px; }
+.directa-conceptos { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--alfa-border-default); }
 .directa-conceptos__titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .directa-conceptos__titulo h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .directa-table--conceptos { min-width: 0; }
@@ -105,16 +132,12 @@
 .directa-chip small { color: var(--alfa-text-secondary, #a6abb5); }
 .directa-chip--activa { border-color: var(--alfa-accent, #4f9efa); }
 
-/* Fila de ingreso al pie: al tomar el foco el navegador la deja visible por encima del pie y debajo del encabezado fijo. */
-.directa-nueva td, .directa-nueva .directa-cell { scroll-margin-bottom: 150px; scroll-margin-top: 110px; }
+/* Fila de ingreso al pie del scroll del detalle. */
+.directa-nueva td, .directa-nueva .directa-cell { scroll-margin: 0; }
 .directa-editando td { background: color-mix(in srgb, var(--alfa-warning, #f5a524) 14%, transparent); }
 .directa-nueva .directa-cell[readonly] { opacity: .75; }
 
 /* Imagen del artículo que se carga o edita (opcional: VentasMuestraImagenArticulo). */
-.directa-pie__img { display: flex; align-items: center; gap: 10px; margin: 0; max-width: 280px; align-self: center; }
-.directa-pie__img img { width: 64px; height: 64px; object-fit: contain; border-radius: var(--alfa-radius-4, 4px);
-    background: var(--alfa-bg-input, #1d2027); border: 1px solid var(--alfa-border-default); }
-.directa-pie__img figcaption { font-size: 12px; color: var(--alfa-text-secondary, #a6abb5); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .directa-pie__dto { display: inline-flex; gap: 12px; align-items: flex-end; }
 .directa-pie__dto label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--alfa-text-secondary, #a6abb5); }
 .directa-cell--dto { width: 88px; text-align: right; }

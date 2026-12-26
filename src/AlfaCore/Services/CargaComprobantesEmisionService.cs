@@ -16,17 +16,17 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
     {
         var hoy = await cn.ExecuteScalarAsync<DateTime>(new CommandDefinition("SELECT CONVERT(date,GETDATE());", cancellationToken: ct));
         var fecha = directa?.Fecha?.Date ?? hoy.Date;
-        // WSFE (concepto productos) acepta CbteFch entre N-5 y N+5 días; proformas, presupuestos, pedidos y remitos no van a ARCA.
-        if (directa?.Fecha is not null && CargaComprobantesTipos.EsElectronico(directa.Tc) && Math.Abs((fecha - hoy.Date).TotalDays) > 5)
-            throw new CargaComprobantesReglaException($"La fecha de un comprobante electrónico puede ser hasta 5 días antes o después de hoy ({hoy:dd/MM/yyyy}).");
         var plan = await planner.CrearAsync(cn, ctx, origenId, talonario, cantidades, fecha, ct, directa: directa);
+        // WSFE (concepto productos) acepta CbteFch entre N-5 y N+5 días; proformas, presupuestos, pedidos, remitos y facturas manuales no van a ARCA.
+        if (directa?.Fecha is not null && plan.UsaArca && Math.Abs((fecha - hoy.Date).TotalDays) > 5)
+            throw new CargaComprobantesReglaException($"La fecha de un comprobante electrónico puede ser hasta 5 días antes o después de hoy ({hoy:dd/MM/yyyy}).");
         // Período de ventas cerrado (CIERREVENTAS, Libro de IVA): el trigger de MV_ASIENTOS rechazaría el asiento.
         // Solo los electrónicos van al libro de IVA (proformas, presupuestos, pedidos y remitos no).
         if (plan.EsElectronico && await LibroIvaService.LeerCierreAsync(cn, ct) is { } cierre && fecha.Date <= cierre)
             throw new CargaComprobantesReglaException($"Las ventas están cerradas hasta el {cierre:dd/MM/yyyy} (Libro de IVA presentado): usá una fecha posterior. No se pidió CAE.");
         // ARCA no autoriza un comprobante con fecha anterior al último del mismo tipo y punto de venta
         // (también los emitidos desde Alfa Gestión de escritorio): se avisa antes de pedir CAE.
-        if (plan.EsElectronico && fecha.Date < hoy.Date)
+        if (plan.UsaArca && fecha.Date < hoy.Date)
         {
             var ultima = await cn.ExecuteScalarAsync<DateTime?>(new CommandDefinition("""
                 SELECT MAX(FECHA) FROM dbo.V_MV_CPTE
@@ -35,8 +35,8 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
             if (ultima?.Date > fecha.Date)
                 throw new CargaComprobantesReglaException($"La fecha {fecha:dd/MM/yyyy} es anterior al último {plan.Tc} {plan.Letra} del punto de venta {plan.PuntoVenta:0000} ({ultima:dd/MM/yyyy}); ARCA no la acepta. Usá una fecha igual o posterior.");
         }
-        // Proformas, presupuestos, pedidos y remitos no van a ARCA: no necesitan certificado ni emisor.
-        if (!plan.EsElectronico)
+        // Proformas, presupuestos, pedidos, remitos y facturas manuales no van a ARCA: no necesitan certificado ni emisor.
+        if (!plan.UsaArca)
         {
             await EnsayarAsync(cn, ctx, plan, fecha, ct);
             plan.HuellaDatos = plan.Huella;
@@ -149,7 +149,7 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
                 Plan = JsonSerializer.Serialize(plan), Borrador = directa?.Borrador, plan.Tc, FacturaAsociadaId = directa?.FacturaAsociadaId }, cancellationToken: ct));
         try
         {
-            if (!plan.EsElectronico) return await CompletarProformaAsync(cn, ctx, plan, operacion, validarSesion, ct);
+            if (!plan.UsaArca) return await CompletarProformaAsync(cn, ctx, plan, operacion, validarSesion, ct);
             var cae = await electronica.EmitirAsync(cn, ctx, plan.Origen, plan.Cantidades, operacion, ct, plan.Fecha, plan.CuitEmisor, plan);
             return await CompletarAsync(cn, ctx, plan, cae, validarSesion, ct);
         }
@@ -177,7 +177,7 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
         {
             actual = (await GetAsync(cn, ctx, operacion, ct))!;
             if (actual.Estado is "GRABADA" or "RECHAZADA") return actual;
-            if (!plan.EsElectronico) return await CompletarProformaAsync(cn, ctx, plan, operacion, validarSesion, ct);
+            if (!plan.UsaArca) return await CompletarProformaAsync(cn, ctx, plan, operacion, validarSesion, ct);
             var prueba = await cn.QuerySingleOrDefaultAsync<CargaComprobantesElectronicaPrueba>(new CommandDefinition("""
                 SELECT Operacion,OrigenId,Estado,PuntoVenta,TipoComprobante,Numero,Importe,Cae,Vencimiento
                 FROM dbo.ALFACORE_VENTAS_HOMO_PRUEBA WHERE Operacion=@Operacion;
@@ -219,7 +219,10 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
                     FROM dbo.V_MV_CPTE WITH(UPDLOCK,HOLDLOCK) WHERE LTRIM(RTRIM(TC))=@Tc
                         AND SUCURSAL=@Sucursal AND LETRA=@Letra;
                     """, new { plan.Tc, plan.Letra, Sucursal = plan.PuntoVenta.ToString("0000") }, tx, cancellationToken: ct));
-                resultado = await writer.GrabarAsync(cn, tx, ctx, plan, operacion, Math.Max(Math.Max(siguiente, 1), maximo + 1), "", plan.Fecha, ct);
+                // Manual emitida en la web de ARCA: número, CAE y vencimiento informados; si no, la numeración de la tabla.
+                var manual = plan.Manual ? plan.Directa : null;
+                resultado = await writer.GrabarAsync(cn, tx, ctx, plan, operacion, manual?.NumeroManual ?? Math.Max(Math.Max(siguiente, 1), maximo + 1),
+                    manual?.CaeManual?.Trim() ?? "", manual?.VtoCaeManual?.Date ?? plan.Fecha, ct);
                 if (plan.Directa is { EsPedidoPortal: true, PedidoPortalAReemplazarId: > 0 } pedido)
                     await PedidoPortalSql.AnularEditableAsync(cn, tx, pedido.Cliente, pedido.PedidoPortalAReemplazarId.Value, ct);
                 await GuardarResultadoAsync(cn, tx, resultado, ct);
@@ -229,7 +232,8 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
         }
         await events.LogAuditAsync("CargaComprobantes", CargaComprobantesTipos.EsProforma(plan.Tc) ? "ProformaGrabada" : "ComprobanteGrabado",
             "V_MV_CPTE", resultado.FacturaId!.Value.ToString(),
-            $"{CargaComprobantesTipos.Descripcion(plan.Tc)} grabado {(plan.GeneraAsiento ? "con" : "sin")} asiento, sin libro de IVA ni CAE.",
+            plan.Manual ? $"{CargaComprobantesTipos.Descripcion(plan.Tc)} manual grabado con asiento y libro de IVA, sin pedir CAE a ARCA."
+                : $"{CargaComprobantesTipos.Descripcion(plan.Tc)} grabado {(plan.GeneraAsiento ? "con" : "sin")} asiento, sin libro de IVA ni CAE.",
             new { resultado.Operacion, resultado.Comprobante, resultado.NumeroAsiento, PedidoReemplazado = plan.Directa?.PedidoPortalAReemplazarId }, CancellationToken.None);
         return resultado;
     }
