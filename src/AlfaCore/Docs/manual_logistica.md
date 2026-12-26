@@ -71,6 +71,25 @@ Quedan guardados para ese domicilio al grabar el recorrido. Si una entrega cae f
 
 Hace falta calle, altura y localidad. Si igual no la encuentra, tocá [[bi:pin-map]] en la parada y marcala en el mapa o pegá las coordenadas copiadas de Google Maps.
 
+### Seguir el reparto
+
+Con el recorrido grabado, pulsá [[bi:phone]] **Enviar al chofer**. El chofer escanea el código QR o recibe el enlace por WhatsApp; no necesita usuario ni instalar nada. Si el chofer tiene el **celular** cargado en su ficha, WhatsApp se abre directo con él.
+
+En el teléfono, el chofer:
+
+1. Toca **Iniciar el reparto** y acepta compartir la ubicación.
+2. En cada parada tiene **Cómo llegar**, **Llamar** y las indicaciones. Al terminar toca **Entregado** (todo o una parte, y quién recibió) o **No entregado** (con el motivo). Con **Corregir** deshace lo que marcó.
+3. Al final toca **Terminar el reparto**.
+
+Si se queda sin señal puede seguir marcando: queda guardado en el teléfono y se envía solo, con la hora en que lo marcó.
+
+En la pantalla del recorrido ves cuántas entregas lleva, cuáles no se hicieron y por qué, el atraso y su última posición; se actualiza cada medio minuto. La lista de guías también muestra cuántas lleva.
+
+- La ubicación llega solo mientras el chofer tiene esa página a la vista. Con Google Maps abierto o el teléfono bloqueado queda la última, y dice hace cuánto fue.
+- **Marcada a … km del domicilio** avisa que el teléfono estaba lejos al registrar la entrega.
+- Una entrega **no entregada** sigue en la guía: para volver a repartirla, sacala con **Pasar a pendiente**.
+- Quien tenga el enlace ve los clientes de esa guía, sin importes, y puede marcar. Si se mandó a otra persona, usá **Anular este enlace y crear otro**. Deja de funcionar a los 7 días.
+
 ### Llevar el recorrido en el teléfono
 
 **Navegar**, en cada parada, abre Google Maps con el camino desde donde está el teléfono. La hoja impresa trae códigos QR que abren el recorrido de a cuatro paradas.

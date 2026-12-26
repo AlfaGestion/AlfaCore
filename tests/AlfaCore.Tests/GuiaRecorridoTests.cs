@@ -193,11 +193,11 @@ public sealed class GuiaRecorridoOptimizadorTests
 [Collection("StockSql")]
 public sealed class GuiaRecorridoSqlTests
 {
-    private static readonly string[] Tablas = ["ALFACORE_LOGISTICA_UBICACION", "ALFACORE_LOGISTICA_SALIDA", "ALFACORE_LOGISTICA_RECORRIDO", "ALFACORE_LOGISTICA_RECORRIDO_PARADA", "ALFACORE_LOGISTICA_ENTREGA", "ALFACORE_LOGISTICA_ENTREGA_HORARIO"];
+    private static readonly string[] Tablas = ["ALFACORE_LOGISTICA_UBICACION", "ALFACORE_LOGISTICA_SALIDA", "ALFACORE_LOGISTICA_RECORRIDO", "ALFACORE_LOGISTICA_RECORRIDO_PARADA", "ALFACORE_LOGISTICA_ENTREGA", "ALFACORE_LOGISTICA_ENTREGA_HORARIO", "ALFACORE_LOGISTICA_SEGUIMIENTO", "ALFACORE_LOGISTICA_SEGUIMIENTO_ENTREGA"];
 
     internal static async Task ScriptsAsync(SqlConnection cn)
     {
-        foreach (var f in new[] { "2026-12-26-003__logistica_recorrido.sql", "2026-12-26-004__logistica_recorrido_horarios.sql" })
+        foreach (var f in new[] { "2026-12-26-003__logistica_recorrido.sql", "2026-12-26-004__logistica_recorrido_horarios.sql", "2026-12-26-005__logistica_seguimiento.sql" })
             await cn.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/App_Data/updates", f)));
     }
 
@@ -211,6 +211,7 @@ public sealed class GuiaRecorridoSqlTests
     {
         GuiaCargaSqlTests.Registrar(s, conexion);
         s.AddSingleton<IUbicadorDirecciones, UbicadorFijo>(); s.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build()); s.AddSingleton<IGuiaRecorridoService, GuiaRecorridoService>();
+        GuiaSeguimientoSqlTests.Registrar(s, conexion);
     }
 
     /// <summary>Lo que la prueba escribe fuera de la guía: fichas de clientes, clave del mapa y tablas del recorrido.</summary>
@@ -232,7 +233,7 @@ public sealed class GuiaRecorridoSqlTests
             {
                 await cn.ExecuteAsync($"DELETE dbo.{t}");
                 foreach (IDictionary<string, object> f in _filas[t])
-                    await cn.ExecuteAsync($"INSERT INTO dbo.{t} ({string.Join(",", f.Keys)}) VALUES ({string.Join(",", f.Keys.Select(k => "@" + k))})", f);
+                    await cn.ExecuteAsync((t == "ALFACORE_LOGISTICA_SEGUIMIENTO" ? $"SET IDENTITY_INSERT dbo.{t} ON; " : "") + $"INSERT INTO dbo.{t} ({string.Join(",", f.Keys)}) VALUES ({string.Join(",", f.Keys.Select(k => "@" + k))})", f);
             }
             await cn.ExecuteAsync("IF EXISTS (SELECT 1 FROM dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY' AND VALOR = 'CLAVE-PRUEBA') DELETE dbo.TA_CONFIGURACION WHERE CLAVE IN ('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH')");
         }

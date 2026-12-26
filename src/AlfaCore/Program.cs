@@ -314,6 +314,7 @@ public class Program
             options.AddPolicy(WebChatReadRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 BuildWebChatRateLimitKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            RepartoChoferEndpoints.AgregarLimite(options);
             options.AddPolicy(WebChatWriteRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 BuildWebChatRateLimitKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -479,6 +480,8 @@ public class Program
         builder.Services.AddScoped<ICajaMovimientosService, CajaMovimientosService>();
         builder.Services.AddScoped<IGuiaCargaService, GuiaCargaService>();
         builder.Services.AddScoped<IGuiaRecorridoService, GuiaRecorridoService>();
+        builder.Services.AddScoped<IGuiaSeguimientoService, GuiaSeguimientoService>();
+        builder.Services.AddScoped<IRepartoChoferService, RepartoChoferService>();
         builder.Services.AddHttpClient(GeorefUbicador.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
         builder.Services.AddScoped<IUbicadorDirecciones, GeorefUbicador>();
         builder.Services.AddScoped<ILogisticaMaestrosService, LogisticaMaestrosService>();
@@ -3288,6 +3291,7 @@ builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja>();
 
         app.MapBriefEndpoints();
         app.MapSoporteTicketsEndpoints();
+        app.MapRepartoChoferEndpoints();
 
         app.MapGet("/api/conversaciones", async (
             string? modo,

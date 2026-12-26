@@ -15,7 +15,10 @@ public static class PublicLinkTipos
     // Informe al cliente de un ticket de asistencia (IdReferencia = TICK_INFORMES.IdInforme de la base del ticket).
     public const string Informe = "INFORME";
 
-    public static readonly string[] All = [Catalogo, Carrito, Comprobante, Mesa, Informe];
+    // Página del chofer de una guía de carga (IdReferencia = ALFACORE_LOGISTICA_SEGUIMIENTO.Id de la base del cliente).
+    public const string Reparto = "REPARTO";
+
+    public static readonly string[] All = [Catalogo, Carrito, Comprobante, Mesa, Informe, Reparto];
 
     /// <summary>CHECK de ALFA_PUBLIC_LINK.Tipo con todos los tipos vigentes (idempotente).</summary>
     public const string CheckConstraintScript = """
@@ -23,7 +26,7 @@ public static class PublicLinkTipos
                    WHERE name = N'CK_ALFA_PUBLIC_LINK_Tipo' AND parent_object_id = OBJECT_ID(N'dbo.ALFA_PUBLIC_LINK'))
             ALTER TABLE dbo.ALFA_PUBLIC_LINK DROP CONSTRAINT CK_ALFA_PUBLIC_LINK_Tipo;
         ALTER TABLE dbo.ALFA_PUBLIC_LINK
-            ADD CONSTRAINT CK_ALFA_PUBLIC_LINK_Tipo CHECK ([Tipo] IN ('CARRITO', 'CATALOGO', 'CPTE', 'MESA', 'INFORME'));
+            ADD CONSTRAINT CK_ALFA_PUBLIC_LINK_Tipo CHECK ([Tipo] IN ('CARRITO', 'CATALOGO', 'CPTE', 'MESA', 'INFORME', 'REPARTO'));
         """;
 }
 

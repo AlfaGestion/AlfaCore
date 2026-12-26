@@ -47,7 +47,22 @@ graba en un sistema se ve en el otro.
   búsqueda local con reinicios y tope de 3 segundos: con muchas paradas el resultado es bueno, no necesariamente el óptimo.
 - Los tiempos salen de la distancia en línea recta × 1,3 a velocidad promedio, sin calles ni tránsito. Si llega antes de que abra, espera.
   `TA_CONFIGURACION`: `LOGISTICA_RECORRIDO_MINUTOS` (10 por parada) y `LOGISTICA_RECORRIDO_KMH` (30).
-- Pendiente: capacidad del vehículo en el armado, tiempos con tránsito real y seguimiento de entregas.
+- Pendiente: capacidad del vehículo en el armado y tiempos con tránsito real.
+
+## Seguimiento del reparto
+
+El chofer marca las entregas en `/{idweb}/reparto/{clave}`, sin usuario. La oficina lo ve en la pantalla del recorrido (relee cada 30 s) y en la lista de guías.
+
+- Autoriza solo la clave (`ALFA_PUBLIC_LINK`, tipo `REPARTO`, `IdReferencia` = `ALFACORE_LOGISTICA_SEGUIMIENTO.Id`). La primera vez que se usa el tipo,
+  `CentralPublicLinkService` amplía el CHECK de esa tabla en la central. Deja de abrir si la guía se anula o a los 7 días; finalizada, solo se consulta.
+- No expone importes ni saldos (`RepartoDatos`). Límite: 240 pedidos por minuto por conexión y 200 avisos por envío.
+- La página es HTML propio (`wwwroot/reparto`, `RepartoChoferEndpoints`), no Blazor, para que ande sin señal: los avisos van a una cola en `localStorage`
+  y se mandan en orden; un service worker con alcance `/{idweb}/reparto/` guarda la página.
+- El teléfono manda hace cuánto pasó cada cosa, no la hora: la fecha la pone la base. Repetir un envío no cambia nada y un aviso viejo no pisa a uno nuevo.
+- Tablas: `ALFACORE_LOGISTICA_SEGUIMIENTO` (inicio, fin y última posición; no se guarda el trayecto) y `_SEGUIMIENTO_ENTREGA` (E entregada, P en parte, N no entregada).
+- No modifica `V_MV_CPTE`, el stock ni la guía: una entrega no hecha se resuelve desde la guía.
+- El navegador corta la ubicación con la página en segundo plano o la pantalla bloqueada, y la exige con HTTPS. Seguimiento continuo requiere una app nativa.
+- No hay foto ni firma de quien recibe.
 
 ## Diferencias con el legacy
 
@@ -62,5 +77,5 @@ graba en un sistema se ve en el otro.
 
 ## Pruebas
 
-`GuiaCargaTests`, `GuiaRecorridoTests` y `GuiaCargaUiTests`. Las de base requieren `LOGISTICA_TEST_SQL` apuntando a la base de pruebas ALFANET;
+`GuiaCargaTests`, `GuiaRecorridoTests`, `GuiaSeguimientoTests` (abre la página del chofer en Chrome, con y sin conexión) y `GuiaCargaUiTests`. Las de base requieren `LOGISTICA_TEST_SQL` apuntando a la base de pruebas ALFANET;
 graban, anulan y restauran lo que tocan. `LOGISTICA_UI_SHOTS` deja capturas y los reportes.

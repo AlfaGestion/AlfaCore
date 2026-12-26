@@ -104,6 +104,7 @@ public static class GuiaRecorridoCalculo
     /// <summary>Navegar hasta una parada desde donde está el teléfono. Vacío si no hay ni coordenadas ni dirección.</summary>
     public static string EnlaceNavegar(GuiaParada p)
         => Lugar(p.Punto, p.Domicilio, p.Localidad) is { Length: > 0 } l ? $"https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination={Uri.EscapeDataString(l)}" : "";
+    public static string EnlacePunto(GuiaPunto p) => $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(Lugar(p, "", ""))}";
     public static string EnlaceBuscar(string domicilio, string localidad)
         => $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(Lugar(null, domicilio, localidad))}";
 

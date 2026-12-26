@@ -213,7 +213,7 @@ else if (_dialogo == Dialogo.Descartar)
                                 <td>@g.NombreChofer</td><td class="guia-nro">@g.Vehiculo</td>
                                 <td class="guia-obs" title="@g.Observaciones">@g.Observaciones</td>
                                 <td class="num">@g.Cantidad</td><td class="num">@Cant(g.Bultos)</td><td class="num">@Cant(g.Kilos)</td><td class="num">@Cant(g.M3)</td><td class="num">@Money(g.Importe)</td>
-                                <td><span class="badge-state @ClaseEstado(g)">@g.Estado</span></td>
+                                <td><span class="badge-state @ClaseEstado(g)">@g.Estado</span>@if (g.Reparto.Length > 0) { <small class="guia-reparto">@g.Reparto</small> }</td>
                             </tr>
                         }
                     </tbody>

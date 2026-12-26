@@ -999,8 +999,8 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Pages/LogisticaRecorrido.razor`
-- Propósito: recorrido de una guía de carga: punto y hora de salida, orden de las paradas (manual o con «Armar recorrido»), horarios de recepción, ubicación en el mapa y enlaces a Google Maps.
-- Datos que usa: `IGuiaRecorridoService`, `GuiaRecorridoOptimizador`, `AlfaSortable`, `wwwroot/js/logistica-mapa.js`.
+- Propósito: recorrido de una guía de carga: punto y hora de salida, orden de las paradas (manual o con «Armar recorrido»), horarios de recepción, ubicación en el mapa, enlace para el chofer y seguimiento de las entregas.
+- Datos que usa: `IGuiaRecorridoService`, `IGuiaSeguimientoService`, `GuiaRecorridoOptimizador`, `AlfaSortable`, `wwwroot/js/logistica-mapa.js`.
 - Observaciones: se abre desde la guía, con su mismo permiso. Sin clave de Google Maps funciona todo menos el mapa.
 
 ### LogisticaChoferes / LogisticaVehiculos
@@ -1034,6 +1034,22 @@ Criterio aplicado:
 - Propósito: propone el orden de las paradas de un recorrido y calcula la hora de llegada a cada una según distancias, horarios de recepción y minutos de descarga.
 - Datos que usa: `GuiaRecorrido` en memoria; no consulta la base ni servicios externos.
 - Observaciones: estático y puro. Prioriza menos entregas fuera de horario, después terminar antes y menos kilómetros; tope de 3 segundos.
+
+### GuiaSeguimientoService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/GuiaSeguimientoService.cs`
+- Propósito: crea o renueva el enlace del chofer de una guía y relee cómo va el reparto.
+- Datos que usa: `ALFACORE_LOGISTICA_SEGUIMIENTO`, `ALFACORE_LOGISTICA_SEGUIMIENTO_ENTREGA`, `ICentralPublicLinkService` (tipo `REPARTO`).
+- Observaciones: reglas puras en `GuiaSeguimientoCalculo` (atraso, distancia, teléfonos, datos que ve el chofer).
+
+### RepartoChoferService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/RepartoChoferService.cs`
+- Propósito: lado público del seguimiento: muestra el reparto de un enlace y graba las entregas y la posición que manda el teléfono.
+- Datos que usa: `ICentralPublicLinkService`, `ICentralBasesService`, tablas de seguimiento, `MV_VIAJES`.
+- Observaciones: sin usuario; autoriza la clave del enlace. Rutas en `RepartoChoferEndpoints`, página en `wwwroot/reparto`.
 
 ### GeorefUbicador
 

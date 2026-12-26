@@ -5,6 +5,12 @@
 .rec-salida__tildes { display: flex; flex-direction: column; gap: .25rem; }
 .rec-resumen { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: baseline; color: var(--alfa-text-secondary); font-size: .9rem; }
 .rec-resumen strong { color: var(--alfa-text-primary); font-variant-numeric: tabular-nums; }
+.rec-reparto { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: center; padding: .6rem .8rem; border: 1px solid var(--alfa-border-default); border-radius: .5rem; background: var(--alfa-bg-surface); font-size: .9rem; }
+.rec-chofer { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
+.rec-chofer img { flex: none; border-radius: .5rem; background: #fff; }
+.rec-chofer > div { display: flex; flex-direction: column; gap: .8rem; align-items: flex-start; flex: 1 1 14rem; }
+.rec-chofer p { margin: 0; }
+.rec-chofer small { color: var(--alfa-text-secondary); }
 .rec-alerta { color: var(--alfa-warning); }
 .rec-enlaces { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-left: auto; }
 
@@ -20,6 +26,9 @@
 .rec-numero:disabled { cursor: default; }
 .rec-numero.is-aprox { background: #b45309; }
 .rec-numero.is-sin { background: #6b7280; }
+.rec-numero.es-E { background: #15803d; }
+.rec-numero.es-P { background: #7c3aed; }
+.rec-numero.es-N { background: #b91c1c; }
 .rec-datos { display: flex; flex-direction: column; gap: .1rem; flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
 .rec-datos small { color: var(--alfa-text-secondary); }
 .rec-estado { display: flex; flex-wrap: wrap; gap: .3rem .75rem; align-items: center; margin-top: .2rem; }

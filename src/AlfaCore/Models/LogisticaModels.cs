@@ -113,6 +113,8 @@ public class GuiaResumen
     public DateTime? Finalizacion { get; set; } public bool Anulada { get; set; }
     public decimal Kilos { get; set; } public decimal Bultos { get; set; } public decimal M3 { get; set; }
     public int Cantidad { get; set; } public decimal Importe { get; set; }
+    /// <summary>Cómo va el reparto ("En reparto · 3 de 8"), en la lista; vacío si el chofer no salió.</summary>
+    public string Reparto { get; set; } = "";
     public string Estado => Anulada ? "Anulada" : Finalizacion is not null ? "Finalizada" : "Abierta";
     public bool Editable => !Anulada && Finalizacion is null;
 }
@@ -164,6 +166,10 @@ public sealed class GuiaParada
     public IReadOnlyList<GuiaHorario> Horarios { get; set; } = [];
     /// <summary>Cambiaron los horarios, los minutos o las indicaciones y falta grabarlos.</summary>
     public bool EntregaModificada { get; set; }
+    /// <summary>Teléfono de la ficha del cliente, como está escrito.</summary>
+    public string Telefono { get; set; } = "";
+    /// <summary>Lo que marcó el chofer; null si todavía no pasó.</summary>
+    public GuiaEntrega? Entrega { get; set; }
     public IReadOnlyList<GuiaComprobante> Comprobantes { get; set; } = [];
     public string Clave => $"{Cuenta}|{ClaveDomicilio}";
 }
@@ -191,6 +197,65 @@ public sealed class GuiaRecorrido
     public bool BultosPorCantidad { get; set; }
     /// <summary>Clave de Google Maps para mostrar el mapa en la pantalla; vacía si no está configurada.</summary>
     public string ClaveMapa { get; set; } = "";
+    /// <summary>Cómo va el reparto; null si no se compartió con el chofer.</summary>
+    public GuiaSeguimiento? Seguimiento { get; set; }
+    /// <summary>Celular del chofer, como está escrito en su ficha.</summary>
+    public string CelularChofer { get; set; } = "";
+}
+
+/// <summary>Cómo le fue al chofer en una parada.</summary>
+public sealed class GuiaEntrega
+{
+    public const string Si = "E", Parcial = "P", No = "N";
+    public string Estado { get; set; } = "";
+    /// <summary>Por qué no se entregó.</summary>
+    public string Motivo { get; set; } = "";
+    public string Recibio { get; set; } = ""; public string Observacion { get; set; } = "";
+    public DateTime FechaHora { get; set; }
+    /// <summary>Dónde estaba el teléfono al marcarla y con qué precisión, en metros.</summary>
+    public GuiaPunto? Punto { get; set; } public int? Precision { get; set; }
+    public string Texto => Estado switch { Si => "Entregada", Parcial => "Entregada en parte", No => "No entregada", _ => "" };
+}
+
+/// <summary>El reparto de una guía compartida con el chofer: cuándo salió, cuándo terminó y su última posición.</summary>
+public sealed class GuiaSeguimiento
+{
+    public DateTime? Inicio { get; set; } public DateTime? Fin { get; set; }
+    public GuiaPunto? Punto { get; set; } public DateTime? PosicionFecha { get; set; }
+    /// <summary>Hora del servidor de datos al leerlo, para decir hace cuánto.</summary>
+    public DateTime Ahora { get; set; }
+    public bool EnCurso => Inicio is not null && Fin is null;
+}
+
+// ── Página del chofer (/{empresa}/reparto/{clave}) ──────────────────────────────────────────────
+
+/// <summary>Un aviso del teléfono del chofer. Hace son los milisegundos que pasaron desde que ocurrió: pudo quedar esperando señal.</summary>
+public sealed class RepartoEvento
+{
+    public const string Inicio = "inicio", Fin = "fin", Entrega = "entrega", Posicion = "posicion";
+    public string Tipo { get; set; } = ""; public string Clave { get; set; } = ""; public string Estado { get; set; } = "";
+    public string? Motivo { get; set; } public string? Recibio { get; set; } public string? Observacion { get; set; }
+    public long Hace { get; set; }
+    public double? Lat { get; set; } public double? Lng { get; set; } public double? Precision { get; set; }
+}
+public sealed class RepartoEnvio { public List<RepartoEvento>? Eventos { get; set; } }
+
+public sealed class RepartoDatos
+{
+    public string Empresa { get; set; } = ""; public string Guia { get; set; } = ""; public string Fecha { get; set; } = ""; public string Chofer { get; set; } = ""; public string Vehiculo { get; set; } = "";
+    public string Salida { get; set; } = "";
+    /// <summary>Se puede marcar: la guía no está finalizada en la oficina.</summary>
+    public bool Abierta { get; set; }
+    public bool Iniciado { get; set; } public bool Terminado { get; set; }
+    public IReadOnlyList<RepartoParada> Paradas { get; set; } = [];
+}
+public sealed class RepartoParada
+{
+    public string Clave { get; set; } = ""; public string Nombre { get; set; } = ""; public string Domicilio { get; set; } = ""; public string Lugar { get; set; } = "";
+    public string Llega { get; set; } = ""; public string Recibe { get; set; } = ""; public string Indicaciones { get; set; } = "";
+    public string Telefono { get; set; } = ""; public string Navegar { get; set; } = "";
+    public string Comprobantes { get; set; } = ""; public decimal Bultos { get; set; } public decimal Kilos { get; set; }
+    public string Estado { get; set; } = ""; public string Motivo { get; set; } = ""; public string Recibio { get; set; } = ""; public string Observacion { get; set; } = ""; public string Hora { get; set; } = "";
 }
 
 /// <summary>Reportes de la guía: los tres de FrmImpresion y la hoja de recorrido.</summary>

@@ -3,6 +3,7 @@
 @using System.Globalization
 @using AlfaCore.Services
 @inject IGuiaRecorridoService Service
+@inject IGuiaSeguimientoService Seguimiento
 @inject IPageHeaderService PageHeader
 @inject IAppUiOperationService UiOps
 @inject ISessionService Sessions
@@ -52,23 +53,50 @@
             </span>
         </div>
 
+        @if (_r.Seguimiento is { Inicio: { } salio } s)
+        {
+            var (hechas, sinEntregar) = (_r.Paradas.Count(p => p.Entrega is not null), _r.Paradas.Count(p => p.Entrega?.Estado == GuiaEntrega.No));
+            <div class="rec-reparto" role="status">
+                <span class="badge-state @(s.EnCurso ? "badge-state--warn" : "badge-state--ok")">@(s.EnCurso ? "En reparto" : "Reparto terminado")</span>
+                <span><strong>@hechas de @_r.Paradas.Count</strong> marcadas@(sinEntregar > 0 ? $", {sinEntregar} sin entregar" : "")</span>
+                <span>Salió @salio.ToString("dd/MM HH:mm")@(s.Fin is { } fin ? $" · terminó {fin:dd/MM HH:mm}" : "")</span>
+                @if (GuiaSeguimientoCalculo.Atraso(_r, plan) is { } atraso && Math.Abs(atraso) >= 10) { <span class="@(atraso > 0 ? "rec-alerta" : null)">@(atraso > 0 ? $"{atraso} min de atraso" : $"{-atraso} min adelantado")</span> }
+                @if (s.EnCurso)
+                {
+                    @if (s.PosicionFecha is { } vista && s.Punto is { } donde)
+                    {
+                        <span>Última posición @GuiaSeguimientoCalculo.Hace(vista, s.Ahora)</span>
+                        @if (ConMapa) { <button type="button" class="rec-link" @onclick="() => CentrarAsync(donde)">Ver en el mapa</button> }
+                        else { <a class="rec-link" href="@GuiaRecorridoCalculo.EnlacePunto(donde)" target="_blank" rel="noopener noreferrer">Ver en Google Maps</a> }
+                    }
+                    else { <span>Sin ubicación del chofer</span> }
+                }
+            </div>
+        }
+
         <div class="rec-cuerpo">
             <AlfaSortable Tag="ol" Class="rec-paradas" OnReorder="ReordenarAsync">
                 @for (var i = 0; i < _r.Paradas.Count; i++)
                 {
                     var (n, p, ll) = (i, _r.Paradas[i], plan.Llegadas[i]);
                     <li @key="p.Clave" class="rec-parada @(p.Clave == _ubicando ? "is-ubicando" : null)" draggable="@(Editable ? "true" : "false")" data-sort-key="@p.Clave">
-                        <button type="button" class="rec-numero @(p.Punto is null ? "is-sin" : p.Confirmada ? null : "is-aprox")" title="Ver en el mapa" aria-label="@($"Ver la parada {n + 1} en el mapa")" disabled="@(p.Punto is null || !ConMapa)" @onclick="() => CentrarAsync(p.Punto)">@(n + 1)</button>
+                        <button type="button" class="rec-numero @(p.Entrega is { } marca ? $"es-{marca.Estado}" : p.Punto is null ? "is-sin" : p.Confirmada ? null : "is-aprox")" title="Ver en el mapa" aria-label="@($"Ver la parada {n + 1} en el mapa")" disabled="@(p.Punto is null || !ConMapa)" @onclick="() => CentrarAsync(p.Punto)">@(n + 1)</button>
                         <div class="rec-datos">
                             <strong>@p.Nombre</strong>
                             <span>@(p.Domicilio.Length + p.Localidad.Length == 0 ? "Sin domicilio" : string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(x => x.Length > 0)))</span>
                             @if (p.LugarEntrega.Length > 0) { <span>Entrega: @p.LugarEntrega</span> }
                             <small>@string.Join(", ", p.Comprobantes.Select(c => $"{c.Tc} {GuiaCargaCalculo.Numero(c.Comprobante)}")) · @Cant(p.Comprobantes.Sum(c => _r.BultosPorCantidad ? c.Cantidad : c.Bultos)) bultos · @Cant(p.Comprobantes.Sum(c => c.Kilos)) kg</small>
-                            @if (ll.Hora is { } hora) { <span>Llega @GuiaRecorridoOptimizador.Hora(hora)@(ll.Espera > 0 ? $" · espera {ll.Espera} min a que abra" : "")</span> }
+                            @if (p.Entrega is null && ll.Hora is { } hora) { <span>Llega @GuiaRecorridoOptimizador.Hora(hora)@(ll.Espera > 0 ? $" · espera {ll.Espera} min a que abra" : "")</span> }
                             @if (p.Horarios.Count > 0) { <span>Recibe @GuiaRecorridoOptimizador.Texto(p.Horarios)</span> }
                             @if (p.Indicaciones.Length > 0) { <span>@p.Indicaciones</span> }
+                            @if (p.Entrega is { } en)
+                            {
+                                @if (en.Motivo.Length + en.Recibio.Length + en.Observacion.Length > 0) { <span>@string.Join(" · ", new[] { en.Motivo, en.Recibio.Length > 0 ? $"Recibió {en.Recibio}" : "", en.Observacion }.Where(x => x.Length > 0))</span> }
+                                @if (GuiaSeguimientoCalculo.Lejos(p) is { } lejos) { <span class="rec-alerta">Marcada a @lejos.ToString("N1", Ar) km del domicilio</span> }
+                            }
                             <span class="rec-estado">
-                                @if (ll.Fuera) { <span class="badge-state badge-state--danger">@ll.Motivo</span> }
+                                @if (p.Entrega is { } e2) { <span class="badge-state @(e2.Estado switch { GuiaEntrega.Si => "badge-state--ok", GuiaEntrega.No => "badge-state--danger", _ => "badge-state--warn" })">@e2.Texto @e2.FechaHora.ToString("HH:mm")</span> }
+                                else if (ll.Fuera) { <span class="badge-state badge-state--danger">@ll.Motivo</span> }
                                 @if (p.Fija) { <span class="badge-state">Fija</span> }
                                 @if (p.Nueva) { <span class="badge-state badge-state--warn">Nueva en la guía</span> }
                                 @if (p.Punto is null) { <span class="badge-state badge-state--danger">Sin ubicar</span> }
@@ -184,6 +212,24 @@ else if (_dialogo == Dialogo.Configurar)
         </Footer>
     </AlfaDialog>
 }
+else if (_dialogo == Dialogo.Chofer)
+{
+    <AlfaDialog Open="true" Title="Enviar al chofer" Description="Con este enlace marca las entregas desde el celular. No necesita usuario ni instalar nada." ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
+        <ChildContent>
+            <div class="rec-chofer">
+                <img src="@_qr" alt="Código QR del enlace del reparto" width="200" height="200" />
+                <div>
+                    <p>Escaneá el código con el celular del chofer, o mandale el enlace.</p>
+                    <a class="rec-link" href="@EnlaceWhatsApp" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar por WhatsApp@(GuiaSeguimientoCalculo.WhatsApp(_r!.CelularChofer).Length > 0 ? $" a {_r.Guia.NombreChofer.Trim()}" : "")</a>
+                    <button type="button" class="rec-link" @onclick="CopiarEnlaceAsync"><i class="bi bi-clipboard" aria-hidden="true"></i> @(_copiado ? "Enlace copiado" : "Copiar el enlace")</button>
+                    <button type="button" class="rec-link" disabled="@_busy" @onclick="() => AbrirChoferAsync(true)"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Anular este enlace y crear otro</button>
+                    <small>Quien tenga el enlace ve los clientes de esta guía, sin importes, y puede marcar las entregas. Deja de funcionar a los 7 días del reparto.</small>
+                </div>
+            </div>
+        </ChildContent>
+        <Footer><AlfaButton OnClick="_ => CerrarDialogo()">Listo</AlfaButton></Footer>
+    </AlfaDialog>
+}
 else if (_dialogo == Dialogo.Descartar)
 {
     <AlfaConfirmDialog Open="true" Title="Descartar los cambios" Message="Se pierden el orden y las ubicaciones que no grabaste." ConfirmLabel="Descartar" OnConfirm="Volver" OnCancel="CerrarDialogo" />
@@ -193,7 +239,7 @@ else if (_dialogo == Dialogo.Descartar)
     [SupplyParameterFromQuery(Name = "guia")] public string? Guia { get; set; }
 
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
-    private enum Dialogo { Ninguno, Ubicar, Entrega, Configurar, Descartar }
+    private enum Dialogo { Ninguno, Ubicar, Entrega, Configurar, Chofer, Descartar }
     private Dialogo _dialogo;
     private GuiaRecorrido? _r;
     private GuiaParada? _parada;
@@ -201,6 +247,8 @@ else if (_dialogo == Dialogo.Descartar)
     private bool _busy, _disposed, _cambios, _salidaHabitual, _dibujar;
     private string _coordenadas = "", _claveEditada = "", _mapaError = "";
     private string? _errorDialogo;
+    private string _enlace = "", _qr = "";
+    private bool _copiado;
     // Edición de los horarios de una parada: dos horarios por día, como texto HH:mm.
     private sealed class DiaEdicion { public int Dia { get; init; } public string Nombre { get; init; } = ""; public bool Recibe { get; set; } public string[] Horas { get; } = ["", "", "", ""]; }
     private List<DiaEdicion> _dias = [];
@@ -229,7 +277,7 @@ else if (_dialogo == Dialogo.Descartar)
         Sessions.SessionChanged += ContextChanged; Users.StateChanged += ContextChanged;
         UpdateHeader();
     }
-    protected override Task OnInitializedAsync() => CargarAsync();
+    protected override async Task OnInitializedAsync() { await CargarAsync(); if (!_disposed) _ = SeguirAsync(); }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) UpdateHeader();
@@ -237,10 +285,11 @@ else if (_dialogo == Dialogo.Descartar)
         _dibujar = false;
         _ref ??= DotNetObjectReference.Create(this);
         var puntos = _r.Paradas.Select((p, i) => (p.Clave, p.Punto, Etiqueta: (i + 1).ToString(Ar), Titulo: $"{i + 1}. {p.Nombre}", p.Confirmada)).Prepend(("", _r.Salida.Punto, "S", "Salida", true))
-            .Where(x => x.Item2 is not null).Select(x => new { clave = x.Item1, lat = x.Item2!.Lat, lng = x.Item2.Lng, etiqueta = x.Item3, titulo = x.Item4, confirmada = x.Item5 }).ToList();
+            .Where(x => x.Item2 is not null).Select(x => new { clave = x.Item1, lat = x.Item2!.Lat, lng = x.Item2.Lng, etiqueta = x.Item3, titulo = x.Item4, confirmada = x.Item5, estado = _r.Paradas.FirstOrDefault(p => p.Clave == x.Item1)?.Entrega?.Estado ?? "" }).ToList();
+        var chofer = _r.Seguimiento is { EnCurso: true, Punto: { } c, PosicionFecha: { } cuando } sg ? new { lat = c.Lat, lng = c.Lng, titulo = $"Chofer, {GuiaSeguimientoCalculo.Hace(cuando, sg.Ahora)}" } : null;
         var linea = puntos.Select(p => new { p.lat, p.lng }).ToList();
         if (_r.Salida.Vuelve && _r.Salida.Punto is { } s) linea.Add(new { lat = s.Lat, lng = s.Lng });
-        try { await Js.InvokeVoidAsync("alfaLogisticaMapa.dibujar", _lifetime.Token, _lienzo, _ref, _r.ClaveMapa, new { puntos, linea, editable = Editable, ubicando = _ubicando is not null }); }
+        try { await Js.InvokeVoidAsync("alfaLogisticaMapa.dibujar", _lifetime.Token, _lienzo, _ref, _r.ClaveMapa, new { puntos, linea, chofer, editable = Editable, ubicando = _ubicando is not null }); }
         catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { }
         catch (JSException) { _mapaError = "No se pudo cargar Google Maps. Revisá la conexión a internet."; UpdateHeader(); StateHasChanged(); }
     }
@@ -378,6 +427,42 @@ else if (_dialogo == Dialogo.Descartar)
         CerrarDialogo(); Cambio();
     }
 
+    // ---------------------------------------------------------------- Seguimiento
+
+    private Task AbrirChoferAsync(bool renovar) => RunAsync(async () =>
+    {
+        _enlace = $"{Nav.BaseUri.TrimEnd('/')}/{await Seguimiento.EnlaceAsync(_r!.Guia.Comprobante, renovar, _lifetime.Token)}";
+        using var generador = new QRCoder.QRCodeGenerator(); using var datos = generador.CreateQrCode(_enlace, QRCoder.QRCodeGenerator.ECCLevel.M); using var png = new QRCoder.PngByteQRCode(datos);
+        _qr = $"data:image/png;base64,{Convert.ToBase64String(png.GetGraphic(8))}";
+        _errorDialogo = null; _copiado = false; _dialogo = Dialogo.Chofer;
+        await Seguimiento.ActualizarAsync(_r, _lifetime.Token);
+    });
+    private string EnlaceWhatsApp => $"https://wa.me/{GuiaSeguimientoCalculo.WhatsApp(_r?.CelularChofer)}?text={Uri.EscapeDataString($"Reparto del {_r?.Guia.Fecha:dd/MM/yyyy}, guía {GuiaCargaCalculo.Numero(_r?.Guia.Comprobante ?? "")}: {_enlace}")}";
+    private async Task CopiarEnlaceAsync()
+    {
+        try { await Js.InvokeVoidAsync("navigator.clipboard.writeText", _lifetime.Token, _enlace); _copiado = true; }
+        catch (JSException) { _errorDialogo = $"El navegador no dejó copiar. El enlace es: {_enlace}"; }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { }
+    }
+    /// <summary>Con la guía ya compartida, relee cada medio minuto lo que marcó el chofer. No toca el orden ni lo que se esté editando.</summary>
+    private async Task SeguirAsync()
+    {
+        try
+        {
+            using var reloj = new PeriodicTimer(TimeSpan.FromSeconds(30)); var fallas = 0;
+            while (fallas < 3 && await reloj.WaitForNextTickAsync(_lifetime.Token))
+                await InvokeAsync(async () =>
+                {
+                    if (_busy || _disposed || _r is not { Seguimiento: { Fin: null } } r) return;
+                    try { await Seguimiento.ActualizarAsync(r, _lifetime.Token); fallas = 0; }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { fallas++; return; }
+                    if (_disposed || !ReferenceEquals(r, _r)) return;
+                    _dibujar = true; UpdateHeader(); StateHasChanged();
+                });
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+    }
+
     // ---------------------------------------------------------------- Grabar
 
     private Task GrabarAsync() => RunAsync(async () =>
@@ -441,7 +526,8 @@ else if (_dialogo == Dialogo.Descartar)
         else Accion("volver", "Volver a la guía", "bi-arrow-left", CancelarAsync, prioridad: PageHeaderActionPriority.Essential);
         if (editable)
         {
-            Accion("armar", "Armar recorrido", "bi-magic", ArmarAsync, _r!.Paradas.Count < 2, prioridad: PageHeaderActionPriority.Essential, titulo: "Propone el orden según las distancias y los horarios");
+            Accion("armar", "Armar recorrido", "bi-magic", ArmarAsync, _r!.Paradas.Count < 2 || _r.Paradas.Any(p => p.Entrega is not null), prioridad: PageHeaderActionPriority.Essential, titulo: _r.Paradas.Any(p => p.Entrega is not null) ? "El chofer ya empezó a entregar: cambiá el orden a mano" : "Propone el orden según las distancias y los horarios");
+            Accion("chofer", "Enviar al chofer", "bi-phone", () => AbrirChoferAsync(false), _cambios || !_r.Grabado, titulo: _cambios || !_r.Grabado ? "Primero grabá el recorrido" : "Enlace para marcar las entregas desde el celular");
             Accion("ubicar", "Ubicar direcciones", "bi-geo-alt", UbicarTodasAsync, _r!.Paradas.All(p => p.Punto is not null) && _r.Salida.Punto is not null, titulo: "Busca las direcciones que no tienen ubicación");
             Accion("invertir", "Invertir el orden", "bi-arrow-down-up", InvertirAsync);
         }

@@ -65,13 +65,14 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         foreach (var p in r.Paradas) p.Fija = fijas.Contains(p.Clave);
         if (await cn.QueryFirstOrDefaultAsync<FilaSalida>(Cmd("SELECT Domicilio, Localidad, Latitud, Longitud, Vuelve, HoraSalida FROM dbo.ALFACORE_LOGISTICA_RECORRIDO WHERE IdComprobante = @g;", new { g = d.Comprobante }, null, ct)) is { } f)
             (r.Grabado, r.Salida) = (true, Salida(f));
+        await GuiaSeguimientoDatos.CargarAsync(cn, r, ct);
         return r;
     }
 
     private sealed class Ficha
     {
         public string Cuenta { get; set; } = ""; public string Calle { get; set; } = ""; public string Numero { get; set; } = ""; public string Localidad { get; set; } = "";
-        public string LugarEntrega { get; set; } = ""; public double? X { get; set; } public double? Y { get; set; }
+        public string LugarEntrega { get; set; } = ""; public string Telefono { get; set; } = ""; public double? X { get; set; } public double? Y { get; set; }
     }
 
     private static async Task CargarUbicacionesAsync(SqlConnection cn, IReadOnlyList<GuiaParada> paradas, CancellationToken ct)
@@ -79,7 +80,7 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         foreach (var lote in paradas.Select(p => p.Cuenta).Distinct().Chunk(500))
         {
             var fichas = (await cn.QueryAsync<Ficha>(Cmd("""
-                SELECT LTRIM(RTRIM(CODIGO)) Cuenta, ISNULL(CALLE,'') Calle, ISNULL(NUMERO,'') Numero, ISNULL(LOCALIDAD,'') Localidad, LTRIM(RTRIM(ISNULL(LugarEntrega,''))) LugarEntrega, X, Y
+                SELECT LTRIM(RTRIM(CODIGO)) Cuenta, ISNULL(CALLE,'') Calle, ISNULL(NUMERO,'') Numero, ISNULL(LOCALIDAD,'') Localidad, LTRIM(RTRIM(ISNULL(LugarEntrega,''))) LugarEntrega, LTRIM(RTRIM(ISNULL(TELEFONO,''))) Telefono, X, Y
                 FROM dbo.MA_CUENTASADIC WHERE CODIGO IN @lote;
                 """, new { lote }, null, ct))).GroupBy(f => f.Cuenta).ToDictionary(g => g.Key, g => g.First());
             var propias = !await ExisteTablaAsync(cn, null, "ALFACORE_LOGISTICA_UBICACION", ct) ? []
@@ -98,7 +99,7 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
                     var clave = GuiaRecorridoCalculo.Clave(p.Domicilio, p.Localidad);
                     p.Principal = GuiaRecorridoCalculo.Normalizar(domicilio).Length > 0
                         && (clave == GuiaRecorridoCalculo.Clave(domicilio, f.Localidad) || clave == GuiaRecorridoCalculo.Clave(f.Calle, f.Localidad));
-                    p.LugarEntrega = f.LugarEntrega;
+                    (p.LugarEntrega, p.Telefono) = (f.LugarEntrega, f.Telefono);
                     if (p.Principal && GuiaRecorridoCalculo.Punto(f.X, f.Y) is { } xy) (p.Punto, p.Confirmada) = (xy, true);
                 }
                 if (propias.TryGetValue(p.Clave, out var u) && (u.Confirmada || p.Punto is null)) (p.Punto, p.Confirmada) = (GuiaRecorridoCalculo.Punto(u.Lat, u.Lng), u.Confirmada);
@@ -144,6 +145,8 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
                 r.TieneSalidaHabitual = true;
                 if (!r.Grabado) r.Salida = Salida(f);
             }
+            if (d.Chofer.Length > 0)
+                r.CelularChofer = (await cn.ExecuteScalarAsync<string?>(Cmd("SELECT TOP 1 TEL_CELULAR FROM dbo.MA_CHOFERES WHERE LTRIM(RTRIM(CODIGO)) = @c;", new { c = d.Chofer.Trim() }, null, ct)))?.Trim() ?? "";
             return r;
         }, ct);
     }

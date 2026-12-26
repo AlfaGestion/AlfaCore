@@ -112,6 +112,12 @@ public sealed class GuiaCargaUiTests
                 await Accion("cancelar"); Assert.Contains("Descartar los cambios", htmlR()); await Llamar(rec, "CerrarDialogo");
                 await Accion("grabar");
                 Assert.Equal("Recorrido grabado", Campo<AppUiMessage>(rec, "_feedback").Title);
+                await Accion("chofer"); Assert.Contains("wa.me", htmlR()); capturas.Add(("14-chofer", htmlR())); await Llamar(rec, "CerrarDialogo");
+                var reparto = Campo<GuiaRecorrido>(rec, "_r"); Assert.NotNull(reparto.Seguimiento);
+                reparto.Seguimiento = new() { Inicio = DateTime.Today.AddHours(8), Punto = new(-34.7, -58.8), PosicionFecha = DateTime.Now.AddMinutes(-4), Ahora = DateTime.Now };
+                reparto.Paradas[0].Entrega = new() { Estado = GuiaEntrega.No, Motivo = "Estaba cerrado", Observacion = "Volver a la tarde", FechaHora = DateTime.Today.AddHours(9.5), Punto = new(-34.6, -58.8), Precision = 10 };
+                await Llamar(rec, "UpdateHeader"); Assert.Contains("1 de 2", htmlR()); Assert.True(header.Current.Actions.Single(x => x.Key == "armar").Disabled); capturas.Add(("15-seguimiento", htmlR()));
+                (reparto.Seguimiento, reparto.Paradas[0].Entrega) = (null, null);
                 await Accion("configurar"); capturas.Add(("12-configurar", htmlR()));
                 await Llamar(g, "UpdateHeader");
                 await Accion("pendiente");

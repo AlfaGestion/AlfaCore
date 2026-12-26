@@ -38,11 +38,16 @@ window.alfaLogisticaMapa = (function () {
             var pin = new google.maps.Marker({
                 map: m.mapa, position: { lat: p.lat, lng: p.lng }, title: p.titulo, draggable: datos.editable, zIndex: p.clave ? 1 : 2,
                 label: { text: p.etiqueta, color: '#fff', fontSize: '12px', fontWeight: '600' },
-                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: p.clave === '' ? '#1f2937' : p.confirmada ? '#1d4ed8' : '#b45309', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
+                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: p.clave === '' ? '#1f2937' : p.estado === 'E' ? '#15803d' : p.estado === 'N' ? '#b91c1c' : p.estado === 'P' ? '#7c3aed' : p.confirmada ? '#1d4ed8' : '#b45309', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
             });
             pin.addListener('dragend', function (e) { ref.invokeMethodAsync('PinMovido', p.clave, e.latLng.lat(), e.latLng.lng()); });
             return pin;
         });
+        // El chofer va aparte: se mueve y no entra en el encuadre, para no cambiarle la vista a quien está mirando.
+        if (datos.chofer) m.pines.push(new google.maps.Marker({
+            map: m.mapa, position: { lat: datos.chofer.lat, lng: datos.chofer.lng }, title: datos.chofer.titulo, zIndex: 3,
+            label: { text: '🚚', fontSize: '18px' }, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 17, fillColor: '#fff', fillOpacity: 1, strokeColor: '#111827', strokeWeight: 3 }
+        }));
         m.linea = new google.maps.Polyline({ map: m.mapa, path: datos.linea, strokeColor: '#1d4ed8', strokeOpacity: .7, strokeWeight: 3, icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.5 }, repeat: '90px', offset: '45px' }] });
         m.mapa.setOptions({ draggableCursor: datos.ubicando ? 'crosshair' : null });
         // Se vuelve a encuadrar solo si aparecen o se van puntos: al reordenar o mover un pin el usuario conserva su vista.

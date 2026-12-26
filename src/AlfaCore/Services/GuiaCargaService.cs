@@ -198,6 +198,18 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
                                FROM dbo.MV_APLICACION WHERE TC = @Tc AND IDComprobante = x.Comprobante GROUP BY TCO_ORIGEN, IDComprobante_Origen) d) a
             WHERE x.Orden > @primero AND x.Orden <= @ultimo ORDER BY x.Orden;
             """, p, null, ct))).ToList();
+        if (filas.Count > 0 && await ExisteTablaAsync(cn, null, "ALFACORE_LOGISTICA_SEGUIMIENTO_ENTREGA", ct))
+        {
+            var repartos = (await cn.QueryAsync<(string Guia, bool Termino, int Paradas, int Hechas, int Sin)>(Cmd("""
+                SELECT s.IdComprobante, CONVERT(bit, CASE WHEN s.Fin IS NULL THEN 0 ELSE 1 END), COUNT(*), ISNULL(SUM(CASE WHEN e.Estado <> '' THEN 1 ELSE 0 END),0), ISNULL(SUM(CASE WHEN e.Estado = 'N' THEN 1 ELSE 0 END),0)
+                FROM dbo.ALFACORE_LOGISTICA_SEGUIMIENTO s JOIN dbo.ALFACORE_LOGISTICA_RECORRIDO_PARADA p ON p.IdComprobante = s.IdComprobante
+                LEFT JOIN dbo.ALFACORE_LOGISTICA_SEGUIMIENTO_ENTREGA e ON e.IdComprobante = p.IdComprobante AND e.Cuenta = p.Cuenta AND e.ClaveDomicilio = p.ClaveDomicilio
+                WHERE s.IdComprobante IN @ids AND s.Inicio IS NOT NULL GROUP BY s.IdComprobante, s.Fin;
+                """, new { ids = filas.Select(x => x.Comprobante).ToList() }, null, ct))).ToDictionary(x => x.Guia);
+            foreach (var x in filas.Where(x => !x.Anulada))
+                if (repartos.TryGetValue(x.Comprobante, out var s))
+                    x.Reparto = $"{(s.Termino ? "Reparto terminado" : "En reparto")} · {s.Hechas} de {s.Paradas}{(s.Sin > 0 ? $" · {s.Sin} sin entregar" : "")}";
+        }
         return new GuiaPagina(filas, total, Math.Max(1, f.Pagina), Math.Max(1, (int)Math.Ceiling(total / (double)f.TamanoPagina)));
     }, ct);
 
@@ -312,7 +324,7 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
 
     public Task<GuiaDetalle> VerAsync(string guia, CancellationToken ct = default) => Correr("Ver", cn => LeerAsync(cn, guia, ct), ct);
 
-    private static async Task<GuiaDetalle> LeerAsync(SqlConnection cn, string guia, CancellationToken ct)
+    internal static async Task<GuiaDetalle> LeerAsync(SqlConnection cn, string guia, CancellationToken ct)
     {
         var d = await cn.QueryFirstOrDefaultAsync<GuiaDetalle>(Cmd($"""
             SELECT {ColumnasGuia}, ISNULL(m.CAP_KILOS,0) CapKilos, ISNULL(m.CAP_M3,0) CapM3
