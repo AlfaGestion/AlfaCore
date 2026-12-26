@@ -133,14 +133,16 @@ public sealed partial class CargaComprobantesService(
                 .GroupBy(x => x.Articulo, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
             // Alícuota efectiva como la grabación: exento = 0; sin alícuota propia en el maestro rige la general (PIVA).
             // Así el neto, el IVA y el total del renglón coinciden antes y después de validar.
-            var piden = resultados.Where(x => datos.GetValueOrDefault(x.IdArticulo).PideEquivalencia).Select(x => x.IdArticulo).ToList();
-            var unidadesEquiv = piden.Count == 0 ? null : await CargaComprobantesUnidades.LeerAsync(cn, piden, token);
+            var unidadesEquiv = await CargaComprobantesUnidades.LeerAsync(cn, resultados.Select(x => x.IdArticulo), token);
             foreach (var r in resultados)
             {
                 var dato = datos.GetValueOrDefault(r.IdArticulo);
                 r.PideEquivalencia = dato.PideEquivalencia;
+                r.UnidadBase = dato.Unidad;
+                if (dato.Unidad.Length > 0)
+                    r.UnidadesVenta = unidadesEquiv.UnidadesVenta(r.IdArticulo, dato.Unidad).Select(u => new CargaComprobantesUnidadVentaDto(u.Codigo, u.Nombre, u.Factor)).ToList();
                 // Sugerencia de la equivalencia (bultos por unidad) con la misma tabla S_TA_EQUIV que usa el legacy.
-                if (dato.PideEquivalencia && unidadesEquiv is not null && unidadesEquiv.BultosSugeridos(r.IdArticulo, dato.Unidad, 1000) is { } mil)
+                if (dato.PideEquivalencia && unidadesEquiv.BultosSugeridos(r.IdArticulo, dato.Unidad, 1000) is { } mil)
                     r.BultosPorUnidad = mil / 1000m;
                 var tasaEfectiva = datos.GetValueOrDefault(r.IdArticulo).Exento ? 0 : r.TasaIva == 0 ? ctx.AlicuotaGeneral : r.TasaIva;
                 if (tasaEfectiva == r.TasaIva) continue;

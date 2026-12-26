@@ -147,7 +147,7 @@
             <table class="directa-table">
                 <thead>
                     <tr>
-                        <th class="col-n">#</th><th class="col-cod">Código</th><th>Descripción</th><th class="num col-cant">Cantidad</th>
+                        <th class="col-n">#</th><th class="col-cod">Código</th><th>Descripción</th><th class="col-um">UM</th><th class="num col-cant">Cantidad</th>
                         @if (!PortalMode)
                         {
                             <th class="num col-cant">Bultos</th>
@@ -159,6 +159,56 @@
                 </thead>
                 <tbody>
                     @{ var lineasArticulo = _draft.Lineas.Where(x => !x.EsConcepto).ToList(); }
+                    <tr class="directa-nueva">
+                        <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
+                        <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
+                            value="@_nuevoCodigo" @oninput="e => { _nuevoCodigo = e.Value?.ToString() ?? string.Empty; _nuevoArticulo = null; }"
+                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" readonly="@(_editando is not null)" /></td>
+                        <td class="directa-nueva__desc">
+                            @if (_nuevoArticulo is { } na) { @na.Descripcion }
+                            else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
+                            else { <span class="directa-muted">Código, código de barras o de balanza y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
+                            @if (_editando is not null) { <span class="directa-muted"> · Editando: Enter guarda el cambio, Esc cancela</span> }
+                        </td>
+                        <td class="col-um">
+                            @if (_nuevoArticulo is { UnidadesVenta.Count: > 1 } nu)
+                            {
+                                <select id="cd-um" class="directa-cell" aria-label="Unidad de medida" title="Unidad de medida (equivalencias del artículo en S_TA_EQUIV)"
+                                    @onchange="e => NuevaUnidadChanged(e.Value?.ToString())" disabled="@(NuevaLineaBloqueada || EsCredito)">
+                                    @foreach (var u in nu.UnidadesVenta)
+                                    {
+                                        <option value="@u.Codigo" title="@u.Nombre" selected="@Igual(u.Codigo, UnidadNueva)">@u.Codigo</option>
+                                    }
+                                </select>
+                            }
+                            else { @_nuevoArticulo?.UnidadBase }
+                        </td>
+                        <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
+                            @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
+                        @if (!PortalMode)
+                        {
+                            <td class="num">
+                                @if (MostrarBultosIngreso)
+                                {
+                                    <input id="cd-bultos" class="directa-cell" inputmode="decimal" aria-label="Cantidad equivalente (bultos)" placeholder="@(NuevaPideEquivalencia ? "Equiv." : "Auto")" value="@_nuevoBultos"
+                                        title="@(NuevaPideEquivalencia ? "El artículo pide equivalencia: cargá la cantidad equivalente en bultos." : "Bultos: si lo dejás vacío se calcula con la equivalencia (S_TA_EQUIV) o toma la cantidad.")"
+                                        @oninput="e => _nuevoBultos = e.Value?.ToString() ?? string.Empty" @onkeydown="BultosKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" />
+                                }
+                            </td>
+                        }
+                        <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
+                            @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
+                            disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarPrecio)" /></td>
+                        @if (MostrarDto)
+                        {
+                            <td class="num"><input id="cd-dto" class="directa-cell" inputmode="decimal" aria-label="Descuento %" value="@_nuevoDto"
+                                @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
+                                disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
+                        }
+                        <td class="num col-iva">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
+                        <td></td>
+                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
+                    </tr>
                     @for (var i = 0; i < lineasArticulo.Count; i++)
                     {
                         var item = lineasArticulo[i];
@@ -175,6 +225,19 @@
                                     <span class="directa-tag @(pl.Oferta || (item.Descuento is null && pl.Descuento > 0) ? "directa-tag--activa" : "")"
                                           title="@(pl.Oferta ? "Precio de oferta de la lista" : "Ofertas por cantidad de la lista")">@pl.Etiqueta</span>
                                 }
+                            </td>
+                            <td class="col-um">
+                                @if (art is { UnidadesVenta.Count: > 1 })
+                                {
+                                    <select class="directa-cell" aria-label="@($"Unidad de medida {item.Articulo}")" title="Unidad de medida del renglón (equivalencias del artículo)"
+                                        @onchange="e => UnidadChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || EsCredito)">
+                                        @foreach (var u in art.UnidadesVenta)
+                                        {
+                                            <option value="@u.Codigo" title="@u.Nombre" selected="@Igual(u.Codigo, item.Unidad ?? art.UnidadBase)">@u.Codigo</option>
+                                        }
+                                    </select>
+                                }
+                                else { @art?.UnidadBase }
                             </td>
                             <td class="num"><input class="directa-cell" inputmode="decimal" aria-label="@($"Cantidad {item.Articulo}")" value="@Num(item.Cantidad)"
                                 @onchange="e => CantidadChanged(item, e.Value?.ToString())" disabled="@(Bloqueado || (item.Bultos.HasValue && !item.PideEquivalencia))" /></td>
@@ -243,43 +306,6 @@
                             </tr>
                         }
                     }
-                    <tr class="directa-nueva">
-                        <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
-                        <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
-                            value="@_nuevoCodigo" @oninput="e => { _nuevoCodigo = e.Value?.ToString() ?? string.Empty; _nuevoArticulo = null; }"
-                            @onkeydown="CodigoKeyDown" disabled="@NuevaLineaBloqueada" readonly="@(_editando is not null)" /></td>
-                        <td class="directa-nueva__desc">
-                            @if (_nuevoArticulo is { } na) { @na.Descripcion }
-                            else if (_cliente is null) { <span class="directa-muted">Elegí el cliente para cargar artículos.</span> }
-                            else { <span class="directa-muted">Código, código de barras o de balanza y Tab · cantidad*código lo agrega directo · F4 abre la consulta · F2 graba</span> }
-                            @if (_editando is not null) { <span class="directa-muted"> · Editando: Enter guarda el cambio, Esc cancela</span> }
-                        </td>
-                        <td class="num"><input id="cd-cantidad" class="directa-cell" inputmode="decimal" aria-label="Cantidad" value="@_nuevoCantidad"
-                            @oninput="e => _nuevoCantidad = e.Value?.ToString() ?? string.Empty" @onkeydown="CantidadKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" /></td>
-                        @if (!PortalMode)
-                        {
-                            <td class="num">
-                                @if (NuevaPideEquivalencia)
-                                {
-                                    <input id="cd-bultos" class="directa-cell" inputmode="decimal" aria-label="Cantidad equivalente (bultos)" placeholder="Equiv." value="@_nuevoBultos"
-                                        title="El artículo pide equivalencia: cargá la cantidad equivalente en bultos."
-                                        @oninput="e => _nuevoBultos = e.Value?.ToString() ?? string.Empty" @onkeydown="BultosKeyDown" disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null)" />
-                                }
-                            </td>
-                        }
-                        <td class="num"><input id="cd-precio" class="directa-cell" inputmode="decimal" aria-label="Precio neto" value="@_nuevoPrecio"
-                            @oninput="e => _nuevoPrecio = e.Value?.ToString() ?? string.Empty" @onkeydown="PrecioKeyDown"
-                            disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarPrecio)" /></td>
-                        @if (MostrarDto)
-                        {
-                            <td class="num"><input id="cd-dto" class="directa-cell" inputmode="decimal" aria-label="Descuento %" value="@_nuevoDto"
-                                @oninput="e => _nuevoDto = e.Value?.ToString() ?? string.Empty" @onkeydown="DtoKeyDown"
-                                disabled="@(NuevaLineaBloqueada || _nuevoArticulo is null || !PuedeEditarDescuento)" /></td>
-                        }
-                        <td class="num col-iva">@(_nuevoArticulo is { } ni ? ni.TasaIva.ToString("0.##", Ar) : "")</td>
-                        <td></td>
-                        <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
-                    </tr>
                 </tbody>
             </table>
         </div>
@@ -340,7 +366,7 @@
                     }
                     else
                     {
-                        <figure>
+                        <figure @key="_imagenCodigo">
                             @if (!string.IsNullOrEmpty(_imagenUrl)) { <img src="@_imagenUrl" alt="@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /> }
                             <span class="directa-muted directa-imagen__vacia" hidden="@(!string.IsNullOrEmpty(_imagenUrl))">@(string.IsNullOrEmpty(_imagenUrl) ? "Este artículo no tiene imagen." : "No se pudo cargar la imagen del artículo.")</span>
                             <figcaption>@(_articulos.GetValueOrDefault(_imagenCodigo)?.Descripcion ?? _imagenCodigo)</figcaption>
@@ -475,6 +501,29 @@
     // Los pedidos (NP) y las notas de crédito no la piden, como en el legacy.
     private bool PideEquivalencia(CrmCotizacionArticuloDto? a) => a is { PideEquivalencia: true } && _draft.Tc != "NP" && !EsCredito;
     private bool NuevaPideEquivalencia => PideEquivalencia(_nuevoArticulo);
+    // CARGA-VENTAS-PIDE-BULTOS=SI: la fila de ingreso pasa por los bultos en cualquier artículo (vacío = automático).
+    private bool MostrarBultosIngreso => NuevaPideEquivalencia || (_contexto?.PideBultosEnCarga == true && _nuevoArticulo is not null && !EsCredito && _draft.Tc != "NP");
+    private string _nuevoUnidad = "";
+    private string UnidadNueva => string.IsNullOrWhiteSpace(_nuevoUnidad) ? _nuevoArticulo?.UnidadBase ?? "" : _nuevoUnidad;
+    // Unidades base que vale una unidad del artículo (coeficiente de S_TA_EQUIV); 1 si es la base.
+    private static decimal FactorDe(CrmCotizacionArticuloDto? a, string? unidad)
+        => a is null || string.IsNullOrWhiteSpace(unidad) ? 1m : a.UnidadesVenta.FirstOrDefault(u => Igual(u.Codigo, unidad))?.Factor ?? 1m;
+    private decimal FactorLinea(CargaComprobantesDirectaLinea item) => FactorDe(_articulos.GetValueOrDefault(item.Articulo), item.Unidad);
+    private decimal FactorNuevo => FactorDe(_nuevoArticulo, _nuevoUnidad);
+    private void UnidadChanged(CargaComprobantesDirectaLinea item, string? codigo) => Cambiar(() =>
+    {
+        var art = _articulos.GetValueOrDefault(item.Articulo);
+        item.Unidad = art is null || Igual(codigo, art.UnidadBase) ? null : codigo;
+        item.PrecioUnitarioNeto = null; // el precio escrito era de la otra unidad
+        if (item.PideEquivalencia && item.Cantidad > 0 && art is not null) item.Bultos = BultosSugeridos(art, item.Cantidad * FactorLinea(item));
+    });
+    private void NuevaUnidadChanged(string? codigo)
+    {
+        if (_nuevoArticulo is not { } a) return;
+        _nuevoUnidad = Igual(codigo, a.UnidadBase) ? "" : codigo ?? "";
+        _nuevoPrecio = Num(decimal.Round(a.PrecioUnitarioNeto * FactorNuevo, 4));
+        if (NuevaPideEquivalencia && ParseNumero(_nuevoCantidad) is > 0 and var c) _nuevoBultos = Num(BultosSugeridos(a, c * FactorNuevo));
+    }
     private static decimal BultosSugeridos(CrmCotizacionArticuloDto a, decimal cantidad)
         => decimal.Round(cantidad * (a.BultosPorUnidad ?? 1m), 4, MidpointRounding.ToEven);
     private CrmCotizacionArticuloDto? _nuevoArticulo;
@@ -555,7 +604,7 @@
     private bool PuedeEditarDescuento => Editable && _contexto?.PuedeEditarDescuento == true && Pantalla.ModificaDescuento;
     // V_DescuentoPorArticulos=SI muestra la columna; también si algún renglón ya trae descuento (el total lo incluye).
     private bool MostrarDto => Pantalla.DescuentoPorRenglon || _draft.Lineas.Any(x => !x.EsConcepto && (x.Descuento is > 0 || DescuentoLinea(x) > 0));
-    private int Columnas => 8 + (PortalMode ? 0 : 1) + (MostrarDto ? 1 : 0);
+    private int Columnas => 9 + (PortalMode ? 0 : 1) + (MostrarDto ? 1 : 0);
     private const string ListaMaestro = "__MAESTRO";
     private string? ListaSeleccionada => _draft.ListaPrecio is null ? null : _draft.ListaPrecio.Length == 0 ? ListaMaestro : _draft.ListaPrecio;
     // Retail: el maestro tiene costos, no se ofrece vender sin lista.
@@ -908,7 +957,7 @@
         => item.EsConcepto || _preciosLista is not { } info ? null
         : info.Filas.GetValueOrDefault(item.Articulo) is { } f && f.Precio(info.Clase) > 0 ? f : null;
     private CargaComprobantesPrecioListaResuelto? PrecioLista(CargaComprobantesDirectaLinea item)
-        => FilaLista(item) is { } f ? CargaComprobantesPreciosLista.Resolver(f, _preciosLista!.Clase, item.Cantidad, _draft.Fecha ?? DateTime.Today, _preciosLista.Config) : null;
+        => FilaLista(item) is { } f ? CargaComprobantesPreciosLista.Resolver(f, _preciosLista!.Clase, item.Cantidad * FactorLinea(item), _draft.Fecha ?? DateTime.Today, _preciosLista.Config) : null;
     // El descuento editado gana; si no, el automático de la oferta por cantidad (como DtoArticulo en V_mv_vta).
     private decimal DescuentoLinea(CargaComprobantesDirectaLinea item) => item.Descuento ?? PrecioLista(item)?.Descuento ?? 0;
     // Sin permiso de costos se ven solo la clase de venta y la de oferta; con permiso, todas las clases cargadas.
@@ -1206,9 +1255,9 @@
         if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
         if (!Avanza(e)) return;
         // Equivalencia: con la cantidad cargada se sugiere su equivalente y se pasa por él (V_mv_vta.PideEquivalencias).
-        if (NuevaPideEquivalencia)
+        if (MostrarBultosIngreso)
         {
-            if (ParseNumero(_nuevoCantidad) is > 0 and var cant && _nuevoArticulo is { } art) _nuevoBultos = Num(BultosSugeridos(art, cant));
+            if (NuevaPideEquivalencia && ParseNumero(_nuevoCantidad) is > 0 and var cant && _nuevoArticulo is { } art) _nuevoBultos = Num(BultosSugeridos(art, cant * FactorNuevo));
             await FocoAsync("cd-bultos"); return;
         }
         await PasoSiguienteTrasCantidadAsync();
@@ -1217,7 +1266,7 @@
     {
         if (e.Key == "Escape") { await CancelarEntradaAsync(); return; }
         if (!Avanza(e)) return;
-        if (ParseNumero(_nuevoBultos) is not > 0)
+        if (NuevaPideEquivalencia && ParseNumero(_nuevoBultos) is not > 0)
         {
             _feedback = AppUiMessage.Warning("Equivalencia", "El artículo pide equivalencia: ingresá la cantidad equivalente (bultos) mayor a cero.");
             await FocoAsync("cd-bultos"); return;
@@ -1247,7 +1296,7 @@
 
     private async Task PrepararNuevaLineaAsync(CrmCotizacionArticuloDto articulo, decimal? precioBalanza = null)
     {
-        _nuevoArticulo = articulo; _nuevoCodigo = articulo.IdArticulo; _nuevoCantidad = "1"; _nuevoDto = ""; _feedback = null;
+        _nuevoArticulo = articulo; _nuevoCodigo = articulo.IdArticulo; _nuevoCantidad = "1"; _nuevoDto = ""; _feedback = null; _nuevoUnidad = "";
         _nuevoBultos = PideEquivalencia(articulo) ? Num(BultosSugeridos(articulo, 1)) : "";
         // El precio embebido en un código de balanza manda; si la base trabaja con precios finales viene con IVA.
         _nuevoPrecio = Num(precioBalanza is { } p
@@ -1265,7 +1314,7 @@
             _feedback = AppUiMessage.Warning("No se puede editar", $"No tengo los datos del artículo {item.Articulo}: quitá el renglón y volvé a cargarlo.");
             return;
         }
-        _editando = item; _nuevoArticulo = a; _nuevoCodigo = item.Articulo; _nuevoCantidad = Num(item.Cantidad);
+        _editando = item; _nuevoUnidad = item.Unidad ?? ""; _nuevoArticulo = a; _nuevoCodigo = item.Articulo; _nuevoCantidad = Num(item.Cantidad);
         _nuevoPrecio = Num(PrecioNeto(item)); _nuevoDto = item.Descuento is { } d ? Num(d) : ""; _feedback = null;
         _nuevoBultos = item.PideEquivalencia && item.Bultos is { } bu ? Num(bu) : "";
         _ = MostrarImagenDeAsync(a.IdArticulo);
@@ -1288,9 +1337,12 @@
         }
         // Equivalencia manual (si falta, se sugiere con S_TA_EQUIV, como el cuadro de FrmPideEquivalencia).
         decimal? bultosManual = null;
+        var unidadSel = string.IsNullOrWhiteSpace(_nuevoUnidad) || Igual(_nuevoUnidad, a.UnidadBase) ? null : _nuevoUnidad;
+        var factorSel = FactorNuevo;
+        if (MostrarBultosIngreso && !NuevaPideEquivalencia && ParseNumero(_nuevoBultos) is > 0 and var bl) bultosManual = bl;
         if (NuevaPideEquivalencia)
         {
-            bultosManual = ParseNumero(_nuevoBultos) is > 0 and var bm ? bm : BultosSugeridos(a, cantidad.Value);
+            bultosManual = ParseNumero(_nuevoBultos) is > 0 and var bm ? bm : BultosSugeridos(a, cantidad.Value * factorSel);
             if (bultosManual is not > 0)
             {
                 _feedback = AppUiMessage.Warning("Equivalencia", "El artículo pide equivalencia: ingresá la cantidad equivalente (bultos).");
@@ -1306,21 +1358,21 @@
             CargaComprobantesDirectaLinea linea;
             if (editando is not null)
             {
-                linea = editando; linea.Cantidad = cantidad.Value;
+                linea = editando; linea.Cantidad = cantidad.Value; linea.Unidad = unidadSel;
                 if (bultosManual is { } be) AjustarEquivalencia(linea, a, be);
-                if (PuedeEditarPrecio) linea.PrecioUnitarioNeto = precio is { } pe && pe >= 0 && pe != a.PrecioUnitarioNeto ? pe : null;
+                if (PuedeEditarPrecio) linea.PrecioUnitarioNeto = precio is { } pe && pe >= 0 && pe != decimal.Round(a.PrecioUnitarioNeto * factorSel, 4) ? pe : null;
                 if (MostrarDto && PuedeEditarDescuento) linea.Descuento = descuento is { } de && de >= 0 ? de : null;
             }
             else
             {
-                var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo));
+                var existente = _draft.Lineas.FirstOrDefault(x => Igual(x.Articulo, a.IdArticulo) && Igual(x.Unidad ?? a.UnidadBase, unidadSel ?? a.UnidadBase));
                 var bultosAnteriores = existente?.Bultos;
                 if (existente is not null) existente.Cantidad += cantidad.Value;
-                else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value });
+                else _draft.Lineas.Add(new() { Articulo = a.IdArticulo, Cantidad = cantidad.Value, Unidad = unidadSel });
                 linea = existente ?? _draft.Lineas[^1];
                 // Al sumar sobre un renglón con equivalencia, el equivalente también se suma.
                 if (bultosManual is { } bs) AjustarEquivalencia(linea, a, existente is null ? bs : (bultosAnteriores ?? 0) + bs);
-                if (precio is { } pr && pr >= 0 && pr != a.PrecioUnitarioNeto) linea.PrecioUnitarioNeto = pr;
+                if (precio is { } pr && pr >= 0 && pr != decimal.Round(a.PrecioUnitarioNeto * factorSel, 4)) linea.PrecioUnitarioNeto = pr;
                 if (descuento is { } dn && dn >= 0) linea.Descuento = dn;
             }
             LimpiarNuevaLinea();
@@ -1341,11 +1393,11 @@
             AjustarEquivalencia(existente ?? _draft.Lineas[^1], a);
         });
     }
-    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; _nuevoDto = ""; _nuevoBultos = ""; _editando = null; }
+    private void LimpiarNuevaLinea() { _nuevoArticulo = null; _nuevoCodigo = ""; _nuevoCantidad = "1"; _nuevoPrecio = ""; _nuevoDto = ""; _nuevoBultos = ""; _nuevoUnidad = ""; _editando = null; }
     /// <summary>Marca el renglón de un artículo que pide equivalencia y le deja la cantidad equivalente (manual o sugerida).</summary>
     private static void AjustarEquivalencia(CargaComprobantesDirectaLinea linea, CrmCotizacionArticuloDto a, decimal? bultos = null)
     {
-        if (!a.PideEquivalencia) return;
+        if (!a.PideEquivalencia && bultos is null) return;
         linea.PideEquivalencia = true;
         linea.Bultos = bultos ?? BultosSugeridos(a, linea.Cantidad);
     }
@@ -1354,7 +1406,7 @@
     {
         item.Cantidad = ParseNumero(value) ?? 0;
         // Con equivalencia, el equivalente acompaña a la cantidad (sugerido por S_TA_EQUIV) y se puede corregir en su celda.
-        if (item.PideEquivalencia && item.Cantidad > 0 && _articulos.TryGetValue(item.Articulo, out var art)) item.Bultos = BultosSugeridos(art, item.Cantidad);
+        if (item.PideEquivalencia && item.Cantidad > 0 && _articulos.TryGetValue(item.Articulo, out var art)) item.Bultos = BultosSugeridos(art, item.Cantidad * FactorLinea(item));
     });
     private void BultosChanged(CargaComprobantesDirectaLinea item, string? value)
     { if (!EsCredito) Cambiar(() => item.Bultos = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
@@ -1364,7 +1416,7 @@
     { if (PuedeEditarDescuento) Cambiar(() => item.Descuento = string.IsNullOrWhiteSpace(value) ? null : ParseNumero(value) ?? -1); }
 
     private decimal PrecioNeto(CargaComprobantesDirectaLinea item)
-        => item.EsConcepto ? item.PrecioUnitarioNeto ?? 0 : item.PrecioUnitarioNeto ?? _articulos.GetValueOrDefault(item.Articulo)?.PrecioUnitarioNeto ?? 0;
+        => item.EsConcepto ? item.PrecioUnitarioNeto ?? 0 : item.PrecioUnitarioNeto ?? decimal.Round((_articulos.GetValueOrDefault(item.Articulo)?.PrecioUnitarioNeto ?? 0) * FactorLinea(item), 4);
     private decimal NetoLinea(CargaComprobantesDirectaLinea item)
         => decimal.Round(item.Cantidad * PrecioNeto(item) * (1 - (item.EsConcepto ? item.Descuento ?? 0 : DescuentoLinea(item)) / 100m), 2);
     // Estimación: los conceptos gravan la alícuota general (la validación calcula la definitiva, ej. factura C sin IVA).

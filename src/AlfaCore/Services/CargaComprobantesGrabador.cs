@@ -155,7 +155,7 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
         var secuencia = 0;
         // Misma escritura de detalle/stock: solo difiere la fuente de los datos de entrada.
         var fuenteDetalle = plan.Directa is null ? "dbo.V_MV_CPTEINSUMOS i WHERE i.ID=@Linea" : """
-            (SELECT a.ID,a.IDARTICULO,a.DESCRIPCION,a.IDUNIDAD,a.IDUNIDAD IDUNIDADBASE,1 CANTIDADUD,@EquivalenciaReferencia EQUIV_UDBASE,
+            (SELECT a.ID,a.IDARTICULO,a.DESCRIPCION,COALESCE(@UnidadDirecta,a.IDUNIDAD) IDUNIDAD,a.IDUNIDAD IDUNIDADBASE,@FactorDirecta CANTIDADUD,@EquivalenciaReferencia EQUIV_UDBASE,
                 COALESCE(@CostoReferencia,a.COSTO) COSTO,
                 @PrecioDirecta IMPORTE,@NetoDirecta IMPORTE_S_IVA,@ListaDirecta IdLista,@ClaseDirecta CLASEPRECIO,
                 @DescuentoDirecta PorcDto,@DepositoDirecta IdDeposito,@CantidadReferencia CANTIDAD,@BultosReferencia CANT_BL,
@@ -192,6 +192,9 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             p.Add("PrecioOld", Red(original.PrecioReferenciaNeto ?? original.PrecioSinIva));
             p.Add("InternoUnitario", original.ImpuestoInternoUnitario);
             p.Add("ArticuloDirecta", original.Articulo);
+            // Unidad de venta distinta de la base (V_mv_vta): IDUNIDAD = la elegida, CANTIDADUD = su coeficiente a la base.
+            p.Add("UnidadDirecta", original.UnidadBase is null ? null : original.Unidad.Trim(), System.Data.DbType.String);
+            p.Add("FactorDirecta", original.FactorUnidad == 0 ? 1m : original.FactorUnidad);
             p.Add("PrecioDirecta", importeLinea);
             p.Add("NetoDirecta", original.PrecioSinIva); p.Add("DescuentoDirecta", original.Descuento);
             p.Add("ExentoLinea", linea.Exento); p.Add("AlicuotaLinea", linea.Alicuota);
@@ -229,8 +232,8 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
                      Cantidad,CantidadUD,EQUIV_UDBASE,Costo,PrecioVenta,IMPORTE_S_IVA,IVARI,IVARNI,IMPUESTOS,
                      IdLista,ClasePrecio,CuentaProveedor,IdDeposito,IdMotivoStock,UNEGOCIO,TC_Origen,
                      IdComprobante_Origen,IdComplemento_Origen,Id_Origen,ArtMoneda,ArtCotizacion,IDCAJA,DtoItem,CANT_BL,CANT_KG,CANT_M3)
-                    SELECT @Tc,@Comprobante,0,@Secuencia,@Fecha,i.IDARTICULO,i.DESCRIPCION,i.IDUNIDAD,i.IDUNIDADBASE,
-                        @SignoStock*@Cantidad,@SignoStock*@Cantidad,1,i.COSTO,@PrecioDirecta,@NetoDirecta,@AlicuotaLinea,0,0,i.IdLista,i.CLASEPRECIO,
+                    SELECT @Tc,@Comprobante,0,@Secuencia,@Fecha,i.IDARTICULO,i.DESCRIPCION,{(plan.Directa is null ? "i.IDUNIDAD" : "i.IDUNIDADBASE")},i.IDUNIDADBASE,
+                        @SignoStock*@Cantidad*@FactorDirecta,@SignoStock*@Cantidad*@FactorDirecta,1,i.COSTO,@PrecioDirecta,@NetoDirecta,@AlicuotaLinea,0,0,i.IdLista,i.CLASEPRECIO,
                         @Cuenta,i.IdDeposito,@MotivoStock,@Unidad,@TcOrigenLinea,@CpteOrigenLinea,0,{(plan.Directa is null ? "i.ID" : "@ReferenciaOrigenId")},@Moneda,1,@Caja,@DescuentoDirecta,
                         COALESCE(i.CANT_BL*@Cantidad/NULLIF(i.CANTIDAD,0),0),COALESCE(i.CANT_KG*@Cantidad/NULLIF(i.CANTIDAD,0),0),
                         COALESCE(i.CANT_M3*@Cantidad/NULLIF(i.CANTIDAD,0),0)

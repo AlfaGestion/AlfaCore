@@ -72,7 +72,7 @@ public sealed class CargaComprobantesUiTests
             Invoke(page, "AgregarArticulo", new CrmCotizacionArticuloDto { IdArticulo = "PAPEL", Descripcion = "Resma", PrecioUnitarioConIva = 121 });
             page.GetType().GetField("_talonario", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "2");
             var draft = (CargaComprobantesDirecta)page.GetType().GetField("_draft", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
-            draft.Deposito = "1";
+            draft.Deposito = "1"; draft.CondicionVenta = "1";
             await InvokeAsync(page, "ValidarAsync");
             Assert.Contains("Liquidación validada", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
             Invoke(page, "PrecioChanged", draft.Lineas[0], "90");
@@ -441,7 +441,7 @@ public sealed class CargaComprobantesUiTests
         public CargaComprobantesContexto Contexto => _context;
         private readonly CargaComprobantesContexto _context = new()
         {
-            PuedeEditarPrecio = true, PuedeEditarDescuento = true,
+            CondicionesVenta = [new() { Codigo = "1", Descripcion = "Contado" }], PuedeEditarPrecio = true, PuedeEditarDescuento = true,
             PuedeCambiarLista = true, PuedeCambiarClase = true, Pantalla = new() { UsaListas = true, DescuentoPorRenglon = true },
             ListasPrecio = [new() { Codigo = "3", Descripcion = "Mayorista" }],
             ClasesPrecio = [new() { Codigo = "4", Descripcion = "Venta" }, new() { Codigo = "5", Descripcion = "Oferta" }],

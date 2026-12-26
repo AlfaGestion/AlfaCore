@@ -146,15 +146,32 @@ public sealed class CargaComprobantesDirectaPreparador
             var a = rows.Single(x => string.Equals(x.Codigo, item.Articulo.Trim(), StringComparison.OrdinalIgnoreCase));
             // PideEquivalencia (V_mv_vta.PideEquivalencias): la cantidad equivalente se carga a mano y no convierte la cantidad.
             // Los pedidos (NP) y las notas de crédito no la piden: ahí se ignora lo que haya quedado cargado.
-            var pideEquivalencia = a.PideEquivalencia && draft.Tc != "NP" && !CargaComprobantesTipos.EsCredito(draft.Tc);
-            var bultosCargados = a.PideEquivalencia && !pideEquivalencia ? null : item.Bultos;
+            // Con CARGA-VENTAS-PIDE-BULTOS=SI el equivalente también se puede cargar a mano en cualquier artículo (si se deja vacío se calcula solo).
+            var equivalenciaManual = a.PideEquivalencia || (ctx.PideBultosEnCarga && item.PideEquivalencia && item.Bultos is > 0);
+            var pideEquivalencia = equivalenciaManual && draft.Tc != "NP" && !CargaComprobantesTipos.EsCredito(draft.Tc);
+            var bultosCargados = equivalenciaManual && !pideEquivalencia ? null : item.Bultos;
+            // Unidad de medida del renglón (columna UD del legacy): la base del artículo u otra con equivalencia en S_TA_EQUIV.
+            var unidadLinea = string.IsNullOrWhiteSpace(item.Unidad) ? a.Unidad : item.Unidad.Trim();
+            var factorUnidad = 1m;
+            if (!string.Equals(unidadLinea, a.Unidad.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                if (CargaComprobantesTipos.EsCredito(draft.Tc))
+                    throw new CargaComprobantesReglaException("La nota de crédito conserva las unidades de su factura; no se puede cambiar la unidad de medida.");
+                factorUnidad = unidades!.FactorABase(a.Codigo, unidadLinea, a.Unidad)
+                    ?? throw new CargaComprobantesReglaException($"Renglón {a.Codigo} {a.Descripcion.Trim()}: la unidad {unidadLinea} no tiene equivalencia con su unidad base {a.Unidad.Trim()} (S_TA_EQUIV).");
+            }
+            var cantidadBase = decimal.Round(item.Cantidad * factorUnidad, 4, MidpointRounding.ToEven);
             if (CargaComprobantesTipos.EsCredito(draft.Tc) && bultosCargados.HasValue)
                 throw new CargaComprobantesReglaException("La nota de crédito conserva las unidades y cantidades de su factura; ingresá la cantidad a acreditar.");
             if (pideEquivalencia && bultosCargados is not > 0)
                 throw new CargaComprobantesReglaException($"El artículo {a.Codigo} {a.Descripcion.Trim()} pide equivalencia de unidades: ingresá la cantidad equivalente (bultos).");
             var medidas = pideEquivalencia
-                ? unidades!.ResolverEquivalenciaManual(a.Codigo, a.Unidad, item.Cantidad, bultosCargados!.Value)
-                : unidades!.Resolver(a.Codigo,a.Unidad,item.Cantidad,bultosCargados);
+                ? unidades!.ResolverEquivalenciaManual(a.Codigo, a.Unidad, cantidadBase, bultosCargados!.Value)
+                : unidades!.Resolver(a.Codigo,a.Unidad,cantidadBase,bultosCargados);
+            // Cantidad del renglón en su unidad (si los bultos la definieron, se vuelve a la unidad del renglón).
+            var cantidadLinea = factorUnidad == 1 ? medidas.Unidades : decimal.Round(medidas.Unidades / factorUnidad, 4, MidpointRounding.ToEven);
+            // Como el legacy: sin equivalencia en BL, los bultos son la misma cantidad (configurable).
+            if (medidas.Bultos == 0 && ctx.BultosIgualCantidad) medidas = medidas with { Bultos = cantidadLinea };
             var tasa = a.Exento ? 0 : a.Iva == 0 ? ctx.AlicuotaGeneral : a.Iva;
             // Precio de lista (clsTotales.ImporteLista): oferta por fecha y ofertas por cantidad; sin fila, el maestro.
             // PreciosFinales: el interno (importe fijo por unidad del maestro) está dentro del precio final y se separa antes del IVA.
@@ -177,17 +194,26 @@ public sealed class CargaComprobantesDirectaPreparador
                 descuentoLista = 0;
                 costoLista = 0;
             }
+            // Precios por unidad del renglón: el de lista está en la unidad base.
+            if (factorUnidad != 1)
+            {
+                neto = decimal.Round(neto * factorUnidad, 4, MidpointRounding.ToEven);
+                final = decimal.Round(final * factorUnidad, 4, MidpointRounding.ToEven);
+                interno = decimal.Round(interno * factorUnidad, 4, MidpointRounding.ToEven);
+                costoLista = costoLista is { } cl ? decimal.Round(cl * factorUnidad, 4, MidpointRounding.ToEven) : null;
+            }
             var referencia = neto;
             var descuento = descuentoLista;
             var editada = item.PrecioUnitarioNeto.HasValue || item.Descuento.HasValue;
             if (editada)
                 (neto, final, descuento) = CargaComprobantesEdicionPrecios.Aplicar(new()
-                { Articulo=item.Articulo,Cantidad=medidas.Unidades,PrecioUnitarioNeto=item.PrecioUnitarioNeto,Descuento=item.Descuento }, draft.Tc, politica!, neto, final, tasa, ctx.Decimales, descuentoLista);
+                { Articulo=item.Articulo,Cantidad=cantidadLinea,PrecioUnitarioNeto=item.PrecioUnitarioNeto,Descuento=item.Descuento }, draft.Tc, politica!, neto, final, tasa, ctx.Decimales, descuentoLista);
             final += interno;
             lineas.Add(new() { Id = lineas.Count + 1, Secuencia = lineas.Count + 1, Articulo = a.Codigo, Descripcion = a.Descripcion,
-                Unidad = a.Unidad, Deposito = draft.Deposito.Trim(), CantidadOriginal = medidas.Unidades, Pendiente = medidas.Unidades,
+                Unidad = unidadLinea, UnidadBase = factorUnidad == 1 ? null : a.Unidad.Trim(), FactorUnidad = factorUnidad,
+                Deposito = draft.Deposito.Trim(), CantidadOriginal = cantidadLinea, Pendiente = cantidadLinea,
                 CoeficienteUnidad = 1, RenglonesArticulo = 1, PrecioSinIva = neto, Precio = final, AlicuotaIva = tasa,
-                CantidadReferencia = medidas.Bultos != 0 || medidas.Kilos != 0 || medidas.MetrosCubicos != 0 ? medidas.Unidades : 0,
+                CantidadReferencia = medidas.Bultos != 0 || medidas.Kilos != 0 || medidas.MetrosCubicos != 0 ? cantidadLinea : 0,
                 BultosReferencia=medidas.Bultos,KilosReferencia=medidas.Kilos,MetrosCubicosReferencia=medidas.MetrosCubicos,
                 Exento = a.Exento, Descuento = descuento, PrecioReferenciaNeto = editada ? referencia : null,
                 ImpuestoInternoUnitario = interno, CostoReferencia = costoLista });

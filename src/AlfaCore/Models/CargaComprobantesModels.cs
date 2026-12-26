@@ -260,6 +260,10 @@ public sealed class CargaComprobantesContexto
     public bool PideLugarEntrega { get; set; }
     /// <summary>CUENTACONSUMIDORFINAL: ese cliente paga exacto (sin pago parcial ni anticipo).</summary>
     public string CuentaConsumidorFinal { get; set; } = "";
+    /// <summary>CARGA-VENTAS-PIDE-BULTOS=SI: la fila de ingreso pide la cantidad de bultos (si no, se calcula sola).</summary>
+    public bool PideBultosEnCarga { get; set; }
+    /// <summary>CARGA-VENTAS-BULTOS-IGUAL-CANTIDAD (por defecto SI, como el legacy): sin equivalencia en BL, bultos = cantidad.</summary>
+    public bool BultosIgualCantidad { get; set; } = true;
     /// <summary>Condiciones de venta (V_TA_Cpra_Vta); Grupo = días de plazo (0 = contado).</summary>
     public IReadOnlyList<CargaComprobantesOpcionFiltro> CondicionesVenta { get; set; } = [];
     public IReadOnlyList<CargaComprobantesOpcionFiltro> MotivosVenta { get; set; } = [];
@@ -417,6 +421,12 @@ public sealed class CargaComprobantesLineaOrigen
     public int ReferenciaOrigenId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public decimal CantidadReferencia { get; set; }
+    /// <summary>Carga directa: unidad base del artículo cuando el renglón se vende en otra unidad (IDUNIDADBASE).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnidadBase { get; set; }
+    /// <summary>Carga directa: unidades base que vale una unidad del renglón (CANTIDADUD del legacy); 0 = 1.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public decimal FactorUnidad { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public decimal EquivalenciaReferencia { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

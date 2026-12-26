@@ -99,6 +99,9 @@ public sealed class CrmCotizacionLineRequest
 }
 
 // Precio de un artículo ya resuelto para un cliente/consumidor final concreto.
+/// <summary>Unidad en que se puede vender un artículo; Factor = unidades base que vale una de esta.</summary>
+public sealed record CargaComprobantesUnidadVentaDto(string Codigo, string Nombre, decimal Factor);
+
 public sealed class CrmCotizacionArticuloDto
 {
     public string IdArticulo { get; set; } = string.Empty;
@@ -111,6 +114,10 @@ public sealed class CrmCotizacionArticuloDto
     public bool PideEquivalencia { get; set; }
     /// <summary>Carga directa: bultos que equivalen a una unidad del artículo según S_TA_EQUIV (sugerencia inicial); null si no hay.</summary>
     public decimal? BultosPorUnidad { get; set; }
+    /// <summary>Carga directa: unidades en que se vende el artículo (la base y las de S_TA_EQUIV); la primera es la base.</summary>
+    public List<CargaComprobantesUnidadVentaDto> UnidadesVenta { get; set; } = [];
+    /// <summary>Carga directa: unidad base del artículo (maestro).</summary>
+    public string UnidadBase { get; set; } = string.Empty;
 }
 
 // Línea sugerida por el asistente de IA a partir de un pedido en lenguaje natural.

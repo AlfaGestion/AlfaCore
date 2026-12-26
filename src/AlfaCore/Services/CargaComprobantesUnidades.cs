@@ -8,9 +8,11 @@ namespace AlfaCore.Services;
 public sealed class CargaComprobantesUnidades
 {
     public sealed record Equivalencia(string Articulo, string Unidad, string Equivalente, decimal Coeficiente);
+    public sealed record UnidadVenta(string Codigo,string Nombre,decimal Factor);
     public sealed record Cantidades(decimal Unidades, decimal Bultos, decimal Kilos, decimal MetrosCubicos);
     private string unidadBl = "", unidadKg = "", unidadM3 = "";
     private List<Equivalencia> equivalencias = [];
+    private Dictionary<string,string> nombres = new(StringComparer.OrdinalIgnoreCase);
 
     public static async Task<CargaComprobantesUnidades> LeerAsync(SqlConnection cn, IEnumerable<string> articulos,
         CancellationToken ct, SqlTransaction? tx = null)
@@ -22,10 +24,40 @@ public sealed class CargaComprobantesUnidades
             SELECT LTRIM(RTRIM(IDARTICULO)) Articulo,LTRIM(RTRIM(IDUNIDAD)) Unidad,
                 LTRIM(RTRIM(IDUNIDAD_EQUIV)) Equivalente,CONVERT(decimal(28,8),COEFICIENTE) Coeficiente
             FROM dbo.S_TA_EQUIV WHERE LTRIM(RTRIM(IDARTICULO)) IN @Articulos;
+            SELECT LTRIM(RTRIM(IdUnidad)) Codigo,LTRIM(RTRIM(ISNULL(Descripcion,''))) Nombre FROM dbo.V_TA_Unidad;
             """,new { Articulos=articulos.Distinct().ToArray() },tx,cancellationToken:ct));
         var cfg=(await datos.ReadAsync<Config>()).ToDictionary(x=>x.Clave,x=>x.Valor);
         return new() { unidadBl=cfg.GetValueOrDefault("UNIDADDEMEDIDA_BL", ""),unidadKg=cfg.GetValueOrDefault("UNIDADDEMEDIDA_KG", ""),
-            unidadM3=cfg.GetValueOrDefault("UNIDADDEMEDIDA_M3", ""),equivalencias=(await datos.ReadAsync<Equivalencia>()).ToList() };
+            unidadM3=cfg.GetValueOrDefault("UNIDADDEMEDIDA_M3", ""),equivalencias=(await datos.ReadAsync<Equivalencia>()).ToList(),
+            nombres=(await datos.ReadAsync<(string Codigo,string Nombre)>()).GroupBy(x=>x.Codigo,StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x=>x.Key,x=>x.First().Nombre,StringComparer.OrdinalIgnoreCase) };
+    }
+
+    /// <summary>Unidades en que se puede vender el artículo (como el F4 de la columna UD del legacy): su unidad base y las que
+    /// tienen equivalencia directa con ella en S_TA_EQUIV. Factor = unidades base que vale una unidad de esa.</summary>
+    public IReadOnlyList<UnidadVenta> UnidadesVenta(string articulo,string unidadBase)
+    {
+        var lista=new List<UnidadVenta>{ new(unidadBase.Trim(),NombreUnidad(unidadBase),1m) };
+        foreach(var e in equivalencias.Where(x=>string.Equals(x.Articulo.Trim(),articulo.Trim(),StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach(var otra in new[]{e.Unidad,e.Equivalente})
+            {
+                if(string.IsNullOrWhiteSpace(otra)||lista.Any(x=>string.Equals(x.Codigo,otra.Trim(),StringComparison.OrdinalIgnoreCase)))continue;
+                var f=FactorABase(articulo,otra.Trim(),unidadBase);
+                if(f is >0)lista.Add(new(otra.Trim(),NombreUnidad(otra),f.Value));
+            }
+        }
+        return lista;
+    }
+
+    public string NombreUnidad(string codigo)=>nombres.TryGetValue(codigo.Trim(),out var n)&&n.Length>0?n:codigo.Trim();
+
+    /// <summary>Unidades base que vale una unidad del artículo; null si no hay equivalencia entre ambas.</summary>
+    public decimal? FactorABase(string articulo,string unidad,string unidadBase)
+    {
+        if(string.Equals(unidad.Trim(),unidadBase.Trim(),StringComparison.OrdinalIgnoreCase))return 1m;
+        var m=Convertir(articulo,unidad,unidadBase,1000000m,equivalencias);
+        return m is >0?m.Value/1000000m:null;
     }
 
     public Cantidades Resolver(string articulo,string unidad,decimal cantidad,decimal? bultos)

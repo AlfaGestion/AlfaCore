@@ -35,8 +35,9 @@
 
 .directa-scroll { overflow: auto; max-height: clamp(280px, calc(100dvh - 480px), 900px); border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-md, 8px); }
 .directa-scroll .directa-table > thead th { position: sticky; top: 0; z-index: 2; }
-/* La fila de ingreso queda siempre a la vista al pie del scroll, sobre fondo opaco. */
-.directa-scroll .directa-nueva td { position: sticky; bottom: 0; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent), color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent)), var(--alfa-bg-surface); }
+/* La fila de ingreso queda siempre fija arriba, justo bajo el encabezado; lo cargado se lista debajo. */
+.directa-scroll .directa-table > thead th { height: 32px; box-sizing: border-box; }
+.directa-scroll .directa-nueva td { position: sticky; top: 32px; z-index: 2; background: linear-gradient(color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent), color-mix(in srgb, var(--alfa-accent, #4f9efa) 8%, transparent)), var(--alfa-bg-surface); }
 .directa-table { width: 100%; min-width: 980px; border-collapse: collapse; }
 .directa-table th, .directa-table td { padding: 6px 8px; border-bottom: 1px solid var(--alfa-border-default); text-align: left; vertical-align: middle; }
 .directa-table th { background: var(--alfa-bg-surface); color: var(--alfa-text-secondary, #a6abb5); font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
@@ -145,3 +146,6 @@
 
 /* Catálogo (carrito web) a pantalla completa por encima de la carga. */
 .directa-catalogo-capa { position: fixed; inset: var(--alfa-topbar-height, 44px) 0 0 0; z-index: 1000; overflow: auto; padding: 16px; background: var(--alfa-bg-page, var(--alfa-bg-surface)); }
+
+.directa-table .col-um { width: 84px; min-width: 76px; }
+.directa-table .col-um select.directa-cell { width: 100%; }
