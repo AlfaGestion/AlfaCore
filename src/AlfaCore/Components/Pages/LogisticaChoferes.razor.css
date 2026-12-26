@@ -1,0 +1,7 @@
+.logi-page { display: flex; flex-direction: column; gap: 1rem; }
+.is-clickable { cursor: pointer; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.logi-vencida { color: var(--alfa-danger); font-weight: 600; }
+.logi-seccion { display: flex; flex-direction: column; gap: .6rem; }
+.logi-seccion h3 { margin: 0; font-size: .95rem; }
+.logi-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: .75rem 1rem; align-items: end; }

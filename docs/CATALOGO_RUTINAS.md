@@ -987,6 +987,38 @@ Criterio aplicado:
 - Datos que usa: `IGestionDashboardService`
 - Observaciones: usa `V_MV_STOCK` como fuente principal de movimientos, coherente con la regla documental del proyecto.
 
+### LogisticaGuiasCarga
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/LogisticaGuiasCarga.razor`
+- Propósito: guía de carga (port de V_MV_Reparto, legacy D8519): lista de guías, alta con los comprobantes pendientes de reparto, consulta, agregar/mover/quitar comprobantes, zona, impresión, finalizar y anular.
+- Datos que usa: `IGuiaCargaService`, `ComprobanteVerAccion`, `FiltroPeriodo`.
+- Observaciones: menú web `D010180-GUIAS`. Lista → Ver → Nueva con Smart Search en el header. Manual: sección «Guía de carga» de `src/AlfaCore/Docs/manual_logistica.md`; técnico: `docs/modulos/logistica-guia-carga.md`.
+
+### LogisticaChoferes / LogisticaVehiculos
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Pages/LogisticaChoferes.razor`, `src/AlfaCore/Components/Pages/LogisticaVehiculos.razor`
+- Propósito: maestros de choferes (MA_CHOF) y vehículos (MA_VEHIC) que usa la guía de carga.
+- Datos que usa: `ILogisticaMaestrosService`.
+- Observaciones: menú web `D010180-CHOFERES` y `D010180-VEHICULOS`. No son los choferes de Carga de viajes (`TA_CHOFERES`).
+
+### GuiaCargaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/GuiaCargaService.cs`
+- Propósito: numera, graba, lista, modifica, finaliza, anula e imprime guías de carga en las tablas del legacy, cada operación en una transacción.
+- Datos que usa: `MV_VIAJES`, `MV_APLICACION`, `V_MV_CPTE`, `V_MV_CPTEINSUMOS`, `V_MV_STOCK`, `V_MV_RESERVAS`, `VE_CPTES_SALDOS_TODOS`, `V_TA_CPTE`, `V_MV_CTROL_CPTE`, `MA_CHOFERES`, `MA_VEHICULOS`, `TA_CONFIGURACION`, `ALFACORE_LOGISTICA_OPERACION`.
+- Observaciones: descarga el stock con `StockComprobanteService.RegistrarAsync(fechaReparto)`. Reglas puras en `GuiaCargaCalculo`; PDF y Excel en `GuiaCargaExportador`.
+
+### LogisticaMaestrosService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/LogisticaMaestrosService.cs`
+- Propósito: alta, modificación y baja de `MA_CHOFERES` y `MA_VEHICULOS`, con el centro de costo de cada vehículo.
+- Datos que usa: `MA_CHOFERES`, `MA_VEHICULOS`, `TA_TIPOVEHICULO`, `TA_MARCAVEHICULO`, `TA_TIPODOCUMENTO`, `VT_PROVEEDORES`, `TA_CCOSTO`, `MA_CUENTASCCOSTO`, `MV_ASIENTOSCCOSTO`, `TA_CONFIGURACION`.
+- Observaciones: comparte con la guía la base `LogisticaEjecutor` (sesión, permiso, conexión, errores a AUX_ERR y mensajes de los triggers).
+
 ### CajaMovimientos
 
 - Tipo: Page

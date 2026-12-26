@@ -1,0 +1,35 @@
+.guia-page { display: flex; flex-direction: column; gap: 1rem; }
+.guia-muted { color: var(--alfa-text-secondary); font-size: .85rem; }
+.guia-nro { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.guia-obs { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.col-chk { width: 2.5rem; }
+.is-clickable { cursor: pointer; }
+.is-elegido td { background: color-mix(in srgb, var(--alfa-accent) 10%, transparent); }
+
+.guia-ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem 1.5rem; }
+.guia-ficha > div, .guia-dato, .guia-totales > div { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.guia-ficha span:not(.badge-state), .guia-dato span, .guia-totales span { color: var(--alfa-text-secondary); font-size: .8rem; }
+.guia-ficha__ancha { grid-column: 1 / -1; }
+
+.guia-totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem 1.5rem; padding: .75rem .9rem; border: 1px solid var(--alfa-border-default); border-radius: .5rem; background: var(--alfa-bg-surface); }
+.guia-totales strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.guia-totales small { color: var(--alfa-text-secondary); font-size: .78rem; }
+.guia-totales small.is-excedido { color: var(--alfa-danger); font-weight: 600; }
+
+.guia-campos { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+.guia-campos > ::deep * { min-width: min(11rem, 100%); }
+::deep .guia-campos__ancho { flex: 1 1 18rem; }
+.guia-agregar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+.guia-agregar > ::deep .alfa-field { flex: 0 1 22rem; min-width: 0; }
+.guia-aviso { color: var(--alfa-warning); }
+
+.guia-zonas { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.guia-zona { padding: .25rem .7rem; border: 1px solid var(--alfa-border-default); border-radius: 999px; background: var(--alfa-bg-surface); color: var(--alfa-text-primary); font: inherit; font-size: .85rem; cursor: pointer; }
+.guia-zona small { color: var(--alfa-text-secondary); }
+.guia-zona:hover { border-color: var(--alfa-border-strong); }
+.guia-zona.is-active { border-color: var(--alfa-accent); box-shadow: 0 0 0 1px var(--alfa-accent) inset; }
+.guia-orden { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.guia-vendedores { display: flex; flex-direction: column; gap: .25rem; max-height: 14rem; overflow-y: auto; }
+.guia-dialogo { display: flex; flex-direction: column; gap: .6rem; }
+.guia-dialogo ::deep .guia-sangria { margin-left: 1.5rem; }

@@ -287,6 +287,14 @@ public static class ModuleTopNavPresets
             ("partes", "Partes de horas", "/partes-horas")
         ]);
 
+    public static IReadOnlyList<PageHeaderTopNavItem> BuildLogistica(IRouteContextService routeContext, NavigationManager nav, string activeKey)
+        => Build(routeContext, nav, activeKey,
+        [
+            ("guias", "Guía de carga", "/logistica/guias-carga"),
+            ("choferes", "Choferes", "/logistica/choferes"),
+            ("vehiculos", "Vehículos", "/logistica/vehiculos")
+        ]);
+
     // Secciones de Carga de viajes por ruta (para sus vistas auxiliares: vista previa del viaje y liquidación).
     public static IReadOnlyList<PageHeaderTopNavItem> BuildCargaViajes(IRouteContextService routeContext, NavigationManager nav, string activeKey)
         => Build(routeContext, nav, activeKey,

@@ -33,9 +33,10 @@ public interface IStockComprobanteService
     /// Graba el stock del comprobante en su propia transacción (la conexión no debe tener otra abierta) o, si se pasa <paramref name="transaccion"/>,
     /// dentro de esa y sin confirmarla (pruebas con rollback, o un llamador que ya está en transacción).
     /// Los errores se propagan: el que llama decide si frenan o no la operación.
+    /// Con <paramref name="fechaReparto"/> lo descarga una guía de carga: sale con esa fecha y sin mirar POS_MUEVE_STOCK ni DescargaStockRemitos.
     /// </summary>
     Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null,
-        string? tcOrigen = null, string? comprobanteOrigen = null);
+        string? tcOrigen = null, string? comprobanteOrigen = null, DateTime? fechaReparto = null);
 }
 
 public sealed class StockComprobanteService : IStockComprobanteService
@@ -43,13 +44,16 @@ public sealed class StockComprobanteService : IStockComprobanteService
     private const int TimeoutSegundos = 60;
 
     public async Task<StockComprobanteResultado> RegistrarAsync(SqlConnection cn, string tc, string idComprobante, string? unidadNegocio, CancellationToken ct = default, SqlTransaction? transaccion = null,
-        string? tcOrigen = null, string? comprobanteOrigen = null)
+        string? tcOrigen = null, string? comprobanteOrigen = null, DateTime? fechaReparto = null)
     {
         tc = (tc ?? "").Trim();
         var id = (idComprobante ?? "").Trim();
         if (tc.Length == 0 || id.Length == 0) return StockComprobanteResultado.Omitido("Falta el comprobante.");
 
-        if (!StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, StockComprobanteReglas.ClaveMueveStock, ct, transaccion), true))
+        // fechaReparto: lo descarga una guía de carga (v_mv_Reparto.frm). Sale con la fecha del reparto y no depende de los
+        // interruptores del POS ni de DescargaStockRemitos: es justamente el momento en que la mercadería se va del depósito.
+        var porReparto = fechaReparto is not null;
+        if (!porReparto && !StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, StockComprobanteReglas.ClaveMueveStock, ct, transaccion), true))
             return StockComprobanteResultado.Omitido($"{StockComprobanteReglas.ClaveMueveStock} está en NO.");
 
         var cpte = await cn.QueryFirstOrDefaultAsync<FilaComprobante>(Cmd("""
@@ -66,9 +70,9 @@ public sealed class StockComprobanteService : IStockComprobanteService
             ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(SISTEMA))) = 'VENTAS' THEN 0 ELSE 1 END;
             """, new { Tc = tc }, transaccion, ct));
         var descargaRemitos = StockComprobanteReglas.EsSi(await LeerConfigAsync(cn, StockComprobanteReglas.ClaveDescargaRemitos, ct, transaccion), false);
-        if (!StockComprobanteReglas.MueveStock(tc, es, descargaRemitos))
+        if (!porReparto && !StockComprobanteReglas.MueveStock(tc, es, descargaRemitos))
             return StockComprobanteResultado.Omitido($"El comprobante {tc} no mueve stock.");
-        var signo = StockComprobanteReglas.Signo(tc, es)!.Value;
+        var signo = StockComprobanteReglas.Signo(tc, es) ?? -1;
 
         if (await cn.ExecuteScalarAsync<bool>(Cmd("SELECT CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.V_MV_STOCK WHERE TC = @Tc AND IDCOMPROBANTE = @Id) THEN 1 ELSE 0 END);",
                 new { Tc = tc, Id = id }, transaccion, ct)))
@@ -81,7 +85,7 @@ public sealed class StockComprobanteService : IStockComprobanteService
         var moneda = cpte.Moneda.Length > 0 ? cpte.Moneda : "1";
         var parametros = new
         {
-            Tc = tc, Id = id, cpte.Fecha, Signo = signo,
+            Tc = tc, Id = id, Fecha = fechaReparto?.Date ?? cpte.Fecha, Signo = signo,
             Deposito = CodigoPk.Format(deposito, 4),
             Motivo = motivo.Length == 0 ? null : CodigoPk.Format(motivo, 4),
             Unidad = CodigoPk.Format(unidad, 4),

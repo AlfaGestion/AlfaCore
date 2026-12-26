@@ -44,7 +44,7 @@ public static class AyudaManuales
         new AyudaTema("calendario","Calendario","AlfaCore.Docs.manual_calendario_eventos_repetidos.md","CRM"),
         new AyudaTema("tickets","Tickets y partes de horas","AlfaCore.Docs.manual_tickets_horas.md","Tickets y horas"),
         new AyudaTema("informes","Informes y comunicados","AlfaCore.Docs.manual_novedades.md","Informes"),
-        new AyudaTema("logistica","Carga de viajes","AlfaCore.Docs.manual_logistica.md","Logística") });
+        new AyudaTema("logistica","Logística: viajes y guías de carga","AlfaCore.Docs.manual_logistica.md","Logística") });
     private static readonly Lazy<IReadOnlyDictionary<string,AyudaManual>> Manuales=new(()=>Temas.ToDictionary(t=>t.Clave,Cargar));
     private static readonly MarkdownPipeline Pipeline=new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
     public static AyudaManual Obtener(string tema)=>Manuales.Value.TryGetValue(tema,out var manual)
@@ -179,6 +179,9 @@ public static class AyudaManuales
         ("/informes/novedades","informes","Escribir un comunicado (Informes → Comunicados)"),
         ("/novedades","informes","Dónde se ven"),
         ("/informes","informes","Artículos e informes"),
+        ("/logistica/guias-carga","logistica","Guía de carga"),
+        ("/logistica/choferes","logistica","Choferes de las guías de carga"),
+        ("/logistica/vehiculos","logistica","Vehículos"),
         ("/carga-viajes/tarifas","logistica","Tarifas"),
         ("/carga-viajes/reportes","logistica","Reportes de viajes"),
         ("/carga-viajes/liquidacion","logistica","Liquidaciones a choferes y fleteros"),

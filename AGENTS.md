@@ -6,7 +6,7 @@ Todo programador que trabaje en este repositorio con la IA (Claude o Codex) tien
 y decir para quien trabaja, para que se registren las horas.
 
 1. En CADA sesion nueva (tambien despues de /clear), ANTES de cualquier otra cosa, preguntar en una
-   sola pregunta corta: nombre del tecnico (Favio, Marcos, Franco, Alberto, ...) y para que cliente
+   sola pregunta corta: nombre del tecnico (Favio, Marcos, Franco, Alberto, Evelyn, ...) y para que cliente
    trabaja (y numero de ticket si hay; trabajo propio de Alfa = cliente INTERNO). Si el pedido ya trae
    esos datos, confirmarlos. No hacer cambios hasta tener el registro.
 2. Cliente por nombre -> buscar el codigo con:

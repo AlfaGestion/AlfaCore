@@ -1,6 +1,55 @@
-# Logística: carga de viajes
+# Logística: viajes y guías de carga
 
-El módulo **Logística** registra los viajes que se hacen para los clientes, con lo que se le cobra al cliente y lo que se le paga al chofer o fletero. Sus pestañas son **Viajes**, **Tarifas**, **Choferes**, **Destinos**, **Tipo vehículo**, **Reportes**, **Liquidaciones** y **Configuración**.
+**Carga de viajes** registra los viajes que se hacen para los clientes, con lo que se le cobra al cliente y lo que se le paga al chofer o fletero. Sus pestañas son **Viajes**, **Tarifas**, **Choferes**, **Destinos**, **Tipo vehículo**, **Reportes**, **Liquidaciones** y **Configuración**.
+
+Para el reparto de remitos y facturas propios están además las **guías de carga**, con sus **Choferes** y **Vehículos** (menú **Logística › Guía de carga**).
+
+## Guía de carga
+
+La guía de carga reúne los comprobantes que salen en un reparto: remitos, facturas, notas de débito y tickets que están pendientes de reparto. Es la misma guía del Alfa Gestión: las que se hacen en un lado se ven en el otro.
+
+### Armar una guía
+
+1. En **Guía de carga**, pulsá [[bi:plus-circle]] **Nueva guía**.
+2. Completá la **Fecha de reparto**, el **Chofer**, el **Vehículo**, el **Precinto** y las **Observaciones**. Solo la fecha es obligatoria.
+3. Tildá los comprobantes. Tocando una **zona pendiente** ves solo los de esa zona, y con [[bi:funnel-fill]] filtrás por fecha comprometida, zona, chofer, unidad de negocio o vendedor. Lo que ya tildaste no se pierde al cambiar el filtro.
+4. Para sumar uno puntual, escribí su número (por ejemplo **RM 1-317 X**) o leé el código de barras en **Agregar comprobante**.
+5. Mirá los totales: bultos, kilos, m³ e importe. Si elegiste un vehículo con capacidad cargada, dice cuánto queda o en cuánto se excede.
+6. Pulsá [[bi:floppy]] **Grabar**. El sistema informa el número y ofrece imprimir.
+
+Al grabar, los comprobantes dejan de estar pendientes. Si alguno todavía no había descargado stock, lo descarga con la fecha del reparto.
+
+Si un comprobante tiene **entregas parciales**, se eligen las entregas y no el comprobante entero.
+
+### Cambiar una guía ya grabada
+
+Abrí la guía desde la lista. Con [[bi:plus-circle]] **Agregar** sumás un comprobante; si está en otra guía abierta, pregunta si lo pasás. Para sacar comprobantes, tildalos y elegí:
+
+- [[bi:arrow-left-right]] **Mover a otra guía**: los pasa a otra guía abierta.
+- [[bi:box-arrow-left]] **Pasar a pendiente**: salen de la guía y vuelven a la lista de pendientes.
+- [[bi:geo-alt]] **Mover a zona**: salen de la guía y quedan pendientes en la zona elegida.
+
+La fecha, el chofer y el vehículo de una guía grabada no se cambian. Una guía anulada o finalizada solo se consulta.
+
+### Imprimir
+
+[[bi:printer]] **Imprimir** saca en PDF o Excel la **Guía de carga**, el **Consolidado de artículos** (todo lo que hay que cargar, sumado por artículo) y la **Cuenta corriente de los clientes** del reparto, que puede dejar afuera los comprobantes del día de la guía.
+
+### Anular
+
+[[bi:x-circle]] **Anular** está en el menú de más acciones. Los comprobantes vuelven a pendiente. Si la empresa descarga el stock por reparto, el stock también vuelve.
+
+## Choferes de las guías de carga
+
+En **Logística › Choferes** están los choferes de las guías, con su registro, seguro, vehículo habitual y cuenta de proveedor. [[bi:plus-circle]] **Nuevo chofer** propone el código siguiente. Si hay una fecha vencida, avisa antes de grabar.
+
+Un chofer que ya está en una guía no se puede eliminar: destildá **Activo** y deja de ofrecerse. No son los choferes de **Carga de viajes**, que tienen su propia lista.
+
+## Vehículos
+
+En **Logística › Vehículos** cargás la patente, la clase (**Tractor**, **Semi** o **Camión**), el semi asociado, la capacidad en kilos, m³ y pallets, y los vencimientos de VTV, cédula verde y seguro. La capacidad es la que usa la guía para avisar si la carga se excede.
+
+Al grabar un vehículo se crea su centro de costo. Un vehículo que ya está en una guía no se puede eliminar.
 
 ## Cargar un viaje
 

@@ -1,0 +1,192 @@
+namespace AlfaCore.Models;
+
+/// <summary>Código y descripción para las listas de Logística.</summary>
+public sealed record LogisticaOpcion(string Codigo, string Descripcion);
+
+/// <summary>Chofer (MA_CHOFERES) para elegir en la guía.</summary>
+public sealed class GuiaChofer
+{
+    public string Codigo { get; set; } = ""; public string Apellido { get; set; } = ""; public string Nombres { get; set; } = "";
+    public bool Activo { get; set; }
+    public string Nombre => Nombres.Length == 0 ? Apellido : $"{Apellido}, {Nombres}";
+}
+
+/// <summary>Vehículo (MA_VEHICULOS) para elegir en la guía, con su capacidad.</summary>
+public sealed class GuiaVehiculo
+{
+    public string Patente { get; set; } = ""; public string Modelo { get; set; } = "";
+    public decimal CapKilos { get; set; } public decimal CapM3 { get; set; }
+    public string Nombre => Modelo.Length == 0 ? Patente : $"{Patente} · {Modelo}";
+}
+
+/// <summary>Datos que necesita la pantalla de guías de carga: listas y configuración de la base.</summary>
+public sealed class GuiaContexto
+{
+    public string Unidad { get; set; } = "";
+    /// <summary>TransporteCombustibles = SI: las guías llevan notas de pedido y se finalizan.</summary>
+    public bool Combustibles { get; set; }
+    /// <summary>UNIDADDEMEDIDA_BL vacía: los bultos son la cantidad de los comprobantes.</summary>
+    public bool BultosPorCantidad { get; set; }
+    public string ProximoNumero { get; set; } = "";
+    public string Aviso { get; set; } = "";
+    public IReadOnlyList<GuiaChofer> Choferes { get; set; } = [];
+    public IReadOnlyList<GuiaVehiculo> Vehiculos { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> Unidades { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> Vendedores { get; set; } = [];
+    /// <summary>Zonas de los clientes (MA_CUENTASADIC.ZONA), para «Mover a zona».</summary>
+    public IReadOnlyList<string> Zonas { get; set; } = [];
+}
+
+/// <summary>Filtro de los comprobantes pendientes de reparto.</summary>
+public sealed class GuiaFiltroPendientes
+{
+    public DateTime? Desde { get; set; } public DateTime? Hasta { get; set; }
+    public string Chofer { get; set; } = "";
+    /// <summary>Zona exacta o con comodín (* o %).</summary>
+    public string Zona { get; set; } = "";
+    public string Unidad { get; set; } = "";
+    public string Texto { get; set; } = "";
+    public List<string> Vendedores { get; set; } = [];
+    /// <summary>Solo con TransporteCombustibles: notas de pedido en lugar de remitos y facturas.</summary>
+    public bool NotasDePedido { get; set; }
+}
+
+/// <summary>Comprobante que se entrega con una guía: pendiente de reparto o ya aplicado.</summary>
+public sealed class GuiaComprobante
+{
+    public string Tc { get; set; } = ""; public string Comprobante { get; set; } = ""; public int Complemento { get; set; }
+    /// <summary>Es una entrega parcial (un complemento de stock) del comprobante.</summary>
+    public bool Parcial { get; set; }
+    /// <summary>El comprobante tiene entregas parciales pendientes: se eligen esas y no el comprobante entero.</summary>
+    public bool TieneParciales { get; set; }
+    public DateTime Fecha { get; set; } public DateTime? Entrega { get; set; }
+    public string Cuenta { get; set; } = ""; public string Nombre { get; set; } = "";
+    public string Domicilio { get; set; } = ""; public string Localidad { get; set; } = ""; public string Zona { get; set; } = "";
+    public string Vendedor { get; set; } = ""; public string Deposito { get; set; } = ""; public string Destino { get; set; } = "";
+    public string Condicion { get; set; } = "";
+    public decimal Cantidad { get; set; } public decimal Kilos { get; set; } public decimal Bultos { get; set; } public decimal M3 { get; set; }
+    public decimal Importe { get; set; }
+    public decimal? Saldo { get; set; } public decimal? SaldoImporte { get; set; }
+    /// <summary>Es un comprobante de compras (retiro de mercadería): no suma en los totales.</summary>
+    public bool Compra { get; set; }
+    /// <summary>Notas de pedido: los comprobantes (RM/FC) que ya la aplicaron.</summary>
+    public string AplicadoEn { get; set; } = "";
+    /// <summary>Guía abierta en la que ya está, al buscarlo para agregarlo.</summary>
+    public string GuiaActual { get; set; } = "";
+    public GuiaComprobanteClave Clave => new(Tc, Comprobante, Complemento, Parcial);
+}
+
+public sealed record GuiaComprobanteClave(string Tc, string Comprobante, int Complemento, bool Parcial);
+
+public sealed record GuiaZonaPendiente(string Zona, int Cantidad);
+public sealed record GuiaPendientes(IReadOnlyList<GuiaComprobante> Filas, IReadOnlyList<GuiaZonaPendiente> Zonas, bool Truncado);
+public sealed record GuiaTotales(int Comprobantes, decimal Kilos, decimal Bultos, decimal M3, decimal Importe);
+
+public sealed class GuiaBorrador
+{
+    public DateTime Fecha { get; set; } = DateTime.Today;
+    public string Chofer { get; set; } = ""; public string Vehiculo { get; set; } = "";
+    public string Precinto { get; set; } = ""; public string Observaciones { get; set; } = "";
+    public List<GuiaComprobanteClave> Comprobantes { get; set; } = [];
+    /// <summary>El usuario aceptó sacar de otra guía abierta los comprobantes que agregó a mano.</summary>
+    public bool MoverDeOtraGuia { get; set; }
+}
+
+public sealed record GuiaResultado(string Comprobante, int Cantidad);
+
+public sealed class GuiaFiltro
+{
+    public DateTime? Desde { get; set; } public DateTime? Hasta { get; set; }
+    /// <summary>abiertas, finalizadas, anuladas o vacío (todas).</summary>
+    public string Estado { get; set; } = "abiertas";
+    public string Chofer { get; set; } = ""; public string Vehiculo { get; set; } = ""; public string Texto { get; set; } = "";
+    public int Pagina { get; set; } = 1; public int TamanoPagina { get; set; } = 50;
+}
+
+public class GuiaResumen
+{
+    public string Comprobante { get; set; } = ""; public DateTime Fecha { get; set; }
+    public string Chofer { get; set; } = ""; public string NombreChofer { get; set; } = ""; public string Vehiculo { get; set; } = "";
+    public string Precinto { get; set; } = ""; public string Observaciones { get; set; } = "";
+    public DateTime? Finalizacion { get; set; } public bool Anulada { get; set; }
+    public decimal Kilos { get; set; } public decimal Bultos { get; set; } public decimal M3 { get; set; }
+    public int Cantidad { get; set; } public decimal Importe { get; set; }
+    public string Estado => Anulada ? "Anulada" : Finalizacion is not null ? "Finalizada" : "Abierta";
+    public bool Editable => !Anulada && Finalizacion is null;
+}
+
+public sealed record GuiaPagina(IReadOnlyList<GuiaResumen> Filas, int Total, int Pagina, int TotalPaginas);
+
+public sealed class GuiaDetalle : GuiaResumen
+{
+    public decimal CapKilos { get; set; } public decimal CapM3 { get; set; }
+    public IReadOnlyList<GuiaComprobante> Comprobantes { get; set; } = [];
+}
+
+/// <summary>Reportes de la guía (los tres de FrmImpresion).</summary>
+[Flags]
+public enum GuiaReporte { Guia = 1, Consolidado = 2, CuentaCorriente = 4 }
+
+public sealed record GuiaArchivo(byte[] Contenido, string Nombre, string Tipo);
+
+public sealed class GuiaArticulo
+{
+    public string Tc { get; set; } = ""; public string Comprobante { get; set; } = ""; public int Complemento { get; set; }
+    public string Articulo { get; set; } = ""; public string Descripcion { get; set; } = ""; public string Unidad { get; set; } = "";
+    public decimal Cantidad { get; set; } public decimal Bultos { get; set; } public decimal Kilos { get; set; } public decimal M3 { get; set; }
+}
+
+public sealed class GuiaCuentaCorriente
+{
+    public string Cuenta { get; set; } = ""; public string Nombre { get; set; } = "";
+    public DateTime Fecha { get; set; } public DateTime? Vencimiento { get; set; }
+    public string Tc { get; set; } = ""; public string Comprobante { get; set; } = "";
+    public decimal Importe { get; set; } public decimal Saldo { get; set; }
+}
+
+// ── Maestros ────────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>Chofer (MA_CHOFERES), con los datos de MA_CHOF.frm.</summary>
+public sealed class ChoferDatos
+{
+    public string Codigo { get; set; } = ""; public string Apellido { get; set; } = ""; public string Nombres { get; set; } = "";
+    public string TipoDocumento { get; set; } = ""; public string Documento { get; set; } = "";
+    public string LibretaSanitaria { get; set; } = "";
+    public string Registro { get; set; } = ""; public DateTime? VencimientoRegistro { get; set; }
+    public string Seguro { get; set; } = ""; public DateTime? VencimientoSeguro { get; set; }
+    public string Domicilio { get; set; } = ""; public string Localidad { get; set; } = "";
+    public string Vehiculo { get; set; } = "";
+    public string CuentaProveedor { get; set; } = ""; public string ProveedorNombre { get; set; } = "";
+    public string TelParticular { get; set; } = ""; public string TelCelular { get; set; } = "";
+    public string Skycop { get; set; } = ""; public string Sap { get; set; } = ""; public string Movilink { get; set; } = "";
+    public bool Activo { get; set; } = true; public bool Disponible { get; set; } = true;
+}
+
+/// <summary>Vehículo (MA_VEHICULOS), con los datos de MA_VEHIC.frm.</summary>
+public sealed class VehiculoDatos
+{
+    public string Patente { get; set; } = ""; public string TipoVehiculo { get; set; } = ""; public string Marca { get; set; } = "";
+    public string TipoNombre { get; set; } = ""; public string MarcaNombre { get; set; } = "";
+    public string Modelo { get; set; } = ""; public int? Anio { get; set; }
+    public string Vtv { get; set; } = ""; public DateTime? VencimientoVtv { get; set; }
+    public string CedulaVerde { get; set; } = ""; public DateTime? VencimientoCedulaVerde { get; set; }
+    public string Seguro { get; set; } = ""; public DateTime? VencimientoSeguro { get; set; }
+    public string HabilitacionAlimentos { get; set; } = "";
+    /// <summary>T tractor, S semi, C camión.</summary>
+    public string Tipo { get; set; } = "C";
+    public string SemiAsociado { get; set; } = "";
+    public string CuentaProveedor { get; set; } = ""; public string ProveedorNombre { get; set; } = "";
+    public bool CargaLateral { get; set; } public bool CargaFrontal { get; set; }
+    public decimal? CapKilos { get; set; } public decimal? CapM3 { get; set; } public decimal? CapPallets { get; set; }
+    public bool Disponible { get; set; } = true; public bool FlotaBase { get; set; } = true; public bool Publicidad { get; set; }
+}
+
+public sealed class LogisticaListas
+{
+    public IReadOnlyList<LogisticaOpcion> TiposDocumento { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> TiposVehiculo { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> Marcas { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> Vehiculos { get; set; } = [];
+    public IReadOnlyList<LogisticaOpcion> Semis { get; set; } = [];
+    public string ProximoChofer { get; set; } = "";
+}

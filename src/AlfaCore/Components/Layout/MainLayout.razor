@@ -320,6 +320,26 @@ else
                     </NavLink>
                 </nav>
             }
+            else if (_currentModule == "logistica")
+            {
+                @ModuleBackLink
+
+                <p class="menu__section">Logística</p>
+                <nav class="menu__nav">
+                    <NavLink class="menu__link" href="@BuildModuleUrl("/logistica/guias-carga")" Match="NavLinkMatch.Prefix">
+                        <span class="menu__icon"><i class="bi bi-clipboard-check"></i></span>
+                        <span>Guía de carga</span>
+                    </NavLink>
+                    <NavLink class="menu__link" href="@BuildModuleUrl("/logistica/choferes")" Match="NavLinkMatch.Prefix">
+                        <span class="menu__icon"><i class="bi bi-person-vcard"></i></span>
+                        <span>Choferes</span>
+                    </NavLink>
+                    <NavLink class="menu__link" href="@BuildModuleUrl("/logistica/vehiculos")" Match="NavLinkMatch.Prefix">
+                        <span class="menu__icon"><i class="bi bi-truck-front"></i></span>
+                        <span>Vehículos</span>
+                    </NavLink>
+                </nav>
+            }
             else if (_currentModule == "carga-viajes")
             {
                 @ModuleBackLink
@@ -1572,6 +1592,7 @@ else
         "stock",
         "auditoria",
         "carga-viajes",
+        "logistica",
         "comprobantes",
         "error",
         "carrito-general",
@@ -2670,6 +2691,7 @@ else
         "clientes" => "bi-people-fill",
         "calendario" => "bi-calendar3",
         "carga-viajes" => "bi-truck",
+        "logistica" => "bi-truck",
         "compras" => "bi-cart-fill",
         "ventas" => "bi-graph-up-arrow",
         "usuarios" => "bi-shield-lock-fill",
@@ -4117,6 +4139,10 @@ else
             "partes-horas" => "Partes de horas",
             "tareas" => "Tareas",
             "calendario" => "Calendario",
+            "logistica" => "Logística",
+            "logistica/guias-carga" => "Guía de carga",
+            "logistica/choferes" => "Choferes",
+            "logistica/vehiculos" => "Vehículos",
             "carga-viajes" => "Carga de Viajes",
             "carga-viajes/tarifas" => "Tarifas",
             "carga-viajes/nuevo" => "Nuevo viaje",
@@ -4213,6 +4239,10 @@ else
         "partes-horas" => "Partes de horas",
         "tareas" => "Tareas",
         "calendario" => "Calendario",
+        "logistica" => "Logística",
+        "logistica/guias-carga" => "Guía de carga",
+        "logistica/choferes" => "Choferes",
+        "logistica/vehiculos" => "Vehículos",
         "carga-viajes" => "Carga de Viajes",
         "carga-viajes/tipo-vehiculo" => "Tipo vehículo",
         "carga-viajes/reportes" => "Reportes",

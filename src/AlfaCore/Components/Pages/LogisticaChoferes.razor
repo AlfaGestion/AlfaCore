@@ -1,0 +1,301 @@
+@page "/logistica/choferes"
+@page "/{idweb}/{idbase:int}/logistica/choferes"
+@using System.Globalization
+@using System.Text.Json
+@using AlfaCore.Services
+@inject ILogisticaMaestrosService Service
+@inject IPageHeaderService PageHeader
+@inject IAppUiOperationService UiOps
+@inject ISessionService Sessions
+@inject IAppUserSessionService Users
+@inject IRouteContextService RouteContext
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Choferes | AlfaCore</PageTitle>
+<div class="gd-page gd logi-page">
+    <AlfaNotification Message="@_feedback" />
+    @if (_filas is null)
+    {
+        @if (_busy) { <AlfaEmptyState Loading="true" Title="Cargando choferes…" /> }
+    }
+    else if (_edit is null)
+    {
+        var filas = Filtradas();
+        @if (filas.Count == 0)
+        {
+            <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="No hay choferes con esos filtros" Message="Cambiá los filtros o cargá uno con «Nuevo chofer»." />
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data-table" data-sticky-list-header>
+                    <thead><tr><th>Código</th><th>Apellido y nombres</th><th>Documento</th><th>Celular</th><th>Vehículo</th><th>Vto. registro</th><th>Vto. seguro</th><th>Estado</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in filas.Skip((_pagina - 1) * PorPagina).Take(PorPagina))
+                        {
+                            <tr class="is-clickable" tabindex="0" title="Editar el chofer" @onclick="() => Abrir(x, false)" @onkeydown="@(e => e.Key == "Enter" ? Abrir(x, false) : Task.CompletedTask)">
+                                <td>@x.Codigo</td><td>@x.Apellido@(x.Nombres.Length > 0 ? $", {x.Nombres}" : "")</td><td>@x.Documento</td><td>@x.TelCelular</td><td>@x.Vehiculo</td>
+                                <td class="@(Vencida(x.VencimientoRegistro) ? "logi-vencida" : null)">@x.VencimientoRegistro?.ToString("dd/MM/yyyy")</td><td class="@(Vencida(x.VencimientoSeguro) ? "logi-vencida" : null)">@x.VencimientoSeguro?.ToString("dd/MM/yyyy")</td>
+                                <td><span class="badge-state @(x.Activo ? "badge-state--ok" : null)">@(!x.Activo ? "Inactivo" : x.Disponible ? "Activo" : "No disponible")</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+    else
+    {
+        var d = _edit;
+        <section class="logi-seccion" aria-label="Chofer">
+            <h3>Chofer</h3>
+            <div class="logi-campos">
+            <AlfaInput Label="Código" Required="true" Value="@d.Codigo" ValueChanged="v => d.Codigo = v ?? string.Empty" MaxLength="4" Disabled="@(_busy || !_nuevo)" />
+            <AlfaInput Label="Apellido" Value="@d.Apellido" ValueChanged="v => d.Apellido = v ?? string.Empty" MaxLength="50" Disabled="@_busy" Required="true" />
+            <AlfaInput Label="Nombres" Value="@d.Nombres" ValueChanged="v => d.Nombres = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaSelect Label="Tipo de documento" Value="@d.TipoDocumento" ValueChanged="v => d.TipoDocumento = v ?? string.Empty" Options="@Opciones(_listas.TiposDocumento)" Placeholder="Sin informar" Disabled="@_busy" />
+            <AlfaInput Label="Número" Value="@d.Documento" ValueChanged="v => d.Documento = v ?? string.Empty" MaxLength="15" Disabled="@_busy" />
+            <AlfaInput Label="Domicilio" Value="@d.Domicilio" ValueChanged="v => d.Domicilio = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaInput Label="Localidad" Value="@d.Localidad" ValueChanged="v => d.Localidad = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            </div>
+        </section>
+        <section class="logi-seccion" aria-label="Contacto">
+            <h3>Contacto</h3>
+            <div class="logi-campos">
+            <AlfaInput Label="Teléfono particular" Value="@d.TelParticular" ValueChanged="v => d.TelParticular = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaInput Label="Teléfono celular" Value="@d.TelCelular" ValueChanged="v => d.TelCelular = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaInput Label="Movilink" Value="@d.Movilink" ValueChanged="v => d.Movilink = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaInput Label="Skycop" Value="@d.Skycop" ValueChanged="v => d.Skycop = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            </div>
+        </section>
+        <section class="logi-seccion" aria-label="Documentación">
+            <h3>Documentación</h3>
+            <div class="logi-campos">
+            <AlfaInput Label="Registro" Value="@d.Registro" ValueChanged="v => d.Registro = v ?? string.Empty" MaxLength="20" Disabled="@_busy" />
+            <AlfaInput Type="date" Label="Vencimiento del registro" Value="@Iso(d.VencimientoRegistro)" ValueChanged="v => d.VencimientoRegistro = Fecha(v)" Disabled="@_busy" HelpText="@(Vencida(d.VencimientoRegistro) ? "Vencido" : null)" />
+            <AlfaInput Label="Seguro" Value="@d.Seguro" ValueChanged="v => d.Seguro = v ?? string.Empty" MaxLength="20" Disabled="@_busy" />
+            <AlfaInput Type="date" Label="Vencimiento del seguro" Value="@Iso(d.VencimientoSeguro)" ValueChanged="v => d.VencimientoSeguro = Fecha(v)" Disabled="@_busy" HelpText="@(Vencida(d.VencimientoSeguro) ? "Vencido" : null)" />
+            <AlfaInput Label="Libreta sanitaria" Value="@d.LibretaSanitaria" ValueChanged="v => d.LibretaSanitaria = v ?? string.Empty" MaxLength="20" Disabled="@_busy" />
+            </div>
+        </section>
+        <section class="logi-seccion" aria-label="Reparto">
+            <h3>Reparto</h3>
+            <div class="logi-campos">
+            <AlfaSelect Label="Vehículo habitual" Value="@d.Vehiculo" ValueChanged="v => d.Vehiculo = v ?? string.Empty" Options="@Opciones(_listas.Vehiculos)" Placeholder="Sin vehículo" Disabled="@_busy" />
+            <AlfaLookup TItem="LogisticaOpcion" ConsultaF4="@AlfaCore.Models.VentanaConsultaTipo.Proveedores" Label="Cuenta de proveedor" Placeholder="Código o razón social" SearchFunc="BuscarProveedorAsync" ItemKey="p => p.Codigo"
+                        SearchText="@_proveedorTexto" SearchTextChanged="v => _proveedorTexto = v" SelectedItem="@_proveedor" SelectedItemChanged="ProveedorChanged" Disabled="@_busy">
+                <ItemTemplate Context="p">@p.Descripcion <small>@p.Codigo</small></ItemTemplate>
+            </AlfaLookup>
+            <AlfaInput Label="Código SAP" Value="@d.Sap" ValueChanged="v => d.Sap = v ?? string.Empty" MaxLength="50" Disabled="@_busy" />
+            <AlfaCheckbox Value="@d.Activo" ValueChanged="v => d.Activo = v == true" Disabled="@_busy">Activo</AlfaCheckbox>
+            <AlfaCheckbox Value="@d.Disponible" ValueChanged="v => d.Disponible = v == true" Disabled="@_busy">Disponible</AlfaCheckbox>
+            </div>
+        </section>
+
+    }
+</div>
+
+@if (_confirmar == "eliminar" && _edit is { } del)
+{
+    <AlfaConfirmDialog Open="true" Title="Eliminar chofer" Message="@($"Se elimina {del.Apellido} {del.Nombres}. No se puede recuperar.")" ConfirmLabel="Eliminar" OnConfirm="EliminarAsync" OnCancel="@(() => _confirmar = "")" />
+}
+else if (_confirmar == "descartar")
+{
+    <AlfaConfirmDialog Open="true" Title="Descartar los cambios" Message="Se pierde lo que no se grabó." ConfirmLabel="Descartar" OnConfirm="Cerrar" OnCancel="@(() => _confirmar = "")" />
+}
+else if (_confirmar == "vencidos")
+{
+    <AlfaConfirmDialog Open="true" Tone="AlfaConfirmDialogTone.Primary" Icon="bi-calendar-x" Title="Hay fechas vencidas" Message="@($"{string.Join(", ", Vencidos())}. ¿Grabás igual?")" ConfirmLabel="Grabar igual" OnConfirm="GuardarAsync" OnCancel="@(() => _confirmar = "")" />
+}
+
+@code {
+    private const int PorPagina = 50;
+    private IReadOnlyList<ChoferDatos>? _filas;
+    private LogisticaListas _listas = new();
+    private ChoferDatos? _edit;
+    private bool _nuevo, _busy, _disposed, _filtrosAbiertos;
+    private string _original = "", _confirmar = "", _texto = "", _estado = "activos", _proveedorTexto = "";
+    private LogisticaOpcion? _proveedor;
+    private int _pagina = 1;
+    private AppUiMessage? _feedback;
+    private readonly CancellationTokenSource _lifetime = new();
+    private int? _baseInicial;
+    private string _usuarioInicial = "";
+
+    protected override void OnInitialized()
+    {
+        _baseInicial = Sessions.GetActiveSession()?.BaseId; _usuarioInicial = Users.CurrentUser?.UserName ?? "";
+        Sessions.SessionChanged += ContextChanged; Users.StateChanged += ContextChanged;
+        UpdateHeader();
+    }
+    protected override Task OnInitializedAsync() => RunAsync(CargarAsync);
+    protected override void OnAfterRender(bool firstRender) { if (firstRender) UpdateHeader(); }
+    private async Task CargarAsync()
+    {
+        _listas = await Service.ListasAsync(true, _lifetime.Token);
+        _filas = await Service.ChoferesAsync(_lifetime.Token);
+    }
+
+    // ---------------------------------------------------------------- Lista
+
+    private static readonly IReadOnlyList<AlfaSelectOption> Estados = [new("", "Todos"), new("activos", "Activos"), new("inactivos", "Inactivos"), new("vencidos", "Con vencimientos cumplidos")];
+    private bool Pasa(ChoferDatos x) => _estado switch { "activos" => x.Activo, "inactivos" => !x.Activo, "vencidos" => Vencida(x.VencimientoRegistro) || Vencida(x.VencimientoSeguro), _ => true };
+    private static string TextoBusqueda(ChoferDatos x) => $"{x.Codigo} {x.Apellido} {x.Nombres} {x.Documento} {x.Vehiculo} {x.TelCelular}";
+
+    private List<ChoferDatos> Filtradas()
+    {
+        var palabras = _texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return (_filas ?? []).Where(Pasa).Where(x => palabras.All(p => TextoBusqueda(x).Contains(p, StringComparison.CurrentCultureIgnoreCase))).ToList();
+    }
+    private int Paginas(int total) => Math.Max(1, (int)Math.Ceiling(total / (double)PorPagina));
+    private Task PaginarAsync(int delta) { _pagina = Math.Clamp(_pagina + delta, 1, Paginas(Filtradas().Count)); UpdateHeader(); return InvokeAsync(StateHasChanged); }
+    private Task AplicarAsync() { _filtrosAbiertos = false; _pagina = 1; UpdateHeader(); return InvokeAsync(StateHasChanged); }
+    private void AlternarFiltros() { _filtrosAbiertos = !_filtrosAbiertos; UpdateHeader(); }
+    private void CerrarFiltros() { _filtrosAbiertos = false; UpdateHeader(); }
+    private Task TeclaAsync(KeyboardEventArgs e) { if (e.Key == "Enter") return AplicarAsync(); if (e.Key == "Escape") CerrarFiltros(); return Task.CompletedTask; }
+
+    private RenderFragment RenderBusqueda() => @<div class="smart-search" @onclick:stopPropagation>
+        <div class="smart-search__bar @(_filtrosAbiertos ? "is-open" : string.Empty)">
+            <span class="smart-search__search-icon" aria-hidden="true"><i class="bi bi-search"></i></span>
+            <button type="button" class="smart-search__filter-button @(_filtrosAbiertos || _estado.Length > 0 ? "is-active" : string.Empty)" aria-label="Abrir filtros" title="Abrir filtros" aria-expanded="@_filtrosAbiertos" disabled="@_busy" @onclick="AlternarFiltros"><i class="bi bi-funnel-fill" aria-hidden="true"></i></button>
+            <div class="smart-search__active-filters" aria-label="Filtros activos">
+                @if (_estado.Length > 0)
+                {
+                    <button type="button" class="smart-search__active-filter" disabled="@_busy" aria-label="Quitar filtro" @onclick="@(() => { _estado = ""; return AplicarAsync(); })">
+                        <span>@Estados.First(e => e.Value == _estado).Label</span><span class="smart-search__active-filter-remove" aria-hidden="true"><i class="bi bi-x"></i></span>
+                    </button>
+                }
+            </div>
+            <input type="search" aria-label="Buscar chofer" placeholder="Código, nombre, documento o vehículo..." maxlength="50" value="@_texto" disabled="@_busy" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" @onkeydown="TeclaAsync" />
+            <button type="button" class="smart-search__toggle" aria-label="Mostrar filtros" aria-expanded="@_filtrosAbiertos" disabled="@_busy" @onclick="AlternarFiltros"><i class="bi @(_filtrosAbiertos ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i></button>
+        </div>
+        @if (_filtrosAbiertos)
+        {
+            <button type="button" class="module-actionbar__search-backdrop" aria-label="Cerrar filtros" @onclick="CerrarFiltros"></button>
+            <div class="smart-search__panel" @onclick:stopPropagation @onkeydown="TeclaAsync" @onkeydown:stopPropagation>
+                <div class="smart-search__column">
+                    <h4><i class="bi bi-person-vcard"></i> Choferes</h4>
+                    <AlfaSelect Label="Mostrar" Value="@_estado" ValueChanged="@(v => { _estado = v ?? string.Empty; UpdateHeader(); })" Options="@Estados" Disabled="@_busy" />
+                </div>
+                <div class="smart-search__actions">
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eraser" OnClick="@(_ => { _estado = "activos"; _texto = ""; return AplicarAsync(); })">Limpiar</AlfaButton>
+                    <AlfaButton Size="AlfaSize.Sm" Icon="bi bi-search" OnClick="_ => AplicarAsync()">Aplicar</AlfaButton>
+                </div>
+            </div>
+        }
+    </div>;
+
+    // ---------------------------------------------------------------- Edición
+
+    private Task NuevoAsync() => _busy ? Task.CompletedTask : Abrir(new ChoferDatos() { Codigo = _listas.ProximoChofer }, true);
+    private Task Abrir(ChoferDatos fila, bool nuevo)
+    {
+        _edit = JsonSerializer.Deserialize<ChoferDatos>(JsonSerializer.Serialize(fila))!;
+        _original = JsonSerializer.Serialize(_edit); _nuevo = nuevo; _feedback = null; _confirmar = ""; _filtrosAbiertos = false;
+        _proveedor = fila.CuentaProveedor.Length > 0 ? new(fila.CuentaProveedor, fila.ProveedorNombre) : null; _proveedorTexto = _proveedor is null ? "" : $"{_proveedor.Codigo} · {_proveedor.Descripcion}";
+        UpdateHeader();
+        return InvokeAsync(StateHasChanged);
+    }
+    private void Cerrar() { _edit = null; _confirmar = ""; UpdateHeader(); }
+    private Task CancelarAsync()
+    {
+        if (_busy) return Task.CompletedTask;
+        if (_edit is not null && JsonSerializer.Serialize(_edit) != _original) _confirmar = "descartar"; else Cerrar();
+        return InvokeAsync(StateHasChanged);
+    }
+    private void ProveedorChanged(LogisticaOpcion? p)
+    {
+        _proveedor = p; _proveedorTexto = p is null ? "" : $"{p.Codigo} · {p.Descripcion}";
+        if (_edit is not null) { _edit.CuentaProveedor = p?.Codigo ?? ""; _edit.ProveedorNombre = p?.Descripcion ?? ""; }
+    }
+    private Task<IReadOnlyList<LogisticaOpcion>> BuscarProveedorAsync(string texto, CancellationToken ct) => Service.BuscarProveedoresAsync(true, texto, ct);
+
+    private string? Falta() => _edit!.Codigo.Trim().Length == 0 ? "Cargá el código del chofer." : _edit.Apellido.Trim().Length == 0 ? "Cargá el apellido del chofer." : null;
+    private List<string> Vencidos()
+    {
+        var l = new List<string>();
+        if (Vencida(_edit?.VencimientoRegistro)) l.Add($"El registro venció el {_edit!.VencimientoRegistro:dd/MM/yyyy}");
+        if (Vencida(_edit?.VencimientoSeguro)) l.Add($"el seguro venció el {_edit!.VencimientoSeguro:dd/MM/yyyy}");
+        return l;
+    }
+
+    // Como el legacy, avisa de las fechas vencidas antes de grabar.
+    private Task GrabarAsync()
+    {
+        if (_edit is null) return Task.CompletedTask;
+        if (Falta() is { } falta) { _feedback = AppUiMessage.Warning("Falta un dato", falta); return InvokeAsync(StateHasChanged); }
+        if (Vencidos().Count > 0) { _confirmar = "vencidos"; return InvokeAsync(StateHasChanged); }
+        return GuardarAsync();
+    }
+    private Task GuardarAsync()
+    {
+        _confirmar = ""; var d = _edit!; var clave = "";
+        return RunAsync(async () => { clave = await Service.GuardarChoferAsync(d, _nuevo, _lifetime.Token); await CargarAsync(); Cerrar(); }, () => AppUiMessage.Success("Chofer grabado", clave));
+    }
+    private Task EliminarAsync()
+    {
+        _confirmar = ""; var d = _edit!;
+        return RunAsync(async () => { await Service.EliminarChoferAsync(d.Codigo, _lifetime.Token); await CargarAsync(); Cerrar(); }, () => AppUiMessage.Success("Chofer eliminado", d.Codigo));
+    }
+
+    // ---------------------------------------------------------------- Infraestructura
+
+    private static bool Vencida(DateTime? f) => f is { } v && v.Date < DateTime.Today;
+    private static string Iso(DateTime? f) => f?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    private static DateTime? Fecha(string? v) => DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f.Date : null;
+    private static List<AlfaSelectOption> Opciones(IReadOnlyList<LogisticaOpcion> lista) => lista.Select(o => new AlfaSelectOption(o.Codigo, o.Descripcion.Length > 0 ? $"{o.Codigo} · {o.Descripcion}" : o.Codigo)).ToList();
+    private async Task RunAsync(Func<Task> action, Func<AppUiMessage?>? exito = null)
+    {
+        if (_busy || _disposed) return;
+        _busy = true; _feedback = null; UpdateHeader(); await InvokeAsync(StateHasChanged);
+        try
+        {
+            var r = await UiOps.RunAsync(action, "Choferes", _lifetime.Token);
+            if (!_disposed) _feedback = r.Success ? exito?.Invoke() : r.Feedback;
+        }
+        finally { _busy = false; if (!_disposed) { UpdateHeader(); await InvokeAsync(StateHasChanged); } }
+    }
+    private void ContextChanged()
+    {
+        if (_disposed) return;
+        var baseActual = Sessions.GetActiveSession()?.BaseId; var usuarioActual = Users.CurrentUser?.UserName ?? "";
+        if (baseActual == _baseInicial && string.Equals(usuarioActual, _usuarioInicial, StringComparison.OrdinalIgnoreCase)) return;
+        _baseInicial = baseActual; _usuarioInicial = usuarioActual;
+        _ = InvokeAsync(() => { _filas = null; _edit = null; _confirmar = ""; _feedback = AppUiMessage.Warning("Cambió la sesión", "Volvé a cargar el módulo."); UpdateHeader(); StateHasChanged(); });
+    }
+    private void UpdateHeader()
+    {
+        if (_disposed) return;
+        var lista = _edit is null; var total = lista ? Filtradas().Count : 0; var paginas = Paginas(total);
+        if (_pagina > paginas) _pagina = paginas;
+        PageHeader.Set(new PageHeaderConfig
+        {
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",
+            Title = lista ? "Choferes" : _nuevo ? "Nuevo chofer" : $"Chofer {_edit!.Codigo}",
+            Breadcrumb = ["Logística", "Choferes"], ShowHistoryNavigation = false, TopNavigationItems = ModuleTopNavPresets.BuildLogistica(RouteContext, Nav, "choferes"),
+            State = _busy ? PageHeaderState.Loading : lista ? PageHeaderState.List : _nuevo ? PageHeaderState.Creating : PageHeaderState.Editing,
+            Search = lista && _filas is not null ? new() : null, SearchContent = lista && _filas is not null ? RenderBusqueda() : null,
+            Pagination = lista && _filas is not null ? new()
+            {
+                PageLabel = $"{_pagina} / {paginas}", Label = $"{total} choferes", HasPrevious = _pagina > 1, HasNext = _pagina < paginas, Disabled = _busy,
+                OnPrevious = () => PaginarAsync(-1), OnNext = () => PaginarAsync(1)
+            } : null,
+            Actions = lista
+                ? [
+                    new() { Key = "nuevo", Label = "Nuevo chofer", Icon = "bi-plus-circle", Style = PageHeaderActionStyle.Primary, Priority = PageHeaderActionPriority.Essential, Disabled = _busy || _filas is null, OnClick = NuevoAsync },
+                    new() { Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Disabled = _busy, OnClick = () => RunAsync(CargarAsync) }
+                  ]
+                : [
+                    new() { Key = "grabar", Label = _busy ? "Grabando..." : "Grabar", Icon = "bi-floppy", Style = PageHeaderActionStyle.Primary, Priority = PageHeaderActionPriority.Essential, Busy = _busy, Disabled = _busy, OnClick = GrabarAsync },
+                    new() { Key = "cancelar", Label = "Cancelar", Icon = "bi-x-circle", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CancelarAsync },
+                    new() { Key = "eliminar", Label = "Eliminar", Icon = "bi-trash", Style = PageHeaderActionStyle.Danger, Priority = PageHeaderActionPriority.Overflow, Disabled = _busy || _nuevo, OnClick = () => { _confirmar = "eliminar"; return InvokeAsync(StateHasChanged); } }
+                  ]
+        });
+    }
+    public void Dispose()
+    {
+        _disposed = true; Sessions.SessionChanged -= ContextChanged; Users.StateChanged -= ContextChanged;
+        _lifetime.Cancel(); _lifetime.Dispose(); PageHeader.Clear();
+    }
+}
