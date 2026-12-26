@@ -50,7 +50,7 @@ Si cambiás una cantidad, un precio o el talonario después de simular, hay que 
    - `cantidad*código` (por ejemplo `3*7791234567890` o `1,5*826`), que lo agrega directo con esa cantidad;
    - un código de balanza (si la base tiene el formato cargado en **Códigos y balanza**): toma el artículo y el peso o importe del código;
    - o tocá [[bi:search]] (**Buscar artículo**, también con la tecla F4). Si lo escrito no es un código, se abre la consulta con ese texto.
-   Con Enter o Tab pasás a **Cantidad** y, si hace falta (precio en cero, **Pasar siempre por el precio** o un artículo que pide precio), a **Precio neto**. En cada renglón cargado:
+   Con Enter o Tab pasás a **Cantidad** y, si hace falta (precio en cero, **Pasar siempre por el precio** o un artículo que pide precio), a **Precio neto**; con el último Enter el renglón entra al comprobante. Si tocás **Grabar** con un artículo escrito y sin agregar, AlfaCore avisa y vuelve a **Cantidad**. En cada renglón cargado:
    - [[bi:pencil]] **Editar línea** sube sus datos a la fila de ingreso: Enter guarda el cambio en su lugar y Esc cancela.
    - [[bi:tags]] **Precios de la lista** muestra los precios de ese artículo.
    - [[bi:arrow-counterclockwise]] **Restablecer precio y descuento** vuelve a los de la lista.

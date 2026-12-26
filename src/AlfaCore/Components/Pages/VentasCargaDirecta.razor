@@ -1604,6 +1604,15 @@
     // Un comprobante electrónico pide antes una confirmación (pide CAE a ARCA y no se puede deshacer).
     private async Task ValidarYGrabarAsync()
     {
+        // Un artículo escrito en la fila de ingreso y sin confirmar no está en el comprobante: se avisa en vez de grabar sin él.
+        if (!_busy && _nuevoArticulo is { } sinAgregar)
+        {
+            _feedback = _editando is null
+                ? AppUiMessage.Warning("Falta agregar el renglón", $"{sinAgregar.Descripcion} todavía no está en el comprobante: tocá Enter en Cantidad para agregarlo, o Esc para descartarlo.")
+                : AppUiMessage.Warning("Falta confirmar el renglón", $"Estás modificando {sinAgregar.Descripcion}: tocá Enter para guardar el cambio, o Esc para dejarlo como estaba.");
+            await FocoAsync("cd-cantidad");
+            return;
+        }
         await ValidarAsync();
         if (_disposed || _plan is not { } plan) return;
         // Venta de contado: se abre el cobro (medios de pago) con el total ya validado, como el POS y Alfa Gestión.

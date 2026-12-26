@@ -73,6 +73,12 @@ public sealed class CargaComprobantesUiTests
             page.GetType().GetField("_talonario", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "2");
             var draft = (CargaComprobantesDirecta)page.GetType().GetField("_draft", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
             draft.Deposito = "1"; draft.CondicionVenta = "1";
+            // Con un artículo escrito y sin agregar, Grabar avisa y no valida ni graba.
+            await InvokeAsync(page, "PrepararNuevaLineaAsync", new CrmCotizacionArticuloDto { IdArticulo = "LAPIZ", Descripcion = "Lápiz negro", PrecioUnitarioNeto = 10 }, null);
+            await InvokeAsync(page, "ValidarYGrabarAsync");
+            Assert.Contains("Lápiz negro todavía no está en el comprobante", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
+            Assert.Null(page.GetType().GetField("_plan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)); Assert.Single(draft.Lineas);
+            await InvokeAsync(page, "CancelarEntradaAsync");
             await InvokeAsync(page, "ValidarAsync");
             Assert.Contains("Liquidación validada", System.Net.WebUtility.HtmlDecode(root.ToHtmlString()));
             Invoke(page, "PrecioChanged", draft.Lineas[0], "90");
