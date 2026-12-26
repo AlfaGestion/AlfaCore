@@ -93,8 +93,6 @@ public sealed class GuiaRecorridoCalculoTests
     {
         GuiaPunto a = new(-34.6, -58.4), b = new(-34.7, -58.4);
         Assert.Equal(11.12, GuiaRecorridoCalculo.Km(a, b), 2);
-        Assert.Equal(22.24, GuiaRecorridoCalculo.KmTotal(a, [P("1", b), P("2")], true), 2);
-        Assert.Equal(0, GuiaRecorridoCalculo.KmTotal(null, [P("1")], true));
     }
 
     [Fact]
@@ -107,10 +105,101 @@ public sealed class GuiaRecorridoCalculoTests
     }
 }
 
+public sealed class GuiaRecorridoOptimizadorTests
+{
+    // 28/12/2026 es lunes.
+    private static GuiaRecorrido R(params GuiaParada[] paradas) => new() { Guia = new() { Fecha = new(2026, 12, 28) }, Salida = new() { Punto = new(-34.6, -58.5), Hora = 480 }, Paradas = [.. paradas] };
+    private static GuiaParada P(string id, double lat, double lng, params GuiaHorario[] horarios) => new() { Cuenta = id, ClaveDomicilio = "D", Nombre = id, Punto = new(lat, lng), Horarios = horarios };
+    private static string Orden(IEnumerable<GuiaParada> p) => string.Concat(p.Select(x => x.Cuenta));
+    private static GuiaRecorrido Azar(int semilla, int n, bool horarios)
+    {
+        var a = new Random(semilla);
+        return R(Enumerable.Range(0, n).Select(i => P($"{(char)('A' + i)}", -34.6 + (a.NextDouble() - .5) * .3, -58.5 + (a.NextDouble() - .5) * .3,
+            !horarios || a.Next(3) > 0 ? [] : a.Next(2) == 0 ? [new(1, 480, 600)] : [new(1, 480, 540), new(1, 660, 780)])).ToArray());
+    }
+    private static (int Fuera, int Termina) Medida(GuiaRecorrido r) { var p = GuiaRecorridoOptimizador.Planificar(r); return (p.Llegadas.Count(l => l.Fuera), p.Termina); }
+
+    [Fact]
+    public void LasHorasSalenDeLaDistanciaLaDescargaYLaEspera()
+    {
+        var r = R(P("A", -34.7, -58.5, new GuiaHorario(1, 540, 600)), P("B", -34.7, -58.5, new GuiaHorario(1, 480, 500)), P("C", -34.7, -58.5, new GuiaHorario(2, 480, 500)));
+        r.Paradas[0].Minutos = 20;
+        var p = GuiaRecorridoOptimizador.Planificar(r);
+        // 11,12 km rectos = 14,46 por calle; a 30 km/h, 29 minutos. Espera a que abra a las 9.
+        Assert.Equal((509, 31, false), (p.Llegadas[0].Hora!.Value, p.Llegadas[0].Espera, p.Llegadas[0].Fuera));
+        Assert.Equal((560, true, "Recibe hasta las 08:20"), (p.Llegadas[1].Hora!.Value, p.Llegadas[1].Fuera, p.Llegadas[1].Motivo));
+        Assert.Equal("No recibe ese día", p.Llegadas[2].Motivo);
+        Assert.Equal(28.9, p.Km, 1); Assert.Equal(609, p.Termina);
+    }
+
+    [Fact]
+    public void ElHorarioMandaSobreLaDistancia()
+    {
+        // B queda más lejos, pero cierra 9:00.
+        var r = R(P("A", -34.62, -58.5), P("B", -34.68, -58.5, new GuiaHorario(1, 480, 510)));
+        r.Paradas[0].Minutos = 40;
+        Assert.Equal("BA", Orden(GuiaRecorridoOptimizador.Armar(r)));
+        r.Paradas[1].Horarios = []; r.Salida.Vuelve = false;
+        Assert.Equal("AB", Orden(GuiaRecorridoOptimizador.Armar(r)));
+    }
+
+    [Fact]
+    public void LasFijasNoSeMuevenYLasSinUbicarVanAlFinal()
+    {
+        var r = Azar(3, 7, false);
+        r.Paradas[0].Punto = null; r.Paradas[2].Fija = true; r.Paradas[6].Fija = true;
+        var o = GuiaRecorridoOptimizador.Armar(r);
+        Assert.Equal(7, o.Distinct().Count()); Assert.Equal("C", o[2].Cuenta); Assert.Equal("G", o[5].Cuenta); Assert.Equal("A", o[6].Cuenta);
+        foreach (var p in r.Paradas) p.Fija = true;
+        Assert.Equal("ABCDEFG", Orden(GuiaRecorridoOptimizador.Armar(r)));
+        r.Salida.Punto = null; Assert.Equal("ABCDEFG", Orden(GuiaRecorridoOptimizador.Armar(r)));
+        Assert.Empty(GuiaRecorridoOptimizador.Armar(R()));
+    }
+
+    /// <summary>Con 7 paradas se pueden probar los 5.040 órdenes: el propuesto tiene que ser de los mejores.</summary>
+    [Fact]
+    public void ComparadoConTodosLosOrdenesPosibles()
+    {
+        static IEnumerable<List<GuiaParada>> Todos(List<GuiaParada> p) => p.Count < 2 ? [p] : p.SelectMany(x => Todos(p.Where(y => y != x).ToList()).Select(r => r.Prepend(x).ToList()));
+        for (var s = 0; s < 12; s++)
+        {
+            var r = Azar(s, 7, s % 2 == 0);
+            var mejor = Todos(r.Paradas).Select(o => Medida(new() { Guia = r.Guia, Salida = r.Salida, Paradas = o })).Min();
+            r.Paradas = GuiaRecorridoOptimizador.Armar(r); var m = Medida(r);
+            Assert.Equal(mejor.Fuera, m.Fuera); Assert.InRange(m.Termina, mejor.Termina, mejor.Termina + (mejor.Fuera > 0 ? 45 : 3));
+        }
+    }
+
+    [Fact]
+    public void UnRepartoGrandeNoTardaYNoEmpeora()
+    {
+        var r = Azar(5, 60, true); var antes = Medida(r); var reloj = System.Diagnostics.Stopwatch.StartNew();
+        r.Paradas = GuiaRecorridoOptimizador.Armar(r);
+        Assert.True(reloj.Elapsed < TimeSpan.FromSeconds(8), $"{reloj.Elapsed}"); Assert.Equal(60, r.Paradas.Distinct().Count()); Assert.True(Medida(r).CompareTo(antes) < 0);
+    }
+
+    [Fact]
+    public void TextosYControlesDeHorarios()
+    {
+        Assert.Equal((510, null, null), (GuiaRecorridoOptimizador.LeerHora("08:30"), GuiaRecorridoOptimizador.LeerHora("25:00"), GuiaRecorridoOptimizador.LeerHora("")));
+        Assert.Equal("01:05 (+1)", GuiaRecorridoOptimizador.Hora(1505));
+        Assert.Equal((1, 7), (GuiaRecorridoOptimizador.Dia(new(2026, 12, 28)), GuiaRecorridoOptimizador.Dia(new(2026, 12, 27))));
+        Assert.Equal("Lun a Mar 08:00 a 12:00 y 16:00 a 20:00; Sáb 08:00 a 13:00", GuiaRecorridoOptimizador.Texto([new(1, 960, 1200), new(1, 480, 720), new(2, 480, 720), new(2, 960, 1200), new(6, 480, 780)]));
+        Assert.Equal("", GuiaRecorridoOptimizador.Validar([new(1, 480, 720), new(1, 960, 1200)]));
+        Assert.NotEqual("", GuiaRecorridoOptimizador.Validar([new(1, 720, 480)])); Assert.NotEqual("", GuiaRecorridoOptimizador.Validar([new(1, 480, 720), new(1, 700, 800)]));
+    }
+}
+
 [Collection("StockSql")]
 public sealed class GuiaRecorridoSqlTests
 {
-    private static readonly string[] Tablas = ["ALFACORE_LOGISTICA_UBICACION", "ALFACORE_LOGISTICA_SALIDA", "ALFACORE_LOGISTICA_RECORRIDO", "ALFACORE_LOGISTICA_RECORRIDO_PARADA"];
+    private static readonly string[] Tablas = ["ALFACORE_LOGISTICA_UBICACION", "ALFACORE_LOGISTICA_SALIDA", "ALFACORE_LOGISTICA_RECORRIDO", "ALFACORE_LOGISTICA_RECORRIDO_PARADA", "ALFACORE_LOGISTICA_ENTREGA", "ALFACORE_LOGISTICA_ENTREGA_HORARIO"];
+
+    internal static async Task ScriptsAsync(SqlConnection cn)
+    {
+        foreach (var f in new[] { "2026-12-26-003__logistica_recorrido.sql", "2026-12-26-004__logistica_recorrido_horarios.sql" })
+            await cn.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/App_Data/updates", f)));
+    }
 
     /// <summary>Ubica todo menos lo que no tiene altura, sin salir a internet.</summary>
     internal sealed class UbicadorFijo : IUbicadorDirecciones
@@ -145,7 +234,7 @@ public sealed class GuiaRecorridoSqlTests
                 foreach (IDictionary<string, object> f in _filas[t])
                     await cn.ExecuteAsync($"INSERT INTO dbo.{t} ({string.Join(",", f.Keys)}) VALUES ({string.Join(",", f.Keys.Select(k => "@" + k))})", f);
             }
-            await cn.ExecuteAsync("DELETE dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY' AND VALOR = 'CLAVE-PRUEBA'");
+            await cn.ExecuteAsync("IF EXISTS (SELECT 1 FROM dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY' AND VALOR = 'CLAVE-PRUEBA') DELETE dbo.TA_CONFIGURACION WHERE CLAVE IN ('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH')");
         }
     }
 
@@ -154,8 +243,7 @@ public sealed class GuiaRecorridoSqlTests
     {
         var conexion = Environment.GetEnvironmentVariable("LOGISTICA_TEST_SQL")!;
         await using var cn = new SqlConnection(conexion);
-        var script = await File.ReadAllTextAsync(Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/App_Data/updates/2026-12-26-003__logistica_recorrido.sql"));
-        await cn.ExecuteAsync(script); await cn.ExecuteAsync(script);
+        await ScriptsAsync(cn); await ScriptsAsync(cn);
         var sc = new ServiceCollection(); sc.AddLogging(); Registrar(sc, conexion);
         await using var sp = sc.BuildServiceProvider();
         var (guias, s) = (sp.GetRequiredService<IGuiaCargaService>(), sp.GetRequiredService<IGuiaRecorridoService>());
@@ -172,10 +260,11 @@ public sealed class GuiaRecorridoSqlTests
 
             var r = await s.VerAsync(g);
             Assert.False(r.Grabado); Assert.Equal(2, r.Paradas.SelectMany(p => p.Comprobantes).Count());
-            r.Salida = new() { Domicilio = "Córdoba 451", Localidad = "Marcos Paz", Vuelve = true };
+            r.Salida = new() { Domicilio = "Córdoba 451", Localidad = "Marcos Paz", Vuelve = true, Hora = 450 };
             await s.UbicarAsync(r);
             Assert.NotNull(r.Salida.Punto);
             var a = r.Paradas[0]; (a.Punto, a.Confirmada, a.Modificada) = (new(-34.5, -58.5), true, true);
+            (a.Horarios, a.Minutos, a.Indicaciones, a.EntregaModificada, a.Fija) = ([new(1, 480, 720), new(1, 960, 1200)], 25, "Por el portón", true, true);
             r.Paradas.Reverse();
             var orden = r.Paradas.Select(p => p.Clave).ToList();
             await s.GrabarAsync(r, true);
@@ -184,6 +273,10 @@ public sealed class GuiaRecorridoSqlTests
             Assert.True(v.Grabado); Assert.Equal(orden, v.Paradas.Select(p => p.Clave)); Assert.Equal("Córdoba 451", v.Salida.Domicilio);
             Assert.DoesNotContain(v.Paradas, p => p.Nueva);
             var b = v.Paradas.Single(p => p.Clave == a.Clave); Assert.Equal((new GuiaPunto(-34.5, -58.5), true), (b.Punto, b.Confirmada));
+            Assert.Equal(450, v.Salida.Hora); Assert.Equal((25, "Por el portón", true), (b.Minutos, b.Indicaciones, b.Fija)); Assert.Equal([new(1, 480, 720), new(1, 960, 1200)], b.Horarios);
+            v.Paradas[0].Horarios = [new(1, 700, 600)]; v.Paradas[0].EntregaModificada = true;
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.GrabarAsync(v, false));
+            v = await s.VerAsync(g); b = v.Paradas.Single(p => p.Clave == a.Clave);
             // La confirmada del domicilio principal queda también en la ficha del cliente, donde la lee la app.
             if (b.Principal) Assert.Equal((-34.5, -58.5), await cn.QueryFirstAsync<(double, double)>("SELECT X, Y FROM dbo.MA_CUENTASADIC WHERE CODIGO = @c", new { c = b.Cuenta }));
             // Una aproximada no pisa a la confirmada.
@@ -205,8 +298,8 @@ public sealed class GuiaRecorridoSqlTests
             await guias.QuitarAsync(g, [K("000100000097R")], null);
             var g2 = (await guias.GrabarAsync(new() { Fecha = DateTime.Today, Comprobantes = [K("000100000097R")] }, Guid.NewGuid())).Comprobante; rg.Guias.Add(g2);
             var r2 = await s.VerAsync(g2);
-            Assert.False(r2.Grabado); Assert.Equal("Córdoba 451", r2.Salida.Domicilio); Assert.NotNull(r2.Salida.Punto);
-            if (r2.ClaveMapa.Length == 0) { await s.GrabarClaveMapaAsync("CLAVE-PRUEBA"); Assert.Equal("CLAVE-PRUEBA", (await s.VerAsync(g2)).ClaveMapa); }
+            Assert.False(r2.Grabado); Assert.True(r2.TieneSalidaHabitual); Assert.Equal(450, r2.Salida.Hora); Assert.Equal("Córdoba 451", r2.Salida.Domicilio); Assert.NotNull(r2.Salida.Punto);
+            if (r2.ClaveMapa.Length == 0) { await s.GrabarConfiguracionAsync("CLAVE-PRUEBA", 12, 25); var c = await s.VerAsync(g2); Assert.Equal(("CLAVE-PRUEBA", 12, 25), (c.ClaveMapa, c.MinutosParada, c.Velocidad)); }
             await guias.AnularAsync(g2);
             await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.GrabarAsync(r2, false));
         }

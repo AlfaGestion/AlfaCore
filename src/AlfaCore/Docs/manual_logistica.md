@@ -45,13 +45,27 @@ Si la guía tiene un recorrido grabado, los comprobantes salen en orden de entre
 
 El recorrido es el orden en que se entregan los comprobantes de una guía, con su mapa. Abrí la guía y pulsá [[bi:signpost-split]] **Recorrido**. Los comprobantes de un mismo cliente y domicilio forman una sola parada.
 
-1. Completá **Sale de** y **Localidad** con la dirección del depósito. Si siempre salís del mismo lugar, tildá **Usarla en las próximas guías**.
+1. Completá **Sale de** y **Localidad** con la dirección del depósito, y la **Hora** de salida. Con **Usarla en las próximas guías** tildado, no hay que volver a cargarlos.
 2. Pulsá [[bi:geo-alt]] **Ubicar direcciones**. El sistema busca las que no tienen ubicación.
 3. Revisá las **aproximadas** (en naranja). Si el lugar es correcto, tocá **Está bien**; si no, arrastrá el pin en el mapa.
-4. Ordená las paradas arrastrándolas o con las flechas. [[bi:arrow-down-up]] **Invertir el orden** da vuelta todo el recorrido.
+4. Pulsá [[bi:magic]] **Armar recorrido** para que el sistema proponga el orden, y cambialo si hace falta arrastrando las paradas o con las flechas. [[bi:arrow-down-up]] **Invertir el orden** da vuelta todo el recorrido.
 5. Pulsá [[bi:floppy]] **Grabar**.
 
 Las ubicaciones quedan guardadas para las próximas guías. Las confirmadas del domicilio principal del cliente las usa también la app de pedidos.
+
+### Cómo se arma el recorrido
+
+**Armar recorrido** busca primero que ninguna entrega caiga fuera del horario del cliente, y después terminar antes y con menos kilómetros. No graba: podés revisar el orden y corregirlo.
+
+Si una entrega tiene que ir sí o sí en un lugar del orden, tocá [[bi:unlock]] en la parada para fijarla: **Armar recorrido** acomoda las demás alrededor. Las paradas sin ubicación quedan al final.
+
+La hora de llegada, los kilómetros y la hora de vuelta son estimados: salen de la distancia y de una velocidad promedio, sin contar el tránsito. Los minutos por parada y la velocidad se cambian en [[bi:gear]] **Configurar**, en el menú de más acciones.
+
+### Horarios en que recibe el cliente
+
+Tocá [[bi:clock]] en la parada y destildá **Recibe a cualquier hora**. Tildá los días y cargá hasta dos horarios por día; **Copiar el lunes de martes a viernes** evita repetirlos. Ahí también van los **Minutos de descarga**, si ese cliente demora distinto, y las **Indicaciones para el chofer**, que salen en la hoja impresa.
+
+Quedan guardados para ese domicilio al grabar el recorrido. Si una entrega cae fuera de horario, la parada lo avisa pero deja grabar.
 
 ### Si una dirección no aparece
 
@@ -61,11 +75,9 @@ Hace falta calle, altura y localidad. Si igual no la encuentra, tocá [[bi:pin-m
 
 **Navegar**, en cada parada, abre Google Maps con el camino desde donde está el teléfono. La hoja impresa trae códigos QR que abren el recorrido de a cuatro paradas.
 
-Los kilómetros que muestra la pantalla son en línea recta: por calle son más.
-
 ### Activar el mapa
 
-Para ver el mapa hace falta una clave de Google Maps, que se carga una sola vez en [[bi:gear]] **Configurar mapa**, en el menú de más acciones. Sin la clave se puede ordenar, grabar, imprimir y abrir el recorrido en Google Maps.
+Para ver el mapa hace falta una clave de Google Maps, que se carga una sola vez en [[bi:gear]] **Configurar**, en el menú de más acciones. Sin la clave se puede ordenar, grabar, imprimir y abrir el recorrido en Google Maps.
 
 ## Choferes de las guías de carga
 

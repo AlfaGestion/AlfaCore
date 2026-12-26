@@ -999,8 +999,8 @@ Criterio aplicado:
 
 - Tipo: Page
 - Ubicación: `src/AlfaCore/Components/Pages/LogisticaRecorrido.razor`
-- Propósito: recorrido de una guía de carga: punto de salida, orden manual de las paradas, ubicación en el mapa y enlaces a Google Maps.
-- Datos que usa: `IGuiaRecorridoService`, `AlfaSortable`, `wwwroot/js/logistica-mapa.js`.
+- Propósito: recorrido de una guía de carga: punto y hora de salida, orden de las paradas (manual o con «Armar recorrido»), horarios de recepción, ubicación en el mapa y enlaces a Google Maps.
+- Datos que usa: `IGuiaRecorridoService`, `GuiaRecorridoOptimizador`, `AlfaSortable`, `wwwroot/js/logistica-mapa.js`.
 - Observaciones: se abre desde la guía, con su mismo permiso. Sin clave de Google Maps funciona todo menos el mapa.
 
 ### LogisticaChoferes / LogisticaVehiculos
@@ -1023,9 +1023,17 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/GuiaRecorridoService.cs`
-- Propósito: lee y graba el recorrido de una guía, las ubicaciones de los domicilios de entrega y la salida habitual; ordena los comprobantes de la guía y sus reportes.
-- Datos que usa: `ALFACORE_LOGISTICA_RECORRIDO`, `ALFACORE_LOGISTICA_RECORRIDO_PARADA`, `ALFACORE_LOGISTICA_UBICACION`, `ALFACORE_LOGISTICA_SALIDA`, `MA_CUENTASADIC` (`X`, `Y`), `TA_CONFIGURACION` (`LOGISTICA_GOOGLE_MAPS_KEY`).
+- Propósito: lee y graba el recorrido de una guía, las ubicaciones, horarios e indicaciones de los domicilios de entrega y la salida habitual; ordena los comprobantes de la guía y sus reportes.
+- Datos que usa: `ALFACORE_LOGISTICA_RECORRIDO`, `ALFACORE_LOGISTICA_RECORRIDO_PARADA`, `ALFACORE_LOGISTICA_UBICACION`, `ALFACORE_LOGISTICA_SALIDA`, `ALFACORE_LOGISTICA_ENTREGA`, `ALFACORE_LOGISTICA_ENTREGA_HORARIO`, `MA_CUENTASADIC` (`X`, `Y`), `TA_CONFIGURACION` (`LOGISTICA_GOOGLE_MAPS_KEY`, `LOGISTICA_RECORRIDO_MINUTOS`, `LOGISTICA_RECORRIDO_KMH`).
 - Observaciones: reglas puras en `GuiaRecorridoCalculo` (claves de domicilio, distancias, enlaces).
+
+### GuiaRecorridoOptimizador
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/GuiaRecorridoOptimizador.cs`
+- Propósito: propone el orden de las paradas de un recorrido y calcula la hora de llegada a cada una según distancias, horarios de recepción y minutos de descarga.
+- Datos que usa: `GuiaRecorrido` en memoria; no consulta la base ni servicios externos.
+- Observaciones: estático y puro. Prioriza menos entregas fuera de horario, después terminar antes y menos kilómetros; tope de 3 segundos.
 
 ### GeorefUbicador
 

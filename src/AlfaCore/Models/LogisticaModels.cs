@@ -132,6 +132,12 @@ public sealed class GuiaDetalle : GuiaResumen
 public sealed record GuiaPunto(double Lat, double Lng);
 /// <summary>Un enlace a Google Maps con parte del recorrido.</summary>
 public sealed record GuiaTramo(string Texto, string Url);
+/// <summary>Un horario en que recibe un domicilio. Día 1 = lunes … 7 = domingo; horas en minutos desde la medianoche.</summary>
+public sealed record GuiaHorario(int Dia, int Desde, int Hasta);
+/// <summary>Hora estimada de una parada (null si no se puede calcular), minutos que espera a que abra y si queda fuera de horario.</summary>
+public sealed record GuiaLlegada(int? Hora, int Espera, bool Fuera, string Motivo);
+/// <summary>Estimación del recorrido: una llegada por parada, hora en que termina y kilómetros por calle.</summary>
+public sealed record GuiaPlan(IReadOnlyList<GuiaLlegada> Llegadas, int Termina, double Km);
 
 /// <summary>Una entrega del recorrido: un domicilio de un cliente, con todos sus comprobantes.</summary>
 public sealed class GuiaParada
@@ -149,6 +155,15 @@ public sealed class GuiaParada
     public bool Nueva { get; set; }
     /// <summary>La ubicación cambió y falta grabarla.</summary>
     public bool Modificada { get; set; }
+    /// <summary>Conserva su posición al armar el recorrido.</summary>
+    public bool Fija { get; set; }
+    /// <summary>Minutos de descarga; null usa el valor general.</summary>
+    public int? Minutos { get; set; }
+    public string Indicaciones { get; set; } = "";
+    /// <summary>Horarios en que recibe; vacío, a cualquier hora.</summary>
+    public IReadOnlyList<GuiaHorario> Horarios { get; set; } = [];
+    /// <summary>Cambiaron los horarios, los minutos o las indicaciones y falta grabarlos.</summary>
+    public bool EntregaModificada { get; set; }
     public IReadOnlyList<GuiaComprobante> Comprobantes { get; set; } = [];
     public string Clave => $"{Cuenta}|{ClaveDomicilio}";
 }
@@ -159,6 +174,8 @@ public sealed class GuiaSalida
     public GuiaPunto? Punto { get; set; }
     /// <summary>El vehículo vuelve al punto de salida.</summary>
     public bool Vuelve { get; set; } = true;
+    /// <summary>Hora de salida, en minutos desde la medianoche.</summary>
+    public int Hora { get; set; } = 480;
 }
 
 public sealed class GuiaRecorrido
@@ -167,6 +184,10 @@ public sealed class GuiaRecorrido
     public GuiaSalida Salida { get; set; } = new();
     public List<GuiaParada> Paradas { get; set; } = [];
     public bool Grabado { get; set; }
+    /// <summary>Hay una salida habitual para proponer en las guías nuevas.</summary>
+    public bool TieneSalidaHabitual { get; set; }
+    /// <summary>Minutos de descarga por parada y km/h promedio, si no se dice otra cosa.</summary>
+    public int MinutosParada { get; set; } = 10; public int Velocidad { get; set; } = 30;
     public bool BultosPorCantidad { get; set; }
     /// <summary>Clave de Google Maps para mostrar el mapa en la pantalla; vacía si no está configurada.</summary>
     public string ClaveMapa { get; set; } = "";

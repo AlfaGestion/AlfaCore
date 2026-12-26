@@ -28,6 +28,7 @@
         <section class="rec-salida" aria-label="Punto de salida">
             <AlfaInput Label="Sale de" Value="@_r.Salida.Domicilio" ValueChanged="v => SalidaChanged(() => _r.Salida.Domicilio = v ?? string.Empty)" MaxLength="100" Placeholder="Calle y altura del depósito" Disabled="@(!Editable)" Class="rec-salida__calle" />
             <AlfaInput Label="Localidad" Value="@_r.Salida.Localidad" ValueChanged="v => SalidaChanged(() => _r.Salida.Localidad = v ?? string.Empty)" MaxLength="100" Disabled="@(!Editable)" />
+            <AlfaInput Type="time" Label="Hora" Value="@GuiaRecorridoOptimizador.Hora(_r.Salida.Hora)" ValueChanged="HoraChanged" Disabled="@(!Editable)" />
             <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-pin-map" Disabled="@(!Editable)" OnClick="_ => AbrirUbicar(null)">@(_r.Salida.Punto is null ? "Ubicar la salida" : "Cambiar la ubicación")</AlfaButton>
             <div class="rec-salida__tildes">
                 <AlfaCheckbox Value="@_r.Salida.Vuelve" ValueChanged="v => { _r.Salida.Vuelve = v == true; Cambio(); }" Disabled="@(!Editable)">Vuelve al punto de salida</AlfaCheckbox>
@@ -35,9 +36,12 @@
             </div>
         </section>
 
+        var plan = GuiaRecorridoOptimizador.Planificar(_r);
         <div class="rec-resumen">
             <span><strong>@_r.Paradas.Count</strong> @(_r.Paradas.Count == 1 ? "parada" : "paradas")</span>
-            <span title="Suma de las distancias rectas entre paradas: por calle es más largo"><strong>@GuiaRecorridoCalculo.KmTotal(_r.Salida.Punto, _r.Paradas, _r.Salida.Vuelve).ToString("N1", Ar)</strong> km en línea recta</span>
+            <span title="Estimado con la distancia entre paradas, sin calles ni tránsito"><strong>@plan.Km.ToString("N1", Ar)</strong> km estimados</span>
+            @if (_r.Salida.Punto is not null) { <span title="@($"A {_r.Velocidad} km/h de promedio y {_r.MinutosParada} minutos por parada, salvo las que tienen otro tiempo")">@(_r.Salida.Vuelve ? "Vuelve" : "Termina") a las <strong>@GuiaRecorridoOptimizador.Hora(plan.Termina)</strong> aprox.</span> }
+            @if (plan.Llegadas.Count(l => l.Fuera) is > 0 and var fuera) { <span class="rec-alerta"><i class="bi bi-clock" aria-hidden="true"></i> @fuera fuera de horario</span> }
             @if (_r.Paradas.Count(p => p.Punto is null) is > 0 and var sin) { <span class="rec-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @sin sin ubicar</span> }
             @if (_r.Paradas.Count(p => p.Punto is not null && !p.Confirmada) is > 0 and var aprox) { <span class="rec-alerta">@aprox con ubicación aproximada</span> }
             <span class="rec-enlaces">
@@ -52,7 +56,7 @@
             <AlfaSortable Tag="ol" Class="rec-paradas" OnReorder="ReordenarAsync">
                 @for (var i = 0; i < _r.Paradas.Count; i++)
                 {
-                    var (n, p) = (i, _r.Paradas[i]);
+                    var (n, p, ll) = (i, _r.Paradas[i], plan.Llegadas[i]);
                     <li @key="p.Clave" class="rec-parada @(p.Clave == _ubicando ? "is-ubicando" : null)" draggable="@(Editable ? "true" : "false")" data-sort-key="@p.Clave">
                         <button type="button" class="rec-numero @(p.Punto is null ? "is-sin" : p.Confirmada ? null : "is-aprox")" title="Ver en el mapa" aria-label="@($"Ver la parada {n + 1} en el mapa")" disabled="@(p.Punto is null || !ConMapa)" @onclick="() => CentrarAsync(p.Punto)">@(n + 1)</button>
                         <div class="rec-datos">
@@ -60,7 +64,12 @@
                             <span>@(p.Domicilio.Length + p.Localidad.Length == 0 ? "Sin domicilio" : string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(x => x.Length > 0)))</span>
                             @if (p.LugarEntrega.Length > 0) { <span>Entrega: @p.LugarEntrega</span> }
                             <small>@string.Join(", ", p.Comprobantes.Select(c => $"{c.Tc} {GuiaCargaCalculo.Numero(c.Comprobante)}")) · @Cant(p.Comprobantes.Sum(c => _r.BultosPorCantidad ? c.Cantidad : c.Bultos)) bultos · @Cant(p.Comprobantes.Sum(c => c.Kilos)) kg</small>
+                            @if (ll.Hora is { } hora) { <span>Llega @GuiaRecorridoOptimizador.Hora(hora)@(ll.Espera > 0 ? $" · espera {ll.Espera} min a que abra" : "")</span> }
+                            @if (p.Horarios.Count > 0) { <span>Recibe @GuiaRecorridoOptimizador.Texto(p.Horarios)</span> }
+                            @if (p.Indicaciones.Length > 0) { <span>@p.Indicaciones</span> }
                             <span class="rec-estado">
+                                @if (ll.Fuera) { <span class="badge-state badge-state--danger">@ll.Motivo</span> }
+                                @if (p.Fija) { <span class="badge-state">Fija</span> }
                                 @if (p.Nueva) { <span class="badge-state badge-state--warn">Nueva en la guía</span> }
                                 @if (p.Punto is null) { <span class="badge-state badge-state--danger">Sin ubicar</span> }
                                 else if (!p.Confirmada)
@@ -77,6 +86,8 @@
                                 <AlfaIconButton Icon="bi bi-chevron-up" Label="@($"Subir la parada {n + 1}")" Tooltip="Subir" Size="AlfaSize.Sm" Disabled="@(n == 0)" OnClick="_ => ReordenarAsync(AlfaSortable.Mover(Claves, p.Clave, -1))" />
                                 <AlfaIconButton Icon="bi bi-chevron-down" Label="@($"Bajar la parada {n + 1}")" Tooltip="Bajar" Size="AlfaSize.Sm" Disabled="@(n == _r.Paradas.Count - 1)" OnClick="_ => ReordenarAsync(AlfaSortable.Mover(Claves, p.Clave, 1))" />
                                 <AlfaIconButton Icon="bi bi-pin-map" Label="@($"Ubicar la parada {n + 1}")" Tooltip="Ubicar" Size="AlfaSize.Sm" OnClick="_ => AbrirUbicar(p)" />
+                                <AlfaIconButton Icon="bi bi-clock" Label="@($"Horarios de la parada {n + 1}")" Tooltip="Horarios de recepción" Size="AlfaSize.Sm" OnClick="_ => AbrirEntrega(p)" />
+                                <AlfaIconButton Icon="@(p.Fija ? "bi bi-lock-fill" : "bi bi-unlock")" Label="@(p.Fija ? $"Soltar la parada {n + 1}" : $"Fijar la parada {n + 1} en su lugar")" Tooltip="@(p.Fija ? "Soltar" : "Fijar en este lugar")" Active="@p.Fija" Size="AlfaSize.Sm" OnClick="_ => { p.Fija = !p.Fija; Cambio(); }" />
                             </div>
                         }
                     </li>
@@ -91,7 +102,7 @@
                 else
                 {
                     <AlfaEmptyState Title="@(_mapaError.Length > 0 ? "No se puede mostrar el mapa" : "Falta configurar el mapa")"
-                        Message="@(_mapaError.Length > 0 ? _mapaError : "Con «Configurar mapa» cargás la clave de Google Maps de la empresa. Mientras tanto podés ordenar las paradas y abrir el recorrido en Google Maps.")" />
+                        Message="@(_mapaError.Length > 0 ? _mapaError : "Con «Configurar» cargás la clave de Google Maps de la empresa. Mientras tanto podés ordenar las paradas y abrir el recorrido en Google Maps.")" />
                 }
             </div>
         </div>
@@ -116,18 +127,60 @@
         </Footer>
     </AlfaDialog>
 }
-else if (_dialogo == Dialogo.Mapa)
+else if (_dialogo == Dialogo.Entrega && _parada is not null)
 {
-    <AlfaDialog Open="true" Title="Configurar mapa" OnClose="CerrarDialogo">
+    <AlfaDialog Open="true" Title="@($"Entrega en {_parada.Nombre}")" Description="@($"{_parada.Domicilio} · {_parada.Localidad}")" ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
         <ChildContent>
             <div class="rec-dialogo">
-                <AlfaInput Label="Clave de Google Maps" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
-                    HelpText="Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore. Vale para todos los usuarios de la empresa." />
+                <AlfaCheckbox Value="@_siempre" ValueChanged="v => _siempre = v == true">Recibe a cualquier hora</AlfaCheckbox>
+                @if (!_siempre)
+                {
+                    <div class="rec-horarios" role="group" aria-label="Horarios en que recibe">
+                        @foreach (var d in _dias)
+                        {
+                            <div class="rec-dia">
+                                <AlfaCheckbox Value="@d.Recibe" ValueChanged="v => d.Recibe = v == true">@d.Nombre</AlfaCheckbox>
+                                @if (d.Recibe)
+                                {
+                                    @for (var k = 0; k < 4; k += 2)
+                                    {
+                                        var x = k;
+                                        <span class="rec-franja">
+                                            <input type="time" aria-label="@($"{d.Nombre}, desde{(x == 0 ? "" : " (segundo horario)")}")" value="@d.Horas[x]" @oninput="e => { d.Horas[x] = e.Value?.ToString() ?? string.Empty; _errorDialogo = null; }" />
+                                            a <input type="time" aria-label="@($"{d.Nombre}, hasta{(x == 0 ? "" : " (segundo horario)")}")" value="@d.Horas[x + 1]" @oninput="e => { d.Horas[x + 1] = e.Value?.ToString() ?? string.Empty; _errorDialogo = null; }" />
+                                        </span>
+                                    }
+                                }
+                                else { <span class="rec-cerrado">No recibe</span> }
+                            </div>
+                        }
+                        <button type="button" class="rec-link" @onclick="CopiarLunes">Copiar el lunes de martes a viernes</button>
+                    </div>
+                }
+                <AlfaInput Type="number" Label="Minutos de descarga" Value="@_minutos" ValueChanged="v => _minutos = v ?? string.Empty" Placeholder="@_r!.MinutosParada.ToString()" HelpText="Vacío usa el tiempo general." />
+                <AlfaInput Label="Indicaciones para el chofer" Value="@_indicaciones" ValueChanged="v => _indicaciones = v ?? string.Empty" MaxLength="200" Placeholder="Entrar por el portón de atrás" />
             </div>
         </ChildContent>
         <Footer>
             <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
-            <AlfaButton Icon="bi bi-floppy" Disabled="@_busy" OnClick="_ => GrabarClaveAsync()">Grabar</AlfaButton>
+            <AlfaButton Icon="bi bi-check2" OnClick="_ => AceptarEntrega()">Aceptar</AlfaButton>
+        </Footer>
+    </AlfaDialog>
+}
+else if (_dialogo == Dialogo.Configurar)
+{
+    <AlfaDialog Open="true" Title="Configurar recorridos" Description="Vale para todos los usuarios de la empresa." ErrorMessage="@_errorDialogo" OnClose="CerrarDialogo">
+        <ChildContent>
+            <div class="rec-dialogo">
+                <AlfaInput Type="number" Label="Minutos de descarga por parada" Value="@_minutos" ValueChanged="v => _minutos = v ?? string.Empty" />
+                <AlfaInput Type="number" Label="Velocidad promedio (km/h)" Value="@_velocidad" ValueChanged="v => _velocidad = v ?? string.Empty" HelpText="Con semáforos y tránsito: entre 20 y 30 en ciudad, más en ruta." />
+                <AlfaInput Label="Clave de Google Maps" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
+                    HelpText="Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore." />
+            </div>
+        </ChildContent>
+        <Footer>
+            <AlfaButton Variant="AlfaButtonVariant.Ghost" OnClick="_ => CerrarDialogo()">Cancelar</AlfaButton>
+            <AlfaButton Icon="bi bi-floppy" Disabled="@_busy" OnClick="_ => GrabarConfiguracionAsync()">Grabar</AlfaButton>
         </Footer>
     </AlfaDialog>
 }
@@ -140,7 +193,7 @@ else if (_dialogo == Dialogo.Descartar)
     [SupplyParameterFromQuery(Name = "guia")] public string? Guia { get; set; }
 
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
-    private enum Dialogo { Ninguno, Ubicar, Mapa, Descartar }
+    private enum Dialogo { Ninguno, Ubicar, Entrega, Configurar, Descartar }
     private Dialogo _dialogo;
     private GuiaRecorrido? _r;
     private GuiaParada? _parada;
@@ -148,6 +201,11 @@ else if (_dialogo == Dialogo.Descartar)
     private bool _busy, _disposed, _cambios, _salidaHabitual, _dibujar;
     private string _coordenadas = "", _claveEditada = "", _mapaError = "";
     private string? _errorDialogo;
+    // Edición de los horarios de una parada: dos horarios por día, como texto HH:mm.
+    private sealed class DiaEdicion { public int Dia { get; init; } public string Nombre { get; init; } = ""; public bool Recibe { get; set; } public string[] Horas { get; } = ["", "", "", ""]; }
+    private List<DiaEdicion> _dias = [];
+    private bool _siempre;
+    private string _minutos = "", _velocidad = "", _indicaciones = "";
     // Clave de la parada que se está marcando en el mapa; vacío es el punto de salida.
     private string? _ubicando;
     private int? _baseInicial;
@@ -191,7 +249,8 @@ else if (_dialogo == Dialogo.Descartar)
     {
         if (string.IsNullOrWhiteSpace(Guia)) { Nav.NavigateTo(RouteContext.BuildRoute("/logistica/guias-carga")); return; }
         _r = await Service.VerAsync(Guia.Trim(), _lifetime.Token);
-        _cambios = _salidaHabitual = false; _ubicando = null;
+        // La primera salida que se carga queda como habitual, salvo que la destilden.
+        _cambios = false; _salidaHabitual = !_r.TieneSalidaHabitual; _ubicando = null;
     });
 
     // ---------------------------------------------------------------- Orden
@@ -203,6 +262,26 @@ else if (_dialogo == Dialogo.Descartar)
         _r!.Paradas = AlfaSortable.Reordenar(_r.Paradas, claves, p => p.Clave);
         Cambio();
         return InvokeAsync(StateHasChanged);
+    }
+    private void HoraChanged(string? v) { if (GuiaRecorridoOptimizador.LeerHora(v) is { } h) { _r!.Salida.Hora = h; Cambio(); } }
+    private Task ArmarAsync()
+    {
+        AppUiMessage? aviso = null;
+        return RunAsync(async () =>
+        {
+            var r = _r!;
+            if (r.Salida.Punto is null) { aviso = AppUiMessage.Warning("Falta el punto de salida", "Completá de dónde sale el vehículo y ubicalo en el mapa."); return; }
+            var antes = r.Paradas.Select(p => p.Clave).ToList();
+            r.Paradas = await Task.Run(() => GuiaRecorridoOptimizador.Armar(r, _lifetime.Token), _lifetime.Token);
+            var plan = GuiaRecorridoOptimizador.Planificar(r);
+            var (fuera, sin) = (plan.Llegadas.Count(l => l.Fuera), r.Paradas.Count(p => p.Punto is null));
+            var detalle = $"{plan.Km.ToString("N1", Ar)} km estimados, {(r.Salida.Vuelve ? "vuelve" : "termina")} a las {GuiaRecorridoOptimizador.Hora(plan.Termina)}."
+                + (fuera > 0 ? $" {(fuera == 1 ? "Una parada queda" : $"{fuera} paradas quedan")} fuera de horario." : "") + (sin > 0 ? $" {(sin == 1 ? "Una parada sin ubicar quedó" : $"{sin} paradas sin ubicar quedaron")} al final." : "");
+            var igual = antes.SequenceEqual(r.Paradas.Select(p => p.Clave));
+            if (!igual) _cambios = true;
+            var titulo = igual ? "No se encontró un orden mejor" : "Recorrido armado";
+            aviso = fuera + sin > 0 ? AppUiMessage.Warning(titulo, detalle) : AppUiMessage.Success(titulo, detalle);
+        }, () => aviso);
     }
     private Task InvertirAsync() { _r!.Paradas.Reverse(); Cambio(); return InvokeAsync(StateHasChanged); }
 
@@ -254,6 +333,51 @@ else if (_dialogo == Dialogo.Descartar)
         });
     }
 
+    // ---------------------------------------------------------------- Horarios de entrega
+
+    private void AbrirEntrega(GuiaParada p)
+    {
+        _parada = p; _errorDialogo = null; _siempre = p.Horarios.Count == 0; _minutos = p.Minutos?.ToString() ?? ""; _indicaciones = p.Indicaciones;
+        _dias = new[] { "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo" }.Select((nombre, i) =>
+        {
+            var suyos = p.Horarios.Where(h => h.Dia == i + 1).OrderBy(h => h.Desde).Take(2).ToList();
+            var d = new DiaEdicion { Dia = i + 1, Nombre = nombre, Recibe = _siempre ? i < 5 : suyos.Count > 0 };
+            for (var k = 0; k < suyos.Count; k++) (d.Horas[k * 2], d.Horas[k * 2 + 1]) = (GuiaRecorridoOptimizador.Hora(suyos[k].Desde), GuiaRecorridoOptimizador.Hora(suyos[k].Hasta));
+            return d;
+        }).ToList();
+        _dialogo = Dialogo.Entrega;
+    }
+    private void CopiarLunes() { foreach (var d in _dias.Skip(1).Take(4)) { d.Recibe = _dias[0].Recibe; _dias[0].Horas.CopyTo(d.Horas, 0); } }
+    private void AceptarEntrega()
+    {
+        var horarios = new List<GuiaHorario>();
+        if (!_siempre)
+        {
+            foreach (var d in _dias.Where(d => d.Recibe))
+            {
+                var cargadas = 0;
+                for (var k = 0; k < 4; k += 2)
+                {
+                    var (desde, hasta) = (GuiaRecorridoOptimizador.LeerHora(d.Horas[k]), GuiaRecorridoOptimizador.LeerHora(d.Horas[k + 1]));
+                    if (desde is null && hasta is null) continue;
+                    if (desde is null || hasta is null) { _errorDialogo = $"{d.Nombre}: completá las dos horas del horario."; return; }
+                    horarios.Add(new(d.Dia, desde.Value, hasta.Value)); cargadas++;
+                }
+                if (cargadas == 0) { _errorDialogo = $"{d.Nombre}: falta el horario, o destildalo si no recibe."; return; }
+            }
+            if (horarios.Count == 0) { _errorDialogo = "Cargá al menos un horario o tildá «Recibe a cualquier hora»."; return; }
+            if (GuiaRecorridoOptimizador.Validar(horarios) is { Length: > 0 } mal) { _errorDialogo = mal; return; }
+        }
+        int? minutos = null;
+        if (_minutos.Trim().Length > 0)
+        {
+            if (!int.TryParse(_minutos, out var m) || m is < 0 or > 480) { _errorDialogo = "Los minutos de descarga van de 0 a 480."; return; }
+            minutos = m;
+        }
+        (_parada!.Horarios, _parada.Minutos, _parada.Indicaciones, _parada.EntregaModificada) = (horarios, minutos, _indicaciones.Trim(), true);
+        CerrarDialogo(); Cambio();
+    }
+
     // ---------------------------------------------------------------- Grabar
 
     private Task GrabarAsync() => RunAsync(async () =>
@@ -262,15 +386,18 @@ else if (_dialogo == Dialogo.Descartar)
         _r = await Service.VerAsync(_r!.Guia.Comprobante, _lifetime.Token);
         _cambios = _salidaHabitual = false; _ubicando = null;
     }, () => AppUiMessage.Success("Recorrido grabado", "La guía se lista y se imprime en este orden."));
-    private Task GrabarClaveAsync()
+    private Task GrabarConfiguracionAsync()
     {
-        var clave = _claveEditada.Trim(); CerrarDialogo();
-        // Google Maps se carga una vez por página: con otra clave hay que volver a abrirla.
+        if (!int.TryParse(_minutos, out var minutos) || minutos is < 0 or > 240) { _errorDialogo = "Los minutos por parada van de 0 a 240."; return Task.CompletedTask; }
+        if (!int.TryParse(_velocidad, out var velocidad) || velocidad is < 5 or > 120) { _errorDialogo = "La velocidad promedio va de 5 a 120 km/h."; return Task.CompletedTask; }
+        var clave = _claveEditada.Trim(); var cambiaClave = clave != _r!.ClaveMapa; CerrarDialogo();
         return RunAsync(async () =>
         {
-            await Service.GrabarClaveMapaAsync(clave, _lifetime.Token);
-            if (_r!.ClaveMapa.Length == 0) { _r.ClaveMapa = clave; _mapaError = ""; }
-        }, () => AppUiMessage.Success("Clave grabada", "Si el mapa no aparece, recargá la página."));
+            await Service.GrabarConfiguracionAsync(clave, minutos, velocidad, _lifetime.Token);
+            (_r.MinutosParada, _r.Velocidad) = (minutos, velocidad);
+            // Google Maps se carga una vez por página: para cambiar una clave por otra hay que volver a abrirla.
+            if (_r.ClaveMapa.Length == 0) { _r.ClaveMapa = clave; _mapaError = ""; }
+        }, () => AppUiMessage.Success("Configuración grabada", cambiaClave ? "Si el mapa no aparece, recargá la página." : ""));
     }
     private Task CancelarAsync() { if (_cambios) { _dialogo = Dialogo.Descartar; return InvokeAsync(StateHasChanged); } Volver(); return Task.CompletedTask; }
     private void Volver() => Nav.NavigateTo(RouteContext.BuildRoute($"/logistica/guias-carga?guia={Uri.EscapeDataString((Guia ?? "").Trim())}"));
@@ -314,10 +441,11 @@ else if (_dialogo == Dialogo.Descartar)
         else Accion("volver", "Volver a la guía", "bi-arrow-left", CancelarAsync, prioridad: PageHeaderActionPriority.Essential);
         if (editable)
         {
+            Accion("armar", "Armar recorrido", "bi-magic", ArmarAsync, _r!.Paradas.Count < 2, prioridad: PageHeaderActionPriority.Essential, titulo: "Propone el orden según las distancias y los horarios");
             Accion("ubicar", "Ubicar direcciones", "bi-geo-alt", UbicarTodasAsync, _r!.Paradas.All(p => p.Punto is not null) && _r.Salida.Punto is not null, titulo: "Busca las direcciones que no tienen ubicación");
             Accion("invertir", "Invertir el orden", "bi-arrow-down-up", InvertirAsync);
         }
-        if (_r is not null) Accion("mapa", "Configurar mapa", "bi-gear", () => { _claveEditada = _r.ClaveMapa; _dialogo = Dialogo.Mapa; return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
+        if (_r is not null) Accion("configurar", "Configurar", "bi-gear", () => { (_claveEditada, _minutos, _velocidad, _errorDialogo, _dialogo) = (_r.ClaveMapa, _r.MinutosParada.ToString(), _r.Velocidad.ToString(), null, Dialogo.Configurar); return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
         PageHeader.Set(new PageHeaderConfig
         {
             ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",

@@ -31,7 +31,7 @@ graba en un sistema se ve en el otro.
 
 - Una parada es cuenta + domicilio + localidad normalizados (`GuiaRecorridoCalculo.Clave`).
 - Tablas propias: `ALFACORE_LOGISTICA_RECORRIDO` y `_RECORRIDO_PARADA` (salida y orden de cada guía), `ALFACORE_LOGISTICA_UBICACION`
-  (coordenadas por domicilio) y `ALFACORE_LOGISTICA_SALIDA` (salida habitual por unidad de negocio).
+  (coordenadas por domicilio) y `ALFACORE_LOGISTICA_SALIDA` (salida habitual, una para toda la empresa: se graba con unidad vacía).
 - Las coordenadas confirmadas del domicilio principal se graban además en `MA_CUENTASADIC` (`X` = latitud, `Y` = longitud), de donde
   las lee la app de pedidos por wsAlfa. Las aproximadas nunca van ahí.
 - Direcciones: Georef (`GeorefUbicador`), público y sin clave. Recibe calle, altura y localidad; no el cliente. No se usa el
@@ -40,7 +40,14 @@ graba en un sistema se ve en el otro.
   `GoogleMaps:ApiKey` del servidor. Llega al navegador: hay que restringirla por dominio en Google Cloud.
 - Los enlaces a Google Maps son los mismos de AlfaGO-Pedidos (`/maps/dir/?api=1`), sin clave: hasta 10 lugares por enlace en la
   pantalla y 4 por QR, que es lo que admite el navegador de un celular.
-- Pendiente: orden automático con horarios de recepción y tiempos de descarga, y seguimiento de entregas.
+- Horarios de recepción, minutos de descarga e indicaciones, por cuenta y domicilio: `ALFACORE_LOGISTICA_ENTREGA` y `_ENTREGA_HORARIO`
+  (día 1 = lunes, horas en minutos desde las 0). Sin renglones de horario recibe a cualquier hora.
+- **Armar recorrido** (`GuiaRecorridoOptimizador`) corre en el servidor, sin servicios externos ni costo por parada. Prioridad: menos
+  paradas fuera de horario, terminar antes, menos kilómetros. Las fijas conservan su posición y las sin ubicar van al final. Es una
+  búsqueda local con reinicios y tope de 3 segundos: con muchas paradas el resultado es bueno, no necesariamente el óptimo.
+- Los tiempos salen de la distancia en línea recta × 1,3 a velocidad promedio, sin calles ni tránsito. Si llega antes de que abra, espera.
+  `TA_CONFIGURACION`: `LOGISTICA_RECORRIDO_MINUTOS` (10 por parada) y `LOGISTICA_RECORRIDO_KMH` (30).
+- Pendiente: capacidad del vehículo en el armado, tiempos con tránsito real y seguimiento de entregas.
 
 ## Diferencias con el legacy
 

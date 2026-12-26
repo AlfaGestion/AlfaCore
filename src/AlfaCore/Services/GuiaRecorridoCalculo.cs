@@ -94,13 +94,6 @@ public static class GuiaRecorridoCalculo
         return 2 * 6371 * Math.Asin(Math.Min(1, Math.Sqrt(h)));
     }
 
-    /// <summary>Largo del recorrido en línea recta, con lo que está ubicado.</summary>
-    public static double KmTotal(GuiaPunto? salida, IEnumerable<GuiaParada> paradas, bool vuelve)
-    {
-        var puntos = new[] { salida }.Concat(paradas.Select(p => p.Punto)).Append(vuelve ? salida : null).Where(p => p is not null).Select(p => p!).ToList();
-        return puntos.Zip(puntos.Skip(1), Km).Sum();
-    }
-
     // ── Google Maps (enlaces sin clave, los mismos que usa la app de pedidos) ─────────────────────
 
     /// <summary>Cómo se le nombra un lugar a Google Maps: por coordenadas si las hay y, si no, por la dirección.</summary>

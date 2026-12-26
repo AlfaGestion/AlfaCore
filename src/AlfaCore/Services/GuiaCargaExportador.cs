@@ -126,28 +126,35 @@ internal static class GuiaCargaExportador
         });
     });
 
+    private static string Recibe(GuiaParada p, DateTime fecha)
+        => string.Join(" y ", p.Horarios.Where(h => h.Dia == GuiaRecorridoOptimizador.Dia(fecha)).Select(h => $"{GuiaRecorridoOptimizador.Hora(h.Desde)} a {GuiaRecorridoOptimizador.Hora(h.Hasta)}")) is { Length: > 0 } x ? x : p.Horarios.Count > 0 ? "no recibe ese día" : "";
+
     /// <summary>Paradas en orden de entrega, con lugar para la firma y los QR que abren el recorrido en el teléfono del chofer.</summary>
     private static void Recorrido(IContainer x, Datos d, GuiaRecorrido r) => x.Column(col =>
     {
+        var plan = GuiaRecorridoOptimizador.Planificar(r);
         var salida = string.Join(" · ", new[] { r.Salida.Domicilio, r.Salida.Localidad }.Where(v => v.Length > 0));
         col.Item().PaddingBottom(4).Text(t =>
         {
-            t.Span("Salida: ").Bold(); t.Span(salida.Length > 0 ? salida : "—"); if (r.Salida.Vuelve) t.Span(" (con vuelta)");
+            t.Span("Salida: ").Bold(); t.Span($"{GuiaRecorridoOptimizador.Hora(r.Salida.Hora)} · {(salida.Length > 0 ? salida : "—")}"); if (r.Salida.Vuelve) t.Span(" (con vuelta)");
             t.Span("     Carga: ").Bold(); t.Span("al revés del recorrido, primero lo de la última parada.");
         });
         col.Item().Table(t =>
         {
-            t.ColumnsDefinition(cd => { cd.ConstantColumn(24); cd.RelativeColumn(2.2f); cd.RelativeColumn(2.4f); cd.RelativeColumn(1.6f); cd.ConstantColumn(40); cd.ConstantColumn(44); cd.ConstantColumn(90); });
-            Cabeza(t, ("N°", false), ("Cliente", false), ("Domicilio", false), ("Comprobantes", false), ("Bultos", true), ("Kilos", true), ("Recibió / hora", false));
+            t.ColumnsDefinition(cd => { cd.ConstantColumn(24); cd.ConstantColumn(38); cd.RelativeColumn(2.2f); cd.RelativeColumn(2.4f); cd.RelativeColumn(1.6f); cd.ConstantColumn(40); cd.ConstantColumn(44); cd.ConstantColumn(90); });
+            Cabeza(t, ("N°", false), ("Llega", false), ("Cliente", false), ("Domicilio", false), ("Comprobantes", false), ("Bultos", true), ("Kilos", true), ("Recibió / hora", false));
             for (var n = 0; n < r.Paradas.Count; n++)
             {
                 var p = r.Paradas[n];
                 t.Cell().Element(Celda).MinHeight(26).Text($"{n + 1}").FontSize(11).Bold();
+                t.Cell().Element(Celda).Text(plan.Llegadas[n].Hora is { } h ? GuiaRecorridoOptimizador.Hora(h) : "—");
                 t.Cell().Element(Celda).Text($"{p.Cuenta} · {p.Nombre}");
                 t.Cell().Element(Celda).Column(i =>
                 {
                     i.Item().Text(string.Join(" · ", new[] { p.Domicilio, p.Localidad }.Where(v => v.Length > 0)));
                     if (p.LugarEntrega.Length > 0) i.Item().Text($"Entrega: {p.LugarEntrega}").Italic();
+                    if (p.Horarios.Count > 0) i.Item().Text($"Recibe: {Recibe(p, d.Guia.Fecha)}");
+                    if (p.Indicaciones.Length > 0) i.Item().Text(p.Indicaciones).Bold();
                 });
                 t.Cell().Element(Celda).Text(string.Join("\n", p.Comprobantes.Select(Cpte)));
                 t.Cell().Element(Celda).AlignRight().Text(C(p.Comprobantes.Sum(c => Bultos(d, c))));
@@ -231,10 +238,11 @@ internal static class GuiaCargaExportador
                         }));
                     break;
                 case GuiaReporte.Recorrido:
-                    Hoja(ws, ["Parada", "Cuenta", "Cliente", "Domicilio", "Localidad", "Entrega", "Comprobantes", "Bultos", "Kilos"], 8,
+                    var llegadas = GuiaRecorridoOptimizador.Planificar(d.Recorrido!).Llegadas;
+                    Hoja(ws, ["Parada", "Llega (estimado)", "Cuenta", "Cliente", "Domicilio", "Localidad", "Entrega", "Recibe", "Indicaciones", "Comprobantes", "Bultos", "Kilos"], 11,
                         d.Recorrido!.Paradas.Select((p, i) => new object[]
                         {
-                            (i + 1).ToString(Ar), p.Cuenta, p.Nombre, p.Domicilio, p.Localidad, p.LugarEntrega, string.Join(", ", p.Comprobantes.Select(Cpte)),
+                            (i + 1).ToString(Ar), llegadas[i].Hora is { } h ? GuiaRecorridoOptimizador.Hora(h) : "", p.Cuenta, p.Nombre, p.Domicilio, p.Localidad, p.LugarEntrega, Recibe(p, d.Guia.Fecha), p.Indicaciones, string.Join(", ", p.Comprobantes.Select(Cpte)),
                             p.Comprobantes.Sum(c => Bultos(d, c)), p.Comprobantes.Sum(c => c.Kilos)
                         }));
                     break;

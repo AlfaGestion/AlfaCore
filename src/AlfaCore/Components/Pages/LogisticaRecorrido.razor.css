@@ -23,7 +23,7 @@
 .rec-datos { display: flex; flex-direction: column; gap: .1rem; flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
 .rec-datos small { color: var(--alfa-text-secondary); }
 .rec-estado { display: flex; flex-wrap: wrap; gap: .3rem .75rem; align-items: center; margin-top: .2rem; }
-.rec-botones { display: flex; gap: .25rem; }
+.rec-botones { display: grid; grid-template-columns: repeat(2, auto); gap: .25rem; }
 .rec-link { border: 0; padding: 0; background: transparent; color: var(--alfa-accent); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer; }
 
 .rec-mapa { position: sticky; top: 1rem; min-width: 0; }
@@ -32,9 +32,17 @@
 .rec-dialogo { display: flex; flex-direction: column; gap: .9rem; align-items: flex-start; }
 .rec-dialogo ::deep .alfa-field { width: 100%; }
 
+.rec-horarios { display: flex; flex-direction: column; gap: .4rem; width: 100%; align-items: flex-start; }
+.rec-dia { display: grid; grid-template-columns: 6.5rem auto auto; gap: .4rem .8rem; align-items: center; min-height: 2.4rem; }
+.rec-franja { display: inline-flex; gap: .4rem; align-items: center; }
+.rec-franja input { width: 6rem; height: var(--alfa-control-md); padding: 0 .4rem; border: 1px solid var(--alfa-border-default); border-radius: var(--alfa-radius-sm); background: var(--alfa-bg-input); color: var(--alfa-text-primary); font: inherit; font-size: .9rem; }
+.rec-franja input:focus { border-color: var(--alfa-accent); outline: 2px solid color-mix(in srgb, var(--alfa-accent) 34%, transparent); outline-offset: 0; }
+.rec-cerrado { color: var(--alfa-text-secondary); font-size: .9rem; }
+
 @media (max-width: 900px) {
     .rec-cuerpo { grid-template-columns: minmax(0, 1fr); }
     .rec-mapa { position: static; order: -1; }
     .rec-mapa__lienzo { height: 45vh; }
     .rec-enlaces { margin-left: 0; }
+    .rec-dia { grid-template-columns: minmax(0, 1fr); padding-bottom: .5rem; border-bottom: 1px solid var(--alfa-border-default); width: 100%; }
 }

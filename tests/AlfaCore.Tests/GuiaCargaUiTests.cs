@@ -34,7 +34,7 @@ public sealed class GuiaCargaUiTests
         var capturas = new List<(string, string)>();
         var restaurar = new GuiaCargaRestaurador(connection); await restaurar.TomarAsync();
         await using (var cn = new Microsoft.Data.SqlClient.SqlConnection(connection))
-            await Dapper.SqlMapper.ExecuteAsync(cn, await File.ReadAllTextAsync(Path.Combine(CajaMovimientosSqlTests.Repo(), "src/AlfaCore/App_Data/updates/2026-12-26-003__logistica_recorrido.sql")));
+            await GuiaRecorridoSqlTests.ScriptsAsync(cn);
         var recorridos = new GuiaRecorridoSqlTests.Restaurador(connection); await recorridos.TomarAsync();
         try
         {
@@ -99,11 +99,20 @@ public sealed class GuiaCargaUiTests
                 Assert.NotNull(rec.GetType().GetField("_errorDialogo", Priv)!.GetValue(rec));
                 rec.GetType().GetField("_coordenadas", Priv)!.SetValue(rec, "-34.70, -58.80"); await Llamar(rec, "AceptarCoordenadas");
                 Assert.True(Campo<GuiaRecorrido>(rec, "_r").Paradas[0].Confirmada);
+                await Llamar(rec, "AbrirEntrega", Campo<GuiaRecorrido>(rec, "_r").Paradas[0]);
+                rec.GetType().GetField("_siempre", Priv)!.SetValue(rec, false); await Llamar(rec, "AceptarEntrega");
+                Assert.Contains("Lunes", (string)rec.GetType().GetField("_errorDialogo", Priv)!.GetValue(rec)!);
+                dynamic lunes = ((System.Collections.IList)rec.GetType().GetField("_dias", Priv)!.GetValue(rec)!)[0]!;
+                var horas = (string[])((object)lunes).GetType().GetProperty("Horas")!.GetValue((object)lunes)!; (horas[0], horas[1], horas[2], horas[3]) = ("07:00", "12:00", "16:00", "20:00");
+                await Llamar(rec, "CopiarLunes"); capturas.Add(("13-horarios", htmlR()));
+                rec.GetType().GetField("_indicaciones", Priv)!.SetValue(rec, "Entrar por el portón"); await Llamar(rec, "AceptarEntrega");
+                Assert.Equal(10, Campo<GuiaRecorrido>(rec, "_r").Paradas[0].Horarios.Count);
+                await Accion("armar"); Assert.Contains("km estimados", Campo<AppUiMessage>(rec, "_feedback").Message);
                 capturas.Add(("11-recorrido", htmlR()));
                 await Accion("cancelar"); Assert.Contains("Descartar los cambios", htmlR()); await Llamar(rec, "CerrarDialogo");
                 await Accion("grabar");
                 Assert.Equal("Recorrido grabado", Campo<AppUiMessage>(rec, "_feedback").Title);
-                await Accion("mapa"); capturas.Add(("12-configurar", htmlR()));
+                await Accion("configurar"); capturas.Add(("12-configurar", htmlR()));
                 await Llamar(g, "UpdateHeader");
                 await Accion("pendiente");
                 await Llamar(g, "QuitarAsync", new object?[] { null });
