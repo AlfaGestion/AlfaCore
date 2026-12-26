@@ -38,8 +38,9 @@ graba en un sistema se ve en el otro.
   el servidor). Públicos y sin clave. Reciben calle, altura y localidad; no el cliente. `NominatimUbicador` es copia de `geocode-cliente` de
   wsAlfa: AlfaCore no llama a wsAlfa. No se usa el
   geocodificador de Google porque sus coordenadas no se pueden guardar más de 30 días.
-- Mapa: Google Maps JavaScript API (`wwwroot/js/logistica-mapa.js`). Clave en `TA_CONFIGURACION` `LOGISTICA_GOOGLE_MAPS_KEY` o, si falta,
-  `GoogleMaps:ApiKey` del servidor. Llega al navegador: hay que restringirla por dominio en Google Cloud.
+- Mapa: Google Maps JavaScript API (`wwwroot/js/logistica-mapa.js`). Clave general para todas las bases en
+  `GoogleMaps:ApiKey` del `appsettings.json` del servidor; `TA_CONFIGURACION` `LOGISTICA_GOOGLE_MAPS_KEY` la reemplaza en una base. La
+  general no se copia a la base. Llega al navegador: hay que restringirla por dominio en Google Cloud.
 - Los enlaces a Google Maps son los mismos de AlfaGO-Pedidos (`/maps/dir/?api=1`), sin clave: hasta 10 lugares por enlace en la
   pantalla y 4 por QR, que es lo que admite el navegador de un celular.
 - Horarios de recepción, minutos de descarga e indicaciones, por cuenta y domicilio: `ALFACORE_LOGISTICA_ENTREGA` y `_ENTREGA_HORARIO`

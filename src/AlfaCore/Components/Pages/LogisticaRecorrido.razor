@@ -202,8 +202,8 @@ else if (_dialogo == Dialogo.Configurar)
             <div class="rec-dialogo">
                 <AlfaInput Type="number" Label="Minutos de descarga por parada" Value="@_minutos" ValueChanged="v => _minutos = v ?? string.Empty" />
                 <AlfaInput Type="number" Label="Velocidad promedio (km/h)" Value="@_velocidad" ValueChanged="v => _velocidad = v ?? string.Empty" HelpText="Con semáforos y tránsito: entre 20 y 30 en ciudad, más en ruta." />
-                <AlfaInput Label="Clave de Google Maps" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
-                    HelpText="Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore." />
+                <AlfaInput Label="@(_r!.ClaveMapaGeneral.Length > 0 ? "Clave propia de Google Maps (opcional)" : "Clave de Google Maps")" Value="@_claveEditada" ValueChanged="v => _claveEditada = v ?? string.Empty" MaxLength="100" autocomplete="off"
+                    HelpText="@(_r.ClaveMapaGeneral.Length > 0 ? "Vacía, el mapa usa la clave general de Alfa. Cargá una solo si la empresa tiene la suya." : "Es una clave de navegador con la «Maps JavaScript API» habilitada. En Google Cloud, restringila a la dirección web de AlfaCore.")" />
             </div>
         </ChildContent>
         <Footer>
@@ -475,14 +475,14 @@ else if (_dialogo == Dialogo.Descartar)
     {
         if (!int.TryParse(_minutos, out var minutos) || minutos is < 0 or > 240) { _errorDialogo = "Los minutos por parada van de 0 a 240."; return Task.CompletedTask; }
         if (!int.TryParse(_velocidad, out var velocidad) || velocidad is < 5 or > 120) { _errorDialogo = "La velocidad promedio va de 5 a 120 km/h."; return Task.CompletedTask; }
-        var clave = _claveEditada.Trim(); var cambiaClave = clave != _r!.ClaveMapa; CerrarDialogo();
+        var clave = _claveEditada.Trim(); if (clave == _r!.ClaveMapaGeneral) clave = ""; var (cambiaClave, sinMapa) = (clave != _r.ClaveMapaPropia, _r.ClaveMapa.Length == 0); CerrarDialogo();
         return RunAsync(async () =>
         {
             await Service.GrabarConfiguracionAsync(clave, minutos, velocidad, _lifetime.Token);
             (_r.MinutosParada, _r.Velocidad) = (minutos, velocidad);
             // Google Maps se carga una vez por página: para cambiar una clave por otra hay que volver a abrirla.
-            if (_r.ClaveMapa.Length == 0) { _r.ClaveMapa = clave; _mapaError = ""; }
-        }, () => AppUiMessage.Success("Configuración grabada", cambiaClave ? "Si el mapa no aparece, recargá la página." : ""));
+            _r.ClaveMapaPropia = clave; if (sinMapa) _mapaError = "";
+        }, () => AppUiMessage.Success("Configuración grabada", cambiaClave ? "Recargá la página para que el mapa use la clave nueva." : ""));
     }
     private Task CancelarAsync() { if (_cambios) { _dialogo = Dialogo.Descartar; return InvokeAsync(StateHasChanged); } Volver(); return Task.CompletedTask; }
     private void Volver() => Nav.NavigateTo(RouteContext.BuildRoute($"/logistica/guias-carga?guia={Uri.EscapeDataString((Guia ?? "").Trim())}"));
@@ -531,7 +531,7 @@ else if (_dialogo == Dialogo.Descartar)
             Accion("ubicar", "Ubicar direcciones", "bi-geo-alt", UbicarTodasAsync, _r!.Paradas.All(p => p.Punto is not null) && _r.Salida.Punto is not null, titulo: "Busca las direcciones que no tienen ubicación");
             Accion("invertir", "Invertir el orden", "bi-arrow-down-up", InvertirAsync);
         }
-        if (_r is not null) Accion("configurar", "Configurar", "bi-gear", () => { (_claveEditada, _minutos, _velocidad, _errorDialogo, _dialogo) = (_r.ClaveMapa, _r.MinutosParada.ToString(), _r.Velocidad.ToString(), null, Dialogo.Configurar); return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
+        if (_r is not null) Accion("configurar", "Configurar", "bi-gear", () => { (_claveEditada, _minutos, _velocidad, _errorDialogo, _dialogo) = (_r.ClaveMapaPropia, _r.MinutosParada.ToString(), _r.Velocidad.ToString(), null, Dialogo.Configurar); return InvokeAsync(StateHasChanged); }, prioridad: PageHeaderActionPriority.Overflow);
         PageHeader.Set(new PageHeaderConfig
         {
             ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",

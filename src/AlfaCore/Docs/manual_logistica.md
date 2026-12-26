@@ -96,7 +96,7 @@ En la pantalla del recorrido ves cuántas entregas lleva, cuáles no se hicieron
 
 ### Activar el mapa
 
-Para ver el mapa hace falta una clave de Google Maps, que se carga una sola vez en [[bi:gear]] **Configurar**, en el menú de más acciones. Sin la clave se puede ordenar, grabar, imprimir y abrir el recorrido en Google Maps.
+Para ver el mapa hace falta una clave de Google Maps. Si Alfa ya cargó la clave general, el mapa aparece solo y no hay que hacer nada. Si no, o si la empresa quiere usar la suya, se carga una sola vez en [[bi:gear]] **Configurar**, en el menú de más acciones; dejando el campo vacío se vuelve a la general. Sin ninguna clave se puede ordenar, grabar, imprimir y abrir el recorrido en Google Maps.
 
 ## Choferes de las guías de carga
 

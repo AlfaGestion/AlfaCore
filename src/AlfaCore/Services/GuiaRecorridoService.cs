@@ -125,6 +125,8 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
         }
     }
 
+    private string ClaveGeneral => configuracion["GoogleMaps:ApiKey"]?.Trim() ?? "";
+
     // ── Pantalla ────────────────────────────────────────────────────────────────────────────────
 
     public async Task<GuiaRecorrido> VerAsync(string guia, CancellationToken ct = default)
@@ -137,7 +139,8 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
                 SELECT UPPER(LTRIM(RTRIM(CLAVE))), LTRIM(RTRIM(ISNULL(VALOR,''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN (@ClaveMapa,'UNIDADDEMEDIDA_BL');
                 """, new { ClaveMapa }, null, ct))).ToLookup(x => x.Clave, x => x.Valor);
             r.BultosPorCantidad = (cfg["UNIDADDEMEDIDA_BL"].FirstOrDefault() ?? "").Length == 0;
-            r.ClaveMapa = cfg[ClaveMapa].FirstOrDefault(v => v.Length > 0) ?? configuracion["GoogleMaps:ApiKey"]?.Trim() ?? "";
+            (r.ClaveMapaPropia, r.ClaveMapaGeneral) = (cfg[ClaveMapa].FirstOrDefault(v => v.Length > 0) ?? "", ClaveGeneral);
+            if (r.ClaveMapaPropia == r.ClaveMapaGeneral) r.ClaveMapaPropia = "";
             // Los repartos salen siempre del mismo depósito: una salida habitual para toda la empresa (Unidad vacía).
             if (await ExisteTablaAsync(cn, null, "ALFACORE_LOGISTICA_ENTREGA_HORARIO", ct)
                 && await cn.QueryFirstOrDefaultAsync<FilaSalida>(Cmd("SELECT Domicilio, Localidad, Latitud, Longitud, Vuelve, HoraSalida FROM dbo.ALFACORE_LOGISTICA_SALIDA WHERE Unidad = '';", null, null, ct)) is { } f)
@@ -230,9 +233,11 @@ public sealed class GuiaRecorridoService(ISessionService sessions, IAppUserSessi
     {
         if (minutosParada is < 0 or > 240) throw Regla("Los minutos por parada van de 0 a 240.");
         if (velocidad is < 5 or > 120) throw Regla("La velocidad promedio va de 5 a 120 km/h.");
+        // La general no se copia en la base: si después cambia en el servidor, esta base seguiría con la vieja.
+        var propia = claveMapa.Trim(); if (propia == ClaveGeneral) propia = "";
         return cn.ExecuteAsync(Cmd("""
             UPDATE dbo.TA_CONFIGURACION SET VALOR = @valor WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @clave;
             IF @@ROWCOUNT = 0 INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR) VALUES (N'LOGISTICA', @clave, @valor);
-            """, new[] { (ClaveMapa, Corto(claveMapa, 100)), (ClaveMinutos, minutosParada.ToString()), (ClaveVelocidad, velocidad.ToString()) }.Select(x => new { clave = x.Item1, valor = x.Item2 }).ToList(), null, ct));
+            """, new[] { (ClaveMapa, Corto(propia, 100)), (ClaveMinutos, minutosParada.ToString()), (ClaveVelocidad, velocidad.ToString()) }.Select(x => new { clave = x.Item1, valor = x.Item2 }).ToList(), null, ct));
     }, ct);
 }

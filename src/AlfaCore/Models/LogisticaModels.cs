@@ -195,8 +195,12 @@ public sealed class GuiaRecorrido
     /// <summary>Minutos de descarga por parada y km/h promedio, si no se dice otra cosa.</summary>
     public int MinutosParada { get; set; } = 10; public int Velocidad { get; set; } = 30;
     public bool BultosPorCantidad { get; set; }
-    /// <summary>Clave de Google Maps para mostrar el mapa en la pantalla; vacía si no está configurada.</summary>
-    public string ClaveMapa { get; set; } = "";
+    /// <summary>Clave de Google Maps cargada en esta base; vacía si usa la general.</summary>
+    public string ClaveMapaPropia { get; set; } = "";
+    /// <summary>Clave de Google Maps del servidor, para todas las bases.</summary>
+    public string ClaveMapaGeneral { get; set; } = "";
+    /// <summary>La que se usa para mostrar el mapa; vacía si no hay ninguna.</summary>
+    public string ClaveMapa => ClaveMapaPropia.Length > 0 ? ClaveMapaPropia : ClaveMapaGeneral;
     /// <summary>Cómo va el reparto; null si no se compartió con el chofer.</summary>
     public GuiaSeguimiento? Seguimiento { get; set; }
     /// <summary>Celular del chofer, como está escrito en su ficha.</summary>

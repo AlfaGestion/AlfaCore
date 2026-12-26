@@ -249,7 +249,7 @@ public sealed class GuiaRecorridoSqlTests
     internal static void Registrar(IServiceCollection s, string conexion)
     {
         GuiaCargaSqlTests.Registrar(s, conexion);
-        s.AddSingleton<IUbicadorDirecciones, UbicadorFijo>(); s.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build()); s.AddSingleton<IGuiaRecorridoService, GuiaRecorridoService>();
+        s.AddSingleton<IUbicadorDirecciones, UbicadorFijo>(); s.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection().Build()); s.AddSingleton<IGuiaRecorridoService, GuiaRecorridoService>();
         GuiaSeguimientoSqlTests.Registrar(s, conexion);
     }
 
@@ -257,10 +257,19 @@ public sealed class GuiaRecorridoSqlTests
     internal sealed class Restaurador(string conexion)
     {
         private sealed class Xy { public string Codigo { get; set; } = ""; public double? X { get; set; } public double? Y { get; set; } public int? Transmision { get; set; } }
-        private List<Xy> _fichas = []; private readonly Dictionary<string, List<dynamic>> _filas = [];
+        private List<Xy> _fichas = []; private readonly Dictionary<string, List<dynamic>> _filas = []; private List<(string Clave, string? Valor)> _config = [];
+        private const string Claves = "('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH')";
+        public async Task TomarConfiguracionAsync(SqlConnection cn)
+            => _config = (await cn.QueryAsync<(string, string?)>($"SELECT CLAVE, VALOR FROM dbo.TA_CONFIGURACION WHERE CLAVE IN {Claves}")).ToList();
+        public async Task RestaurarConfiguracionAsync(SqlConnection cn)
+        {
+            await cn.ExecuteAsync($"DELETE dbo.TA_CONFIGURACION WHERE CLAVE IN {Claves}");
+            foreach (var (clave, valor) in _config) await cn.ExecuteAsync("INSERT INTO dbo.TA_CONFIGURACION (GRUPO, CLAVE, VALOR) VALUES (N'LOGISTICA', @clave, @valor)", new { clave, valor });
+        }
         public async Task TomarAsync()
         {
             await using var cn = new SqlConnection(conexion);
+            await TomarConfiguracionAsync(cn);
             _fichas = (await cn.QueryAsync<Xy>("SELECT CODIGO Codigo, X, Y, CONVERT(int,TRANSMISION) Transmision FROM dbo.MA_CUENTASADIC WHERE CODIGO IN (SELECT CUENTA FROM dbo.V_MV_CPTE WHERE IdReparto = -1)")).ToList();
             foreach (var t in Tablas) _filas[t] = (await cn.QueryAsync($"SELECT * FROM dbo.{t}")).ToList();
         }
@@ -274,8 +283,31 @@ public sealed class GuiaRecorridoSqlTests
                 foreach (IDictionary<string, object> f in _filas[t])
                     await cn.ExecuteAsync((t == "ALFACORE_LOGISTICA_SEGUIMIENTO" ? $"SET IDENTITY_INSERT dbo.{t} ON; " : "") + $"INSERT INTO dbo.{t} ({string.Join(",", f.Keys)}) VALUES ({string.Join(",", f.Keys.Select(k => "@" + k))})", f);
             }
-            await cn.ExecuteAsync("IF EXISTS (SELECT 1 FROM dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY' AND VALOR = 'CLAVE-PRUEBA') DELETE dbo.TA_CONFIGURACION WHERE CLAVE IN ('LOGISTICA_GOOGLE_MAPS_KEY','LOGISTICA_RECORRIDO_MINUTOS','LOGISTICA_RECORRIDO_KMH')");
+            await RestaurarConfiguracionAsync(cn);
         }
+    }
+
+    /// <summary>La clave general del servidor vale si la base no tiene una propia, y no se copia en la base. Solo toca la configuración.</summary>
+    [LogisticaSqlFact]
+    public async Task ClaveDelMapaGeneralYPropia()
+    {
+        var conexion = Environment.GetEnvironmentVariable("LOGISTICA_TEST_SQL")!;
+        await using var cn = new SqlConnection(conexion);
+        if (await cn.ExecuteScalarAsync<string>("SELECT TOP 1 IDCOMPROBANTE FROM dbo.MV_VIAJES WHERE TC = 'VJ' ORDER BY IDCOMPROBANTE") is not { } guia) return;
+        var sc = new ServiceCollection(); sc.AddLogging(); Registrar(sc, conexion);
+        await using var sp = sc.BuildServiceProvider();
+        var s = sp.GetRequiredService<IGuiaRecorridoService>(); sp.GetRequiredService<IConfiguration>()["GoogleMaps:ApiKey"] = "CLAVE-SERVIDOR";
+        var rr = new Restaurador(conexion); await rr.TomarConfiguracionAsync(cn);
+        try
+        {
+            await s.GrabarConfiguracionAsync("CLAVE-PROPIA", 12, 25); Assert.Equal("CLAVE-PROPIA", (await s.VerAsync(guia)).ClaveMapa);
+            foreach (var clave in new[] { "", "CLAVE-SERVIDOR" })
+            {
+                await s.GrabarConfiguracionAsync(clave, 12, 25); var r = await s.VerAsync(guia); Assert.Equal(("CLAVE-SERVIDOR", ""), (r.ClaveMapa, r.ClaveMapaPropia));
+                Assert.Equal("", await cn.ExecuteScalarAsync<string>("SELECT VALOR FROM dbo.TA_CONFIGURACION WHERE CLAVE = 'LOGISTICA_GOOGLE_MAPS_KEY'"));
+            }
+        }
+        finally { await rr.RestaurarConfiguracionAsync(cn); }
     }
 
     [LogisticaSqlFact]
