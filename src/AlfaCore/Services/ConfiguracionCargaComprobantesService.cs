@@ -41,6 +41,7 @@ public sealed class ConfiguracionCargaComprobantesService(ISessionService sessio
         new("ConfirmaPrecio","Pasar siempre por el precio","Pantalla de carga","SI_NO","Carga / Alfa Gestión; después de la cantidad el foco va al precio"),
         new("CodPidePrecio","Código de artículo que pide precio","Pantalla de carga","TEXTO","Carga / Alfa Gestión"),
         new("VentasMuestraImagenArticulo","Mostrar imagen del artículo que se carga","Pantalla de carga","SI_NO","Carga web; equivale a «Datos/Imagen» del legacy"),
+        new("VendedorObligatorio","Es obligatorio informar el vendedor","Pantalla de carga","SI_NO","Carga / Alfa Gestión; SI no deja grabar sin vendedor: si el cliente no lo tiene, la carga lo pide"),
         new("CARGA-VENTAS-CONSOLIDA-RENGLONES","Sumar en un solo renglón el mismo artículo y unidad","Pantalla de carga","SI_NO","Carga web; NO (predeterminado) deja cada carga en su renglón: permite bonificar o mezclar bultos y unidades"),
         new("CARGA-VENTAS-PERMITE-PRECIO-CERO","Permitir precio cero (bonificaciones)","Pantalla de carga","SI_NO","Carga web; SI deja cargar un renglón con precio 0 avisando al usuario"),
         new("CARGA-VENTAS-PIDE-BULTOS","Pedir los bultos en la fila de ingreso","Pantalla de carga","SI_NO","Carga web; SI pasa por Bultos en todo artículo (vacío = automático). NO solo si el artículo pide equivalencia"),

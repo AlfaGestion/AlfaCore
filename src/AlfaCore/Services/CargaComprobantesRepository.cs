@@ -39,7 +39,7 @@ public sealed class CargaComprobantesRepository
             WHERE LTRIM(RTRIM(CLAVE)) IN ('EntregaParcialRemito','DescargaStockRemitos','CantidadDecimales','CantidadDecimalesVentas',
                 'PreciosFinales','PreciosFinalesNeto','RevalorizaRemitos','PIVA','AjustaRedondeoTotal','PV_EFACTURA',
                 'UsaFacturaProforma','RobaIvaProforma','UsaFacturaProformaSinRegistracion','ArtExentoaNoGrav','TPV_COMPROBANTE_DEFAULT',
-                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto','PideLugarEntrega','CuentaConsumidorFinal','CARGA-VENTAS-PIDE-BULTOS','CARGA-VENTAS-CONSOLIDA-RENGLONES','CARGA-VENTAS-PERMITE-PRECIO-CERO','CARGA-VENTAS-BULTOS-IGUAL-CANTIDAD');
+                'UsaModuloRepartos','FijarEgresoPorReparto','DescargaStockxReparto','PideLugarEntrega','CuentaConsumidorFinal','VendedorObligatorio','CARGA-VENTAS-PIDE-BULTOS','CARGA-VENTAS-CONSOLIDA-RENGLONES','CARGA-VENTAS-PERMITE-PRECIO-CERO','CARGA-VENTAS-BULTOS-IGUAL-CANTIDAD');
             """, transaction: transaction, cancellationToken: ct))).ToDictionary(x => x.Clave, x => x.Valor, StringComparer.OrdinalIgnoreCase);
         contexto.EntregaParcial = valores.GetValueOrDefault("ENTREGAPARCIALREMITO") == "SI";
         contexto.ArtExentoANoGrav = valores.GetValueOrDefault("ARTEXENTOANOGRAV") == "SI";
@@ -52,6 +52,7 @@ public sealed class CargaComprobantesRepository
         contexto.ConsolidaRenglones = valores.GetValueOrDefault("CARGA-VENTAS-CONSOLIDA-RENGLONES") == "SI";
         contexto.PermitePrecioCero = valores.GetValueOrDefault("CARGA-VENTAS-PERMITE-PRECIO-CERO") == "SI";
         contexto.BultosIgualCantidad = valores.GetValueOrDefault("CARGA-VENTAS-BULTOS-IGUAL-CANTIDAD") != "NO";
+        contexto.VendedorObligatorio = valores.GetValueOrDefault("VENDEDOROBLIGATORIO") == "SI";
         contexto.CuentaConsumidorFinal = valores.GetValueOrDefault("CUENTACONSUMIDORFINAL", "").Trim();
         contexto.DescargaStockPorReparto = valores.GetValueOrDefault("DESCARGASTOCKXREPARTO") == "SI";
         contexto.UsaFacturaProforma = valores.GetValueOrDefault("USAFACTURAPROFORMA") == "SI";

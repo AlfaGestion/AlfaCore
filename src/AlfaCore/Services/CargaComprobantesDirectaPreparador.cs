@@ -42,6 +42,11 @@ public sealed class CargaComprobantesDirectaPreparador
                 "SELECT COUNT(*) FROM dbo.V_TA_VENDEDORES WHERE LTRIM(RTRIM(IdVendedor))=@Vendedor;",
                 new { Vendedor = draft.Vendedor.Trim() }, tx, cancellationToken: ct)) == 0)
             throw new CargaComprobantesReglaException("El vendedor elegido no existe.");
+        // VendedorObligatorio (V_mv_vta): sin el vendedor elegido ni el de la ficha del cliente no se sigue.
+        if (ctx.VendedorObligatorio && string.IsNullOrWhiteSpace(draft.Vendedor) && await cn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(*) FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO))=@Cuenta AND LTRIM(RTRIM(ISNULL(IdVendedor,'')))<>'';",
+                new { Cuenta = draft.Cliente.Trim() }, tx, cancellationToken: ct)) == 0)
+            throw new CargaComprobantesReglaException("El vendedor es obligatorio: el cliente no tiene vendedor en su ficha. Elegilo en la solapa «Comprobante» (campo Vendedor).");
         if (await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
             SELECT COUNT(*) FROM dbo.V_TA_UnidadNegocio WHERE LTRIM(RTRIM(CODIGO))=@Unidad;
             """, new { Unidad = draft.UnidadNegocio.Trim() }, tx, cancellationToken: ct)) != 1 ||

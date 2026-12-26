@@ -262,6 +262,8 @@ public sealed class CargaComprobantesContexto
     public string CuentaConsumidorFinal { get; set; } = "";
     /// <summary>CARGA-VENTAS-PIDE-BULTOS=SI: la fila de ingreso pide la cantidad de bultos (si no, se calcula sola).</summary>
     public bool PideBultosEnCarga { get; set; }
+    /// <summary>VendedorObligatorio=SI (legacy): el comprobante no se graba sin vendedor (el elegido o el del cliente).</summary>
+    public bool VendedorObligatorio { get; set; }
     /// <summary>CARGA-VENTAS-CONSOLIDA-RENGLONES=SI: el mismo artículo y unidad se suman en un renglón (por defecto NO).</summary>
     public bool ConsolidaRenglones { get; set; }
     /// <summary>CARGA-VENTAS-PERMITE-PRECIO-CERO=SI: se acepta un renglón con precio 0 (bonificación).</summary>

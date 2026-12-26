@@ -631,6 +631,14 @@
     private string ClaseDelCliente => _contexto?.Retail == true ? $"Fija (Retail): {_contexto.ClaseRetail}"
         : _clienteResumen is not { } c ? "Del cliente"
         : $"Del cliente: {c.Clase}{(c.ClaseNombre.Length == 0 ? "" : $" · {c.ClaseNombre}")}";
+    private bool FaltaVendedor => _contexto?.VendedorObligatorio == true && string.IsNullOrEmpty(_draft.Vendedor) && string.IsNullOrEmpty(_clienteResumen?.VendedorCodigo);
+    // VendedorObligatorio: si el cliente no trae vendedor, la carga pasa siempre por el campo (se abre la solapa y se avisa).
+    private void PedirVendedorSiFalta()
+    {
+        if (!FaltaVendedor) return;
+        _cabTab = "comp"; _cabAbierta = true;
+        _feedback = AppUiMessage.Warning("Vendedor obligatorio", "El cliente no tiene vendedor: elegilo en el campo Vendedor del encabezado.");
+    }
     private string VendedorDelCliente => _clienteResumen is null ? "Del cliente"
         : _clienteResumen.VendedorCodigo.Length == 0 ? "El cliente no tiene vendedor"
         : _clienteResumen is not { } c ? "Del cliente"
@@ -643,7 +651,7 @@
         try
         {
             var resumen = await Service.GetClienteDirectaAsync(codigo, _lifetime.Token);
-            if (!_disposed && _cliente?.Codigo == codigo) { _clienteResumen = resumen; if (resumen is not null) AplicarLugarDelCliente(resumen); AjustarPagos(); StateHasChanged(); }
+            if (!_disposed && _cliente?.Codigo == codigo) { _clienteResumen = resumen; if (resumen is not null) { AplicarLugarDelCliente(resumen); PedirVendedorSiFalta(); } AjustarPagos(); StateHasChanged(); }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _clienteResumen = null; }
     }
@@ -1210,7 +1218,7 @@
     private RenderFragment CampoFecha => @<AlfaInput Type="date" Label="Fecha" Value="@((_draft.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
         ValueChanged="FechaChanged" Disabled="@(PortalMode || Bloqueado)"
         HelpText="@(CargaComprobantesTipos.EsElectronico(_draft.Tc) ? "Electrónicos: hasta 5 días antes o después de hoy." : null)" />;
-    private RenderFragment CampoVendedor => @<AlfaSelect Label="Vendedor" Value="@_draft.Vendedor" ValueChanged="v => Cambiar(() => _draft.Vendedor = string.IsNullOrEmpty(v) ? null : v)"
+    private RenderFragment CampoVendedor => @<AlfaSelect Label="@(_contexto?.VendedorObligatorio == true ? "Vendedor *" : "Vendedor")" Value="@_draft.Vendedor" ValueChanged="v => Cambiar(() => _draft.Vendedor = string.IsNullOrEmpty(v) ? null : v)"
         Disabled="@(PortalMode || Bloqueado)" Options="@Vendedores" Placeholder="@VendedorDelCliente" />;
 
     // ---- Grilla de artículos ----
@@ -1574,6 +1582,11 @@
         {
             _cabTab = "ent"; _cabAbierta = true;
             throw new CargaComprobantesReglaException("Falta la condición de venta: el cliente no tiene una válida. Elegila en la solapa «Condición y entrega» (por ejemplo Contado o Cuenta corriente) o cargala en la ficha del cliente.");
+        }
+        if (FaltaVendedor)
+        {
+            _cabTab = "comp"; _cabAbierta = true;
+            throw new CargaComprobantesReglaException("El vendedor es obligatorio y el cliente no tiene uno en su ficha. Elegilo en el campo Vendedor de la solapa «Comprobante».");
         }
         // El reparto/acopio por defecto es el del cliente: se fija en el borrador antes de validar.
         _draft.IncluirEnReparto = MuestraReparto ? RepartoMarcado : null;
