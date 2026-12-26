@@ -993,7 +993,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Components/Pages/LogisticaGuiasCarga.razor`
 - Propósito: guía de carga (port de V_MV_Reparto, legacy D8519): lista de guías, alta con los comprobantes pendientes de reparto, consulta, agregar/mover/quitar comprobantes, zona, impresión, finalizar y anular.
 - Datos que usa: `IGuiaCargaService`, `ComprobanteVerAccion`, `FiltroPeriodo`.
-- Observaciones: menú web `D010180-GUIAS`. Lista → Ver → Nueva con Smart Search en el header. Manual: sección «Guía de carga» de `src/AlfaCore/Docs/manual_logistica.md`; técnico: `docs/modulos/logistica-guia-carga.md`.
+- Observaciones: menú web `D010180-GUIAS`. Lista → Ver → Nueva con Smart Search en el header; desde Ver, «Elegir pendientes» suma varios con la misma grilla que Nueva. Manual: sección «Guía de carga» de `src/AlfaCore/Docs/manual_logistica.md`; técnico: `docs/modulos/logistica-guia-carga.md`.
 
 ### LogisticaRecorrido
 

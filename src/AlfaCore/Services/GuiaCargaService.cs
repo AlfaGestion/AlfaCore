@@ -15,7 +15,8 @@ public interface IGuiaCargaService
     /// <summary>Busca un comprobante repartible, esté o no pendiente; informa en qué guía abierta está.</summary>
     Task<GuiaComprobante> BuscarComprobanteAsync(string tc, string comprobante, CancellationToken ct = default);
     Task<GuiaResultado> GrabarAsync(GuiaBorrador borrador, Guid operacion, CancellationToken ct = default);
-    Task AgregarAsync(string guia, GuiaComprobanteClave comprobante, bool moverDeOtraGuia, CancellationToken ct = default);
+    /// <summary>Suma comprobantes a una guía abierta: entran todos o ninguno.</summary>
+    Task AgregarAsync(string guia, IReadOnlyList<GuiaComprobanteClave> comprobantes, bool moverDeOtraGuia, CancellationToken ct = default);
     /// <summary>Pasa comprobantes de la guía a otra guía abierta.</summary>
     Task MoverAsync(string guia, IReadOnlyList<GuiaComprobanteClave> comprobantes, string destino, CancellationToken ct = default);
     /// <summary>Saca comprobantes de la guía y los deja pendientes; con <paramref name="zona"/> además les cambia la zona.</summary>
@@ -536,15 +537,21 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
 
     // ── Operaciones ─────────────────────────────────────────────────────────────────────────────
 
+    private static List<GuiaComprobanteClave> SinRepetir(IEnumerable<GuiaComprobanteClave> comprobantes)
+    {
+        var claves = comprobantes.Distinct().ToList();
+        if (claves.Count == 0) throw Regla("Debe seleccionar al menos un comprobante.");
+        var parciales = claves.Where(k => k.Parcial).Select(k => (k.Tc, k.Comprobante)).ToHashSet();
+        if (claves.Any(k => !k.Parcial && parciales.Contains((k.Tc, k.Comprobante)))) throw Regla("Un comprobante con entregas parciales se elige por sus entregas, no entero.");
+        return claves;
+    }
+
     public Task<GuiaResultado> GrabarAsync(GuiaBorrador b, Guid operacion, CancellationToken ct = default) => Correr("Grabar", async cn =>
     {
-        var claves = b.Comprobantes.Distinct().ToList();
-        if (claves.Count == 0) throw Regla("Debe seleccionar al menos un comprobante.");
+        var claves = SinRepetir(b.Comprobantes);
         if (b.Fecha.Year < 2000) throw Regla("La fecha de reparto no es válida.");
         if (!await ExisteTablaAsync(cn, null, "ALFACORE_LOGISTICA_OPERACION", ct))
             throw Regla("Falta actualizar la base para las guías de carga (ALFACORE_LOGISTICA_OPERACION). Reiniciá AlfaCore para aplicar la actualización.");
-        var parciales = claves.Where(k => k.Parcial).Select(k => (k.Tc, k.Comprobante)).ToHashSet();
-        if (claves.Any(k => !k.Parcial && parciales.Contains((k.Tc, k.Comprobante)))) throw Regla("Un comprobante con entregas parciales se elige por sus entregas, no entero.");
 
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
         if (await cn.ExecuteScalarAsync<string?>(Cmd("SELECT LTRIM(RTRIM(IdComprobante)) FROM dbo.ALFACORE_LOGISTICA_OPERACION WITH (UPDLOCK, HOLDLOCK) WHERE Operacion = @operacion;", new { operacion }, tx, ct)) is { } ya)
@@ -573,11 +580,12 @@ public sealed class GuiaCargaService(ISessionService sessions, IAppUserSessionSe
         return new GuiaResultado(guia, claves.Count);
     }, ct);
 
-    public Task AgregarAsync(string guia, GuiaComprobanteClave k, bool moverDeOtraGuia, CancellationToken ct = default) => Transaccion("Agregar comprobante", async (cn, tx) =>
+    public Task AgregarAsync(string guia, IReadOnlyList<GuiaComprobanteClave> comprobantes, bool moverDeOtraGuia, CancellationToken ct = default) => Transaccion("Agregar comprobantes", async (cn, tx) =>
     {
+        var claves = SinRepetir(comprobantes);
         var c = await BloquearGuiaAsync(cn, tx, guia, ct);
         var cfg = await LeerConfigAsync(cn, tx, ct);
-        await AplicarAsync(cn, tx, cfg, guia, c.Fecha, k, moverDeOtraGuia, ct);
+        foreach (var k in claves) await AplicarAsync(cn, tx, cfg, guia, c.Fecha, k, moverDeOtraGuia, ct);
         await ActualizarTotalesAsync(cn, tx, cfg, guia, ct);
     }, ct);
 

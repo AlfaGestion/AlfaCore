@@ -23,7 +23,12 @@ Si un comprobante tiene **entregas parciales**, se eligen las entregas y no el c
 
 ### Cambiar una guía ya grabada
 
-Abrí la guía desde la lista. Con [[bi:plus-circle]] **Agregar** sumás un comprobante; si está en otra guía abierta, pregunta si lo pasás. Para sacar comprobantes, tildalos y elegí:
+Abrí la guía desde la lista. Para sumar comprobantes:
+
+- [[bi:list-check]] **Elegir pendientes** muestra los pendientes de reparto, con las mismas zonas y filtros que al armar una guía. Tildá los que quieras y pulsá [[bi:plus-circle]] **Agregar a la guía**. Entran todos juntos: si alguno no se puede agregar, avisa cuál y no entra ninguno.
+- [[bi:plus-circle]] **Agregar** suma uno por su número o código de barras, aunque no esté marcado para reparto. Si está en otra guía abierta, pregunta si lo pasás.
+
+Para sacar comprobantes, tildalos y elegí:
 
 - [[bi:arrow-left-right]] **Mover a otra guía**: los pasa a otra guía abierta.
 - [[bi:box-arrow-left]] **Pasar a pendiente**: salen de la guía y vuelven a la lista de pendientes.

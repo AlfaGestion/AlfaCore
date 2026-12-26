@@ -364,7 +364,7 @@ public sealed class GuiaRecorridoSqlTests
             }
 
             // Un comprobante sumado después aparece al final, y otra guía propone la salida habitual.
-            await guias.AgregarAsync(g, K("000100000097R"), false);
+            await guias.AgregarAsync(g, [K("000100000097R")], false);
             var n = await s.VerAsync(g);
             if (n.Paradas.Count > orden.Count) Assert.True(n.Paradas[^1].Nueva);
             await guias.QuitarAsync(g, [K("000100000097R")], null);

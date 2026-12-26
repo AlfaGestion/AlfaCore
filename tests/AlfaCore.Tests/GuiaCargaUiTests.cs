@@ -149,7 +149,84 @@ public sealed class GuiaCargaUiTests
             });
         }
         finally { await recorridos.RestaurarAsync(); await restaurar.RestaurarAsync(); }
+        await CapturarAsync(capturas);
+    }
 
+    /// <summary>«Elegir pendientes» en una guía grabada, con un servicio de mentira: no usa base de datos.</summary>
+    [Fact]
+    public async Task ElegirPendientesSumaVariosALaGuia()
+    {
+        static GuiaComprobante C(string id, string nombre, string domicilio, int complemento = 0, bool parcial = false, bool conParciales = false) => new()
+            { Tc = "RM", Comprobante = id, Fecha = new(2026, 12, 26), Nombre = nombre, Domicilio = domicilio, Localidad = "Marcos Paz", Kilos = 10, Bultos = 1, Importe = 100, Complemento = complemento, Parcial = parcial, TieneParciales = conParciales };
+        var guia = new GuiaDetalle { Comprobante = "000100000068X", Fecha = new(2026, 12, 26), Comprobantes = [C("000100000315X", "Consumidor Final", "Córdoba 451")] };
+        List<GuiaComprobante> pendientes = [C("000100000318X", "Marcos Romero", "Melgar 1142"), C("000100000330X", "Daniel Antúnez", "Aristóbulo del Valle 1734"),
+            C("000100000331X", "Con entregas", "Pinciroli 993", conParciales: true), C("000100000331X", "Con entregas", "Pinciroli 993", 1, true)];
+        var falla = true; var pedidos = new List<GuiaFiltroPendientes>(); IReadOnlyList<GuiaComprobanteClave>? agregados = null;
+        Task Agregar(IReadOnlyList<GuiaComprobanteClave> claves)
+        {
+            if (falla) return Task.FromException(new InvalidOperationException("RM 0001-00000318 X ya está en la guía 0001-00000070 X."));
+            agregados = claves; guia.Comprobantes = [.. guia.Comprobantes, .. pendientes.Where(p => claves.Contains(p.Clave))]; return Task.CompletedTask;
+        }
+        var fake = DispatchProxy.Create<IGuiaCargaService, CargaComprobantesUiTests.EventOnlyProxy>();
+        ((CargaComprobantesUiTests.EventOnlyProxy)(object)fake).Handler = (m, a) => m.Name switch
+        {
+            "GetContextoAsync" => Task.FromResult(new GuiaContexto { ProximoNumero = "000100000069X" }),
+            "ListarAsync" => Task.FromResult(new GuiaPagina([], 0, 1, 50)),
+            "VerAsync" => Task.FromResult(guia),
+            "PendientesAsync" => Pendientes((GuiaFiltroPendientes)a![0]!),
+            "AgregarAsync" => Agregar((IReadOnlyList<GuiaComprobanteClave>)a![1]!),
+            _ => null
+        };
+        Task<GuiaPendientes> Pendientes(GuiaFiltroPendientes f) { pedidos.Add(f); return Task.FromResult(new GuiaPendientes(pendientes.Where(p => p.Nombre.Contains(f.Texto)).ToList(), [new("CENTRO", 2)], false)); }
+
+        var services = new ServiceCollection(); services.AddLogging(); GuiaRecorridoSqlTests.Registrar(services, "Server=no-usa-base;Connect Timeout=1");
+        services.AddSingleton(fake);
+        services.AddSingleton<NavigationManager, CargaComprobantesUiTests.TestNavigation>(); services.AddSingleton<IPageHeaderService, PageHeaderService>(); services.AddSingleton<IAppUiOperationService, AppUiOperationService>();
+        services.AddSingleton<IRouteContextService>(DispatchProxy.Create<IRouteContextService, CargaComprobantesUiTests.EventOnlyProxy>()); services.AddSingleton<Microsoft.JSInterop.IJSRuntime, SinJs>();
+        var activador = new Activador(); services.AddSingleton<IComponentActivator>(activador);
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var header = provider.GetRequiredService<IPageHeaderService>(); var capturas = new List<(string, string)>();
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await renderer.RenderComponentAsync<LogisticaGuiasCarga>(); var g = activador.Paginas.OfType<LogisticaGuiasCarga>().Single();
+            string Html() => System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
+            T Campo<T>(string n) => (T)g.GetType().GetField(n, Priv)!.GetValue(g)!;
+            async Task Llamar(string m, params object?[] a) { if (g.GetType().GetMethod(m, Priv)!.Invoke(g, a) is Task t) await t; typeof(ComponentBase).GetMethod("StateHasChanged", Priv)!.Invoke(g, null); }
+            PageHeaderAction Accion(string key) => header.Current.Actions.Single(x => x.Key == key);
+            Dictionary<GuiaComprobanteClave, GuiaComprobante> Elegidos() => Campo<Dictionary<GuiaComprobanteClave, GuiaComprobante>>("_elegidos");
+
+            await Llamar("VerAsync", guia.Comprobante);
+            Assert.Contains("Elegir pendientes", Html()); capturas.Add(("30-ver", root.ToHtmlString()));
+            await Llamar("ElegirPendientesAsync");
+            Assert.Equal("Agregar a la guía 0001-00000068 X", header.Current.Title); Assert.NotNull(header.Current.SearchContent);
+            Assert.True(Accion("agregar").Disabled); Assert.Empty(Elegidos()); // ni siquiera las entregas parciales vienen tildadas
+            Assert.DoesNotContain("Agregar comprobante", Html());
+            await Llamar("Alternar", pendientes[2]); Assert.Empty(Elegidos());
+            await Llamar("Alternar", pendientes[0]); await Llamar("Alternar", pendientes[1]);
+            Assert.Equal("Agregar 2 a la guía", Accion("agregar").Label); capturas.Add(("31-elegir", root.ToHtmlString()));
+
+            // Buscar no pierde lo tildado, y usa el filtro de pendientes.
+            g.GetType().GetProperty("TextoFiltro", Priv)!.SetValue(g, "Marcos"); await Llamar("BuscarAsync");
+            Assert.Equal("Marcos", pedidos[^1].Texto); Assert.Equal(2, Elegidos().Count); Assert.Contains("Daniel Antúnez", Html());
+
+            // Si no se pueden sumar, avisa y sigue todo tildado.
+            await Accion("agregar").OnClick!();
+            Assert.Contains("ya está en la guía 0001-00000070", Html()); Assert.Equal(2, Elegidos().Count); Assert.Null(agregados);
+            falla = false; await Accion("agregar").OnClick!();
+            Assert.Equal([pendientes[0].Clave, pendientes[1].Clave], agregados!);
+            Assert.Equal("Comprobantes agregados", Campo<AppUiMessage>("_feedback").Title); Assert.Contains(header.Current.Actions, x => x.Key == "recorrido"); Assert.Equal(3, Campo<GuiaDetalle>("_detalle").Comprobantes.Count);
+
+            // Cancelar vuelve a la guía sin tocar nada; una guía finalizada no ofrece el botón.
+            await Llamar("ElegirPendientesAsync"); await Llamar("Alternar", pendientes[3]); await Accion("cancelar").OnClick!();
+            Assert.Empty(Elegidos()); Assert.Equal(2, agregados!.Count); Assert.Contains("Elegir pendientes", Html());
+            guia.Finalizacion = DateTime.Today; await Llamar("VerAsync", guia.Comprobante); Assert.DoesNotContain("Elegir pendientes", Html());
+        });
+        await CapturarAsync(capturas);
+    }
+
+    private static async Task CapturarAsync(List<(string, string)> capturas)
+    {
         if (Environment.GetEnvironmentVariable("LOGISTICA_UI_SHOTS") is { Length: > 0 } shots && CargaComprobantesBrowserFactAttribute.BrowserPath is { } browserPath)
         {
             Directory.CreateDirectory(shots);

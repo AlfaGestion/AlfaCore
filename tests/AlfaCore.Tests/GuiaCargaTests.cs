@@ -193,8 +193,12 @@ public sealed class GuiaCargaSqlTests
             await s.MoverAsync(a, [con], b);
             Assert.Single((await s.VerAsync(a)).Comprobantes); Assert.Equal(2, (await s.VerAsync(b)).Comprobantes.Count);
             Assert.Equal(b, (await s.BuscarComprobanteAsync("RM", con.Comprobante)).GuiaActual);
-            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.AgregarAsync(a, con, false));
-            await s.AgregarAsync(a, con, true);
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.AgregarAsync(a, [con], false));
+            // Varios juntos: si uno no puede entrar, no entra ninguno.
+            var libre = todos.First(f => f.Comprobante == "000100000100R").Clave;
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => s.AgregarAsync(a, [libre, con], false));
+            Assert.Equal(-1, await Reparto(libre.Comprobante)); Assert.Single((await s.VerAsync(a)).Comprobantes);
+            await s.AgregarAsync(a, [con], true);
             Assert.Equal(3m, (await s.VerAsync(a)).Kilos);
             await s.QuitarAsync(a, [con], "ZPRUEBA");
             Assert.Equal(-1, await Reparto(con.Comprobante));
@@ -232,7 +236,7 @@ public sealed class GuiaCargaSqlTests
             Assert.Equal(-1, await Reparto("000100000318X"));
             Assert.Equal(400m, (await s.VerAsync(p)).Comprobantes.Sum(f => f.Cantidad));
             Assert.Equal([2], (await s.PendientesAsync(new())).Filas.Where(f => f.Comprobante == "000100000318X" && f.Parcial).Select(f => f.Complemento));
-            await s.AgregarAsync(p, filas[3].Clave, false);
+            await s.AgregarAsync(p, [filas[3].Clave], false);
             Assert.Equal(-2, await Reparto("000100000318X"));
             Assert.Equal(11000m, (await s.VerAsync(p)).Importe);
         }

@@ -21,6 +21,7 @@
     }
     else if (_modo == Modo.Lista) { @RenderLista() }
     else if (_modo == Modo.Ver && _detalle is not null) { @RenderVer(_detalle) }
+    else if (_modo == Modo.Elegir && _detalle is not null) { @RenderElegir(_detalle) }
     else if (_modo == Modo.Nueva) { @RenderNueva() }
 </div>
 
@@ -115,7 +116,7 @@ else if (_dialogo == Dialogo.Descartar)
     [SupplyParameterFromQuery(Name = "guia")] public string? GuiaQuery { get; set; }
 
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
-    private enum Modo { Lista, Ver, Nueva }
+    private enum Modo { Lista, Ver, Nueva, Elegir }
     private enum Dialogo { Ninguno, Imprimir, Mover, Zona, Traer, Pendiente, Grabar, Anular, Finalizar, Descartar }
     private Modo _modo = Modo.Lista;
     private Dialogo _dialogo;
@@ -309,6 +310,7 @@ else if (_dialogo == Dialogo.Descartar)
         <AlfaInput Id="guia-codigo" Label="Agregar comprobante" Value="@_codigo" ValueChanged="v => _codigo = v ?? string.Empty" MaxLength="30" Disabled="@_busy"
             Placeholder="RM 1-317 X, o leé el código de barras" />
         <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-plus-circle" Disabled="@(_busy || _codigo.Trim().Length == 0)" OnClick="_ => BuscarComprobanteAsync()">Agregar</AlfaButton>
+        @if (_modo == Modo.Ver) { <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-list-check" Disabled="@_busy" OnClick="_ => ElegirPendientesAsync()">Elegir pendientes</AlfaButton> }
     </div>;
 
     private Task BuscarComprobanteAsync()
@@ -338,7 +340,7 @@ else if (_dialogo == Dialogo.Descartar)
         if (_modo == Modo.Ver)
         {
             var guia = _detalle!.Comprobante;
-            await Service.AgregarAsync(guia, c.Clave, mover, _lifetime.Token);
+            await Service.AgregarAsync(guia, [c.Clave], mover, _lifetime.Token);
             await CargarGuiaAsync(guia);
         }
         else
@@ -433,7 +435,7 @@ else if (_dialogo == Dialogo.Descartar)
         foreach (var p in _pendientes.Filas)
         {
             if (_elegidos.ContainsKey(p.Clave)) _elegidos[p.Clave] = p;
-            else if (p.Parcial && _parcialesVistas.Add(p.Clave)) _elegidos[p.Clave] = p;
+            else if (_modo == Modo.Nueva && p.Parcial && _parcialesVistas.Add(p.Clave)) _elegidos[p.Clave] = p;
         }
     }
     private Task ElegirZonaAsync(string zona)
@@ -491,6 +493,11 @@ else if (_dialogo == Dialogo.Descartar)
         @if (_avisoChofer.Length > 0) { <div class="guia-aviso"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @_avisoChofer</div> }
         @{ var v = _contexto!.Vehiculos.FirstOrDefault(x => x.Patente == _draft.Vehiculo); }
         @RenderTotales(GuiaCargaCalculo.Totales(_elegidos.Values, _contexto.BultosPorCantidad), v is not null, v?.CapKilos ?? 0, v?.CapM3 ?? 0)
+        @RenderPendientes()
+    </text>;
+
+    // Pendientes para tildar: al armar una guía nueva y al sumar a una grabada.
+    private RenderFragment RenderPendientes() => @<text>
         @if (_pendientes is null) { <AlfaEmptyState Loading="true" Title="Buscando comprobantes pendientes…" /> }
         else
         {
@@ -504,7 +511,7 @@ else if (_dialogo == Dialogo.Descartar)
                     }
                 </section>
             }
-            @RenderAgregar()
+            @if (_modo == Modo.Nueva) { @RenderAgregar() }
             var filas = Visibles();
             @if (filas.Count == 0)
             {
@@ -534,9 +541,45 @@ else if (_dialogo == Dialogo.Descartar)
                         </tbody>
                     </table>
                 </div>
-                <div class="guia-muted">@_pendientes.Filas.Count(f => !f.Parcial) pendientes con el filtro@(_pendientes.Truncado ? " (hay más: acotá los filtros)" : "") · @CantidadTexto(_elegidos.Count) en la guía.</div>
+                <div class="guia-muted">@_pendientes.Filas.Count(f => !f.Parcial) pendientes con el filtro@(_pendientes.Truncado ? " (hay más: acotá los filtros)" : "") · @CantidadTexto(_elegidos.Count) @(_modo == Modo.Elegir ? "para agregar" : "en la guía").</div>
             }
         }
+    </text>;
+
+    // ---------------------------------------------------------------- Elegir pendientes para una guía grabada
+
+    private bool EnPendientes => _modo is Modo.Nueva or Modo.Elegir;
+    private Task ElegirPendientesAsync()
+    {
+        if (_busy || _detalle is not { Editable: true }) return Task.CompletedTask;
+        _elegidos.Clear(); _marcados.Clear(); _codigo = ""; _orden = ""; _filtroPend = PendientesInicial(); _pendientes = null; _filtrosAbiertos = false;
+        return RunAsync(async () => { await CargarPendientesAsync(); _modo = Modo.Elegir; });
+    }
+    private Task AgregarElegidosAsync()
+    {
+        var (guia, claves) = (_detalle!.Comprobante, _elegidos.Keys.ToList());
+        return RunAsync(async () =>
+        {
+            await Service.AgregarAsync(guia, claves, false, _lifetime.Token);
+            _elegidos.Clear();
+            await CargarGuiaAsync(guia);
+        }, () => AppUiMessage.Success(claves.Count == 1 ? "Comprobante agregado" : "Comprobantes agregados", $"{CantidadTexto(claves.Count)} a la guía {GuiaCargaCalculo.Numero(guia)}."));
+    }
+    private Task VolverALaGuiaAsync()
+    {
+        if (_busy) return Task.CompletedTask;
+        _modo = Modo.Ver; _elegidos.Clear(); _feedback = null; _filtrosAbiertos = false; UpdateHeader();
+        return InvokeAsync(StateHasChanged);
+    }
+    private RenderFragment RenderElegir(GuiaDetalle d) => @<text>
+        <section class="guia-ficha" aria-label="Datos de la guía">
+            <div><span>Fecha de reparto</span><strong>@d.Fecha.ToString("dd/MM/yyyy")</strong></div>
+            <div><span>Chofer</span><strong>@(d.Chofer.Length > 0 ? $"{d.Chofer} · {d.NombreChofer}" : "—")</strong></div>
+            <div><span>Vehículo</span><strong>@(d.Vehiculo.Length > 0 ? d.Vehiculo : "—")</strong></div>
+            <div><span>Ya tiene</span><strong>@CantidadTexto(d.Comprobantes.Count)</strong></div>
+        </section>
+        @RenderTotales(GuiaCargaCalculo.Totales(d.Comprobantes.Concat(_elegidos.Values), _contexto!.BultosPorCantidad), d.Vehiculo.Length > 0, d.CapKilos, d.CapM3)
+        @RenderPendientes()
     </text>;
 
     private void FechaChanged(string? v) { if (Fecha(v) is { } f) _draft.Fecha = f; UpdateHeader(); }
@@ -626,16 +669,16 @@ else if (_dialogo == Dialogo.Descartar)
     private Task BuscarAsync()
     {
         _filtrosAbiertos = false;
-        if (_modo == Modo.Nueva) return RunAsync(CargarPendientesAsync);
+        if (EnPendientes) return RunAsync(CargarPendientesAsync);
         _filtro.Pagina = 1;
         return RunAsync(CargarListaAsync);
     }
-    private Task LimpiarAsync() { if (_modo == Modo.Nueva) _filtroPend = PendientesInicial(); else _filtro = new(); return BuscarAsync(); }
+    private Task LimpiarAsync() { if (EnPendientes) _filtroPend = PendientesInicial(); else _filtro = new(); return BuscarAsync(); }
     private void AlternarFiltros() { _filtrosAbiertos = !_filtrosAbiertos; UpdateHeader(); }
     private void CerrarFiltros() { _filtrosAbiertos = false; UpdateHeader(); }
     private void Filtrar(Action cambio) { cambio(); UpdateHeader(); }
     private Task TeclaAsync(KeyboardEventArgs e) { if (e.Key == "Enter") return BuscarAsync(); if (e.Key == "Escape") CerrarFiltros(); return Task.CompletedTask; }
-    private string TextoFiltro { get => _modo == Modo.Nueva ? _filtroPend.Texto : _filtro.Texto; set { if (_modo == Modo.Nueva) _filtroPend.Texto = value; else _filtro.Texto = value; } }
+    private string TextoFiltro { get => EnPendientes ? _filtroPend.Texto : _filtro.Texto; set { if (EnPendientes) _filtroPend.Texto = value; else _filtro.Texto = value; } }
     private static readonly IReadOnlyList<AlfaSelectOption> Estados = [new("", "Todas"), new("abiertas", "Abiertas"), new("finalizadas", "Finalizadas"), new("anuladas", "Anuladas")];
     private List<AlfaSelectOption> ChoferesOpciones(bool soloActivos) => (_contexto?.Choferes ?? []).Where(c => !soloActivos || c.Activo).Select(c => new AlfaSelectOption(c.Codigo, $"{c.Codigo} · {c.Nombre}")).ToList();
     private List<AlfaSelectOption> VehiculosOpciones => (_contexto?.Vehiculos ?? []).Select(v => new AlfaSelectOption(v.Patente, v.Nombre)).ToList();
@@ -656,7 +699,7 @@ else if (_dialogo == Dialogo.Descartar)
                 }
                 @if (chips.Count > 2) { <span class="smart-search__more-filters" title="@string.Join(", ", chips.Skip(2).Select(x => x.Label))">+@(chips.Count - 2)</span> }
             </div>
-            <input type="search" aria-label="Buscar" placeholder="@(_modo == Modo.Nueva ? "Pendientes: número, cliente o domicilio..." : "Guía, comprobante, chofer, patente...")" maxlength="50"
+            <input type="search" aria-label="Buscar" placeholder="@(EnPendientes ? "Pendientes: número, cliente o domicilio..." : "Guía, comprobante, chofer, patente...")" maxlength="50"
                 value="@TextoFiltro" disabled="@_busy" @oninput="e => TextoFiltro = e.Value?.ToString() ?? string.Empty" @onkeydown="TeclaAsync" />
             <button type="button" class="smart-search__toggle" aria-label="Mostrar filtros" aria-expanded="@_filtrosAbiertos" disabled="@_busy" @onclick="AlternarFiltros"><i class="bi @(_filtrosAbiertos ? "bi-caret-up-fill" : "bi-caret-down-fill")"></i></button>
         </div>
@@ -751,7 +794,7 @@ else if (_dialogo == Dialogo.Descartar)
         PageHeader.Set(new PageHeaderConfig
         {
             ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "logistica",
-            Title = _modo switch { Modo.Lista => "Guías de carga", Modo.Ver => $"Guía {GuiaCargaCalculo.Numero(_detalle?.Comprobante ?? "")}", _ => "Nueva guía de carga" },
+            Title = _modo switch { Modo.Lista => "Guías de carga", Modo.Ver => $"Guía {GuiaCargaCalculo.Numero(_detalle?.Comprobante ?? "")}", Modo.Elegir => $"Agregar a la guía {GuiaCargaCalculo.Numero(_detalle?.Comprobante ?? "")}", _ => "Nueva guía de carga" },
             Breadcrumb = ["Logística", "Guía de carga"], ShowHistoryNavigation = false,
             TopNavigationItems = ModuleTopNavPresets.BuildLogistica(RouteContext, Nav, "guias"),
             State = _busy ? PageHeaderState.Loading : _modo switch { Modo.Lista => PageHeaderState.List, Modo.Ver => PageHeaderState.Detail, _ => PageHeaderState.Creating },
@@ -791,6 +834,11 @@ else if (_dialogo == Dialogo.Descartar)
                 if (_contexto.Combustibles) a.Add(Accion("finalizar", "Finalizar", "bi-check2-circle", () => AbrirAsync(Dialogo.Finalizar), !editable));
                 a.Add(Accion("nueva", "Nueva guía", "bi-plus-circle", NuevaAsync, menu: true));
                 a.Add(Accion("anular", "Anular", "bi-x-circle", () => AbrirAsync(Dialogo.Anular), !editable, PageHeaderActionStyle.Danger, menu: true));
+                break;
+            case Modo.Elegir:
+                a.Add(Accion("agregar", _elegidos.Count == 0 ? "Agregar a la guía" : $"Agregar {_elegidos.Count} a la guía", "bi-plus-circle", AgregarElegidosAsync, _elegidos.Count == 0, PageHeaderActionStyle.Primary, true, titulo: "Tildá los comprobantes en la lista"));
+                a.Add(Accion("cancelar", "Cancelar", "bi-x-circle", VolverALaGuiaAsync, esencial: true));
+                a.Add(Accion("recargar", "Actualizar pendientes", "bi-arrow-clockwise", () => RunAsync(CargarPendientesAsync)));
                 break;
             default:
                 a.Add(Accion("grabar", "Grabar", "bi-floppy", () => AbrirAsync(Dialogo.Grabar), _elegidos.Count == 0 || _contexto.ProximoNumero.Length == 0, PageHeaderActionStyle.Primary, true, titulo: "Elegí al menos un comprobante"));
