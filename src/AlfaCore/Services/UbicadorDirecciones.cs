@@ -20,16 +20,18 @@ public sealed class GeorefUbicador(IHttpClientFactory http)
 
     public async Task<GuiaPunto?> UbicarAsync(string domicilio, string localidad, GuiaPunto? cerca, CancellationToken ct = default)
     {
-        var (calle, lugar) = (GuiaRecorridoCalculo.DireccionBuscable(domicilio), GuiaRecorridoCalculo.LocalidadLimpia(localidad));
+        var (calle, (lugar, provincia)) = (GuiaRecorridoCalculo.DireccionBuscable(domicilio), GuiaRecorridoCalculo.LugarBuscable(localidad));
         // Sin altura o sin localidad daría un punto cualquiera: mejor que lo ubique el usuario.
         if (calle is null || lugar.Length < 3) return null;
+        // En la Capital, Georef no tiene los barrios como localidad: alcanza con la calle y la altura.
+        if (provincia == GuiaRecorridoCalculo.Caba) return await BuscarAsync(calle, "", "", provincia, cerca, ct);
         // La localidad del Alfa Gestión a veces es un partido o departamento.
-        return await BuscarAsync(calle, "localidad", lugar, cerca, ct) ?? await BuscarAsync(calle, "departamento", lugar, cerca, ct);
+        return await BuscarAsync(calle, "localidad", lugar, provincia, cerca, ct) ?? await BuscarAsync(calle, "departamento", lugar, provincia, cerca, ct);
     }
 
-    private async Task<GuiaPunto?> BuscarAsync(string calle, string campo, string lugar, GuiaPunto? cerca, CancellationToken ct)
+    private async Task<GuiaPunto?> BuscarAsync(string calle, string campo, string lugar, string provincia, GuiaPunto? cerca, CancellationToken ct)
     {
-        var url = $"https://apis.datos.gob.ar/georef/api/direcciones?direccion={Uri.EscapeDataString(calle)}&{campo}={Uri.EscapeDataString(lugar)}&max=10&campos=nomenclatura,ubicacion.lat,ubicacion.lon";
+        var url = $"https://apis.datos.gob.ar/georef/api/direcciones?direccion={Uri.EscapeDataString(calle)}{(campo.Length > 0 ? $"&{campo}={Uri.EscapeDataString(lugar)}" : "")}{(provincia.Length > 0 ? $"&provincia={Uri.EscapeDataString(provincia)}" : "")}&max=10&campos=nomenclatura,ubicacion.lat,ubicacion.lon";
         using var r = await http.CreateClient(HttpClientName).GetAsync(url, ct);
         if (r.StatusCode == System.Net.HttpStatusCode.BadRequest) return null; // dirección que Georef no interpreta
         r.EnsureSuccessStatusCode();

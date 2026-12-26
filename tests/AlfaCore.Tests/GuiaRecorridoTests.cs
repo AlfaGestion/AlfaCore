@@ -29,9 +29,21 @@ public sealed class GuiaRecorridoUbicadorTests
     public void NominatimSoloAceptaCallesDeLaLocalidad()
     {
         var json = JsonSerializer.Deserialize<JsonElement>(Osm);
-        Assert.Equal(new GuiaPunto(-34.78, -58.84), NominatimUbicador.Elegir(json, "Marcos Paz", null));
-        Assert.Equal(new GuiaPunto(-34.60, -58.38), NominatimUbicador.Elegir(json, "Capital Federal", null));
-        Assert.Null(NominatimUbicador.Elegir(json, "Mercedes", null)); Assert.Null(NominatimUbicador.Elegir(JsonSerializer.Deserialize<JsonElement>("{}"), "Marcos Paz", null));
+        Assert.Equal(new GuiaPunto(-34.78, -58.84), NominatimUbicador.Elegir(json, "Marcos Paz", "", null));
+        Assert.Equal(new GuiaPunto(-34.60, -58.38), NominatimUbicador.Elegir(json, "Capital Federal", "", null));
+        Assert.Null(NominatimUbicador.Elegir(json, "Mercedes", "", null)); Assert.NotNull(NominatimUbicador.Elegir(json, "Marcos Paz", "Buenos Aires", null)); Assert.Null(NominatimUbicador.Elegir(json, "Marcos Paz", "Mendoza", null));
+        Assert.Null(NominatimUbicador.Elegir(JsonSerializer.Deserialize<JsonElement>("{}"), "Marcos Paz", "", null));
+    }
+
+    [Fact]
+    public async Task LaProvinciaEscritaEnLaLocalidadEligeElPueblo()
+    {
+        const string nada = """{"direcciones":[]}""";
+        var red = new Red(u => (System.Net.HttpStatusCode.OK, u.Host.StartsWith("apis.datos") ? nada : "[]"));
+        Assert.Null(await Ubicar(red, "Pellegrini 344", "marcos paz, bs. as."));
+        Assert.Contains("&localidad=marcos%20paz&provincia=Buenos%20Aires&", red.Pedidos[0].AbsoluteUri); Assert.Contains("&city=marcos%20paz&state=Buenos%20Aires&", red.Pedidos[2].AbsoluteUri);
+        red.Pedidos.Clear(); await Ubicar(red, "Honduras 4000", "Palermo, CABA");
+        Assert.DoesNotContain("localidad=", red.Pedidos[0].Query); Assert.Contains("&provincia=Ciudad%20Aut%C3%B3noma", red.Pedidos[0].AbsoluteUri);
     }
 
     [Fact]
@@ -95,6 +107,19 @@ public sealed class GuiaRecorridoCalculoTests
     [InlineData("(Parque Patricios)", "Parque Patricios")]
     [InlineData(".", "")]
     public void LocalidadSinAclaraciones(string texto, string esperado) => Assert.Equal(esperado, GuiaRecorridoCalculo.LocalidadLimpia(texto));
+
+    [Theory]
+    [InlineData("marcos paz, bs. as.", "marcos paz", "Buenos Aires")]
+    [InlineData("Marcos Paz Bs As", "Marcos Paz", "Buenos Aires")]
+    [InlineData("San Martín, Mendoza", "San Martín", "Mendoza")]
+    [InlineData("Marcos Paz - Pcia. de Buenos Aires, Argentina", "Marcos Paz", "Buenos Aires")]
+    [InlineData("Ituzaingó (I), zona norte", "Ituzaingó", "")]
+    [InlineData("Capital Federal", "Capital Federal", "Ciudad Autónoma de Buenos Aires")]
+    [InlineData("Córdoba", "Córdoba", "")]
+    [InlineData("Buenos Aires", "Buenos Aires", "")]
+    [InlineData(" , ", "", "")]
+    [InlineData(null, "", "")]
+    public void LocalidadYProvincia(string? texto, string localidad, string provincia) => Assert.Equal((localidad, provincia), GuiaRecorridoCalculo.LugarBuscable(texto));
 
     [Theory]
     [InlineData("-34.783293, -58.835707", -34.783293, -58.835707)]

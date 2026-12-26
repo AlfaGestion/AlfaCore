@@ -46,6 +46,31 @@ public static class GuiaRecorridoCalculo
         return Regex.Replace(sin.Length > 0 ? sin : v.Trim('(', ')'), @"\s+", " ").Trim(' ', '.');
     }
 
+    internal const string Caba = "Ciudad Autónoma de Buenos Aires";
+    private static readonly Dictionary<string, string> Provincias = new[]
+    {
+        "Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes", "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén",
+        "Río Negro", "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe", "Santiago del Estero", "Tierra del Fuego", "Tucumán", Caba
+    }.ToDictionary(p => Normalizar(p)).Concat(new Dictionary<string, string>
+    {
+        ["BS AS"] = "Buenos Aires", ["BSAS"] = "Buenos Aires", ["BA"] = "Buenos Aires", ["PBA"] = "Buenos Aires", ["GBA"] = "Buenos Aires", ["CBA"] = "Córdoba", ["SGO DEL ESTERO"] = "Santiago del Estero",
+        ["CABA"] = Caba, ["C A B A"] = Caba, ["CAPITAL FEDERAL"] = Caba, ["CAP FED"] = Caba, ["CAP FEDERAL"] = Caba, ["CIUDAD DE BUENOS AIRES"] = Caba
+    }).ToDictionary(p => p.Key, p => p.Value);
+    private static string Provincia(string texto) => Provincias.GetValueOrDefault(Regex.Replace(Normalizar(texto), "^(PROVINCIA|PROV|PCIA)( DE)? ", "")) ?? "";
+
+    /// <summary>
+    /// Localidad y provincia para buscar: "Marcos Paz, Bs. As." es Marcos Paz de Buenos Aires. Lo que sigue a la coma y no es una provincia se
+    /// ignora. La provincia queda vacía si no está escrita, salvo en la Capital.
+    /// </summary>
+    public static (string Localidad, string Provincia) LugarBuscable(string? localidad)
+    {
+        var partes = Regex.Replace(LocalidadLimpia(localidad), @"(?<=\p{L}{3}[\s.]+)(?=bs\.?\s*as\.?$)", ",", RegexOptions.IgnoreCase)
+            .Split([",", " - ", "/"], StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim(' ', '.', '-')).Where(p => p.Length > 0).ToList();
+        if (partes.Count == 0) return ("", "");
+        var provincia = partes.Skip(1).Select(Provincia).FirstOrDefault(p => p.Length > 0) ?? "";
+        return (partes[0], provincia.Length > 0 ? provincia : Provincia(partes[0]) == Caba ? Caba : "");
+    }
+
     /// <summary>Lo que se puede buscar en Georef: sin piso ni departamento. Null si no hay calle con altura.</summary>
     public static string? DireccionBuscable(string? domicilio)
     {

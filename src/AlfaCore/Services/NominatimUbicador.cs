@@ -16,13 +16,13 @@ public sealed class NominatimUbicador(IHttpClientFactory http, TimeProvider? rel
     private static long _ultima;
     private readonly TimeProvider _reloj = reloj ?? TimeProvider.System;
 
-    public async Task<GuiaPunto?> UbicarAsync(string calle, string localidad, GuiaPunto? cerca, CancellationToken ct = default)
+    public async Task<GuiaPunto?> UbicarAsync(string calle, string localidad, string provincia, GuiaPunto? cerca, CancellationToken ct = default)
     {
         const string comunes = "format=jsonv2&addressdetails=1&limit=5&countrycodes=ar";
         var (c, l) = (Uri.EscapeDataString(calle), Uri.EscapeDataString(localidad));
         // Por campos y, si no da con la localidad, como texto libre.
-        return Elegir(await PedirAsync($"{comunes}&street={c}&city={l}&country=Argentina", ct), localidad, cerca)
-            ?? Elegir(await PedirAsync($"{comunes}&q={Uri.EscapeDataString($"{calle}, {localidad}, Argentina")}", ct), localidad, cerca);
+        return Elegir(await PedirAsync($"{comunes}&street={c}&city={l}{(provincia.Length > 0 ? $"&state={Uri.EscapeDataString(provincia)}" : "")}&country=Argentina", ct), localidad, provincia, cerca)
+            ?? Elegir(await PedirAsync($"{comunes}&q={Uri.EscapeDataString($"{calle}, {localidad}, {(provincia.Length > 0 ? provincia + ", " : "")}Argentina")}", ct), localidad, provincia, cerca);
     }
 
     private async Task<JsonElement> PedirAsync(string consulta, CancellationToken ct)
@@ -46,11 +46,11 @@ public sealed class NominatimUbicador(IHttpClientFactory http, TimeProvider? rel
     private static readonly string[] Lugares = ["city", "town", "village", "hamlet", "municipality", "suburb", "city_district", "neighbourhood", "county", "state_district"];
 
     /// <summary>Un resultado que sea una calle y esté en la localidad pedida: el mismo nombre de calle existe en muchos pueblos.</summary>
-    internal static GuiaPunto? Elegir(JsonElement respuesta, string localidad, GuiaPunto? cerca)
+    internal static GuiaPunto? Elegir(JsonElement respuesta, string localidad, string provincia, GuiaPunto? cerca)
     {
         if (respuesta.ValueKind != JsonValueKind.Array) return null;
         // La Capital se reconoce por la provincia ("Ciudad Autónoma de…"): "Buenos Aires" solo también es la provincia.
-        bool EnElLugar(Func<string, string> dato) => EsCaba(localidad) ? GuiaRecorridoCalculo.Normalizar(dato("state")).Contains("AUTONOMA") : Lugares.Any(k => MismoLugar(localidad, dato(k)));
+        bool EnElLugar(Func<string, string> dato) => EsCaba(localidad) || provincia == GuiaRecorridoCalculo.Caba ? GuiaRecorridoCalculo.Normalizar(dato("state")).Contains("AUTONOMA") : EnProvincia(provincia, dato("state")) && Lugares.Any(k => MismoLugar(localidad, dato(k)));
         var puntos = new List<(GuiaPunto Punto, bool ConAltura)>();
         foreach (var x in respuesta.EnumerateArray())
         {
@@ -72,6 +72,11 @@ public sealed class NominatimUbicador(IHttpClientFactory http, TimeProvider? rel
         return v is "CABA" or "C A B A" or "CAPITAL FEDERAL" or "CAPITAL" ? "BUENOS AIRES" : v;
     }
     private static bool EsCaba(string lugar) => Plano(lugar) == "BUENOS AIRES";
+    private static bool EnProvincia(string pedida, string encontrada)
+    {
+        var (p, e) = (GuiaRecorridoCalculo.Normalizar(pedida), GuiaRecorridoCalculo.Normalizar(encontrada));
+        return p.Length == 0 || e.StartsWith(p, StringComparison.Ordinal); // "Tierra del Fuego, Antártida e Islas…"
+    }
     private static bool MismoLugar(string a, string b)
     {
         var (x, y) = (Plano(a), Plano(b));
@@ -87,9 +92,9 @@ public sealed class DireccionesUbicador(GeorefUbicador georef, NominatimUbicador
         Exception? falla = null;
         try { if (await georef.UbicarAsync(domicilio, localidad, cerca, ct) is { } p) return p; }
         catch (Exception ex) when (SinServicio(ex, ct)) { falla = ex; }
-        var (calle, lugar) = (GuiaRecorridoCalculo.DireccionBuscable(domicilio), GuiaRecorridoCalculo.LocalidadLimpia(localidad));
+        var (calle, (lugar, provincia)) = (GuiaRecorridoCalculo.DireccionBuscable(domicilio), GuiaRecorridoCalculo.LugarBuscable(localidad));
         if (calle is null || lugar.Length < 3) return null;
-        try { return await nominatim.UbicarAsync(calle, lugar, cerca, ct); }
+        try { return await nominatim.UbicarAsync(calle, lugar, provincia, cerca, ct); }
         // Si Georef contestó que no la tiene, alcanza con esa respuesta; si fallaron los dos, se avisa.
         catch (Exception ex) when (SinServicio(ex, ct)) { return falla is null ? null : throw new HttpRequestException("No responde ningún servicio de direcciones.", falla); }
     }
