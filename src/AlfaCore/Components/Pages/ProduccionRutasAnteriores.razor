@@ -1,0 +1,27 @@
+@* Las pantallas de producción se mudaron al módulo Producción: las direcciones viejas (favoritos, links guardados) redirigen a las nuevas. *@
+@page "/ventas/pedidos"
+@page "/{idweb}/{idbase:int}/ventas/pedidos"
+@page "/ventas/pedidos/tablero"
+@page "/{idweb}/{idbase:int}/ventas/pedidos/tablero"
+@page "/ventas/pedidos/sectores"
+@page "/{idweb}/{idbase:int}/ventas/pedidos/sectores"
+@page "/stock/plan-produccion"
+@page "/{idweb}/{idbase:int}/stock/plan-produccion"
+@page "/stock/ordenes-produccion"
+@page "/{idweb}/{idbase:int}/stock/ordenes-produccion"
+@page "/stock/obrador"
+@page "/{idweb}/{idbase:int}/stock/obrador"
+@using AlfaCore.Services
+@inject NavigationManager Nav
+@inject IRouteContextService RouteContext
+
+@code {
+    protected override void OnInitialized()
+    {
+        var uri = new Uri(Nav.Uri);
+        var ruta = uri.AbsolutePath.TrimEnd('/');
+        var destino = ProduccionRutas.Nueva(ruta);
+        if (destino is null) return;
+        Nav.NavigateTo(RouteContext.BuildRoute(destino) + uri.Query, replace: true);
+    }
+}

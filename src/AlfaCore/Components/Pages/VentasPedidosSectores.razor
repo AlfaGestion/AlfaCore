@@ -1,5 +1,5 @@
-@page "/ventas/pedidos/sectores"
-@page "/{idweb}/{idbase:int}/ventas/pedidos/sectores"
+@page "/produccion/comandas"
+@page "/{idweb}/{idbase:int}/produccion/comandas"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -502,9 +502,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Comandas por sector",
-            Breadcrumb = ["Ventas", "Comandas por sector"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos-sectores"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Comandas por sector",
+            Breadcrumb = ["Producción", "Comandas por sector"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "comandas"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
         });

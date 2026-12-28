@@ -1,5 +1,5 @@
-@page "/stock/ordenes-produccion"
-@page "/{idweb}/{idbase:int}/stock/ordenes-produccion"
+@page "/produccion/ordenes"
+@page "/{idweb}/{idbase:int}/produccion/ordenes"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -249,9 +249,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Órdenes de producción",
-            Breadcrumb = ["Stock", "Órdenes de producción"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "ordenes-produccion"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Órdenes de producción",
+            Breadcrumb = ["Producción", "Órdenes de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "ordenes"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions = [ new() { Key = "imprimir", Label = "Imprimir hoja", Icon = "bi-printer", Disabled = _busy || _sel is null,
                     OnClick = async () => { try { await Js.InvokeVoidAsync("dashboardExport.printCurrentPage", "Orden de producción"); } catch { } } },

@@ -70,7 +70,7 @@ Cargá tres notas de pedido, **todas con entrega hoy**:
 | B | hoy 23:30 | 20 kg × 68 · 50 kg × 1 · 130 × 32 |
 | C | hoy, una hora que ya pasó | 40 × 224 |
 
-En **Ventas → Preparación de pedidos** (`/ventas/pedidos`):
+En **Producción → Preparación de pedidos** (`/produccion/preparacion`):
 
 - [ ] Los tres aparecen en **Nuevo**; C con la marca roja **Atrasado**.
 - [ ] Arrastrar B a **Planificado** y devolverlo. Marcar A y B y moverlos juntos con los botones de arriba.
@@ -80,7 +80,7 @@ En **Ventas → Preparación de pedidos** (`/ventas/pedidos`):
 
 ## 5. Plan de producción
 
-**Stock → Plan de producción** (`/stock/plan-produccion`). Fecha = hoy (viene mañana), «Pedidos de los próximos» 0, turno
+**Producción → Plan de producción** (`/produccion/plan`). Fecha = hoy (viene mañana), «Pedidos de los próximos» 0, turno
 «Todo el día», todos los sectores, **sin «Sumar venta esperada»**. Tocá **Calcular**.
 
 La cuenta de cada renglón es: **Pedidos + Mínimo − Stock (si es negativo cuenta 0) − OP pendientes**, redondeado hacia arriba a la tanda.
@@ -125,7 +125,7 @@ arriba. Para comprobarlo, multiplicá la fórmula de la masa por 7,68 y sumalo. 
 
 ## 6. Órdenes de producción
 
-**Stock → Órdenes de producción** (`/stock/ordenes-produccion`).
+**Producción → Órdenes de producción** (`/produccion/ordenes`).
 
 - [ ] Las órdenes están **Planificadas**, con sus artículos y materias primas.
 - [ ] **Imprimir hoja** imprime solo la orden elegida (mirá la vista previa).
@@ -135,7 +135,7 @@ arriba. Para comprobarlo, multiplicá la fórmula de la masa por 7,68 y sumalo. 
 
 ## 7. Obrador y confirmación
 
-**Stock → Obrador** (`/stock/obrador`), en la tablet si es posible.
+**Producción → Obrador** (`/produccion/obrador`), en la tablet si es posible.
 
 - [ ] Se ven las órdenes bajo «Para hoy y atrasadas», con botones − y + cómodos para el dedo.
 - [ ] Aparecen los botones de sector; en Preparación de pedidos, al elegir un sector quedan solo sus pedidos y renglones.
@@ -192,7 +192,7 @@ Datos de prueba (solo `LANUEVA_PRUEBAS`, ya cargados el 17/12): `DATOS_PRUEBA_LA
 producción, tandas y stock inicial inventado) y `PEDIDOS_PRUEBA_24_12.sql` (10 pedidos del 24/12, números `999800000101X` a `110X`).
 Ambos se ensayan con `-v Modo=ROLLBACK` y se deshacen con las sentencias DELETE del encabezado.
 
-Ventas > Comandas (`/ventas/pedidos/sectores`), fecha **24/12/2026**:
+Producción > Comandas por sector (`/produccion/comandas`), fecha **24/12/2026**:
 
 - [ ] Comandas: aparecen los 10 pedidos; el filtro Turno separa 6 de mañana y 4 de tarde.
 - [ ] Filtrar Sector = Sandwichería e **Imprimir comandas**: un ticket por pedido con triples, cliente, retiro y QR.

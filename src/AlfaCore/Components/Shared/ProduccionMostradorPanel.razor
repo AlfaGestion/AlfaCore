@@ -148,7 +148,7 @@
         var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_datos.Fecha, lineas, DiasAnticipo), "Generar órdenes de mostrador", default);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; return; }
-        Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));
+        Nav.NavigateTo(RouteContext.BuildRoute("/produccion/ordenes"));
     }
 
     private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);

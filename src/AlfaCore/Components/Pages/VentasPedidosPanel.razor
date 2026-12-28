@@ -1,5 +1,7 @@
-@page "/ventas/pedidos/tablero"
-@page "/{idweb}/{idbase:int}/ventas/pedidos/tablero"
+@page "/produccion"
+@page "/{idweb}/{idbase:int}/produccion"
+@page "/produccion/pedidos"
+@page "/{idweb}/{idbase:int}/produccion/pedidos"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -18,7 +20,7 @@
 
     <div class="pedpan-cabecera">
         <div>
-            <small>Ventas › Pedidos y producción</small>
+            <small>Producción › Pedidos y producción</small>
             <h1>Pedidos y producción</h1>
         </div>
         <div class="pedpan-controles">
@@ -210,9 +212,9 @@
         <div class="pedpan-barra">
             <p>Los pedidos ya están confirmados al cargarlos. Para mandarlos a producción abrí el plan del @_fecha.ToString("dd/MM/yyyy") y generá las órdenes: se manda el día completo, no un pedido solo.</p>
             <span>
-                @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/stock/plan-produccion?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Mandar a producción</button> }
-                <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/ordenes-produccion")'>Órdenes de producción</button>
-                <button type="button" class="pedpan-btn" @onclick='() => Ir("/stock/obrador")'>Obrador</button>
+                @if (_puedePlanificar) { <button type="button" class="pedpan-btn is-fuerte" @onclick='() => Ir($"/produccion/plan?fecha={Iso}&turno={Uri.EscapeDataString(_turno)}")'>Mandar a producción</button> }
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/produccion/ordenes")'>Órdenes de producción</button>
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/produccion/obrador")'>Obrador</button>
             </span>
         </div>
         @{
@@ -253,7 +255,7 @@
                 <button type="button" class="pedpan-btn is-fuerte" @onclick='() => IrSectores("comandas")'>Comandas por pedido</button>
                 <button type="button" class="pedpan-btn" @onclick='() => IrSectores("internos")'>Pedidos internos</button>
                 <button type="button" class="pedpan-btn" @onclick='() => IrSectores("cierre")'>Cierre por sector</button>
-                <button type="button" class="pedpan-btn" @onclick='() => Ir("/ventas/pedidos")'>Mover estados</button>
+                <button type="button" class="pedpan-btn" @onclick='() => Ir("/produccion/preparacion")'>Mover estados</button>
             </span>
         </div>
         @{ var enCurso = abiertos.Where(x => x.Estado == PedidoPanelEstado.EnPreparacion).ToList(); }
@@ -277,7 +279,7 @@
 
     private string Iso => _fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private void Ir(string ruta) => Nav.NavigateTo(RouteContext.BuildRoute(ruta));
-    private void IrSectores(string vista) => Ir($"/ventas/pedidos/sectores?vista={vista}&fecha={Iso}");
+    private void IrSectores(string vista) => Ir($"/produccion/comandas?vista={vista}&fecha={Iso}");
 
     private string Retiro(PedidoTablero p)
     {
@@ -297,9 +299,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Pedidos y producción",
-            Breadcrumb = ["Ventas", "Pedidos y producción"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos-tablero"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Pedidos y producción",
+            Breadcrumb = ["Producción", "Pedidos y producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "pedidos"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
         });

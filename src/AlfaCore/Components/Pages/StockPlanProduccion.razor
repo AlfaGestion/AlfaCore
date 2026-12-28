@@ -1,5 +1,5 @@
-@page "/stock/plan-produccion"
-@page "/{idweb}/{idbase:int}/stock/plan-produccion"
+@page "/produccion/plan"
+@page "/{idweb}/{idbase:int}/produccion/plan"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -244,7 +244,7 @@
         var r = await UiOps.RunAsync(() => OpService.CrearDesdePlanAsync(_plan.Fecha, _plan.Lineas, _filtro.DiasAnticipo, _plan.Turno, _lifetime.Token, _plan.CalculadoEn), "Generar órdenes de producción", _lifetime.Token);
         _busy = false;
         if (!r.Success) { _feedback = r.Feedback; StateHasChanged(); return; }
-        Nav.NavigateTo(RouteContext.BuildRoute("/stock/ordenes-produccion"));
+        Nav.NavigateTo(RouteContext.BuildRoute("/produccion/ordenes"));
     }
 
     private static string Num(decimal v) => v.ToString("#,##0.##", Cultura);
@@ -254,9 +254,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Plan de producción",
-            Breadcrumb = ["Stock", "Plan de producción"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "plan-produccion"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Plan de producción",
+            Breadcrumb = ["Producción", "Plan de producción"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "plan"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions =
             [

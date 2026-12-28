@@ -1,5 +1,5 @@
-@page "/stock/obrador"
-@page "/{idweb}/{idbase:int}/stock/obrador"
+@page "/produccion/obrador"
+@page "/{idweb}/{idbase:int}/produccion/obrador"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -156,9 +156,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "stock", Title = "Obrador",
-            Breadcrumb = ["Stock", "Obrador"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildStock(RouteContext, Nav, "obrador"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Obrador",
+            Breadcrumb = ["Producción", "Obrador"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "obrador"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions = [ new() { Key = "actualizar", Label = "Actualizar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Essential, Disabled = _busy, OnClick = CargarAsync } ]
         });

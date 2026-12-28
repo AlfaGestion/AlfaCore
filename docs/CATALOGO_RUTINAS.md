@@ -1248,9 +1248,17 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/PedidosPanelCalculo.cs`
-- Propósito: estado, próximo paso, resumen y consolidado por sector del tablero «Pedidos y producción» (`/ventas/pedidos/tablero`).
+- Propósito: estado, próximo paso, resumen y consolidado por sector del tablero «Pedidos y producción» (`/produccion/pedidos`).
 - Datos que usa: ninguno; recibe los pedidos de `PedidosTableroService` y las partes de `PedidoSectorService`.
 - Observaciones: menú `D60-PEDPANEL`, update `2026-12-20-002`.
+
+### ProduccionRutas
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ProduccionRutas.cs`
+- Propósito: a qué dirección del módulo Producción (`/produccion/...`) se mudó cada pantalla que antes estaba en Ventas o Stock; la usa `ProduccionRutasAnteriores.razor` para redirigir favoritos y links viejos.
+- Datos que usa: ninguno.
+- Observaciones: menú raíz `DPRODUCCION`, update `2026-12-28-001`; la raíz se licencia por `Modulos.MenuKeyRaiz` en ALFA_CENTRAL.
 
 ### ProduccionSectorService
 

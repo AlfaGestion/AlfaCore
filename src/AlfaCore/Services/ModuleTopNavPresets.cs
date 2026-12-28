@@ -71,9 +71,6 @@ public static class ModuleTopNavPresets
             ("reportes", "Reporte de Ventas", "/ventas/reportes"),
             ("clientes", "Clientes", "/ventas/clientes"),
             ("comprobantes", "Comprobantes", "/ventas/comprobantes"),
-            ("pedidos-tablero", "Pedidos y producción", "/ventas/pedidos/tablero"),
-            ("pedidos", "Preparación", "/ventas/pedidos"),
-            ("pedidos-sectores", "Comandas", "/ventas/pedidos/sectores"),
             ("rubros", "Rubros", "/ventas/rubros"),
             ("familias", "Familias", "/ventas/familias"),
             ("articulos", "Artículos", "/ventas/articulos"),
@@ -127,10 +124,19 @@ public static class ModuleTopNavPresets
         [
             ("resumen", "Resumen", "/stock"),
             ("movimientos", "Movimientos", "/stock/movimientos"),
-            ("reportes", "Reportes", "/stock/reportes"),
-            ("plan-produccion", "Plan de producción", "/stock/plan-produccion"),
-            ("ordenes-produccion", "Órdenes de producción", "/stock/ordenes-produccion"),
-            ("obrador", "Obrador", "/stock/obrador")
+            ("reportes", "Reportes", "/stock/reportes")
+        ]);
+
+    /// <summary>Barra del módulo Producción: el circuito del día (pedidos → producción → comandas → entrega) y sus pantallas de apoyo.</summary>
+    public static IReadOnlyList<PageHeaderTopNavItem> BuildProduccion(IRouteContextService routeContext, NavigationManager nav, string activeKey)
+        => Build(routeContext, nav, activeKey,
+        [
+            ("pedidos", "Pedidos y producción", "/produccion/pedidos"),
+            ("plan", "Plan de producción", "/produccion/plan"),
+            ("ordenes", "Órdenes de producción", "/produccion/ordenes"),
+            ("comandas", "Comandas por sector", "/produccion/comandas"),
+            ("preparacion", "Preparación de pedidos", "/produccion/preparacion"),
+            ("obrador", "Obrador", "/produccion/obrador")
         ]);
 
     public static IReadOnlyList<PageHeaderTopNavItem> BuildCotizaciones(IRouteContextService routeContext, NavigationManager nav, string activeKey)

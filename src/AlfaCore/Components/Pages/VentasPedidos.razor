@@ -1,5 +1,5 @@
-@page "/ventas/pedidos"
-@page "/{idweb}/{idbase:int}/ventas/pedidos"
+@page "/produccion/preparacion"
+@page "/{idweb}/{idbase:int}/produccion/preparacion"
 @using System.Globalization
 @using AlfaCore.Models
 @using AlfaCore.Services
@@ -329,7 +329,7 @@
         if (_sel is { } s && ids.Contains(s.Id)) await CargarHistorialAsync(s.Id);
     }
 
-    private void Planificar() => Nav.NavigateTo(RouteContext.BuildRoute("/stock/plan-produccion"));
+    private void Planificar() => Nav.NavigateTo(RouteContext.BuildRoute("/produccion/plan"));
 
     private string TituloColumna(PedidoEstado col)
         => col != PedidoEstado.Entregado ? PedidosTableroCalculo.Texto(col) : _filtro.IncluirCerrados ? "Entregados y anulados" : "Entregado hoy";
@@ -377,9 +377,9 @@
         if (_disposed) return;
         PageHeader.Set(new PageHeaderConfig
         {
-            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "ventas", Title = "Preparación de pedidos",
-            Breadcrumb = ["Ventas", "Preparación de pedidos"], ShowHistoryNavigation = false,
-            TopNavigationItems = ModuleTopNavPresets.BuildVentas(RouteContext, Nav, "pedidos"),
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = "produccion", Title = "Preparación de pedidos",
+            Breadcrumb = ["Producción", "Preparación de pedidos"], ShowHistoryNavigation = false,
+            TopNavigationItems = ModuleTopNavPresets.BuildProduccion(RouteContext, Nav, "preparacion"),
             State = _busy ? PageHeaderState.Loading : PageHeaderState.List,
             Actions =
             [
