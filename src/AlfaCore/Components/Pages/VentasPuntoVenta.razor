@@ -8036,7 +8036,8 @@
                        type="number"
                        min="0.01"
                        step="0.01"
-                       @bind="SelectedCartItem.Cantidad"
+                       value="@FmtQuantityInput(SelectedCartItem.Cantidad)"
+                       @oninput="SetSelectedCartItemQuantity"
                        @onkeydown="HandleQuantityKeyDown" />
                 <button type="button" class="pos-item-modal__qty-btn" @onclick="() => ChangeQtyAndRefreshModal(SelectedCartItem!, -1m)">-</button>
                 <button type="button" class="pos-item-modal__qty-btn" @onclick="() => ChangeQtyAndRefreshModal(SelectedCartItem!, 1m)">+</button>
@@ -12116,6 +12117,18 @@
     {
         if (e.Key == "Enter")
             CloseCartItemModal();
+    }
+
+    private void SetSelectedCartItemQuantity(ChangeEventArgs args)
+    {
+        var item = SelectedCartItem;
+        if (item is null)
+            return;
+
+        // Se actualiza mientras se escribe para que Enter pueda cerrar el modal
+        // sin que el binder intente asignar sobre SelectedCartItem ya nulo.
+        if (TryParseMoney(args.Value?.ToString(), out var quantity) && quantity > 0m)
+            item.Cantidad = quantity;
     }
 
     private void HandleDescriptionKeyDown(KeyboardEventArgs e)
