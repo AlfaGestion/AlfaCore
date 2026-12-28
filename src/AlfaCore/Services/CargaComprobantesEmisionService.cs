@@ -221,7 +221,15 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
                     """, new { plan.Tc, plan.Letra, Sucursal = plan.PuntoVenta.ToString("0000") }, tx, cancellationToken: ct));
                 // Manual emitida en la web de ARCA: número, CAE y vencimiento informados; si no, la numeración de la tabla.
                 var manual = plan.Manual ? plan.Directa : null;
-                resultado = await writer.GrabarAsync(cn, tx, ctx, plan, operacion, manual?.NumeroManual ?? Math.Max(Math.Max(siguiente, 1), maximo + 1),
+                // Modificación: conserva el número del comprobante grabado.
+                long? numeroEdicion = null;
+                if (plan.Directa?.EditarId is { } editarId)
+                {
+                    var estado = await CargaComprobantesEdicion.EvaluarAsync(cn, tx, editarId, ct, bloquear: true);
+                    if (!estado.Editable) throw new CargaComprobantesReglaException(estado.Motivo);
+                    numeroEdicion = long.Parse(estado.Numero);
+                }
+                resultado = await writer.GrabarAsync(cn, tx, ctx, plan, operacion, numeroEdicion ?? manual?.NumeroManual ?? Math.Max(Math.Max(siguiente, 1), maximo + 1),
                     manual?.CaeManual?.Trim() ?? "", manual?.VtoCaeManual?.Date ?? plan.Fecha, ct);
                 if (plan.Directa is { EsPedidoPortal: true, PedidoPortalAReemplazarId: > 0 } pedido)
                     await PedidoPortalSql.AnularEditableAsync(cn, tx, pedido.Cliente, pedido.PedidoPortalAReemplazarId.Value, ct);
@@ -232,7 +240,7 @@ public sealed class CargaComprobantesEmisionService(CargaComprobantesPlanificado
         }
         await events.LogAuditAsync("CargaComprobantes", CargaComprobantesTipos.EsProforma(plan.Tc) ? "ProformaGrabada" : "ComprobanteGrabado",
             "V_MV_CPTE", resultado.FacturaId!.Value.ToString(),
-            plan.Manual ? $"{CargaComprobantesTipos.Descripcion(plan.Tc)} manual grabado con asiento y libro de IVA, sin pedir CAE a ARCA."
+            plan.Directa?.EditarId is not null ? $"{CargaComprobantesTipos.Descripcion(plan.Tc)} modificado (mismo número)." : plan.Manual ? $"{CargaComprobantesTipos.Descripcion(plan.Tc)} manual grabado con asiento y libro de IVA, sin pedir CAE a ARCA."
                 : $"{CargaComprobantesTipos.Descripcion(plan.Tc)} grabado {(plan.GeneraAsiento ? "con" : "sin")} asiento, sin libro de IVA ni CAE.",
             new { resultado.Operacion, resultado.Comprobante, resultado.NumeroAsiento, PedidoReemplazado = plan.Directa?.PedidoPortalAReemplazarId }, CancellationToken.None);
         return resultado;

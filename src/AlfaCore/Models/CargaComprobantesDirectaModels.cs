@@ -10,6 +10,9 @@ public sealed class CargaComprobantesDirecta
     public bool EsPedidoPortal { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? PedidoPortalAReemplazarId { get; set; }
+    /// <summary>ID (V_MV_CPTE) del comprobante que se está modificando: al grabar se reescribe con el mismo tipo y número.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? EditarId { get; set; }
     public string Cliente { get; set; } = "";
     /// <summary>Null hereda del cliente; vacío selecciona el maestro sin lista.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -256,52 +256,6 @@
                             </tr>
                         }
                     }
-                </tbody>
-            </table>
-        </div>
-
-        @* Otros conceptos (como la grilla "Otros" de Alfa): texto libre e importe sin IVA, sin artículo ni stock. *@
-        <section class="directa-conceptos" aria-label="Otros conceptos">
-            <header class="directa-conceptos__titulo">
-                <h3>Otros conceptos</h3>
-                @if (EsCredito && _draft.FacturaAsociadaId is not null)
-                {
-                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-arrow-down-circle"
-                                Disabled="@NuevaLineaBloqueada" OnClick="_ => TraerConceptosFacturaAsync()">Traer conceptos de la factura</AlfaButton>
-                }
-                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus-circle"
-                            Disabled="@(PortalMode || NuevaLineaBloqueada || !PermiteConceptos)" OnClick="_ => AgregarConceptoAsync()">Agregar concepto</AlfaButton>
-            </header>
-            @{ var conceptos = _draft.Lineas.Where(x => x.EsConcepto).ToList(); }
-            @if (conceptos.Count == 0)
-            {
-                <p class="directa-muted">@(_cliente is null ? "Elegí el cliente para agregar conceptos."
-                    : EsCredito ? (_draft.FacturaAsociadaId is null ? "Elegí la factura asociada: se traen sus conceptos y podés ajustar los importes a acreditar." : "Tocá «Traer conceptos de la factura» o «Agregar concepto» con el importe a acreditar.")
-                    : "Servicios, abonos, fletes o cualquier importe sin artículo: tocá «Agregar concepto».")</p>
-            }
-            else
-            {
-                <table class="directa-table directa-table--conceptos">
-                    <thead><tr><th class="col-n">#</th><th>Detalle</th><th class="num col-precio">Importe sin IVA</th><th class="col-nograv">No gravado</th><th class="num col-iva">IVA %</th><th class="num col-total">Total</th><th class="col-acc"></th></tr></thead>
-                    <tbody>
-                        @for (var i = 0; i < conceptos.Count; i++)
-                        {
-                            var concepto = conceptos[i]; var idx = i;
-                            <tr>
-                                <td class="col-n">@(idx + 1)</td>
-                                <td><input id="@($"cd-concepto-{idx}")" class="directa-cell directa-cell--texto" maxlength="250" aria-label="@($"Detalle del concepto {idx + 1}")"
-                                    placeholder="Ej.: Servicio de mantenimiento 11/2026" value="@concepto.Concepto"
-                                    @onchange="e => Cambiar(() => concepto.Concepto = e.Value?.ToString() ?? string.Empty)" disabled="@Bloqueado" /></td>
-                                <td class="num"><input id="@($"cd-concepto-importe-{idx}")" class="directa-cell" inputmode="decimal" aria-label="@($"Importe del concepto {idx + 1}")"
-                                    value="@Num(concepto.PrecioUnitarioNeto ?? 0)"
-                                    @onchange="e => Cambiar(() => concepto.PrecioUnitarioNeto = ParseNumero(e.Value?.ToString()) ?? 0)" disabled="@Bloqueado" /></td>
-                                <td class="col-nograv"><AlfaCheckbox Value="@concepto.ConceptoNoGravado" AriaLabel="No gravado"
-                                    ValueChanged="v => Cambiar(() => concepto.ConceptoNoGravado = v == true)" Disabled="@Bloqueado" /></td>
-                                <td class="num">@TasaConcepto(concepto).ToString("0.##", Ar)</td>
-                                <td class="num">@Dinero(TotalLinea(concepto))</td>
-                                <td class="col-acc"><AlfaIconButton Icon="bi-trash" Label="Quitar concepto" Disabled="@Bloqueado" OnClick="() => Cambiar(() => _draft.Lineas.Remove(concepto))" /></td>
-                            </tr>
-                        }
                     <tr class="directa-nueva">
                         <td class="col-n">@(_editando is null ? (lineasArticulo.Count + 1).ToString() : "✎")</td>
                         <td class="col-cod"><input id="cd-codigo" class="directa-cell" placeholder="Código" autocomplete="off" aria-label="Código del artículo"
@@ -352,6 +306,52 @@
                         <td></td>
                         <td class="col-acc"><AlfaIconButton Icon="bi-search" Label="Consultar artículos (F4)" Disabled="@NuevaLineaBloqueada" OnClick="AbrirBusquedaAsync" /></td>
                     </tr>
+                </tbody>
+            </table>
+        </div>
+
+        @* Otros conceptos (como la grilla "Otros" de Alfa): texto libre e importe sin IVA, sin artículo ni stock. *@
+        <section class="directa-conceptos" aria-label="Otros conceptos">
+            <header class="directa-conceptos__titulo">
+                <h3>Otros conceptos</h3>
+                @if (EsCredito && _draft.FacturaAsociadaId is not null)
+                {
+                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-arrow-down-circle"
+                                Disabled="@NuevaLineaBloqueada" OnClick="_ => TraerConceptosFacturaAsync()">Traer conceptos de la factura</AlfaButton>
+                }
+                <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus-circle"
+                            Disabled="@(PortalMode || NuevaLineaBloqueada || !PermiteConceptos)" OnClick="_ => AgregarConceptoAsync()">Agregar concepto</AlfaButton>
+            </header>
+            @{ var conceptos = _draft.Lineas.Where(x => x.EsConcepto).ToList(); }
+            @if (conceptos.Count == 0)
+            {
+                <p class="directa-muted">@(_cliente is null ? "Elegí el cliente para agregar conceptos."
+                    : EsCredito ? (_draft.FacturaAsociadaId is null ? "Elegí la factura asociada: se traen sus conceptos y podés ajustar los importes a acreditar." : "Tocá «Traer conceptos de la factura» o «Agregar concepto» con el importe a acreditar.")
+                    : "Servicios, abonos, fletes o cualquier importe sin artículo: tocá «Agregar concepto».")</p>
+            }
+            else
+            {
+                <table class="directa-table directa-table--conceptos">
+                    <thead><tr><th class="col-n">#</th><th>Detalle</th><th class="num col-precio">Importe sin IVA</th><th class="col-nograv">No gravado</th><th class="num col-iva">IVA %</th><th class="num col-total">Total</th><th class="col-acc"></th></tr></thead>
+                    <tbody>
+                        @for (var i = 0; i < conceptos.Count; i++)
+                        {
+                            var concepto = conceptos[i]; var idx = i;
+                            <tr>
+                                <td class="col-n">@(idx + 1)</td>
+                                <td><input id="@($"cd-concepto-{idx}")" class="directa-cell directa-cell--texto" maxlength="250" aria-label="@($"Detalle del concepto {idx + 1}")"
+                                    placeholder="Ej.: Servicio de mantenimiento 11/2026" value="@concepto.Concepto"
+                                    @onchange="e => Cambiar(() => concepto.Concepto = e.Value?.ToString() ?? string.Empty)" disabled="@Bloqueado" /></td>
+                                <td class="num"><input id="@($"cd-concepto-importe-{idx}")" class="directa-cell" inputmode="decimal" aria-label="@($"Importe del concepto {idx + 1}")"
+                                    value="@Num(concepto.PrecioUnitarioNeto ?? 0)"
+                                    @onchange="e => Cambiar(() => concepto.PrecioUnitarioNeto = ParseNumero(e.Value?.ToString()) ?? 0)" disabled="@Bloqueado" /></td>
+                                <td class="col-nograv"><AlfaCheckbox Value="@concepto.ConceptoNoGravado" AriaLabel="No gravado"
+                                    ValueChanged="v => Cambiar(() => concepto.ConceptoNoGravado = v == true)" Disabled="@Bloqueado" /></td>
+                                <td class="num">@TasaConcepto(concepto).ToString("0.##", Ar)</td>
+                                <td class="num">@Dinero(TotalLinea(concepto))</td>
+                                <td class="col-acc"><AlfaIconButton Icon="bi-trash" Label="Quitar concepto" Disabled="@Bloqueado" OnClick="() => Cambiar(() => _draft.Lineas.Remove(concepto))" /></td>
+                            </tr>
+                        }
                     </tbody>
                 </table>
             }
@@ -484,6 +484,10 @@
     private int? _baseInicial;
     private string _usuarioInicial = "";
     [Parameter, SupplyParameterFromQuery(Name = "editar")] public int? EditarPedidoId { get; set; }
+    /// <summary>ID (V_MV_CPTE) de un comprobante grabado que se corrige: se abre cargado y se regraba con el mismo número.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "modificar")] public int? ModificarId { get; set; }
+    private CargaComprobantesEdicionEstado? _edicion;
+    private bool Modificando => _edicion is not null;
     /// <summary>Presupuesto preparado en el Asistente IA (código de un solo uso de ConsultasIaTraspasos).</summary>
     [Parameter, SupplyParameterFromQuery(Name = "desdeIa")] public Guid? DesdeIa { get; set; }
     [Parameter] public bool PortalModeOverride { get; set; }
@@ -742,7 +746,7 @@
         {
             _borradorRevisado = true;
             if (!PortalMode && DesdeIa is Guid desdeIa) await AplicarPresupuestoIaAsync(desdeIa);
-            else await RestaurarBorradorAsync();
+            else if (ModificarId is not > 0) await RestaurarBorradorAsync();
         }
     }
 
@@ -841,7 +845,50 @@
             await CargarClienteResumenAsync();
             await CargarPedidoParaEditarAsync();
         }
+        else if (ModificarId is > 0) await CargarParaModificarAsync(ModificarId.Value, version);
     });
+
+    /// <summary>Abre un comprobante grabado (NP, RM o PR sin facturar) para corregirlo: tipo, talonario y número quedan fijos.</summary>
+    private async Task CargarParaModificarAsync(int id, int version)
+    {
+        var estado = await Service.EvaluarEdicionAsync(id, _lifetime.Token);
+        if (!estado.Editable) throw new InvalidOperationException(estado.Motivo);
+        if (_tiposAutorizados is { } autorizados && !autorizados.Contains(estado.Tc))
+            throw new InvalidOperationException($"No tenés permiso para modificar comprobantes {estado.Tc}.");
+        var borrador = await Service.CargarParaModificarAsync(id, _lifetime.Token);
+        if (_disposed || version != _contextVersion) return;
+        if (string.IsNullOrWhiteSpace(borrador.UnidadNegocio)) borrador.UnidadNegocio = _contexto!.UnidadNegocio;
+        _articulos.Clear();
+        foreach (var codigo in borrador.Lineas.Where(x => !x.EsConcepto).Select(x => x.Articulo.Trim()).Distinct())
+        {
+            var articulo = await Service.GetArticuloPorCodigoDirectaAsync(borrador, codigo, _lifetime.Token)
+                ?? throw new InvalidOperationException($"El artículo {codigo} ya no existe o no está disponible para este cliente.");
+            _articulos[codigo] = articulo;
+            foreach (var l in borrador.Lineas.Where(x => !x.EsConcepto && x.Articulo.Trim() == codigo))
+                l.PideEquivalencia = l.Bultos is > 0 && (articulo.PideEquivalencia || _contexto!.PideBultosEnCarga);
+        }
+        _draft = borrador; _edicion = estado;
+        if (borrador.LugarEntrega is { Length: > 0 } entrega)
+        {
+            _lugar1 = entrega.Length > 100 ? entrega[..100].TrimEnd() : entrega;
+            _lugar2 = entrega.Length > 100 ? entrega[100..Math.Min(entrega.Length, 200)].Trim() : "";
+            _lugarEditado = true;
+        }
+        _fechaEntrega = borrador.FechaEntrega?.Date;
+        _cliente = new CargaComprobantesOpcionFiltro { Codigo = borrador.Cliente, Descripcion = borrador.Cliente };
+        _clienteTexto = borrador.Cliente;
+        _talonario = TalonariosValidos.FirstOrDefault(x => x.Letras.Contains(estado.Letra, StringComparison.OrdinalIgnoreCase)
+            && PuntoDe(x, estado.Letra) == (int.TryParse(estado.Sucursal, out var punto) ? punto : -1))?.Talonario.ToString(CultureInfo.InvariantCulture);
+        await CargarClienteResumenAsync();
+        if (_clienteResumen is not null) { _cliente.Descripcion = _clienteResumen.RazonSocial; _clienteTexto = $"{_cliente.Codigo} · {_clienteResumen.RazonSocial}"; }
+        _feedback = AppUiMessage.Info("Modificando comprobante",
+            $"Estás corrigiendo el {CargaComprobantesTipos.Descripcion(estado.Tc).ToLowerInvariant()} {estado.Comprobante}. Al grabar (F2) se reemplaza con el mismo número.");
+        UpdateHeader();
+    }
+    private static int PuntoDe(CargaComprobantesTalonario t, string letra) => letra.ToUpperInvariant() switch
+    {
+        "A" => t.PuntoA, "B" => t.PuntoB, "C" => t.PuntoC, "X" => t.PuntoX, _ => 0
+    };
 
     private async Task CargarPedidoParaEditarAsync()
     {
@@ -1202,13 +1249,13 @@
             </AlfaLookup>
         }
     </text>;
-    private RenderFragment CampoTipo => @<AlfaSelect Label="Tipo de comprobante" Value="@_draft.Tc" ValueChanged="TipoChanged" Disabled="@(PortalMode || Bloqueado)"
+    private RenderFragment CampoTipo => @<AlfaSelect Label="Tipo de comprobante" Value="@_draft.Tc" ValueChanged="TipoChanged" Disabled="@(PortalMode || Bloqueado || Modificando)"
         Options="@TiposComprobante" />;
     private RenderFragment CampoUnidad => @<AlfaSelect Label="Unidad de negocio" Value="@_draft.UnidadNegocio" ValueChanged="UnidadChanged" Disabled="@(PortalMode || Bloqueado)"
         Options="@_contexto!.UnidadesNegocio.Select(x => new AlfaSelectOption(x.Codigo, x.Descripcion)).ToList()" Placeholder="Elegí una unidad" />;
     private RenderFragment CampoDeposito => @<AlfaSelect Label="Depósito" Value="@_draft.Deposito" ValueChanged="v => Cambiar(() => _draft.Deposito = v ?? string.Empty)" Disabled="@(PortalMode || Bloqueado)"
         Options="@Depositos" Placeholder="Elegí un depósito" />;
-    private RenderFragment CampoTalonario => @<AlfaSelect Label="Talonario" Value="@_talonario" ValueChanged="v => Cambiar(() => _talonario = v)" Disabled="@(PortalMode || Bloqueado)"
+    private RenderFragment CampoTalonario => @<AlfaSelect Label="Talonario" Value="@_talonario" ValueChanged="v => Cambiar(() => _talonario = v)" Disabled="@(PortalMode || Bloqueado || Modificando)"
         Options="@Talonarios" Placeholder="Elegí un talonario" />;
     private RenderFragment CampoLista => @<AlfaSelect Label="Lista de precios" Value="@ListaSeleccionada" ValueChanged="ListaChanged"
         Disabled="@(PortalMode || Bloqueado || !Editable || !_contexto!.PuedeCambiarLista)" Options="@ListasPrecio" Placeholder="@ListaDelCliente" />;
@@ -1722,7 +1769,7 @@
     }
         private void ReiniciarCarga()
     {
-        _draft = new(); _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
+        _draft = new(); _edicion = null; _articulos.Clear(); _cliente = null; _clienteTexto = ""; _clienteResumen = null; LimpiarAsociado(); LimpiarNuevaLinea();
         _plan = null; _resultado = null; _feedback = null; _operacion = Guid.NewGuid(); _intento = false; _talonario = null;
         _cobroAbierto = false; _confirmar = false;
         _lugarEditado = false; _lugar1 = _lugar2 = ""; _fechaEntrega = null; _nuevoBultos = "";
@@ -1805,7 +1852,7 @@
     private string BorradorKey => $"alfacore.cargaDirecta.{_baseInicial}.{_usuarioInicial}".ToLowerInvariant();
     private async Task GuardarBorradorAsync()
     {
-        if (PortalMode || !_jsListo || _disposed || _contexto is null) return;
+        if (PortalMode || Modificando || !_jsListo || _disposed || _contexto is null) return;
         if (_draft.Lineas.Count == 0 && _cliente is null) { await BorrarBorradorAsync(); return; }
         var b = new Borrador { Draft = _draft, Articulos = _articulos, ClienteCodigo = _cliente?.Codigo ?? "", ClienteDescripcion = _cliente?.Descripcion ?? "",
             Talonario = _talonario, Operacion = _operacion, Intento = _intento };
@@ -1861,7 +1908,7 @@
 
     private void UpdateHeader() => PageHeader.Set(new PageHeaderConfig
     {
-        ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = PortalMode ? "portal-cliente" : "ventas", Title = PortalMode ? (EditarPedidoId is > 0 ? "Editar pedido" : "Nuevo pedido") : "Carga directa",
+        ShellMode = PageHeaderShellMode.AlfaDesignPilot, ModuleKey = PortalMode ? "portal-cliente" : "ventas", Title = PortalMode ? (EditarPedidoId is > 0 ? "Editar pedido" : "Nuevo pedido") : Modificando ? "Modificar comprobante" : "Carga directa",
         Breadcrumb = PortalMode ? ["Portal Cliente", "Pedidos", EditarPedidoId is > 0 ? "Editar pedido" : "Nuevo pedido"] : ["Ventas", "Carga de Comprobantes", "Carga directa"], ShowHistoryNavigation = false,
         TopNavigationItems = [new() { Key = "carga", Label = PortalMode ? "Pedidos" : "Carga de Comprobantes", Active = true }],
         State = _busy ? PageHeaderState.Loading : PageHeaderState.Editing,

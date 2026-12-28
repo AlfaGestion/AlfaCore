@@ -79,6 +79,11 @@
                                 </td>
                                 <td class="vc-acciones">
                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-eye" OnClick="_ => Ver(c)">Ver</AlfaButton>
+                                    @if (!c.Anulada && CargaComprobantesEdicion.TipoEditable(c.Tc))
+                                    {
+                                        <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-pencil" Disabled="@(_editandoId is not null)"
+                                                    Loading="@(_editandoId == c.Id)" OnClick="_ => EditarAsync(c)">Editar</AlfaButton>
+                                    }
                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-printer" Disabled="@(_pdfId is not null)"
                                                 Loading="@(_pdfId == c.Id)" OnClick="_ => ReimprimirAsync(c)">Reimprimir</AlfaButton>
                                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-share" Disabled="@(c.Anulada || _mailCargandoId is not null || _mailsEnCurso.Contains(ClaveMail(c.Tc, c.IdComprobante)) || _mailsEnCola.Contains(ClaveMail(c.Tc, c.IdComprobante)))"
@@ -485,6 +490,27 @@
             _feedback = AppUiMessage.Success("Mail enviado", $"{mail.Tc} {mail.IdComprobante} · {ok}");
             await BuscarAsync(false);
         });
+    }
+
+    private int? _editandoId;
+    /// <summary>Abre el comprobante en la carga para corregirlo, si no está facturado ni va al libro de IVA (NP, RM y PR).</summary>
+    private async Task EditarAsync(ComprobantesVisorFila c)
+    {
+        if (_editandoId is not null) return;
+        _editandoId = c.Id; _feedback = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var result = await UiOps.RunAsync(() => Service.EvaluarEdicionAsync(c.Id, _lifetime.Token), "Modificar comprobante", _lifetime.Token);
+            if (!result.Success) { _feedback = result.Feedback; return; }
+            if (result.Value is { Editable: false } no)
+            {
+                _feedback = AppUiMessage.Warning("No se puede modificar", $"{c.Tc} {c.IdComprobante}: {no.Motivo}");
+                return;
+            }
+            Navigation.NavigateTo(RouteContext.BuildRoute($"/ventas/carga-comprobantes/nuevo?modificar={c.Id}"));
+        }
+        finally { _editandoId = null; if (!_disposed) await InvokeAsync(StateHasChanged); }
     }
 
     private async Task ReimprimirAsync(ComprobantesVisorFila c)

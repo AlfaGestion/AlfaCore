@@ -80,6 +80,23 @@ Los controles (precios, descuentos, stock, cuentas) se hacen al tocar **Grabar**
 
 La nota de crédito devuelve el stock e invierte el asiento y el IVA. La nota de débito usa los precios actuales del cliente.
 
+## Modificar un comprobante grabado
+
+Una **nota de pedido**, un **remito** o un **presupuesto** se puede corregir después de grabado, mientras no se haya facturado ni remitido y no vaya al libro de IVA.
+
+1. En **Ver comprobantes**, buscá el comprobante y tocá [[bi:pencil]] **Editar** en su fila.
+2. Se abre la carga con el comprobante ya cargado: cliente, fecha, artículos, cantidades, precios, descuentos, otros conceptos, lugar de entrega y observaciones. El **tipo** y el **talonario** quedan fijos.
+3. Corregí lo que haga falta y grabá con **F2**. El comprobante se reemplaza con el **mismo número**: no se anula ni queda uno nuevo. En el historial figura como **Modificación**.
+
+El botón **Editar** no aparece en los anulados ni en los comprobantes electrónicos. Si lo tocás y no se puede modificar, el aviso dice por qué:
+
+- **Ya fue facturado o remitido** en otro comprobante: para cambiarlo, hay que anular o corregir ese otro.
+- **Está aplicado a otro comprobante** (una cobranza, una factura o una nota).
+- **Tiene asiento contable o va al libro de IVA**, o **tiene CAE**: se corrige con una nota de crédito.
+- **Está anulado.**
+
+Si cambiás el cliente por uno que usa otra letra de comprobante, no se puede grabar: anulá este y cargá uno nuevo. El seguimiento de la preparación y la producción del pedido (estado, órdenes, comandas) se conserva, pero lo que ya se produjo con las cantidades anteriores no se recalcula: revisá el plan de producción.
+
 ## Anular una factura o una venta hecha mal
 
 Una factura electrónica que ya tiene CAE **no se borra ni se anula**: ARCA no lo permite. Para dejarla sin efecto se hace una **nota de crédito** por lo que hay que devolver: por el total si toda la venta estuvo mal, o solo por los artículos que se devuelven o se cobraron de más.

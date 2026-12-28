@@ -15,6 +15,18 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
     {
         if (tx.Connection != cn) throw new ArgumentException("Se requiere la transacción activa de esta conexión.");
         if (numero is <= 0 or > 99999999) throw new CargaComprobantesReglaException("Número fiscal fuera del formato legacy.");
+        // Modificación de un comprobante grabado: se borra lo anterior en esta misma transacción y se regraba con el mismo número.
+        CargaComprobantesEdicionEstado? edicion = null;
+        if (plan.Directa?.EditarId is { } editarId)
+        {
+            edicion = await CargaComprobantesEdicion.EvaluarAsync(cn, tx, editarId, ct, bloquear: true);
+            if (!edicion.Editable) throw new CargaComprobantesReglaException(edicion.Motivo);
+            if (edicion.Tc != plan.Tc.Trim() || edicion.Sucursal != plan.PuntoVenta.ToString("0000") || edicion.Letra != plan.Letra)
+                throw new CargaComprobantesReglaException($"El comprobante es {edicion.Tc} {edicion.Letra} {edicion.Sucursal}: no se puede cambiar el tipo, el punto de venta ni la letra. Si el cliente cambió a uno con otra letra, anulá este y cargá uno nuevo.");
+            if (numero != CargaComprobantesEmisionService.NumeroVistaPrevia && numero != 99999998 && numero.ToString("00000000") != edicion.Numero.PadLeft(8, '0'))
+                throw new CargaComprobantesReglaException("La modificación debe conservar el número del comprobante.");
+            await CargaComprobantesEdicion.EliminarAsync(cn, tx, edicion, ct);
+        }
         foreach (var parte in (plan.Directa is null ? plan.Partes : []).OrderBy(x=>x.OrigenId)) await cn.ExecuteAsync(new CommandDefinition("""
             SELECT ID FROM dbo.V_MV_CPTE WITH(UPDLOCK,HOLDLOCK) WHERE ID=@Id;
             SELECT ID FROM dbo.V_MV_CPTEINSUMOS WITH(UPDLOCK,HOLDLOCK) WHERE TC=@Tc AND IDCOMPROBANTE=@Comprobante;
@@ -359,9 +371,10 @@ public sealed class CargaComprobantesGrabador(CargaComprobantesPlanificador plan
             """, Agregar(p, "Talonario", plan.Talonario), tx, cancellationToken: ct));
         // Historial de acciones del comprobante (V_MV_CpteAcciones), como V_mv_vta al grabar: el alta con usuario,
         // asiento y cuenta. En la misma transacción: la vista previa (que revierte) no deja rastro.
-        await ComprobanteAcciones.RegistrarAsync(cn, tx, plan.Tc, comprobante, ComprobanteAcciones.Alta, plan.Usuario,
+        if (edicion is not null) await CargaComprobantesEdicion.RepuntearAsync(cn, tx, edicion.Id, id, ct);
+        await ComprobanteAcciones.RegistrarAsync(cn, tx, plan.Tc, comprobante, edicion is null ? ComprobanteAcciones.Alta : ComprobanteAcciones.Modificacion, plan.Usuario,
             plan.Directa?.FacturacionAutomaticaCuenta is { Length: > 0 } ? "AlfaCore · Facturación automática" : "AlfaCore · Carga de comprobantes", ct,
-            comentario: "Alta desde AlfaCore", asiento: numeroAsiento,
+            comentario: edicion is null ? "Alta desde AlfaCore" : "Modificado desde AlfaCore", asiento: numeroAsiento,
             periodo: string.IsNullOrWhiteSpace(plan.Periodo) ? null : plan.Periodo.Trim(),
             tipoReg: string.IsNullOrWhiteSpace(plan.Subdiario) ? null : plan.Subdiario, fecha: plan.Fecha, cuenta: plan.Origen.Cuenta.Trim());
         return new() { Operacion = operacion, OrigenId = plan.OrigenId, Borrador = plan.Directa?.Borrador, UnidadNegocio = plan.UnidadNegocio,

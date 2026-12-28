@@ -203,6 +203,12 @@ public sealed partial class CargaComprobantesService(
             };
         }, ct);
 
+    public Task<CargaComprobantesEdicionEstado> EvaluarEdicionAsync(int id, CancellationToken ct = default)
+        => ExecuteAsync("ConsultarEdicion", (cn, ctx, token) => CargaComprobantesEdicion.EvaluarAsync(cn, null, id, token), ct);
+
+    public Task<CargaComprobantesDirecta> CargarParaModificarAsync(int id, CancellationToken ct = default)
+        => ExecuteAsync("ConsultarEdicion", (cn, ctx, token) => CargaComprobantesEdicion.CargarBorradorAsync(cn, id, token), ct);
+
     public Task<CargaComprobantesPlanGrabacion> ValidarDirectaAsync(CargaComprobantesDirecta directa, int talonario, CancellationToken ct = default)
     {
         ValidarSolicitudPortal(directa);
@@ -718,6 +724,8 @@ public sealed partial class CargaComprobantesService(
             return;
         }
 
+        if (directa.EditarId.HasValue)
+            throw new CargaComprobantesReglaException("El Portal Cliente no puede modificar comprobantes grabados.");
         if (!string.Equals(directa.Tc.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
             throw new CargaComprobantesReglaException("El Portal Cliente solo permite registrar Notas de Pedido.");
         if (!string.Equals(directa.Cliente.Trim(), clientePortal.CodigoCliente.Trim(), StringComparison.OrdinalIgnoreCase))

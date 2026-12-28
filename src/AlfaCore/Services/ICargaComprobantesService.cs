@@ -25,6 +25,12 @@ public interface ICargaComprobantesService
     /// <summary>Medios de pago para la cobranza de contado (como el POS: MA_CUENTAS con MEDIODEPAGO, más utilizados primero).</summary>
     Task<IReadOnlyList<CargaComprobantesOpcionFiltro>> GetMediosPagoAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<CargaComprobantesOpcionFiltro>>([]);
+    /// <summary>Si un comprobante grabado se puede modificar (nota de pedido, remito o presupuesto sin facturar ni libro de IVA) y por qué no.</summary>
+    Task<CargaComprobantesEdicionEstado> EvaluarEdicionAsync(int id, CancellationToken ct = default)
+        => throw new NotSupportedException();
+    /// <summary>Carga un comprobante grabado como borrador de la carga directa, para corregirlo y regrabarlo con el mismo número.</summary>
+    Task<CargaComprobantesDirecta> CargarParaModificarAsync(int id, CancellationToken ct = default)
+        => throw new NotSupportedException();
     Task<CargaComprobantesPlanGrabacion> ValidarDirectaAsync(CargaComprobantesDirecta directa, int talonario, CancellationToken ct = default);
     Task<CargaComprobantesGrabacionResultado?> ConsultarDirectaAsync(Guid borrador, Guid operacion, CancellationToken ct = default);
     Task<CargaComprobantesGrabacionResultado> GrabarDirectaAsync(CargaComprobantesDirecta directa, int talonario,
