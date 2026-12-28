@@ -700,16 +700,21 @@ public sealed partial class PuntoVentaService(
 
             var comprobanteTieneItems = ventaSalon is not null || (comprobanteExistente
                 && await ReceiptHasItemsAsync(cn, comprobante.IdComprobanteTexto, comprobante.Tc, token));
+            var lineasNotaPedido = new List<(int IdLinea, PuntoVentaCartItemDto Item)>();
             if (!comprobanteTieneItems)
             {
                 if (request.Progreso is not null) await request.Progreso("Guardando los artículos de la factura...");
                 foreach (var item in items)
                 {
-                    await EjecutarEtapaVentaAsync(
+                    var idLinea = await EjecutarEtapaVentaAsync(
                         $"grabar el artículo {item.IdArticulo}",
                         () => AddReceiptItemAsync(cn, comprobante.IdComprobante, item, token));
+                    if (esNotaPedido)
+                        lineasNotaPedido.Add((idLinea, item));
                 }
             }
+            if (esNotaPedido && lineasNotaPedido.Count > 0)
+                await NormalizarNotaPedidoAsync(cn, comprobante.IdComprobante, lineasNotaPedido, token);
             if (request.IdNotaPedidoOrigen is > 0 && !string.IsNullOrWhiteSpace(request.ComprobanteNotaPedidoOrigen)
                 && !esRemitoONotaPedido)
             {
@@ -935,6 +940,9 @@ public sealed partial class PuntoVentaService(
                 throw PuntoVentaNpValidacion.Rechazo(PuntoVentaNpValidacion.CampoNotaPedido, 
                     "La base activa no tiene el historial de versiones de notas de pedido. Aplicá el update 2026-11-28-001 antes de modificar una NP.");
 
+            // Se lee antes de abrir la transacción porque la consulta de configuración
+            // debe ejecutarse sin la transacción de reemplazo de renglones.
+            var pivaNotaPedido = ParseDecimalConfig(await TryReadConfigValueAsync(cn, "PIVA", token), 0m);
             await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(token);
 
             var cabecera = await cn.QuerySingleOrDefaultAsync<(int Id, string Comprobante, bool Anulada, bool Finalizada, bool Bloqueada)>(new CommandDefinition("""
@@ -1034,8 +1042,13 @@ public sealed partial class PuntoVentaService(
                   AND ISNULL(IDCOMPLEMENTO, 0) = 0;
                 """, new { cabecera.Comprobante }, tx, cancellationToken: token));
 
+            var lineasNotaPedido = new List<(int IdLinea, PuntoVentaCartItemDto Item)>();
             foreach (var item in items)
-                await AddReceiptItemAsync(cn, cabecera.Id, item, token, tx);
+            {
+                var idLinea = await AddReceiptItemAsync(cn, cabecera.Id, item, token, tx);
+                lineasNotaPedido.Add((idLinea, item));
+            }
+            await NormalizarNotaPedidoAsync(cn, cabecera.Id, lineasNotaPedido, token, tx, pivaNotaPedido);
 
             var numeroVersion = await RegistrarVersionNpAsync(
                 cn,
@@ -2857,6 +2870,124 @@ public sealed partial class PuntoVentaService(
         return idLinea;
     }
 
+    /// <summary>
+    /// Alfa Gestión guarda las NP con el precio final en IMPORTE y el neto
+    /// unitario en IMPORTE_S_IVA. El procedimiento web común recibe el precio
+    /// final y, cuando el artículo tiene TasaIVA=0, deja ALICIVA=0; esa
+    /// representación no es compatible con el módulo legacy E-Factura.
+    /// Normalizamos únicamente las NP, sin cambiar el procedimiento ni la
+    /// configuración global que usan las facturas y remitos.
+    /// </summary>
+    private async Task NormalizarNotaPedidoAsync(
+        SqlConnection cn,
+        int idComprobante,
+        IReadOnlyList<(int IdLinea, PuntoVentaCartItemDto Item)> lineas,
+        CancellationToken ct,
+        SqlTransaction? tx = null,
+        decimal? pivaOverride = null)
+    {
+        if (lineas.Count == 0)
+            return;
+
+        var piva = pivaOverride ?? ParseDecimalConfig(await TryReadConfigValueAsync(cn, "PIVA", ct), 0m);
+        decimal importe = 0m;
+        decimal importeSinIva = 0m;
+        decimal netoGravado = 0m;
+        decimal netoNoGravado = 0m;
+        decimal importeIva = 0m;
+        var alicuotas = new HashSet<decimal>();
+
+        foreach (var (idLinea, item) in lineas)
+        {
+            var articulo = await cn.QuerySingleOrDefaultAsync<(decimal TasaIva, bool Exento)>(new CommandDefinition(
+                """
+                SELECT TOP (1)
+                    CONVERT(decimal(9,4), ISNULL(TASAIVA, 0)) AS TasaIva,
+                    CONVERT(bit, ISNULL(EXENTO, 0)) AS Exento
+                FROM dbo.V_MA_ARTICULOS
+                WHERE LTRIM(IDARTICULO) = LTRIM(dbo.FN_FMT_LEERCODIGO(LTRIM(RTRIM(@Codigo)), 25));
+                """,
+                new { Codigo = item.IdArticulo }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+
+            var exento = articulo.Exento || item.Exento || item.NoGravado;
+            var alicuota = exento
+                ? 0m
+                : articulo.TasaIva > 0m ? articulo.TasaIva : piva;
+            var precioFinal = decimal.Round(item.PrecioCobrado, 2, MidpointRounding.AwayFromZero);
+            var precioSinIva = alicuota > 0m
+                ? decimal.Round(precioFinal / (1m + alicuota / 100m), 4, MidpointRounding.AwayFromZero)
+                : precioFinal;
+            var totalFinal = decimal.Round(precioFinal * item.Cantidad, 2, MidpointRounding.AwayFromZero);
+            var totalSinIva = decimal.Round(precioSinIva * item.Cantidad, 2, MidpointRounding.AwayFromZero);
+
+            await cn.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE dbo.V_MV_CPTEINSUMOS
+                   SET IMPORTE = @PrecioFinal,
+                       IMPORTE_S_IVA = @PrecioSinIva,
+                       TOTAL = @TotalFinal,
+                       TOTALFINAL = @TotalFinal,
+                       ALICIVA = @Alicuota,
+                       EXENTO = @Exento,
+                       CLASEPRECIO = 0
+                 WHERE ID = @IdLinea
+                   AND LTRIM(RTRIM(TC)) = 'NP';
+                """,
+                new
+                {
+                    IdLinea = idLinea,
+                    PrecioFinal = precioFinal,
+                    PrecioSinIva = precioSinIva,
+                    TotalFinal = totalFinal,
+                    Alicuota = alicuota,
+                    Exento = exento
+                }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+
+            importe += totalFinal;
+            importeSinIva += totalSinIva;
+            if (alicuota > 0m)
+                netoGravado += totalSinIva;
+            else
+                netoNoGravado += totalFinal;
+            importeIva += totalFinal - totalSinIva;
+            if (alicuota > 0m)
+                alicuotas.Add(alicuota);
+        }
+
+        var importeRedondeado = decimal.Round(importe, 2, MidpointRounding.AwayFromZero);
+        var netoRedondeado = decimal.Round(importeSinIva, 2, MidpointRounding.AwayFromZero);
+        var alicuotaCabecera = alicuotas.Count == 1 ? alicuotas.Single() : 0m;
+        await cn.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE dbo.V_MV_CPTE
+               SET IMPORTE = @Importe,
+                   IMPORTE_S_IVA = @ImporteSinIva,
+                   ImporteInsumos = @Importe,
+                   NetoGravado = @NetoGravado,
+                   NetoNoGravado = @NetoNoGravado,
+                   ImporteIva = @ImporteIva,
+                   AlicIva = @Alicuota,
+                   AlicIva2 = 0,
+                   ImporteIva2 = 0,
+                   AlicIVA3 = 0,
+                   ImpIVA3 = 0,
+                   AlicIVA4 = 0,
+                   ImpIVA4 = 0
+             WHERE ID = @IdComprobante
+               AND LTRIM(RTRIM(TC)) = 'NP';
+            """,
+            new
+            {
+                IdComprobante = idComprobante,
+                Importe = importeRedondeado,
+                ImporteSinIva = netoRedondeado,
+                NetoGravado = decimal.Round(netoGravado, 2, MidpointRounding.AwayFromZero),
+                NetoNoGravado = decimal.Round(netoNoGravado, 2, MidpointRounding.AwayFromZero),
+                ImporteIva = decimal.Round(importeIva, 2, MidpointRounding.AwayFromZero),
+                Alicuota = alicuotaCabecera
+            }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+    }
+
     private static async Task<bool> ExisteColumnaAsync(
         SqlConnection cn,
         string objeto,
@@ -3514,6 +3645,31 @@ public sealed partial class PuntoVentaService(
         throw new InvalidOperationException(string.IsNullOrWhiteSpace(mensaje)
             ? "La operación SQL del punto de venta devolvió un estado inválido."
             : mensaje.Trim());
+    }
+
+    private static decimal ParseDecimalConfig(string? value, decimal fallback)
+    {
+        var normalized = value?.Trim() ?? string.Empty;
+        if (normalized.Contains(',', StringComparison.Ordinal))
+        {
+            // TA_CONFIGURACION puede venir con formato argentino (21,00) o
+            // internacional (21.00). Normalizamos antes de convertir para no
+            // interpretar 21,00 como 2100 bajo cultura invariante.
+            if (normalized.Contains('.', StringComparison.Ordinal))
+            {
+                normalized = normalized.LastIndexOf(',') > normalized.LastIndexOf('.')
+                    ? normalized.Replace(".", string.Empty, StringComparison.Ordinal).Replace(',', '.')
+                    : normalized.Replace(",", string.Empty, StringComparison.Ordinal);
+            }
+            else
+            {
+                normalized = normalized.Replace(',', '.');
+            }
+        }
+
+        if (decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return fallback;
     }
 
     private static bool EsDuplicadoComprobante(Exception ex)
