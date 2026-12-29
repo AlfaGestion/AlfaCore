@@ -282,7 +282,15 @@ Antes de activarlo, confirmar que la credencial de esa base tiene acceso a la cu
 Las plantillas pertenecen a una cuenta. Con una entrada configurada, AlfaCore las crea y las consulta
 en la cuenta de mensajería. Las aprobadas antes en la WABA guardada no sirven para enviar desde la otra
 (error 132001): hay que volver a crearlas. La suscripción a los avisos de Meta también es por cuenta, y
-AlfaCore solo suscribe la WABA guardada.
+AlfaCore solo suscribe la WABA guardada al conectar. Para revisar la cuenta de mensajería, en el servidor:
+
+```
+AlfaCore.exe --repair-whatsapp-waba-subscription --id-base N --waba-id WABA_GUARDADA --phone-number-id ID_DEL_NUMERO --messaging-account-id CUENTA_DE_MENSAJERIA --expect-callback-host HOST_DEL_SERVIDOR
+```
+
+Así solo consulta y no cambia nada (`WOULD_POST = True` significa que falta la suscripción). Agregando
+`--commit` la suscribe; para eso la cuenta tiene que estar elegida en `MessagingAccountSelections`, y nunca
+pisa una suscripción que apunte a otra base.
 
 Para una publicación controlada, comprobar la versión instalada y preparar una entrega compatible
 con esa versión. Respaldar la configuración vigente, incorporar solo la entrada aprobada y verificar

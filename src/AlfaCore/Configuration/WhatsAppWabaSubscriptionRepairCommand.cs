@@ -24,6 +24,10 @@ namespace AlfaCore.Configuration;
 ///
 /// Rollback: el mismo comando con <c>--callback-base-url https://host-anterior</c> reemplaza sólo
 /// esquema/host/puerto del callback del tenant y conserva WebhookPath + WebhookToken + VerifyToken del host.
+///
+/// Con <c>--messaging-account-id</c> revisa/suscribe la cuenta de mensajería del número en lugar de su WABA
+/// (Meta puede tener el número en las dos y los avisos se suscriben por cuenta). El dry-run sirve antes de
+/// configurarla; <c>--commit</c> exige que sea la elegida en <c>MessagingAccountSelections</c>.
 /// </summary>
 internal static class WhatsAppWabaSubscriptionRepairCommand
 {
@@ -38,7 +42,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
 
     private const string Usage =
         "Uso: AlfaCore --repair-whatsapp-waba-subscription --id-base <N> --waba-id <ID> --phone-number-id <ID> " +
-        "--expect-callback-host <host> [--callback-base-url <https://host>] [--dry-run | --commit]";
+        "--expect-callback-host <host> [--messaging-account-id <ID>] [--callback-base-url <https://host>] [--dry-run | --commit]";
 
     // Ningún secreto se acepta por línea de comandos (quedaría en el historial/lista de procesos).
     private static readonly string[] ForbiddenSecretOptions =
@@ -97,7 +101,12 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
         string PhoneNumberId,
         string ExpectCallbackHost,
         Uri? CallbackBaseUrl,
-        bool Commit);
+        bool Commit,
+        string? MessagingAccountId = null)
+    {
+        /// <summary>Cuenta cuya suscripción se revisa o repara.</summary>
+        public string TargetAccountId => MessagingAccountId ?? WabaId;
+    }
 
     internal static bool TryParseOptions(IReadOnlyList<string> args, out RepairOptions options, out string error)
     {
@@ -133,6 +142,17 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
             return false;
         }
 
+        string? messagingAccountId = null;
+        if (args.Any(a => string.Equals(a, "--messaging-account-id", StringComparison.OrdinalIgnoreCase)))
+        {
+            messagingAccountId = (ReadOption(args, "--messaging-account-id") ?? string.Empty).Trim();
+            if (!MetaIdPattern.IsMatch(messagingAccountId) || messagingAccountId == wabaId || messagingAccountId == phoneNumberId)
+            {
+                error = "--messaging-account-id debe ser un ID numérico de Meta distinto del WABA y del número.";
+                return false;
+            }
+        }
+
         var expectHost = (ReadOption(args, "--expect-callback-host") ?? string.Empty).Trim().TrimEnd('.').ToLowerInvariant();
         if (expectHost.Length == 0 || Uri.CheckHostName(expectHost) == UriHostNameType.Unknown)
         {
@@ -158,7 +178,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
             callbackBaseUrl = parsed;
         }
 
-        options = new RepairOptions(idBase, wabaId, phoneNumberId, expectHost, callbackBaseUrl, commit);
+        options = new RepairOptions(idBase, wabaId, phoneNumberId, expectHost, callbackBaseUrl, commit, messagingAccountId);
         error = string.Empty;
         return true;
     }
@@ -180,6 +200,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
         output.WriteLine($"MODE = {(options.Commit ? "COMMIT" : "DRY-RUN")}");
         output.WriteLine($"BASE = {options.IdBase}");
         output.WriteLine($"WABA_ID = {options.WabaId}");
+        output.WriteLine($"MESSAGING_ACCOUNT_ID = {options.MessagingAccountId ?? "N/A"}");
         output.WriteLine($"PHONE_NUMBER_ID = {options.PhoneNumberId}");
         output.WriteLine($"EXPECT_CALLBACK_HOST = {options.ExpectCallbackHost}");
         output.WriteLine($"CALLBACK_BASE_URL_OVERRIDE = {(options.CallbackBaseUrl is null ? "N/A" : FormatCallbackHost(options.CallbackBaseUrl.AbsoluteUri))}");
@@ -242,6 +263,14 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
                 output.WriteLine("OWNERSHIP = ERROR (el número no pertenece al WABA indicado)");
                 return Abort(output, "PHONE_WABA_MISMATCH");
             }
+
+            if (options.MessagingAccountId is not null
+                && await ownershipStore.GetWabaOwnershipAsync(options.MessagingAccountId, ct) is { } accountOwnership
+                && accountOwnership.IdBase != options.IdBase)
+            {
+                output.WriteLine("OWNERSHIP = ERROR (la cuenta de mensajería pertenece a otra base)");
+                return Abort(output, "MESSAGING_ACCOUNT_OWNERSHIP_MISMATCH");
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -275,6 +304,10 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
         }
 
         output.WriteLine("VAULT_CREDENTIAL = OK");
+        var messagingAccountSelected = options.MessagingAccountId is not null
+            && string.Equals(credential.MessagingAccountId, options.MessagingAccountId, StringComparison.Ordinal);
+        if (options.MessagingAccountId is not null)
+            output.WriteLine($"MESSAGING_ACCOUNT_CONFIGURED = {messagingAccountSelected}");
         output.WriteLine("");
 
         // 5. Callback objetivo: el mismo routing provider que usará EnsureWabaSubscriptionAsync.
@@ -318,7 +351,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
 
         // 7. Estado actual en Meta (read-only).
         var graphRoot = BuildGraphRoot(embeddedOptions.GraphBaseUrl, credential);
-        var current = await GetSubscribedAppsAsync(httpClient, graphRoot, options.WabaId, credential.AccessToken, ct);
+        var current = await GetSubscribedAppsAsync(httpClient, graphRoot, options.TargetAccountId, credential.AccessToken, ct);
         output.WriteLine($"CURRENT_SUBSCRIBED_APPS_HTTP = {current.HttpStatusText}");
         if (!current.Success)
         {
@@ -347,7 +380,12 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
         var wouldPost = !alreadyConfirmed;
         output.WriteLine($"WOULD_POST = {wouldPost}");
 
-        var commitBlocker = !currentTokenMatches ? "CURRENT_OVERRIDE_TOKEN_MISMATCH"
+        // La cuenta de mensajería puede no tener todavía ninguna suscripción nuestra: ése es el caso a
+        // resolver. Lo que nunca se pisa es un override que apunta a otra base.
+        var firstSubscriptionAllowed = options.MessagingAccountId is not null
+            && string.IsNullOrWhiteSpace(currentItem?.OverrideCallbackUri);
+        var commitBlocker = options.MessagingAccountId is not null && !messagingAccountSelected ? "MESSAGING_ACCOUNT_NOT_CONFIGURED"
+            : !currentTokenMatches && !firstSubscriptionAllowed ? "CURRENT_OVERRIDE_TOKEN_MISMATCH"
             : !phone.Verified ? "PHONE_WEBHOOK_UNVERIFIABLE"
             : phoneLevelConflict ? "PHONE_LEVEL_OVERRIDE_PRESENT"
             : null;
@@ -376,7 +414,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
 
         try
         {
-            await managementClient.EnsureWabaSubscriptionAsync(options.WabaId, options.IdBase, credential.CredentialReference!, ct);
+            await managementClient.EnsureWabaSubscriptionAsync(options.TargetAccountId, options.IdBase, credential.CredentialReference!, ct);
         }
         catch (MetaWhatsAppManagementException ex)
         {
@@ -401,7 +439,7 @@ internal static class WhatsAppWabaSubscriptionRepairCommand
         output.WriteLine("");
 
         // 9. Post-verify independiente (read-only).
-        var final = await GetSubscribedAppsAsync(httpClient, graphRoot, options.WabaId, credential.AccessToken, ct);
+        var final = await GetSubscribedAppsAsync(httpClient, graphRoot, options.TargetAccountId, credential.AccessToken, ct);
         output.WriteLine($"FINAL_SUBSCRIBED_APPS_HTTP = {final.HttpStatusText}");
         var finalItem = final.Success ? SelectOwnItem(final.Items, appId) : null;
         var finalConfirmed = final.Success && IsOurSubscriptionConfirmed(final.Items, appId, targetNormalized);

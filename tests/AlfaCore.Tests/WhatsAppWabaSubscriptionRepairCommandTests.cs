@@ -533,6 +533,98 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
         Assert.Contains("Environment.Exit(", block);
     }
 
+    private const string Messaging = "3000000000000003";
+
+    [Fact]
+    public async Task CuentaDeMensajeria_SinConfigurar_DryRunInformaYNoTocaNada()
+    {
+        var meta = new MetaSimulator { NotSubscribed = true };
+
+        var (exit, output) = await RunAsync(meta, commit: false, f => f.MessagingAccountId = Messaging);
+
+        Assert.Equal(ExitOk, exit);
+        Assert.Equal(0, meta.PostCount);
+        Assert.Contains("CURRENT_SUBSCRIBED_APPS_COUNT = 0", output);
+        Assert.Contains("MESSAGING_ACCOUNT_CONFIGURED = False", output);
+        Assert.Contains("WOULD_POST = True", output);
+        Assert.Contains("COMMIT_BLOCKED_REASON = MESSAGING_ACCOUNT_NOT_CONFIGURED", output);
+        AssertNoSecrets(output);
+    }
+
+    [Fact]
+    public async Task CuentaDeMensajeria_SinConfigurar_NoPermiteCommit()
+    {
+        var meta = new MetaSimulator { NotSubscribed = true };
+
+        var (exit, output) = await RunAsync(meta, commit: true, f => f.MessagingAccountId = Messaging);
+
+        Assert.Equal(ExitGuardFailed, exit);
+        Assert.Equal(0, meta.PostCount);
+        Assert.Contains("ABORT_REASON = MESSAGING_ACCOUNT_NOT_CONFIGURED", output);
+    }
+
+    [Fact]
+    public async Task CuentaDeMensajeria_Configurada_SuscribeSoloEsaCuentaUnaVez()
+    {
+        var meta = new MetaSimulator { NotSubscribed = true };
+
+        var (exit, output) = await RunAsync(meta, commit: true, f => { f.MessagingAccountId = Messaging; f.ConfiguredMessagingAccountId = Messaging; });
+
+        Assert.Equal(ExitOk, exit);
+        var post = Assert.Single(meta.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Equal($"/v26.0/{Messaging}/subscribed_apps", post.Uri.AbsolutePath);
+        Assert.DoesNotContain(meta.Requests, r => r.Uri.AbsolutePath.Contains(Waba, StringComparison.Ordinal));
+        Assert.Contains("RESULT = COMMITTED", output);
+        Assert.Equal(AlfaWebCallback, meta.Override);
+        AssertNoSecrets(output);
+    }
+
+    [Fact]
+    public async Task CuentaDeMensajeria_ApuntandoAOtraBase_NoSePisa()
+    {
+        var meta = new MetaSimulator { Override = "https://alfanetweb.ddns.net" + WebhookPath + OtherToken };
+
+        var (exit, output) = await RunAsync(meta, commit: true, f => { f.MessagingAccountId = Messaging; f.ConfiguredMessagingAccountId = Messaging; });
+
+        Assert.Equal(ExitGuardFailed, exit);
+        Assert.Equal(0, meta.PostCount);
+        Assert.Contains("ABORT_REASON = CURRENT_OVERRIDE_TOKEN_MISMATCH", output);
+    }
+
+    [Fact]
+    public async Task CuentaDeMensajeria_DeOtraBase_NoConsultaMeta()
+    {
+        var meta = new MetaSimulator { NotSubscribed = true };
+
+        var (exit, output) = await RunAsync(meta, commit: true, f =>
+        {
+            f.MessagingAccountId = Messaging;
+            f.ConfiguredMessagingAccountId = Messaging;
+            f.MessagingOwnership = new WhatsAppWabaOwnership(Messaging, 9999, "428784260865436", DateTime.UtcNow);
+        });
+
+        Assert.Equal(ExitGuardFailed, exit);
+        Assert.Empty(meta.Requests);
+        Assert.Contains("ABORT_REASON = MESSAGING_ACCOUNT_OWNERSHIP_MISMATCH", output);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData(Waba)]
+    [InlineData(Phone)]
+    public void Options_CuentaDeMensajeriaInvalida_SeRechaza(string id)
+        => Assert.False(TryParseOptions([.. BaseArgs(), "--messaging-account-id", id], out _, out _));
+
+    [Fact]
+    public void Options_CuentaDeMensajeria_EsOpcional()
+    {
+        Assert.True(TryParseOptions(BaseArgs(), out var sin, out _));
+        Assert.Equal(Waba, sin.TargetAccountId);
+        Assert.True(TryParseOptions([.. BaseArgs(), "--messaging-account-id", Messaging], out var con, out _));
+        Assert.Equal(Messaging, con.TargetAccountId);
+        Assert.False(con.Commit);
+    }
+
     private static string[] BaseArgs()
         => ["--repair-whatsapp-waba-subscription", "--id-base", IdBase.ToString(), "--waba-id", Waba,
             "--phone-number-id", Phone, "--expect-callback-host", "alfanetweb.ddns.net"];
@@ -560,6 +652,9 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
         public WhatsAppPhoneOwnership? PhoneOwnership { get; set; } = new(Phone, Waba, IdBase, DateTime.UtcNow);
         public string ExpectHost { get; set; } = "alfanetweb.ddns.net";
         public Uri? CallbackBaseUrl { get; set; }
+        public string? MessagingAccountId { get; set; }
+        public string? ConfiguredMessagingAccountId { get; set; }
+        public WhatsAppWabaOwnership? MessagingOwnership { get; set; }
     }
 
     private static async Task<(int Exit, string Output)> RunAsync(MetaSimulator meta, bool commit, Action<Fixture>? configure = null)
@@ -577,11 +672,11 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
         var output = new StringWriter();
 
         var exit = await ExecuteAsync(
-            new RepairOptions(IdBase, Waba, Phone, fixture.ExpectHost, fixture.CallbackBaseUrl, commit),
+            new RepairOptions(IdBase, Waba, Phone, fixture.ExpectHost, fixture.CallbackBaseUrl, commit, fixture.MessagingAccountId),
             fixture.Options,
             new FakeCentralBases(fixture.BaseWebhookToken),
-            new FakeOwnershipStore(fixture.WabaOwnership, fixture.PhoneOwnership),
-            new FakeCredentialResolver(),
+            new FakeOwnershipStore(fixture.WabaOwnership, fixture.PhoneOwnership, fixture.MessagingOwnership),
+            new FakeCredentialResolver(fixture.ConfiguredMessagingAccountId),
             routing,
             management,
             client,
@@ -598,6 +693,7 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
         private int _getsAfterPost = -1;
 
         public string? Override { get; set; }
+        public bool NotSubscribed { get; init; }
         public string? PhoneLevelOverride { get; init; }
         public bool FailChallenge { get; init; }
         public bool FailPost { get; init; }
@@ -635,6 +731,8 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
 
                 if (_getsAfterPost >= 0 && ++_getsAfterPost > RevertAfterGetsPostPost && RevertAfterGetsPostPost >= 0)
                     Override = _previousOverride;
+                if (NotSubscribed && !Posted)
+                    return Json(HttpStatusCode.OK, """{"data":[]}""");
                 var item = Override is null
                     ? $$"""{"id":"{{AppId}}"}"""
                     : $$"""{"id":"{{AppId}}","override_callback_uri":"{{Override}}"}""";
@@ -714,20 +812,21 @@ public sealed class WhatsAppWabaSubscriptionRepairCommandTests
         public Task<string> EnsureWebhookTokenAsync(int idBase, CancellationToken ct = default) => throw new InvalidOperationException("No debe generarse WebhookToken.");
     }
 
-    private sealed class FakeOwnershipStore(WhatsAppWabaOwnership? waba, WhatsAppPhoneOwnership? phone) : IWhatsAppAssetOwnershipStore
+    private sealed class FakeOwnershipStore(WhatsAppWabaOwnership? waba, WhatsAppPhoneOwnership? phone, WhatsAppWabaOwnership? messaging) : IWhatsAppAssetOwnershipStore
     {
         public Task<bool> IsSchemaAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task<WhatsAppAssetOwnershipDecision> ReserveWabaAsync(string wabaId, int idBase, string metaBusinessId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<WhatsAppAssetOwnershipDecision> ReservePhoneAsync(string phoneNumberId, string wabaId, int idBase, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<WhatsAppWabaOwnership?> GetWabaOwnershipAsync(string wabaId, CancellationToken ct = default) => Task.FromResult(waba);
+        public Task<WhatsAppWabaOwnership?> GetWabaOwnershipAsync(string wabaId, CancellationToken ct = default) => Task.FromResult(wabaId == Messaging ? messaging : waba);
         public Task<WhatsAppPhoneOwnership?> GetPhoneOwnershipAsync(string phoneNumberId, CancellationToken ct = default) => Task.FromResult(phone);
     }
 
-    private sealed class FakeCredentialResolver : IWhatsAppRuntimeCredentialResolver
+    private sealed class FakeCredentialResolver(string? messagingAccountId) : IWhatsAppRuntimeCredentialResolver
     {
         public Task<WhatsAppRuntimeCredential> ResolveAsync(int idBase, int? idNumero, string phoneNumberId, ConversacionWhatsAppConfigDto legacyConfig, CancellationToken ct = default)
             => Task.FromResult(new WhatsAppRuntimeCredential(Waba, Phone, "v26.0", AccessToken,
-                WhatsAppRuntimeCredentialOrigin.EmbeddedSignup, new WhatsAppCredentialReference("0123456789abcdef0123456789abcdef")));
+                WhatsAppRuntimeCredentialOrigin.EmbeddedSignup, new WhatsAppCredentialReference("0123456789abcdef0123456789abcdef"))
+                { MessagingAccountId = messagingAccountId });
     }
 
     private sealed class FakeVault : IWhatsAppCredentialVault, IWhatsAppPhonePinVault
