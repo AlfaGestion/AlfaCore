@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    <Reference Include="Microsoft.Data.SqlClient">
+      <HintPath>../../src/AlfaCore/bin/Debug/net8.0/Microsoft.Data.SqlClient.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="AlfaCore">
+      <HintPath>../../src/AlfaCore/bin/Debug/net8.0/AlfaCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

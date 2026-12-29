@@ -1,0 +1,12 @@
+{
+  "WhatsAppEmbeddedSignup": {
+    "MessagingAccountSelections": [
+      {
+        "BaseId": 115,
+        "PhoneNumberId": "1516143798254568",
+        "WabaId": "1053367567109011",
+        "MessagingAccountId": "1749664749839279"
+      }
+    ]
+  }
+}
