@@ -35,7 +35,7 @@ public sealed class CargaComprobantesDirectaHomologacionTests(ITestOutputHelper 
         var pdf = provider.GetRequiredService<DocumentPdfService>(); var logs = provider.GetRequiredService<ILoggerFactory>();
         var docs = new FacturaDocumentService(runtime.Configuration,
             new DocumentTemplateService(runtime.Configuration, runtime.Events, users, logs.CreateLogger<DocumentTemplateService>(), runtime.Sessions),
-            new DocumentRenderer(), pdf, new ArcaQrService(), runtime.Events, logs.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
+            new DocumentRenderer(), pdf, new ArcaQrService(), null!, runtime.Events, logs.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
         var service = new CargaComprobantesService(runtime.Sessions, users, new PermissionService(runtime.Configuration, runtime.Sessions, users, runtime.Events),
             runtime.Events, repo, new(runtime.Config, runtime.Wsaa, runtime.Wsfe), sender, emission, docs, pdf, null, null!);
         var root = Directory.GetCurrentDirectory();

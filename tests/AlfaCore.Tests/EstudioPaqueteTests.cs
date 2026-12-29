@@ -77,7 +77,7 @@ public sealed class EstudioPaquetePruebasTests(ITestOutputHelper output)
         var permisos = new PermissionService(runtime.Configuration, runtime.Sessions, users, runtime.Events);
         var docs = new FacturaDocumentService(runtime.Configuration,
             new DocumentTemplateService(runtime.Configuration, runtime.Events, users, loggers.CreateLogger<DocumentTemplateService>(), runtime.Sessions),
-            new DocumentRenderer(), pdf, new ArcaQrService(), runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
+            new DocumentRenderer(), pdf, new ArcaQrService(), null!, runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
         var interfaces = DispatchProxy.Create<IInterfacesService, CargaComprobantesUiTests.EventOnlyProxy>();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)interfaces).Handler = (method, _) =>
             method.Name == "GetAttachmentForServeAsync" ? Task.FromResult<InterfacesAdjuntoServeDto?>(null) : null;

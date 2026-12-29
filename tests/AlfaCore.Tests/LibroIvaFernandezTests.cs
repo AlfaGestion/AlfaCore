@@ -37,7 +37,7 @@ public sealed class LibroIvaFernandezTests(ITestOutputHelper output)
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)permisos).Handler = (m, _) => m.Name == "HasAccessAsync" ? Task.FromResult(true) : null;
         var docs = new FacturaDocumentService(runtime.Configuration,
             new DocumentTemplateService(runtime.Configuration, runtime.Events, users, loggers.CreateLogger<DocumentTemplateService>(), runtime.Sessions),
-            new DocumentRenderer(), pdf, new ArcaQrService(), runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
+            new DocumentRenderer(), pdf, new ArcaQrService(), null!, runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
         var interfaces = DispatchProxy.Create<IInterfacesService, CargaComprobantesUiTests.EventOnlyProxy>();
         ((CargaComprobantesUiTests.EventOnlyProxy)(object)interfaces).Handler = (method, _) =>
             method.Name == "GetAttachmentForServeAsync" ? Task.FromResult<InterfacesAdjuntoServeDto?>(null) : null;

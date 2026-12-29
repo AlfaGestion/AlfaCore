@@ -132,7 +132,7 @@ public sealed class CargaComprobantesFacturacionAutomaticaPdfPruebasTests(ITestO
         var logs = provider.GetRequiredService<ILoggerFactory>();
         var docs = new FacturaDocumentService(runtime.Configuration,
             new DocumentTemplateService(runtime.Configuration, runtime.Events, users, logs.CreateLogger<DocumentTemplateService>(), runtime.Sessions),
-            new DocumentRenderer(), pdf, new ArcaQrService(), runtime.Events, logs.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
+            new DocumentRenderer(), pdf, new ArcaQrService(), null!, runtime.Events, logs.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
         var hoy = await cn.ExecuteScalarAsync<DateTime>("SELECT CONVERT(date,GETDATE())");
         var cuenta = Environment.GetEnvironmentVariable("ALFACORE_FA_PDF")!;
         var antes = await cn.ExecuteScalarAsync<DateTime?>("SELECT TOP 1 FechaUltMov FROM MA_CUENTAS_AUTOCPTES WHERE Cuenta=@cuenta ORDER BY SucursalCuenta", new { cuenta });

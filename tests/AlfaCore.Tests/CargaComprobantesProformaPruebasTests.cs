@@ -44,7 +44,7 @@ public sealed class CargaComprobantesProformaPruebasTests(ITestOutputHelper outp
         var loggers = provider.GetRequiredService<ILoggerFactory>();
         var docs = new FacturaDocumentService(runtime.Configuration,
             new DocumentTemplateService(runtime.Configuration, runtime.Events, users, loggers.CreateLogger<DocumentTemplateService>(), runtime.Sessions),
-            new DocumentRenderer(), pdfService, new ArcaQrService(), runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
+            new DocumentRenderer(), pdfService, new ArcaQrService(), null!, runtime.Events, loggers.CreateLogger<FacturaDocumentService>(), runtime.Sessions);
         var service = new CargaComprobantesService(runtime.Sessions, users, new PermissionService(runtime.Configuration, runtime.Sessions, users, runtime.Events),
             runtime.Events, repo, new(runtime.Config, runtime.Wsaa, runtime.Wsfe), sender, emision, docs, pdfService, null, null!);
 
