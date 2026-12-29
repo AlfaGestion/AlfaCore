@@ -20,6 +20,35 @@ public sealed class WhatsAppPhoneInspectionCommandTests
     private const string SecretToken = "secret-access-token-xyz-never-printed";
 
     [Fact]
+    public async Task OptionalSendDiagnostics_ReportsFundingAndScopesWithoutSecrets()
+    {
+        var ownership = new FakeOwnershipStore(new WhatsAppPhoneOwnership(Phone, Waba, Base4264, DateTime.UtcNow));
+        var resolver = new FakeCredentialResolver(new WhatsAppRuntimeCredential(
+            Waba, Phone, "v26.0", SecretToken, WhatsAppRuntimeCredentialOrigin.EmbeddedSignup));
+        var handler = new RecordingHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            var body = uri.AbsolutePath.EndsWith("/debug_token", StringComparison.Ordinal)
+                ? "{\"data\":{\"is_valid\":true,\"scopes\":[\"whatsapp_business_messaging\"],\"granular_scopes\":[{\"scope\":\"whatsapp_business_messaging\",\"target_ids\":[\"" + Waba + "\"]}]}}"
+                : uri.Query.Contains("primary_funding_id", StringComparison.Ordinal)
+                    ? """{"primary_funding_id":"12345"}"""
+                    : "{}";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+        using var client = new HttpClient(handler);
+        var output = new StringWriter();
+        await WhatsAppPhoneInspectionCommand.ExecuteAsync(Base4264, Phone, ownership, resolver, client,
+            "https://graph.facebook.com", output, CancellationToken.None, includeAccessDiagnostics: true);
+        var text = output.ToString();
+        Assert.Contains("PRIMARY_FUNDING_ID = 12345", text, StringComparison.Ordinal);
+        Assert.Contains("TOKEN_SCOPE whatsapp_business_messaging = True", text, StringComparison.Ordinal);
+        Assert.Contains("TOKEN_SCOPE whatsapp_business_messaging WABA_TARGET = True", text, StringComparison.Ordinal);
+        Assert.Contains("TOKEN_SCOPE whatsapp_business_management = False", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(SecretToken, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ownership_Correct_ProceedsToGraphAndReturnsFields()
     {
         var ownershipStore = new FakeOwnershipStore(new WhatsAppPhoneOwnership(Phone, Waba, Base4264, DateTime.UtcNow));

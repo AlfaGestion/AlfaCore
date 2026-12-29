@@ -163,6 +163,14 @@ Criterio aplicado:
 - Datos que usa: nada propio; cada acción llama a la rutina de la pantalla (ej. `TicketsAccionesAlfi` → `ITicketsService`).
 - Observaciones: se ofrece con el permiso "Hace tareas" y si el usuario ve la pantalla de la acción. Preparar NO graba: queda una tarea `ACCION` pendiente con su vista previa; al «Confirmar» (`ConsultasIaService.ConfirmarTareaAsync`) se vuelve a controlar la pantalla con los permisos de ese momento, se rearma con los datos de ahora (si ya no corresponde, falla con el motivo) y recién ahí se ejecuta. Para sumar un módulo: clase con métodos `[AccionAlfi]`, agregarla a `AlfiAcciones.Modulos`. `SinConfirmar = true` hace la acción en el momento (solo personales y sin riesgo, como crear un recordatorio); queda igual en la charla como tarea hecha. Primer módulo: Tickets (estado/cerrar, asignar, prioridad, nota, recordar, crear). También recordatorios personales (`RecordatoriosAccionesAlfi`, ruta vacía: los puede usar cualquiera con "Hace tareas"). Pruebas: `AlfiAccionesTests`.
 
+### PlantillasInicialesService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/PlantillasInicialesService.cs` (textos: `src/AlfaCore/Models/PlantillasInicialesCatalogo.cs`; con Alfi: `ConsultasIa/PlantillasAccionesAlfi.cs`)
+- Propósito: juego básico de plantillas de WhatsApp (contacto, retomar, saldo, factura, pedido listo, novedades): crea las que faltan y las manda a aprobar a Meta. `GuardarYEnviarAsync` hace lo mismo con una sola.
+- Datos que usa: `CONV_PLANTILLAS` y Meta, siempre por `IConversacionesService`; clave `CONV_PLANTILLAS_INICIALES_AUTO` (grupo CONVERSACIONES, script `2026-12-29-001`).
+- Observaciones: se puede repetir (no duplica; reintenta los borradores sin enviar). Lo usan el botón «Crear plantillas básicas», Alfi (`crear_plantilla_whatsapp`, `crear_plantillas_basicas_whatsapp`, con confirmación; `ver_plantillas_whatsapp` solo lee) y el alta de un número por Embedded Signup (`PlantillasInicialesDisparador`, en segundo plano, solo si la cuenta no tiene plantillas propias y no es una reconexión). Los textos usan variables por nombre (`{{contact.name}}`, `{{libre:ejemplo}}`, `{empresa}`) y `PlantillasInicialesCatalogo.Compilar` las pasa al formato de Meta y valida. Pruebas: `PlantillasInicialesTests`.
+
 ### RecordatoriosService
 
 - Tipo: Service

@@ -862,6 +862,15 @@ public sealed partial class ConsultasIaService(
                         mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = verRec });
                         continue;
                     }
+                    if (nombre == PlantillasAccionesAlfi.Ver)
+                    {
+                        // Solo lectura: las plantillas de WhatsApp y su estado (el permiso lo controla VerAsync).
+                        var verPlantillas = accesos?.PuedeRuta(PlantillasAccionesAlfi.Ruta) == true && servicios.GetService<PlantillasAccionesAlfi>() is { } pl
+                            ? await pl.VerAsync(ct)
+                            : JsonSerializer.Serialize(new { error = "Tu usuario no tiene acceso a Conversaciones." });
+                        mensajes.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = verPlantillas });
+                        continue;
+                    }
                     if (AlfiAcciones.EsAccion(nombre))
                     {
                         // Acción (etapa 2): queda preparada como tarea pendiente; se hace cuando el usuario confirma.
@@ -1058,6 +1067,7 @@ public sealed partial class ConsultasIaService(
         if (acciones is not null)
         {
             (arr ??= []).Add(RecordatoriosAccionesAlfi.DefinicionVer());
+            if (acciones.PuedeRuta(PlantillasAccionesAlfi.Ruta)) arr.Add(PlantillasAccionesAlfi.DefinicionVer());
             foreach (var d in AlfiAcciones.ParaOpenAi(acciones)) arr.Add(d);
         }
         return arr;

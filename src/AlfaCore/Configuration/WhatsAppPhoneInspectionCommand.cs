@@ -49,7 +49,8 @@ internal static class WhatsAppPhoneInspectionCommand
         IWhatsAppRuntimeCredentialResolver resolver = new WhatsAppRuntimeCredentialResolver(ownershipStore, credentialVault, optionsWrapper);
         using var httpClient = new HttpClient();
 
-        return await ExecuteAsync(idBase, phoneNumberId, ownershipStore, resolver, httpClient, options.GraphBaseUrl, output, ct);
+        var includeAccessDiagnostics = args.Any(a => string.Equals(a, "--include-access-diagnostics", StringComparison.OrdinalIgnoreCase));
+        return await ExecuteAsync(idBase, phoneNumberId, ownershipStore, resolver, httpClient, options.GraphBaseUrl, output, ct, includeAccessDiagnostics);
     }
 
     /// <summary>
@@ -64,7 +65,8 @@ internal static class WhatsAppPhoneInspectionCommand
         HttpClient httpClient,
         string graphBaseUrl,
         TextWriter output,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool includeAccessDiagnostics = false)
     {
         output.WriteLine("== inspect-whatsapp-phone (read-only) ==");
         output.WriteLine($"BASE = {idBase}");
@@ -178,7 +180,53 @@ internal static class WhatsAppPhoneInspectionCommand
 
         using var numbersDocument = JsonDocument.Parse(numbersBody);
         WriteNameStatusFields(output, FindPhoneNumber(numbersDocument.RootElement, phoneNumberId));
+        if (includeAccessDiagnostics)
+            await WriteSendAccessDiagnosticsAsync(httpClient, baseUrl, version, credential, output, ct);
         return 0;
+    }
+
+    // Diagnóstico optativo. Sólo GET, sin imprimir tokens ni datos de otras cuentas.
+    private static async Task WriteSendAccessDiagnosticsAsync(HttpClient client, string baseUrl, string version,
+        WhatsAppRuntimeCredential credential, TextWriter output, CancellationToken ct)
+    {
+        output.WriteLine($"WABA_ID = {credential.WabaId}");
+        var fundingUri = $"{baseUrl}/{version}/{Uri.EscapeDataString(credential.WabaId)}?fields=primary_funding_id";
+        using (var request = new HttpRequestMessage(HttpMethod.Get, fundingUri))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.AccessToken);
+            using var response = await client.SendAsync(request, ct);
+            output.WriteLine($"FUNDING GRAPH HTTP = {(int)response.StatusCode}");
+            if (response.IsSuccessStatusCode)
+            {
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                var id = doc.RootElement.TryGetProperty("primary_funding_id", out var value)
+                    && value.ValueKind is JsonValueKind.String or JsonValueKind.Number ? value.ToString().Trim() : string.Empty;
+                output.WriteLine($"PRIMARY_FUNDING_ID = {(id.Length == 0 ? "NO DISPONIBLE" : id)}");
+            }
+        }
+
+        var debugUri = $"{baseUrl}/{version}/debug_token?input_token={Uri.EscapeDataString(credential.AccessToken)}";
+        using var debugRequest = new HttpRequestMessage(HttpMethod.Get, debugUri);
+        debugRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.AccessToken);
+        using var debugResponse = await client.SendAsync(debugRequest, ct);
+        output.WriteLine($"TOKEN_DEBUG HTTP = {(int)debugResponse.StatusCode}");
+        if (!debugResponse.IsSuccessStatusCode) return;
+        using var debug = JsonDocument.Parse(await debugResponse.Content.ReadAsStringAsync(ct));
+        if (!debug.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) return;
+        output.WriteLine($"TOKEN_IS_VALID = {GetBoolField(data, "is_valid")}");
+        foreach (var scopeName in new[] { "whatsapp_business_messaging", "whatsapp_business_management" })
+        {
+            var present = data.TryGetProperty("scopes", out var scopes) && scopes.ValueKind == JsonValueKind.Array
+                ? scopes.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == scopeName).ToString()
+                : "NO DISPONIBLE";
+            output.WriteLine($"TOKEN_SCOPE {scopeName} = {present}");
+            var matches = "NO DISPONIBLE";
+            if (data.TryGetProperty("granular_scopes", out var granular) && granular.ValueKind == JsonValueKind.Array)
+                foreach (var scope in granular.EnumerateArray())
+                    if (GetField(scope, "scope") == scopeName && scope.TryGetProperty("target_ids", out var targets) && targets.ValueKind == JsonValueKind.Array)
+                        matches = targets.EnumerateArray().Any(x => x.ToString() == credential.WabaId).ToString();
+            output.WriteLine($"TOKEN_SCOPE {scopeName} WABA_TARGET = {matches}");
+        }
     }
 
     private static void WriteBlockedFromOwnership(TextWriter output)

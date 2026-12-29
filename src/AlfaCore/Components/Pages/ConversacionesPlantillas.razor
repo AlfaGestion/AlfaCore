@@ -10,6 +10,7 @@
 @inject AlfaCore.Services.IPageHeaderService PageHeader
 @inject AlfaCore.Services.IRouteContextService RouteContext
 @inject AlfaCore.Services.IPermissionService Permisos
+@inject AlfaCore.Services.IPlantillasInicialesService Iniciales
 @inject NavigationManager Nav
 @implements IDisposable
 @using AlfaCore.Models
@@ -211,11 +212,12 @@ else
                 {
                     <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData"
                                     Title="Todavía no hay plantillas sincronizadas en AlfaCore."
-                                    Message="Sincronizá el catálogo desde Meta o creá una plantilla nueva."
+                                    Message="Creá las básicas (contacto, saldo, factura, pedido listo, ofertas) y las mandamos a aprobar a Meta, o traé las que ya tengas."
                                     ActionLabel="Sincronizar con Meta"
                                     ActionIcon="bi bi-arrow-repeat"
                                     OnAction="_ => SyncCatalogAsync()" />
                     <div class="templates-empty-secondary">
+                        <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi bi-magic" Loading="@_creandoBasicas" Disabled="@(_busy || _syncingMeta || _filters.IdNumeroWhatsApp is not > 0)" OnClick="_ => CrearBasicasAsync()">Crear plantillas básicas</AlfaButton>
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-plus-circle" OnClick="_ => EnterCreateModeAsync()">Nueva plantilla</AlfaButton>
                     </div>
                 }
@@ -937,6 +939,7 @@ else
                 actions.Add(new() { Key = "archivar", Label = "Archivar", Icon = "bi-archive", Style = PageHeaderActionStyle.Danger, Priority = PageHeaderActionPriority.Overflow, Disabled = _busy, OnClick = () => { OpenArchiveConfirm(); return Task.CompletedTask; } });
         }
 
+        actions.Add(new() { Key = "crear-basicas", Label = _creandoBasicas ? "Creando..." : "Crear plantillas básicas", Icon = "bi-magic", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Overflow, Disabled = _loading || _busy || _syncingMeta || _filters.IdNumeroWhatsApp is not > 0, Busy = _creandoBasicas, OnClick = CrearBasicasAsync });
         actions.Add(new() { Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost, Priority = PageHeaderActionPriority.Overflow, Disabled = _loading, OnClick = () => LoadTemplatesAsync() });
 
         return actions;
@@ -1184,6 +1187,42 @@ else
         if (_filters.IncluirInactivas)
             chips.Add(("inactivas", "Inactivas"));
         return chips;
+    }
+
+    private bool _creandoBasicas;
+
+    // Juego básico (PlantillasInicialesCatalogo): crea las que falten y las manda a aprobar. Se puede repetir.
+    private async Task CrearBasicasAsync()
+    {
+        if (_filters.IdNumeroWhatsApp is not > 0)
+        {
+            SetError("Seleccioná un WhatsApp para crear las plantillas.");
+            return;
+        }
+        if (!TryResolveExpectedBaseId(out var expectedBaseId) || !EnsureRouteTenantReady(expectedBaseId))
+        {
+            SetError("No se pudo abrir la información de esta base.");
+            return;
+        }
+
+        _creandoBasicas = _busy = true;
+        _feedback = null;
+        UpdatePageHeader();
+        try
+        {
+            var r = await Iniciales.CrearYEnviarAsync(_filters.IdNumeroWhatsApp.Value, false, _lifetimeCts.Token);
+            await LoadTemplatesAsync();
+            SetFeedback("Plantillas básicas", r.Texto(), r.ConError.Count > 0 ? AppUiFeedbackSeverity.Warning : AppUiFeedbackSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            SetError(ex);
+        }
+        finally
+        {
+            _creandoBasicas = _busy = false;
+            UpdatePageHeader();
+        }
     }
 
     private async Task SyncCatalogAsync()

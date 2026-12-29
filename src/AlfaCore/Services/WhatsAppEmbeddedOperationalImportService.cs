@@ -41,7 +41,8 @@ public sealed class WhatsAppEmbeddedOperationalImportService(
     IOptions<WhatsAppEmbeddedSignupOptions> options,
     ILogger<WhatsAppEmbeddedOperationalImportService> logger,
     IWhatsAppCoexistenceConnectionStore? connectionStore = null,
-    IAppEventService? appEvents = null) : IWhatsAppEmbeddedOperationalImportService
+    IAppEventService? appEvents = null,
+    IPlantillasInicialesDisparador? plantillasIniciales = null) : IWhatsAppEmbeddedOperationalImportService
 {
     private readonly WhatsAppEmbeddedSignupOptions _options = options.Value;
     private readonly Dictionary<Guid, PendingConnectionMetadata> _pendingConnectionMetadata = [];
@@ -205,6 +206,10 @@ public sealed class WhatsAppEmbeddedOperationalImportService(
                 logger.LogWarning(ex, "No se pudieron disparar los syncs iniciales de Coexistence para el onboarding {IdOnboarding}.", idOnboarding);
             }
         }
+
+        // Plantillas básicas del WhatsApp nuevo (2026-12-29): en segundo plano, una vez por cuenta de Meta. Una reconexión no las crea.
+        if (!onboarding.ReconnectNumeroId.HasValue)
+            plantillasIniciales?.AlConectar(activeBaseId, imported.GroupBy(n => n.WabaId, StringComparer.Ordinal).Select(g => g.First().IdNumero).ToArray());
 
         return new WhatsAppEmbeddedOperationalImportResult(imported);
     }

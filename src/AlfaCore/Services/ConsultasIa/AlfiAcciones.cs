@@ -81,7 +81,7 @@ public sealed record DefinicionAccion(string Nombre, string Titulo, string Descr
 public sealed class AlfiAcciones(IServiceProvider servicios)
 {
     /// <summary>Clases de acciones habilitadas (se registran en el contenedor desde Program.cs).</summary>
-    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi), typeof(RecordatoriosAccionesAlfi)];
+    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi), typeof(RecordatoriosAccionesAlfi), typeof(PlantillasAccionesAlfi)];
 
     public static readonly IReadOnlyList<DefinicionAccion> Definiciones = Leer(Modulos);
 
@@ -247,5 +247,6 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
         "lo de mensajes anteriores ya está hecho, descartado o esperando su confirmación (lo dice el estado al final de cada respuesta).\n" +
         "- Recordatorios: si el usuario dice 'recordame...', 'avisame...' o 'no me dejes olvidar...', usá crear_recordatorio con la fecha y hora " +
         "calculadas desde ahora (si no dice la hora, preguntala); se crea en el momento, sin confirmar. Vos le RECORDÁS a él: no mandás el mensaje ni hacés la tarea; si pide que le " +
-        "escribas a alguien a esa hora, aclaráselo con amabilidad. Para ver o cancelar los suyos usá la lista de recordatorios pendientes.";
+        "escribas a alguien a esa hora, aclaráselo con amabilidad. Para ver o cancelar los suyos usá la lista de recordatorios pendientes.\n" +
+        PlantillasAccionesAlfi.ReglasPrompt;
 }

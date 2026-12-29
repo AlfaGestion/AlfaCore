@@ -176,6 +176,10 @@ Es también la forma de iniciar una conversación nueva con un cliente.
 En **Conversaciones → Plantillas** (pestaña de la barra de arriba) se administran las plantillas de WhatsApp, que Meta tiene que aprobar antes de usarlas.
 
 - **Nueva plantilla**: completá **Nombre visible**, **Nombre Meta** (en minúsculas y con guiones bajos), **Categoría**, **Encabezado**, el texto (con **Insertar variable** para datos como el nombre del cliente o el saldo) y el **Pie de página**. **Guardar borrador** la guarda sin enviarla; **Enviar a aprobación** la manda a Meta.
+- [[bi:magic]] **Crear plantillas básicas** arma de una vez seis plantillas con el nombre de tu empresa y las manda a Meta: primer contacto, retomar conversación, recordatorio de saldo, envío de factura, pedido listo, y novedades y ofertas. Si ya hay plantillas en la lista, está en el menú de los tres puntos. Se puede repetir: no duplica las que ya existen.
+- Al **conectar un WhatsApp nuevo**, AlfaCore crea esas seis solo y las manda a aprobar, salvo que la cuenta ya tenga plantillas propias.
+- También podés pedírselas a **Alfi**: "creame un par de plantillas para avisar que cerramos por vacaciones". Te muestra el texto y, cuando tocás **Confirmar**, las manda a Meta. Necesitás el Asistente IA con permiso para hacer tareas.
+- Meta decide si aprueba cada plantilla y puede cambiarle la categoría. Una vez enviada no se puede editar. Para ver la respuesta, tocá **Sincronizar con Meta**.
 - **Sincronizar con Meta** trae las plantillas y sus estados desde Meta. **Sincronizar estado** actualiza una sola.
 - **Archivar** saca de la lista una plantilla que ya no se usa.
 

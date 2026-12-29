@@ -319,6 +319,8 @@ public class Program
                 BuildWebChatRateLimitKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
+        builder.Services.AddScoped<IPlantillasInicialesService, PlantillasInicialesService>();
+        builder.Services.AddSingleton<IPlantillasInicialesDisparador, PlantillasInicialesDisparador>();
         builder.Services.AddScoped<WhatsAppEmbeddedOperationalImportService>();
         builder.Services.AddScoped<IWhatsAppEmbeddedOperationalImportService>(provider => provider.GetRequiredService<WhatsAppEmbeddedOperationalImportService>());
         builder.Services.AddScoped<IWhatsAppPortfolioResolutionService, WhatsAppPortfolioResolutionService>();

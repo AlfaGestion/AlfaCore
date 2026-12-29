@@ -95,6 +95,8 @@
 
 .templates-v1 .templates-empty-secondary {
     display: flex;
+    flex-wrap: wrap;
+    gap: var(--alfa-space-4);
     justify-content: center;
     padding: var(--alfa-space-8) 0 var(--alfa-space-4);
 }
