@@ -34,8 +34,9 @@ public interface IConsultasIaService
 
     /// <summary>Pregunta con una planilla adjunta ("dame de alta estos artículos"). La planilla no se guarda: queda la tarea con su vista previa.</summary>
     /// <param name="alEscribir">Si viene, recibe el texto de la respuesta a medida que la IA lo escribe (para mostrarlo de a poco).</param>
+    /// <param name="rutaActual">Dirección de la pantalla desde la que pregunta (la burbuja): Alfi la tiene en cuenta.</param>
     Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default,
-        Action<string>? alEscribir = null)
+        Action<string>? alEscribir = null, string? rutaActual = null)
         => planilla is null ? PreguntarAsync(idConversacion, idProyecto, pregunta, ct) : throw new NotSupportedException();
 
     /// <summary>
@@ -318,7 +319,7 @@ public sealed partial class ConsultasIaService(
         => PreguntarAsync(idConversacion, idProyecto, pregunta, null, ct);
 
     public async Task<ConsultasIaRespuestaDto> PreguntarAsync(int? idConversacion, int? idProyecto, string pregunta, ConsultasIaPlanilla? planilla, CancellationToken ct = default,
-        Action<string>? alEscribir = null)
+        Action<string>? alEscribir = null, string? rutaActual = null)
     {
         var texto = (pregunta ?? string.Empty).Trim();
         if (texto.Length == 0 && planilla is not null) texto = "¿Qué puedo hacer con esta planilla?";
@@ -410,7 +411,8 @@ public sealed partial class ConsultasIaService(
         if (servicios.GetService<ConsultasIaCharlaActual>() is { } charla) charla.IdConversacion = idConv;
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
             conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas, planilla,
-            cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null, accesos, quien, permisos.HaceTareas, alEscribir);
+            cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null, accesos, quien, permisos.HaceTareas, alEscribir,
+            await UbicacionAsync(rutaActual, ct));
         sw.Stop();
         etapas.Marca("ia");
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
@@ -724,7 +726,7 @@ public sealed partial class ConsultasIaService(
         bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
         IConsultasIaTareasService? tareas = null, bool conTareas = false, ConsultasIaPlanilla? planilla = null, ConsultasIaClientesTareas? clientes = null,
         ConsultasIaClientesTareas.Permitidos? cuentas = null, ConsultasIaCrmTareas? crm = null, ConsultasIaAccesos? accesos = null, string? quien = null,
-        bool conAcciones = false, Action<string>? alEscribir = null)
+        bool conAcciones = false, Action<string>? alEscribir = null, string? ubicacion = null)
     {
         var acciones = conAcciones ? servicios.GetService<AlfiAcciones>() : null;
         cuentas = clientes is null ? new ConsultasIaClientesTareas.Permitidos(false, false) : cuentas ?? new ConsultasIaClientesTareas.Permitidos(true, false);
@@ -740,6 +742,8 @@ public sealed partial class ConsultasIaService(
             if (!string.IsNullOrWhiteSpace(p)) mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = p });
             if (!string.IsNullOrWhiteSpace(r)) mensajes.Add(new JsonObject { ["role"] = "assistant", ["content"] = r });
         }
+        // Al final y no en las instrucciones: cambia de una pregunta a otra (y así el proveedor reutiliza lo anterior).
+        if (PromptUbicacion(ubicacion) is { } donde) mensajes.Add(new JsonObject { ["role"] = "system", ["content"] = donde });
         mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = ContenidoUsuario(pregunta, planilla) });
 
         var llamadas = new List<ConsultasIaLlamadaDto>();
@@ -971,6 +975,20 @@ public sealed partial class ConsultasIaService(
     }
 
     /// <summary>Las áreas de las pantallas que ve el usuario (superadministrador: todas). Sin menú legible: ninguna.</summary>
+    private async Task<string?> UbicacionAsync(string? rutaActual, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rutaActual)) return null;
+        try { return AyudaIaService.DondeEsta(rutaActual, await menu.GetSearchItemsAsync(ct)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return AyudaIaService.DondeEsta(rutaActual, []); }
+    }
+
+    /// <summary>En qué pantalla está el usuario ahora (2026-12-28): la charla es la misma aunque cambie de pantalla.</summary>
+    internal static string? PromptUbicacion(string? ubicacion) => string.IsNullOrWhiteSpace(ubicacion) ? null
+        : $"En este momento el usuario está en {ubicacion.Trim()} de AlfaCore. Usalo para entender preguntas como '¿cómo lo conecto?', '¿qué hago acá?' " +
+          "o 'no me anda' (al buscar en la ayuda, incluí de qué pantalla o sección se trata). Si la tarea se hace ahí mismo, decíselo y empezá por lo que " +
+          "tiene que tocar, sin repetir cómo llegar; si es otra sección de la misma pantalla, decile a cuál pasar. Si pregunta por otra cosa, respondé eso " +
+          "sin comentar en qué pantalla está. Es solo la ubicación: no ves lo que hay cargado en la pantalla.";
+
     private async Task<ConsultasIaAccesos> AccesosAsync(CancellationToken ct)
     {
         if (usuario.CurrentUser?.SuperAdmin == true) return ConsultasIaAccesos.Todas;

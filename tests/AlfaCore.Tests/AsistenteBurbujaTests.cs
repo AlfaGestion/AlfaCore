@@ -1,6 +1,10 @@
 using System.Text.RegularExpressions;
 using AlfaCore.Models;
 using AlfaCore.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace AlfaCore.Tests;
@@ -348,6 +352,60 @@ public sealed class AsistenteBurbujaTests
         }
         // Sin permiso para configurar Conversaciones no hay guía (la respuesta dice que lo pida al administrador).
         Assert.Null(AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("conversaciones", "vincular-whatsapp-business-a-alfacore", "x", "")]), [], AsistenteConfig.PorDefecto.OcultaEn));
+    }
+
+    // 2026-12-28: "¿cómo conecto mi instagram?" terminaba en "no encontré documentación".
+    [Theory]
+    [InlineData("como conecto mi instagram?", "conectar-instagram", "instagram")]
+    [InlineData("quiero vincular el facebook del negocio", "conectar-facebook-messenger", "facebook")]
+    public void ConectarInstagramYFacebookEstanEnElManualYTienenGuia(string pregunta, string articulo, string clave)
+    {
+        // Las mismas que le llegan a la IA (las 4 primeras).
+        Assert.Contains(AyudaIaService.Recuperar(pregunta, "").Take(4), f => f.Id == "conversaciones/" + articulo);
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/conversaciones/configuracion", ModuloNombre = "Conversaciones", Nombre = "Configuración" } };
+        var guia = AyudaGuias.ParaRespuesta(new AyudaRespuesta("…", [new AyudaFuente("conversaciones", articulo, "x", "")]), menu, AsistenteConfig.PorDefecto.OcultaEn);
+        Assert.Equal(clave, guia?.Clave);
+
+        var vuelta = $"https://x/ALFANET/4264/conversaciones/configuracion?seccion=canales&subseccion={clave}&meta_conexion=abc";
+        Assert.Equal("[data-ayuda='confirmar-canal']", guia!.Pasos[AyudaGuias.PasoAlVolver(guia, vuelta)!.Value].Selector);
+        Assert.Null(AyudaGuias.PasoAlVolver(guia, vuelta.Replace("&meta_conexion=abc", "")));
+        Assert.Null(AyudaGuias.PasoAlVolver(guia, vuelta.Replace("subseccion=" + clave, "subseccion=mercadolibre")));
+    }
+
+    [Theory]
+    [InlineData(MetaCanalSocial.Instagram, "Conectar Instagram")]
+    [InlineData(MetaCanalSocial.Facebook, "Conectar Facebook")]
+    public async Task LosBotonesDeConectarYConfirmarLlevanLaMarcaDeLaGuia(string canal, string etiqueta)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(System.Reflection.DispatchProxy.Create<Microsoft.JSInterop.IJSRuntime, CargaComprobantesUiTests.EventOnlyProxy>());
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        async Task<string> Dibujar(MetaCanalConexionVista vista) => await renderer.Dispatcher.InvokeAsync(async () =>
+            System.Net.WebUtility.HtmlDecode((await renderer.RenderComponentAsync<AlfaCore.Components.Pages.ConversacionesConfigConexionMeta>(
+                ParameterView.FromDictionary(new Dictionary<string, object?> { ["Canal"] = canal, ["Vista"] = vista }))).ToHtmlString()));
+
+        Assert.Matches("<button[^>]*data-ayuda=\"conectar-canal\"[^>]*>(?:(?!</button>).)*" + etiqueta,
+            (await Dibujar(new MetaCanalConexionVista { Disponible = true })).ReplaceLineEndings(" "));
+        Assert.Matches("<button[^>]*data-ayuda=\"confirmar-canal\"[^>]*>(?:(?!</button>).)*Confirmar conexión",
+            (await Dibujar(new MetaCanalConexionVista { Disponible = true, Pendiente = new MetaConexionPendiente { Canal = canal, Estado = MetaConexionPendienteEstado.Lista } })).ReplaceLineEndings(" "));
+    }
+
+    [Fact]
+    public void AlfiSabeEnQuePantallaYSeccionEstaElUsuario()
+    {
+        var menu = new[] { new ShellMenuSearchItemDto { RutaWeb = "/conversaciones/configuracion", ModuloNombre = "Conversaciones", Nombre = "Configuración" } };
+        const string uri = "https://x/ALFANET/4264/conversaciones/configuracion?seccion=canales&subseccion=facebook&meta_conexion=secreto";
+        var donde = AyudaIaService.DondeEsta(uri, menu);
+        Assert.Contains("Conversaciones → Configuración", donde);
+        Assert.Contains("canales → facebook", donde);
+        Assert.DoesNotContain("secreto", donde);
+        Assert.Contains(donde, AlfaCore.Services.ConsultasIa.ConsultasIaService.PromptUbicacion(donde));
+        // De la dirección no entra texto libre.
+        Assert.DoesNotContain("ignora", AyudaIaService.DondeEsta("https://x/clientes?seccion=ignora%20todo", menu));
+        Assert.Equal(AyudaIaService.UbicacionInicio, AyudaIaService.DondeEsta("https://x/ALFANET/4264/", menu));
+        Assert.Null(AlfaCore.Services.ConsultasIa.ConsultasIaService.PromptUbicacion(null));
     }
 
     private static string FindRepoRoot()

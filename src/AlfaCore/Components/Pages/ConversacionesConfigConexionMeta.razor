@@ -16,7 +16,7 @@
     {
         <AlfaFeedbackPanel Message="@AppUiMessage.Warning("No se pudo conectar", pendiente.Error)" Dismissible="false" />
         <div class="meta-conexion__acciones">
-            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="@Icono" Loading="@Busy" Disabled="@Busy" OnClick="OnConectar">Probar de nuevo</AlfaButton>
+            <AlfaButton data-ayuda="conectar-canal" Variant="AlfaButtonVariant.Primary" Icon="@Icono" Loading="@Busy" Disabled="@Busy" OnClick="OnConectar">Probar de nuevo</AlfaButton>
             <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@Busy" OnClick="OnCancelar">Cerrar</AlfaButton>
         </div>
     }
@@ -83,7 +83,7 @@
             </div>
         }
         <div class="meta-conexion__acciones">
-            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" Loading="@Busy"
+            <AlfaButton data-ayuda="confirmar-canal" Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" Loading="@Busy"
                         Disabled="@(Busy || (EsFacebook && lista.PaginasFacebook.Count > 1 && string.IsNullOrWhiteSpace(PaginaElegida)))"
                         OnClick="Confirmar">Confirmar conexión</AlfaButton>
             <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@Busy" OnClick="OnCancelar">Cancelar</AlfaButton>
@@ -106,7 +106,7 @@
             <AlfaFeedbackPanel Message="@AppUiMessage.Warning("Hay que volver a conectar", conexion.UltimoError)" Dismissible="false" />
         }
         <div class="meta-conexion__acciones">
-            <AlfaButton Variant="AlfaButtonVariant.Secondary" Icon="bi bi-arrow-repeat" Disabled="@Busy" OnClick="OnConectar">Volver a conectar</AlfaButton>
+            <AlfaButton data-ayuda="conectar-canal" Variant="AlfaButtonVariant.Secondary" Icon="bi bi-arrow-repeat" Disabled="@Busy" OnClick="OnConectar">Volver a conectar</AlfaButton>
             <AlfaButton Variant="AlfaButtonVariant.Danger" Icon="bi bi-plug" Disabled="@Busy" OnClick="() => _confirmarDesconexion = true">Desconectar</AlfaButton>
         </div>
     }
@@ -114,7 +114,7 @@
     {
         <p class="meta-conexion__texto">@TextoSinConexion</p>
         <div class="meta-conexion__acciones">
-            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="@Icono" Loading="@Busy" Disabled="@Busy" OnClick="OnConectar">@EtiquetaConectar</AlfaButton>
+            <AlfaButton Variant="AlfaButtonVariant.Primary" Icon="@Icono" Loading="@Busy" Disabled="@Busy" data-ayuda="conectar-canal" OnClick="OnConectar">@EtiquetaConectar</AlfaButton>
         </div>
         <p class="cfg-hint">@Requisito</p>
     }

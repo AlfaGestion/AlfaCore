@@ -197,7 +197,30 @@ public static class AyudaGuias
             new("En la ventana de Meta: entrá con tu Facebook, elegí tu empresa (o creala), escribí el mismo número de WhatsApp Business y confirmá desde el celular cuando te lo pida. Si la ventana no se abre, permití las ventanas emergentes del navegador."),
             new("Al volver, esperá a que el número aparezca como conectado. Si te lo pide, tocá «Asignar usuarios» y elegí quiénes lo atienden."),
             new("Probalo: desde otro celular mandale un mensaje a ese número y fijate que llegue a Conversaciones. ¡Listo!")],
-            Entrevista:"whatsapp",TambienPara:["activacion-de-chip-y-configuracion-de-whatsapp-business"]) });
+            Entrevista:"whatsapp",TambienPara:["activacion-de-chip-y-configuracion-de-whatsapp-business"]),
+        // Instagram y Facebook (2026-12-28): «Conectar» lleva toda la página a Meta; al volver, la burbuja retoma la guía
+        // en «Confirmar conexión» (PasoAlVolver).
+        new AyudaGuia("instagram","Conectar Instagram","conversaciones","conectar-instagram",
+            "/conversaciones/configuracion?seccion=canales&subseccion=instagram",[
+            new("Entrá a Conversaciones → Configuración → Canales → Instagram.","/conversaciones/configuracion?seccion=canales&subseccion=instagram"),
+            new("Tocá «Conectar Instagram» (si ya estaba conectado, dice «Volver a conectar»). Se abre Instagram: entrá con la cuenta del negocio y aceptá los permisos. Cuando vuelvas, seguimos acá.",Selector:"[data-ayuda='conectar-canal']"),
+            new("Fijate que sea la cuenta de tu negocio y tocá «Confirmar conexión».",Selector:"[data-ayuda='confirmar-canal']"),
+            new("Probalo: desde otra cuenta de Instagram mandale un mensaje a la del negocio, fijate que llegue a Conversaciones y contestalo. ¡Listo!")]),
+        new AyudaGuia("facebook","Conectar Facebook","conversaciones","conectar-facebook-messenger",
+            "/conversaciones/configuracion?seccion=canales&subseccion=facebook",[
+            new("Entrá a Conversaciones → Configuración → Canales → Facebook.","/conversaciones/configuracion?seccion=canales&subseccion=facebook"),
+            new("Tocá «Conectar Facebook» (si ya estaba conectado, dice «Volver a conectar»). Se abre Facebook: entrá con tu usuario, elegí la página del negocio y aceptá los permisos. Cuando vuelvas, seguimos acá.",Selector:"[data-ayuda='conectar-canal']"),
+            new("Si aparecen varias páginas, tocá primero la de tu negocio. Después tocá «Confirmar conexión».",Selector:"[data-ayuda='confirmar-canal']"),
+            new("Probalo: desde otro usuario de Facebook mandale un mensaje a la página, fijate que llegue a Conversaciones y contestalo. ¡Listo!")]) });
+
+    /// <summary>Guías que salen de AlfaCore (la conexión con Meta) y siguen al volver: el paso en el que se retoman si la
+    /// dirección es la de la vuelta de esa misma conexión ("?seccion=canales&amp;subseccion=instagram&amp;meta_conexion=…"), o null.</summary>
+    internal static int? PasoAlVolver(AyudaGuia guia,string uri)
+    {
+        if(!uri.Contains("meta_conexion=",StringComparison.OrdinalIgnoreCase) || !uri.Contains(guia.Ruta.Split('?')[^1]+"&",StringComparison.OrdinalIgnoreCase))return null;
+        for(var i=0;i<guia.Pasos.Count;i++)if(guia.Pasos[i].Selector=="[data-ayuda='confirmar-canal']")return i;
+        return null;
+    }
 
     public static AyudaGuia? Obtener(string clave)=>Todas.FirstOrDefault(g=>g.Clave==clave);
 

@@ -717,7 +717,7 @@
         try
         {
             _enVivo = null;
-            var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token, AlEscribir);
+            var r = await Consultas.PreguntarAsync(_idConversacionIa, null, texto, planilla, _cts.Token, AlEscribir, Nav.Uri);
             _idConversacionIa = r.IdConversacion;
             CharlaBurbuja.IdConversacion = _idConversacionIa;
             var m = r.Mensaje;
@@ -934,6 +934,7 @@
                 var local = await JS.InvokeAsync<EstadoLocal>("asistenteBurbuja.iniciar", _ref, _raiz, ClaveUsuario);
                 IniciarRecordatorios();
                 await TraerDelNavegadorAsync(local);
+                if (await RetomarGuiaAsync()) return;
                 if (_usuarioInfo?.Valor("vista") != "1" && !_abierto && (EsDemo || PreguntarExperiencia))
                 {
                     // El aviso sale ya; el rubro (demo, ARCA…) puede tardar y se busca después.
@@ -1317,7 +1318,41 @@
         _guia = guia;
         _abierto = false;
         _pasoGuia = 0;
+        await AnotarGuiaQueSaleAsync(SaleDeAlfaCore(guia) ? guia.Clave : null);
         await EjecutarPasoAsync();
+    }
+
+    // Conectar Instagram o Facebook lleva la página entera a Meta y la burbuja arranca de cero al volver: la guía en curso
+    // queda anotada en la pestaña del navegador y sigue en «Confirmar conexión» (2026-12-28).
+    private const string ClaveGuiaQueSale = "alfi.guia-que-sale";
+
+    private static bool SaleDeAlfaCore(AyudaGuia guia) => guia.Pasos.Any(p => p.Selector == "[data-ayuda='confirmar-canal']");
+
+    private async Task AnotarGuiaQueSaleAsync(string? clave)
+    {
+        try
+        {
+            if (clave is null) await JS.InvokeVoidAsync("sessionStorage.removeItem", ClaveGuiaQueSale);
+            else await JS.InvokeVoidAsync("sessionStorage.setItem", ClaveGuiaQueSale, clave);
+        }
+        catch (JSException) { /* sin almacenamiento la guía anda igual, solo no se retoma */ }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task<bool> RetomarGuiaAsync()
+    {
+        if (_guia is not null || !Nav.Uri.Contains("meta_conexion=", StringComparison.OrdinalIgnoreCase)) return false;
+        string? clave;
+        try { clave = await JS.InvokeAsync<string?>("sessionStorage.getItem", ClaveGuiaQueSale); }
+        catch (JSException) { return false; }
+        if (clave is null || AyudaGuias.Obtener(clave) is not { } guia || AyudaGuias.PasoAlVolver(guia, Nav.Uri) is not { } paso) return false;
+        await AnotarGuiaQueSaleAsync(null);
+        _guia = guia;
+        _pasoGuia = paso;
+        _abierto = false;
+        await EjecutarPasoAsync();
+        StateHasChanged();
+        return true;
     }
 
     // La línea del manual con la casilla o solapa de este paso en negrita: "En Medios de contacto: **Teléfono** y Email".
@@ -1465,6 +1500,7 @@
 
     private async Task CancelarGuiaAsync()
     {
+        if (_guia is { } enCurso && SaleDeAlfaCore(enCurso)) await AnotarGuiaQueSaleAsync(null);
         _guia = null;
         _tareaEnCurso = null;
         _pasoNoEncontrado = false;

@@ -192,7 +192,7 @@ En **Conversaciones → Configuración** (pestaña de la barra de arriba; hace f
 
 Quién ve cada número y quién ve todos se define en **Archivos → Seguridad → Accesos a Conversaciones**. El estilo del informe mensual está en la pestaña **Informes**.
 
-Si ya usás WhatsApp Business en el celular, podés vincularlo por tu cuenta siguiendo **Vincular WhatsApp Business a AlfaCore**. Si todavía estás preparando el número, empezá por **Activación de chip y configuración de WhatsApp Business**.
+Si ya usás WhatsApp Business en el celular, podés vincularlo por tu cuenta siguiendo **Vincular WhatsApp Business a AlfaCore**. Si todavía estás preparando el número, empezá por **Activación de chip y configuración de WhatsApp Business**. Para los otros canales, seguí **Conectar Instagram** o **Conectar Facebook Messenger**.
 
 ## Vincular WhatsApp Business a AlfaCore
 
@@ -246,6 +246,47 @@ Una vez verificado el número, completá el perfil comercial de WhatsApp Busines
 **5. Vinculá el número a AlfaCore**
 
 Cuando el chip esté activo y tengas la cuenta de WhatsApp Business verificada, podés completar la conexión por tu cuenta con la guía **Vincular WhatsApp Business a AlfaCore**. Si preferís que te ayudemos, contactá a soporte de ALFA NET por tu canal habitual, indicá el número asignado y confirmá que el chip está activo y que ya creaste la cuenta.
+
+## Conectar Instagram
+
+Conectá la cuenta de Instagram de tu negocio (también se dice vincular o enlazar) para recibir y contestar los mensajes directos desde la bandeja de **Conversaciones**. Necesitás el permiso **Configurar Conversaciones** o ser administrador, y el usuario y la contraseña de esa cuenta de Instagram.
+
+La cuenta tiene que ser **profesional** (de empresa o de creador). Si es personal, cambiala antes desde la configuración de la aplicación de Instagram. No hace falta tener una página de Facebook.
+
+1. Entrá a **Conversaciones → Configuración → Canales → Instagram**.
+2. Tocá [[bi:instagram]] **Conectar Instagram**. Se abre Instagram en la misma ventana.
+3. Entrá con la cuenta del negocio (no con una personal) y aceptá los permisos que pide. Al terminar volvés solo a AlfaCore.
+4. Fijate que la cuenta que aparece sea la correcta y tocá [[bi:check2]] **Confirmar conexión**. Hasta que no confirmes, los mensajes no llegan.
+5. Comprobá que arriba diga Conectado. Desde otra cuenta de Instagram mandá un mensaje de prueba, fijate que llegue a la bandeja y contestalo.
+
+**Si algo no sale:**
+
+- Si después de iniciar sesión te quedás en el inicio de Instagram en vez de volver a AlfaCore, volvé a la pantalla de Instagram en AlfaCore y tocá otra vez **Conectar Instagram**. Si se repite, probá en una ventana de incógnito.
+- Si dice "No se pudo conectar", leé el motivo que muestra y tocá **Probar de nuevo**.
+- Si dejaron de llegar mensajes y aparece "Hay que volver a conectar", tocá [[bi:arrow-repeat]] **Volver a conectar** y repetí los pasos.
+- Si en lugar del botón ves "Configuración manual (avanzado)", o el error se repite, escribile a soporte de ALFA NET y contales qué mensaje aparece.
+
+Para dejar de recibir los mensajes, tocá [[bi:plug]] **Desconectar**. Las conversaciones que ya están en la bandeja no se borran.
+
+## Conectar Facebook Messenger
+
+Conectá la página de Facebook de tu negocio (también se dice vincular o enlazar) para recibir y contestar los mensajes de Messenger desde la bandeja de **Conversaciones**. Necesitás el permiso **Configurar Conversaciones** o ser administrador, y un usuario de Facebook que **administre la página**. Instagram se conecta aparte (ver **Conectar Instagram**).
+
+1. Entrá a **Conversaciones → Configuración → Canales → Facebook**.
+2. Tocá [[bi:messenger]] **Conectar Facebook**. Se abre Facebook en la misma ventana.
+3. Entrá con tu usuario, elegí la página del negocio y aceptá los permisos que pide. Al terminar volvés solo a AlfaCore.
+4. Si aparecen varias páginas, elegí la del negocio. Después tocá [[bi:check2]] **Confirmar conexión**. Hasta que no confirmes, los mensajes no llegan.
+5. Comprobá que arriba diga Conectado. Desde otro usuario de Facebook mandale un mensaje de prueba a la página, fijate que llegue a la bandeja y contestalo.
+
+**Si algo no sale:**
+
+- Si la página aparece con el aviso "Tu usuario no puede manejar los mensajes de esta página", pedile a quien la administra que te dé acceso a los mensajes, o que haga la conexión.
+- Si tu página no aparece, revisá que hayas entrado con el usuario que la administra y que la hayas elegido en la ventana de Facebook.
+- Si dice "No se pudo conectar", leé el motivo que muestra y tocá **Probar de nuevo**.
+- Si dejaron de llegar mensajes y aparece "Hay que volver a conectar", tocá [[bi:arrow-repeat]] **Volver a conectar** y repetí los pasos.
+- Si en lugar del botón ves "Configuración manual (avanzado)", o el error se repite, escribile a soporte de ALFA NET y contales qué mensaje aparece.
+
+Para dejar de recibir los mensajes, tocá [[bi:plug]] **Desconectar**. Las conversaciones que ya están en la bandeja no se borran.
 
 ## Estadísticas
 
