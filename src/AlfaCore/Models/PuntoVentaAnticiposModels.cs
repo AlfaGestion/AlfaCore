@@ -142,6 +142,8 @@ public sealed class PuntoVentaNpCobranzaDto
     public string Cuenta { get; init; } = string.Empty;
     public DateTime? Fecha { get; init; }
     public decimal ImporteOriginal { get; init; }
+    public string CodigoMedioPago { get; init; } = string.Empty;
+    public string DescripcionMedioPago { get; init; } = string.Empty;
     public bool Anulada { get; init; }
     public bool Vigente => !Anulada;
     public decimal? ImporteAplicado { get; init; }
@@ -154,6 +156,16 @@ public sealed class PuntoVentaNpCobranzaDto
     public bool PuedeUsarseComoAnticipo => RelacionVerificada && !Anulada
         && ImporteDisponibleVerificado && ImporteDisponible.HasValue;
     public IReadOnlyList<PuntoVentaNpAplicacionDto> Aplicaciones { get; init; } = [];
+}
+
+public sealed class PuntoVentaNpAnticipoEdicionDto
+{
+    public int IdCobranza { get; init; }
+    public string Comprobante { get; init; } = string.Empty;
+    public decimal Importe { get; init; }
+    public string CodigoMedioPago { get; init; } = string.Empty;
+    public string Observaciones { get; init; } = string.Empty;
+    public bool Eliminar { get; init; }
 }
 
 public sealed class PuntoVentaNpAplicacionDto

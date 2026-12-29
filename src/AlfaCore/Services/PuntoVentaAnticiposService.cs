@@ -61,7 +61,7 @@ public sealed class PuntoVentaAnticiposService(
                         CONVERT(bit, 0) AS Facturada,
                         CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
                     FROM dbo.V_MV_CPTE c
-                    WHERE LTRIM(RTRIM(c.TC)) = @TipoComprobante
+                    WHERE c.TC IN (@TipoComprobante, ' ' + @TipoComprobante, '  ' + @TipoComprobante)
                       AND (@IncluirAnuladas = 1 OR ISNULL(c.ANULADA, 0) = 0)
                       {condicionBusqueda}
                       AND (@Desde IS NULL OR c.FECHA >= @Desde)
@@ -285,6 +285,139 @@ public sealed class PuntoVentaAnticiposService(
         }
     }
 
+    public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoParaEditarAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default)
+        => ExecuteLoggedAsync("GetNotaPedidoParaEditar", async token =>
+        {
+            var comprobante = (idComprobante ?? string.Empty).Trim();
+            var cuentaNormalizada = (cuenta ?? string.Empty).Trim();
+            if (comprobante.Length == 0)
+                return null;
+
+            await using var cn = new SqlConnection(ConnectionString);
+            await cn.OpenAsync(token);
+            var tienePresentacion = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "PRESENTACION", token);
+            var tieneObservaciones = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", token);
+            var presentacionSql = tienePresentacion ? "LTRIM(RTRIM(ISNULL(i.PRESENTACION, '')))" : "CONVERT(nvarchar(50), N'')";
+            var observacionesSql = tieneObservaciones ? "LTRIM(RTRIM(ISNULL(i.OBSERVACIONES, '')))" : "CONVERT(nvarchar(4000), N'')";
+
+            var cabecera = await cn.QuerySingleOrDefaultAsync<NpCabecera>(new CommandDefinition("""
+                SELECT TOP (1)
+                    c.ID,
+                    CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
+                    LTRIM(RTRIM(c.TC)) AS Tc,
+                    LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
+                    LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                    ISNULL(c.CUENTA, '') AS CuentaClave,
+                    LTRIM(RTRIM(ISNULL(c.NOMBRE, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(c.TELEFONO, ''))) AS Telefono,
+                    LTRIM(RTRIM(CONVERT(nvarchar(max), COALESCE(NULLIF(CONVERT(nvarchar(max), c.OBSERVACIONES), N''), CONVERT(nvarchar(max), ISNULL(c.COMENTARIOS, N'')))))) AS Observaciones,
+                    c.FECHA AS Fecha,
+                    c.FECHAENTREGA AS FechaEntrega,
+                    CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteComercial,
+                    CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
+                    CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
+                    CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
+                    CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
+                FROM dbo.V_MV_CPTE c
+                WHERE c.TC IN ('NP', ' NP', '  NP')
+                  AND c.IDCOMPROBANTE = @Comprobante
+                  AND (@Cuenta = '' OR LTRIM(RTRIM(c.CUENTA)) = @Cuenta)
+                ORDER BY c.ID DESC;
+                """, new { Comprobante = comprobante, Cuenta = cuentaNormalizada }, cancellationToken: token));
+            if (cabecera is null)
+                return null;
+
+            var items = (await cn.QueryAsync<PuntoVentaNpItemDto>(new CommandDefinition($"""
+                SELECT i.ID AS LineaId,
+                       LTRIM(RTRIM(ISNULL(i.IDARTICULO, ''))) AS IdArticulo,
+                       LTRIM(RTRIM(ISNULL(i.DESCRIPCION, ''))) AS Descripcion,
+                       CONVERT(decimal(18,4), ISNULL(i.CANTIDAD, 0)) AS Cantidad,
+                       CONVERT(decimal(18,2), {PuntoVentaNpSql.PrecioUnitario("i")}) AS Precio,
+                       CONVERT(decimal(18,2), ISNULL(i.TOTAL, i.IMPORTE)) AS Importe,
+                       CONVERT(decimal(18,4), 0) AS CantidadPreparada,
+                       CONVERT(decimal(18,4), 0) AS CantidadEntregada,
+                       {presentacionSql} AS Presentacion,
+                       {observacionesSql} AS Observaciones
+                FROM dbo.V_MV_CPTEINSUMOS i
+                WHERE i.TC IN ('NP', ' NP', '  NP')
+                  AND i.IDCOMPROBANTE = @Comprobante
+                  AND ISNULL(i.IDCOMPLEMENTO, 0) = @IdComplemento
+                ORDER BY i.SECUENCIA, i.ID;
+                """, new { Comprobante = cabecera.IdComprobante, cabecera.IdComplemento }, cancellationToken: token))).AsList();
+
+            var cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition("""
+                SELECT c.ID,
+                       CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
+                       LTRIM(RTRIM(c.TC)) AS Tc,
+                       LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
+                       LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) AS PrVenta,
+                       LTRIM(RTRIM(CONVERT(nvarchar(max), COALESCE(NULLIF(CONVERT(nvarchar(max), c.COMENTARIOS), N''), CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))))) AS Observaciones,
+                       LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                       c.FECHA AS Fecha,
+                       CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteOriginal,
+                       CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
+                       ISNULL(mp.CodigoMedioPago, '') AS CodigoMedioPago,
+                       ISNULL(mp.DescripcionMedioPago, '') AS DescripcionMedioPago
+                FROM dbo.V_MV_CPTE c
+                OUTER APPLY
+                (
+                    SELECT TOP (1) LTRIM(RTRIM(a.CUENTA)) AS CodigoMedioPago,
+                           ISNULL(LTRIM(RTRIM(m.DESCRIPCION)), LTRIM(RTRIM(a.CUENTA))) AS DescripcionMedioPago
+                    FROM dbo.MV_ASIENTOS a
+                    LEFT JOIN dbo.MA_CUENTAS m ON LTRIM(RTRIM(m.CODIGO)) = LTRIM(RTRIM(a.CUENTA))
+                    WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
+                      AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
+                      AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
+                      AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                      AND a.SECUENCIA > 1
+                      AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D'
+                    ORDER BY a.SECUENCIA
+                ) mp
+                WHERE c.CUENTA = @CuentaClave
+                  AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', ' CBCT', '  CBCT', 'CBFP', ' CBFP', '  CBFP')
+                  AND (LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) = @Comprobante
+                       OR LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))) = @LegacyObservation)
+                ORDER BY c.FECHA, c.ID;
+                """, new { CuentaClave = cabecera.CuentaClave, Comprobante = cabecera.IdComprobante, LegacyObservation = $"Cob.NP {cabecera.IdComprobante}" }, cancellationToken: token))).AsList();
+
+            var resultado = cobranzas.Select(c => new PuntoVentaNpCobranzaDto
+            {
+                Id = c.Id,
+                IdComplemento = c.IdComplemento,
+                Tc = c.Tc,
+                IdComprobante = c.IdComprobante,
+                PrVenta = c.PrVenta,
+                Observaciones = c.Observaciones,
+                Cuenta = c.Cuenta,
+                Fecha = c.Fecha,
+                ImporteOriginal = c.ImporteOriginal,
+                CodigoMedioPago = c.CodigoMedioPago,
+                DescripcionMedioPago = c.DescripcionMedioPago,
+                Anulada = c.Anulada,
+                EstadoDisponible = c.Anulada ? PuntoVentaAnticiposEstados.Anulado : PuntoVentaAnticiposEstados.Verificado
+            }).ToList();
+
+            return new PuntoVentaNpAnticiposDto
+            {
+                Id = cabecera.Id,
+                Tc = cabecera.Tc,
+                IdComprobante = cabecera.IdComprobante,
+                Cuenta = cabecera.Cuenta,
+                Cliente = cabecera.Cliente,
+                Fecha = cabecera.Fecha,
+                FechaEntrega = cabecera.FechaEntrega,
+                Telefono = cabecera.Telefono,
+                Observaciones = cabecera.Observaciones,
+                ImporteComercial = cabecera.ImporteComercial,
+                Facturada = cabecera.Facturada,
+                Cobranzas = resultado,
+                TotalAnticiposVigentes = resultado.Where(x => !x.Anulada).Sum(x => x.ImporteOriginal),
+                TotalAnticiposVerificado = true,
+                EstadoAnticipos = resultado.Any(x => !x.Anulada) ? PuntoVentaAnticiposEstados.Verificado : PuntoVentaAnticiposEstados.NoVerificado,
+                Items = items
+            };
+        }, "No se pudo cargar la nota de pedido para editar.", ct);
+
     public Task<PuntoVentaNpAnticiposDto?> GetNotaPedidoAsync(string idComprobante, string? cuenta = null, CancellationToken ct = default, string tipoComprobante = "NP")
         => ExecuteLoggedAsync("GetNotaPedido", async token =>
         {
@@ -399,8 +532,25 @@ public sealed class PuntoVentaAnticiposService(
                     LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
                     c.FECHA AS Fecha,
                     CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteOriginal,
-                    CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada
+                    CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
+                    ISNULL(mp.CodigoMedioPago, '') AS CodigoMedioPago,
+                    ISNULL(mp.DescripcionMedioPago, '') AS DescripcionMedioPago
                 FROM dbo.V_MV_CPTE c
+                OUTER APPLY
+                (
+                    SELECT TOP (1)
+                        LTRIM(RTRIM(a.CUENTA)) AS CodigoMedioPago,
+                        ISNULL(LTRIM(RTRIM(m.DESCRIPCION)), LTRIM(RTRIM(a.CUENTA))) AS DescripcionMedioPago
+                    FROM dbo.MV_ASIENTOS a
+                    LEFT JOIN dbo.MA_CUENTAS m ON LTRIM(RTRIM(m.CODIGO)) = LTRIM(RTRIM(a.CUENTA))
+                    WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
+                      AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
+                      AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
+                      AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                      AND a.SECUENCIA > 1
+                      AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D'
+                    ORDER BY a.SECUENCIA
+                ) mp
                 WHERE c.CUENTA = @CuentaClave
                   AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', 'CBFP')
                   AND c.FECHA >= @Desde
@@ -574,6 +724,8 @@ public sealed class PuntoVentaAnticiposService(
                     Cuenta = cobranza.Cuenta,
                     Fecha = cobranza.Fecha,
                     ImporteOriginal = cobranza.ImporteOriginal,
+                    CodigoMedioPago = cobranza.CodigoMedioPago,
+                    DescripcionMedioPago = cobranza.DescripcionMedioPago,
                     Anulada = cobranza.Anulada,
                     ImporteAplicado = calculo.Aplicado,
                     ImporteDisponible = calculo.Disponible,
@@ -996,6 +1148,8 @@ public sealed class PuntoVentaAnticiposService(
         public string Cuenta { get; init; } = string.Empty;
         public DateTime? Fecha { get; init; }
         public decimal ImporteOriginal { get; init; }
+        public string CodigoMedioPago { get; init; } = string.Empty;
+        public string DescripcionMedioPago { get; init; } = string.Empty;
         public bool Anulada { get; init; }
     }
 

@@ -198,7 +198,7 @@ public static class DocumentBlockFields
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<DocumentFieldOption>> PorTipo = new Dictionary<string, IReadOnlyList<DocumentFieldOption>>(StringComparer.OrdinalIgnoreCase)
     {
         [TiposBloqueDocumento.Empresa] = [new("Nombre", "Nombre"), new("Cuit", "CUIT"), new("Domicilio", "Domicilio"), new("Telefono", "Teléfono"), new("Email", "Email")],
-        [TiposBloqueDocumento.Comprobante] = [new("Numero", "Número"), new("Fecha", "Fecha"), new("Vencimiento", "Vencimiento"), new("Moneda", "Moneda")],
+        [TiposBloqueDocumento.Comprobante] = [new("PuntoVenta", "Punto de venta"), new("Numero", "Número"), new("Fecha", "Fecha"), new("FechaEntrega", "Fecha de entrega (con hora)"), new("Vencimiento", "Vencimiento"), new("CondicionVenta", "Condición de venta"), new("Moneda", "Moneda")],
         [TiposBloqueDocumento.Cliente] = [new("Codigo", "Código"), new("RazonSocial", "Razón social"), new("Cuit", "CUIT"), new("CondicionIva", "Condición IVA"), new("Domicilio", "Domicilio"), new("Telefono", "Teléfono"), new("Email", "Email")],
         // "Descuento" se conserva como alias de compatibilidad para plantillas
         // anteriores. El diseñador nuevo usa los cuatro descuentos por separado.
@@ -233,6 +233,8 @@ public sealed class DocumentTemplateDefinition
 {
     public int SchemaVersion { get; set; } = 1;
     public DocumentPaperDefinition Paper { get; set; } = new();
+    public DocumentNumericFormatDefinition FormatoImportes { get; set; } = new() { Decimales = 2 };
+    public DocumentNumericFormatDefinition FormatoCantidades { get; set; } = new() { Decimales = 2 };
     public bool TotalesAlPiePagina { get; set; }
     /// <summary>Determina si el detalle impreso dibuja un renglón debajo de cada artículo.</summary>
     public bool MostrarRenglonesDetalle { get; set; } = true;
@@ -434,6 +436,13 @@ public sealed class DocumentPaperDefinition
     public decimal MarginRightMm { get; set; } = 10;
 }
 
+public sealed class DocumentNumericFormatDefinition
+{
+    public int Decimales { get; set; } = 2;
+    public bool SeparadorMiles { get; set; } = true;
+    public bool MostrarSignoPesos { get; set; }
+}
+
 public sealed class DocumentBlockDefinition
 {
     public string Id { get; set; } = string.Empty;
@@ -444,6 +453,8 @@ public sealed class DocumentBlockDefinition
     public decimal? Width { get; set; }
     /// <summary>Tamaño de letra del bloque en puntos. Null = usa el tamaño por defecto del tema.</summary>
     public decimal? FontSizePt { get; set; }
+    /// <summary>Familia tipográfica del bloque. Vacío = Arial (valor histórico).</summary>
+    public string FontFamily { get; set; } = string.Empty;
     /// <summary>Negrita para todo el texto del bloque.</summary>
     public bool Bold { get; set; }
     /// <summary>Campos a mostrar (ver DocumentBlockFields.PorTipo). Null = todos los campos del bloque.</summary>
@@ -519,7 +530,7 @@ public sealed class CotizacionDocumentData
 }
 
 public sealed class EmpresaDocumentData { public string Nombre { get; set; } = string.Empty; public string Cuit { get; set; } = string.Empty; public string Domicilio { get; set; } = string.Empty; public string Telefono { get; set; } = string.Empty; public string Email { get; set; } = string.Empty; public byte[]? Logo { get; set; } }
-public sealed class ComprobanteDocumentData { public string Numero { get; set; } = string.Empty; public DateTime Fecha { get; set; } public DateTime? FechaVencimiento { get; set; } public string Vendedor { get; set; } = string.Empty; public string CondicionVenta { get; set; } = string.Empty; public string Moneda { get; set; } = string.Empty; }
+public sealed class ComprobanteDocumentData { public string Numero { get; set; } = string.Empty; public DateTime Fecha { get; set; } public DateTime? FechaEntrega { get; set; } public DateTime? FechaVencimiento { get; set; } public string Vendedor { get; set; } = string.Empty; public string CondicionVenta { get; set; } = string.Empty; public string Moneda { get; set; } = string.Empty; }
 public sealed class ClienteDocumentData { public string Codigo { get; set; } = string.Empty; public string RazonSocial { get; set; } = string.Empty; public string Cuit { get; set; } = string.Empty; public string Domicilio { get; set; } = string.Empty; public string Telefono { get; set; } = string.Empty; public string Email { get; set; } = string.Empty; }
 public sealed class CotizacionDocumentItemData { public string Codigo { get; set; } = string.Empty; public string Descripcion { get; set; } = string.Empty; public decimal Cantidad { get; set; } public decimal Precio { get; set; } public decimal Descuento { get; set; } public decimal Total { get; set; } public bool ImpactaTotal { get; set; } }
 public sealed class TotalesDocumentData { public decimal Neto { get; set; } public decimal Descuento { get; set; } public decimal Impuestos { get; set; } public decimal Total { get; set; } }

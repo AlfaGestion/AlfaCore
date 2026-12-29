@@ -156,6 +156,35 @@
             </label>
         </div>
 
+        <h4 class="cfgarca-subtitle">Formato de importes y cantidades</h4>
+        <p class="panel-card__subtitle">
+            Por defecto se utiliza lo definido en el Diseñador de comprobantes. Estos valores permiten
+            establecer una excepción general para el Punto de Venta.
+        </p>
+        <div class="cfgarca-row cfgarca-row--general">
+            <label class="cfgarca-field">
+                Decimales de importes
+                <select class="cfgarca-select" @bind="_posSettings.ImporteDecimalesOverride">
+                    <option value="">Usar el Diseñador de comprobantes</option>
+                    @for (var decimales = 0; decimales <= 4; decimales++)
+                    {
+                        <option value="@decimales">@decimales decimales</option>
+                    }
+                </select>
+            </label>
+            <label class="cfgarca-field">
+                Decimales de cantidades
+                <select class="cfgarca-select" @bind="_posSettings.CantidadDecimalesOverride">
+                    <option value="">Usar el Diseñador de comprobantes</option>
+                    @for (var decimales = 0; decimales <= 4; decimales++)
+                    {
+                        <option value="@decimales">@decimales decimales</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <small class="cfgarca-hint">Si queda en “Usar el Diseñador”, los cambios realizados en el diseñador se reflejan automáticamente en el POS y en los comprobantes.</small>
+
         <div class="cfgarca-row cfgarca-row--general">
             <label class="cfgarca-field">
                 Clave para cancelar, vaciar o cerrar la facturación

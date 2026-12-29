@@ -199,6 +199,11 @@ public sealed partial class PuntoVentaService(
                 CargaRapidaGrafica = false,
                 ConfirmarCantidadPrecio = ParseBooleanConfig(
                     await TryReadConfigValueAsync(cn, "ConfirmarCantidadPrecio", token), false),
+                ImporteDecimalesOverride = ParseOptionalCantidadDecimales(
+                    await TryReadConfigValueAsync(cn, "POS_IMPORTE_DECIMALES", token)),
+                CantidadDecimalesOverride = ParseOptionalCantidadDecimales(
+                    await TryReadConfigValueAsync(cn, "POS_CANTIDAD_DECIMALES", token)),
+                ImporteDecimales = 2,
                 CantidadDecimales = ParseCantidadDecimales(
                     await TryReadConfigValueAsync(cn, "CantidadDecimalesVentas", token),
                     await TryReadConfigValueAsync(cn, "CantidadDecimales", token))
@@ -249,6 +254,10 @@ public sealed partial class PuntoVentaService(
                 token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "POS_MAX_KM_ENTREGA", settings.DistanciaMaximaEntregaKm.Trim(), token);
             await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "RelacionaCBaNP", settings.RelacionaCobranzasConNotasPedido ? "SI" : "NO", token);
+            await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "POS_IMPORTE_DECIMALES",
+                settings.ImporteDecimalesOverride?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, token);
+            await SaveConfigValueAsync(cn, (SqlTransaction)tx, detailColumn, "POS_CANTIDAD_DECIMALES",
+                settings.CantidadDecimalesOverride?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, token);
 
             await tx.CommitAsync(token);
 
@@ -314,8 +323,8 @@ public sealed partial class PuntoVentaService(
                 """,
                 cancellationToken: token))).ToList();
 
-            // Paridad con el POS VB6: si hay medios configurados como más utilizados,
-            // mostrar esos primero y respetar el orden MpMasUtilizados0..9.
+            // Paridad con el POS VB6: conservar los medios más utilizados primero,
+            // pero dejar disponibles los demás en un grupo separado.
             var masUtilizados = new List<PuntoVentaPaymentMethodDto>();
             var codigosMasUtilizados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i <= 9; i++)
@@ -345,11 +354,24 @@ public sealed partial class PuntoVentaService(
                 }
 
                 if (metodo is not null)
-                    masUtilizados.Add(metodo);
+                    masUtilizados.Add(new PuntoVentaPaymentMethodDto
+                    {
+                        Codigo = metodo.Codigo,
+                        CodigoOpcional = metodo.CodigoOpcional,
+                        Descripcion = metodo.Descripcion,
+                        MedioDePago = metodo.MedioDePago,
+                        Moneda = metodo.Moneda,
+                        EsMasUtilizado = true
+                    });
             }
 
             if (masUtilizados.Count > 0)
-                return masUtilizados;
+            {
+                var usados = masUtilizados.Select(x => x.Codigo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                return masUtilizados
+                    .Concat(rows.Where(x => !usados.Contains(x.Codigo)))
+                    .ToList();
+            }
 
             if (rows.Count > 0)
                 return (IReadOnlyList<PuntoVentaPaymentMethodDto>)rows;
@@ -923,7 +945,7 @@ public sealed partial class PuntoVentaService(
             var anticiposNuevos = request.Pagos
                 .Where(x => !x.EsAnticipo && x.Importe > 0m)
                 .ToList();
-            if (anticiposNuevos.Count > 0)
+            if (false && anticiposNuevos.Count > 0)
             {
                 // sp_web_Alta_Comprobante confirma su propia transacción. Por eso no
                 // puede participar de forma atómica en la transacción de edición de la
@@ -1045,7 +1067,7 @@ public sealed partial class PuntoVentaService(
             var lineasNotaPedido = new List<(int IdLinea, PuntoVentaCartItemDto Item)>();
             foreach (var item in items)
             {
-                var idLinea = await AddReceiptItemAsync(cn, cabecera.Id, item, token, tx);
+                var idLinea = await AddReceiptItemAsync(cn, cabecera.Id, item, token, tx, tieneObservacionesLinea);
                 lineasNotaPedido.Add((idLinea, item));
             }
             await NormalizarNotaPedidoAsync(cn, cabecera.Id, lineasNotaPedido, token, tx, pivaNotaPedido);
@@ -1074,9 +1096,133 @@ public sealed partial class PuntoVentaService(
 
             await tx.CommitAsync(token);
 
+            await ActualizarAnticiposEditadosAsync(cn, cabecera.Id, cabecera.Comprobante, request, total, token);
             await ActualizarResumenAnticiposNotaPedidoAsync(cn, cabecera.Id, cabecera.Comprobante, total, token);
             return 0;
         }, "No se pudo modificar la nota de pedido.", ct);
+    }
+
+    private async Task ActualizarAnticiposEditadosAsync(
+        SqlConnection cn,
+        int idNotaPedido,
+        string comprobanteNotaPedido,
+        PuntoVentaSaleRequestDto request,
+        decimal totalNotaPedido,
+        CancellationToken ct)
+    {
+        foreach (var anticipo in request.AnticiposEdicion.Where(x => x.IdCobranza > 0))
+        {
+            var actual = await cn.QuerySingleOrDefaultAsync<(string Comprobante, decimal Importe, string CodigoMedioPago)>(new CommandDefinition("""
+                SELECT TOP (1)
+                    LTRIM(RTRIM(c.IDCOMPROBANTE)) AS Comprobante,
+                    CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS Importe,
+                    ISNULL((SELECT TOP (1) LTRIM(RTRIM(a.CUENTA))
+                            FROM dbo.MV_ASIENTOS a
+                            WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
+                              AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
+                              AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
+                              AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                              AND a.SECUENCIA > 1
+                              AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D'
+                            ORDER BY a.SECUENCIA), '') AS CodigoMedioPago
+                FROM dbo.V_MV_CPTE c
+                WHERE c.ID = @Id
+                  AND LTRIM(RTRIM(c.TC)) = 'CBCT'
+                  AND LTRIM(RTRIM(c.PRVENTA)) = @ComprobanteNotaPedido;
+                """, new { Id = anticipo.IdCobranza, ComprobanteNotaPedido = comprobanteNotaPedido.Trim() }, cancellationToken: ct));
+
+            if (string.IsNullOrWhiteSpace(actual.Comprobante))
+                throw new InvalidOperationException($"No se encontró el anticipo CBCT {anticipo.Comprobante} relacionado con la nota de pedido.");
+
+            if (anticipo.Eliminar || anticipo.Importe <= 0m)
+            {
+                await cn.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.V_MV_CPTE
+                       SET ANULADA = 1,
+                           COMENTARIOS = CONCAT(ISNULL(NULLIF(CONVERT(nvarchar(max), COMENTARIOS), N''), N''),
+                                                CASE WHEN ISNULL(NULLIF(CONVERT(nvarchar(max), COMENTARIOS), N''), N'') = N'' THEN N'' ELSE N' | ' END,
+                                                N'Anticipo anulado al modificar la nota de pedido')
+                     WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'CBCT';
+                    """, new { Id = anticipo.IdCobranza }, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+
+                await ComprobanteAcciones.RegistrarAsync(cn, null, "CBCT", actual.Comprobante,
+                    ComprobanteAcciones.Baja, appUserSession.GetCurrentUserName(Environment.UserName),
+                    "AlfaCore · Anulación de anticipo al modificar Nota de Pedido", ct,
+                    comentario: $"Se anuló el anticipo CBCT {actual.Comprobante} por {actual.Importe.ToString("0.00", CultureInfo.InvariantCulture)} al modificar la NP {comprobanteNotaPedido.Trim()}.");
+                continue;
+            }
+
+            var importeNuevo = decimal.Round(anticipo.Importe, 2, MidpointRounding.AwayFromZero);
+            var codigoMedio = string.IsNullOrWhiteSpace(anticipo.CodigoMedioPago)
+                ? actual.CodigoMedioPago.Trim()
+                : anticipo.CodigoMedioPago.Trim();
+            var observacion = anticipo.Observaciones.Trim();
+            await cn.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.V_MV_CPTE
+                   SET ANULADA = 0,
+                       IMPORTE = @Importe,
+                       IMPORTE_S_IVA = 0,
+                       PRVENTA = @ComprobanteNotaPedido,
+                       COMENTARIOS = NULLIF(@Observaciones, N''),
+                       OBSERVACIONES = CONCAT(N'Cob.NP ', @ComprobanteNotaPedido)
+                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'CBCT';
+
+                UPDATE a
+                   SET IMPORTE = @Importe,
+                       CABIMPORTE = @Importe,
+                       CUENTA = CASE WHEN @CodigoMedioPago = N'' THEN a.CUENTA ELSE @CodigoMedioPago END
+                FROM dbo.MV_ASIENTOS a
+                INNER JOIN dbo.V_MV_CPTE c
+                    ON LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
+                   AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
+                   AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
+                   AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                WHERE c.ID = @Id
+                  AND a.SECUENCIA > 1
+                  AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D';
+                """, new
+            {
+                Id = anticipo.IdCobranza,
+                Importe = importeNuevo,
+                CodigoMedioPago = codigoMedio,
+                ComprobanteNotaPedido = comprobanteNotaPedido.Trim(),
+                Observaciones = observacion
+            }, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+
+            await ComprobanteAcciones.RegistrarAsync(cn, null, "CBCT", actual.Comprobante,
+                ComprobanteAcciones.Modificacion, appUserSession.GetCurrentUserName(Environment.UserName),
+                "AlfaCore · Modificación de anticipo de Nota de Pedido", ct,
+                comentario: $"Se modificó el anticipo CBCT {actual.Comprobante}: importe {actual.Importe.ToString("0.00", CultureInfo.InvariantCulture)} → {importeNuevo.ToString("0.00", CultureInfo.InvariantCulture)}.");
+        }
+
+        foreach (var anticipo in request.AnticiposEdicion.Where(x => x.IdCobranza <= 0 && !x.Eliminar && x.Importe > 0m))
+        {
+            var notaPedido = new ComprobanteCreadoRow
+            {
+                IdComprobante = idNotaPedido,
+                Tc = "NP",
+                IdComprobanteTexto = comprobanteNotaPedido.Trim()
+            };
+            var pago = new PuntoVentaPaymentLineDto
+            {
+                CodigoMedioPago = anticipo.CodigoMedioPago.Trim(),
+                Importe = decimal.Round(anticipo.Importe, 2, MidpointRounding.AwayFromZero),
+                Observaciones = anticipo.Observaciones.Trim()
+            };
+            var solicitudAnticipo = new PuntoVentaSaleRequestDto
+            {
+                Fecha = request.Fecha,
+                Vendedor = request.Vendedor,
+                Observaciones = anticipo.Observaciones
+            };
+            var idCobranza = await CreateNotaPedidoAnticipoAsync(cn, notaPedido, request.CuentaCliente.Trim(), solicitudAnticipo,
+                [pago], totalNotaPedido, ct);
+            await NormalizeComprobanteKeysAsync(cn, idCobranza, ct);
+            await CreatePaymentSeedAsync(cn, idCobranza, ct);
+            await CreatePaymentLineAsync(cn, idCobranza, pago, ct);
+            await VincularAnticipoNotaPedidoAsync(cn, idCobranza, comprobanteNotaPedido.Trim(), ct);
+            await RegistrarAccionAnticipoAsync(cn, idCobranza, ct);
+        }
     }
 
     private static async Task<int> RegistrarVersionNpAsync(
@@ -1117,6 +1263,8 @@ public sealed partial class PuntoVentaService(
             ImporteNuevo = nuevoImporte
         }, tx, cancellationToken: ct));
 
+        var detalles = new List<NpVersionDetailRow>();
+
         var nombreNuevo = request.NombreContacto.Trim();
         var telefonoNuevo = request.TelefonoContacto.Trim();
         var documentoNuevo = request.DocumentoContacto.Trim();
@@ -1125,14 +1273,14 @@ public sealed partial class PuntoVentaService(
         var fechaNueva = request.FechaEntrega?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
         var fechaAnterior = anterior.FechaEntrega?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
 
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "NOMBRE", anterior.Nombre, nombreNuevo, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "TELEFONO", anterior.Telefono, telefonoNuevo, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "DOCUMENTONUMERO", anterior.Documento, documentoNuevo, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "DOMICILIO", anterior.Domicilio, domicilioNuevo, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "LOCALIDAD", anterior.Localidad, localidadNueva, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "FECHAENTREGA", fechaAnterior, fechaNueva, ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "OBSERVACIONES", anterior.Observaciones, request.Observaciones.Trim(), ct);
-        await RegistrarDetalleVersionSiCambioAsync(cn, tx, idVersion, "CABECERA", "MODIFICAR", "IMPORTE", anterior.Importe.ToString("0.00", CultureInfo.InvariantCulture), nuevoImporte.ToString("0.00", CultureInfo.InvariantCulture), ct);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "NOMBRE", anterior.Nombre, nombreNuevo);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "TELEFONO", anterior.Telefono, telefonoNuevo);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "DOCUMENTONUMERO", anterior.Documento, documentoNuevo);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "DOMICILIO", anterior.Domicilio, domicilioNuevo);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "LOCALIDAD", anterior.Localidad, localidadNueva);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "FECHAENTREGA", fechaAnterior, fechaNueva);
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "OBSERVACIONES", anterior.Observaciones, request.Observaciones.Trim());
+        AgregarDetalleVersionSiCambio(detalles, idVersion, "CABECERA", "MODIFICAR", "IMPORTE", anterior.Importe.ToString("0.00", CultureInfo.InvariantCulture), nuevoImporte.ToString("0.00", CultureInfo.InvariantCulture));
 
         var maxLineas = Math.Max(lineasAnteriores.Count, lineasNuevas.Count);
         for (var index = 0; index < maxLineas; index++)
@@ -1142,14 +1290,14 @@ public sealed partial class PuntoVentaService(
             var clave = (index + 1).ToString(CultureInfo.InvariantCulture);
             if (anteriorLinea is null && nuevaLinea is not null)
             {
-                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "AGREGAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
-                    string.Empty, $"cantidad={nuevaLinea.Cantidad:0.####};precio={nuevaLinea.PrecioUnitario:0.00};observaciones={nuevaLinea.Observaciones.Trim()}", ct);
+                AgregarDetalleLinea(detalles, idVersion, "AGREGAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
+                    string.Empty, $"cantidad={nuevaLinea.Cantidad:0.####};precio={nuevaLinea.PrecioUnitario:0.00};observaciones={nuevaLinea.Observaciones.Trim()}");
                 continue;
             }
             if (anteriorLinea is not null && nuevaLinea is null)
             {
-                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "ELIMINAR", clave, anteriorLinea.IdArticulo, anteriorLinea.Descripcion,
-                    $"cantidad={anteriorLinea.Cantidad:0.####};precio={anteriorLinea.Precio:0.00};observaciones={anteriorLinea.Observaciones}", string.Empty, ct);
+                AgregarDetalleLinea(detalles, idVersion, "ELIMINAR", clave, anteriorLinea.IdArticulo, anteriorLinea.Descripcion,
+                    $"cantidad={anteriorLinea.Cantidad:0.####};precio={anteriorLinea.Precio:0.00};observaciones={anteriorLinea.Observaciones}", string.Empty);
                 continue;
             }
             if (anteriorLinea is null || nuevaLinea is null)
@@ -1157,23 +1305,99 @@ public sealed partial class PuntoVentaService(
 
             if (!string.Equals(anteriorLinea.IdArticulo, nuevaLinea.IdArticulo, StringComparison.OrdinalIgnoreCase))
             {
-                await RegistrarDetalleLineaAsync(cn, tx, idVersion, "CAMBIAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
-                    anteriorLinea.IdArticulo, nuevaLinea.IdArticulo, ct);
+                AgregarDetalleLinea(detalles, idVersion, "CAMBIAR", clave, nuevaLinea.IdArticulo, nuevaLinea.Descripcion,
+                    anteriorLinea.IdArticulo, nuevaLinea.IdArticulo);
             }
             if (anteriorLinea.Cantidad != nuevaLinea.Cantidad)
-                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "CANTIDAD", clave,
+                AgregarDetalleVersion(detalles, idVersion, "LINEA", "MODIFICAR", "CANTIDAD", clave,
                     nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Cantidad.ToString("0.####", CultureInfo.InvariantCulture),
-                    nuevaLinea.Cantidad.ToString("0.####", CultureInfo.InvariantCulture), ct);
+                    nuevaLinea.Cantidad.ToString("0.####", CultureInfo.InvariantCulture));
             if (anteriorLinea.Precio != nuevaLinea.PrecioUnitario)
-                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "PRECIO", clave,
+                AgregarDetalleVersion(detalles, idVersion, "LINEA", "MODIFICAR", "PRECIO", clave,
                     nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Precio.ToString("0.00", CultureInfo.InvariantCulture),
-                    nuevaLinea.PrecioUnitario.ToString("0.00", CultureInfo.InvariantCulture), ct);
+                    nuevaLinea.PrecioUnitario.ToString("0.00", CultureInfo.InvariantCulture));
             if (!string.Equals(anteriorLinea.Observaciones, nuevaLinea.Observaciones.Trim(), StringComparison.Ordinal))
-                await RegistrarDetalleVersionAsync(cn, tx, idVersion, "LINEA", "MODIFICAR", "OBSERVACIONES", clave,
-                    nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Observaciones, nuevaLinea.Observaciones.Trim(), ct);
+                AgregarDetalleVersion(detalles, idVersion, "LINEA", "MODIFICAR", "OBSERVACIONES", clave,
+                    nuevaLinea.IdArticulo, nuevaLinea.Descripcion, anteriorLinea.Observaciones, nuevaLinea.Observaciones.Trim());
         }
 
+        await InsertarDetallesVersionAsync(cn, tx, detalles, ct);
+
         return numero;
+    }
+
+    private static void AgregarDetalleLinea(
+        List<NpVersionDetailRow> detalles,
+        long idVersion,
+        string operacion,
+        string clave,
+        string articulo,
+        string descripcion,
+        string anterior,
+        string nuevo)
+        => AgregarDetalleVersion(detalles, idVersion, "LINEA", operacion, "DETALLE", clave, articulo, descripcion, anterior, nuevo);
+
+    private static void AgregarDetalleVersionSiCambio(
+        List<NpVersionDetailRow> detalles,
+        long idVersion,
+        string tipo,
+        string operacion,
+        string campo,
+        string anterior,
+        string nuevo)
+    {
+        if (!string.Equals(anterior, nuevo, StringComparison.Ordinal))
+            AgregarDetalleVersion(detalles, idVersion, tipo, operacion, campo, null, null, null, anterior, nuevo);
+    }
+
+    private static void AgregarDetalleVersion(
+        List<NpVersionDetailRow> detalles,
+        long idVersion,
+        string tipo,
+        string operacion,
+        string campo,
+        string? clave,
+        string? articulo,
+        string? descripcion,
+        string anterior,
+        string nuevo)
+        => detalles.Add(new NpVersionDetailRow(idVersion, tipo, operacion, campo, clave, articulo, descripcion, anterior, nuevo));
+
+    private static async Task InsertarDetallesVersionAsync(
+        SqlConnection cn,
+        SqlTransaction tx,
+        IReadOnlyList<NpVersionDetailRow> detalles,
+        CancellationToken ct)
+    {
+        if (detalles.Count == 0)
+            return;
+
+        var sql = new StringBuilder("""
+            INSERT INTO dbo.ALFACORE_NP_VERSIONES_DETALLE
+                (ID_VERSION, TIPO_DATO, OPERACION, CAMPO, CLAVE_LINEA, IDARTICULO, DESCRIPCION, VALOR_ANTERIOR, VALOR_NUEVO)
+            VALUES
+            """);
+        var parameters = new DynamicParameters();
+        for (var i = 0; i < detalles.Count; i++)
+        {
+            if (i > 0)
+                sql.AppendLine(",");
+
+            var detalle = detalles[i];
+            sql.Append($"(@IdVersion{i}, @Tipo{i}, @Operacion{i}, @Campo{i}, @Clave{i}, @Articulo{i}, @Descripcion{i}, @Anterior{i}, @Nuevo{i})");
+            parameters.Add($"IdVersion{i}", detalle.IdVersion);
+            parameters.Add($"Tipo{i}", detalle.Tipo);
+            parameters.Add($"Operacion{i}", detalle.Operacion);
+            parameters.Add($"Campo{i}", detalle.Campo);
+            parameters.Add($"Clave{i}", detalle.Clave);
+            parameters.Add($"Articulo{i}", detalle.Articulo);
+            parameters.Add($"Descripcion{i}", detalle.Descripcion);
+            parameters.Add($"Anterior{i}", detalle.Anterior);
+            parameters.Add($"Nuevo{i}", detalle.Nuevo);
+        }
+
+        sql.Append(';');
+        await cn.ExecuteAsync(new CommandDefinition(sql.ToString(), parameters, tx, cancellationToken: ct));
     }
 
     private static Task RegistrarDetalleLineaAsync(
@@ -2815,7 +3039,7 @@ public sealed partial class PuntoVentaService(
             $"La base activa no tiene los procedimientos del POS requeridos: {string.Join(", ", missing)}. Aplicá los updates SQL del punto de venta antes de cobrar.");
     }
 
-    private async Task<int> AddReceiptItemAsync(SqlConnection cn, int idComprobante, PuntoVentaCartItemDto item, CancellationToken ct, SqlTransaction? tx = null)
+    private async Task<int> AddReceiptItemAsync(SqlConnection cn, int idComprobante, PuntoVentaCartItemDto item, CancellationToken ct, SqlTransaction? tx = null, bool? tieneObservacionesLinea = null)
     {
         // sp_web_CpteInsumos no valida que el artículo exista: con un código inexistente el INSERT
         // falla por DESCRIPCION NULL y su CATCH hace ROLLBACK dos veces, tapando la causa real con
@@ -2862,7 +3086,8 @@ public sealed partial class PuntoVentaService(
         var idLinea = ConvertToInt(idParam.Value);
         if (!string.IsNullOrWhiteSpace(item.Observaciones))
         {
-            var tieneObservaciones = await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", ct, tx);
+            var tieneObservaciones = tieneObservacionesLinea
+                ?? await ExisteColumnaAsync(cn, "V_MV_CPTEINSUMOS", "OBSERVACIONES", ct, tx);
             if (tieneObservaciones)
                 await cn.ExecuteAsync(new CommandDefinition(
                     "UPDATE dbo.V_MV_CPTEINSUMOS SET OBSERVACIONES = @Observaciones WHERE ID = @IdLinea;",
@@ -2900,18 +3125,25 @@ public sealed partial class PuntoVentaService(
         decimal netoNoGravado = 0m;
         decimal importeIva = 0m;
         var alicuotas = new HashSet<decimal>();
+        var codigos = lineas.Select(x => x.Item.IdArticulo.Trim())
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var tasas = codigos.Length == 0
+            ? new Dictionary<string, (decimal TasaIva, bool Exento)>(StringComparer.OrdinalIgnoreCase)
+            : (await cn.QueryAsync<(string IdArticulo, decimal TasaIva, bool Exento)>(new CommandDefinition("""
+                SELECT LTRIM(RTRIM(IDARTICULO)) AS IdArticulo,
+                       CONVERT(decimal(9,4), ISNULL(TASAIVA, 0)) AS TasaIva,
+                       CONVERT(bit, ISNULL(EXENTO, 0)) AS Exento
+                FROM dbo.V_MA_ARTICULOS
+                WHERE LTRIM(RTRIM(IDARTICULO)) IN @Codigos;
+                """, new { Codigos = codigos }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct)))
+                .ToDictionary(x => x.IdArticulo, x => (x.TasaIva, x.Exento), StringComparer.OrdinalIgnoreCase);
+        var normalizaciones = new List<NpNormalizacionLinea>(lineas.Count);
 
         foreach (var (idLinea, item) in lineas)
         {
-            var articulo = await cn.QuerySingleOrDefaultAsync<(decimal TasaIva, bool Exento)>(new CommandDefinition(
-                """
-                SELECT TOP (1)
-                    CONVERT(decimal(9,4), ISNULL(TASAIVA, 0)) AS TasaIva,
-                    CONVERT(bit, ISNULL(EXENTO, 0)) AS Exento
-                FROM dbo.V_MA_ARTICULOS
-                WHERE LTRIM(IDARTICULO) = LTRIM(dbo.FN_FMT_LEERCODIGO(LTRIM(RTRIM(@Codigo)), 25));
-                """,
-                new { Codigo = item.IdArticulo }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+            var articulo = tasas.GetValueOrDefault(item.IdArticulo.Trim());
 
             var exento = articulo.Exento || item.Exento || item.NoGravado;
             var alicuota = exento
@@ -2924,28 +3156,7 @@ public sealed partial class PuntoVentaService(
             var totalFinal = decimal.Round(precioFinal * item.Cantidad, 2, MidpointRounding.AwayFromZero);
             var totalSinIva = decimal.Round(precioSinIva * item.Cantidad, 2, MidpointRounding.AwayFromZero);
 
-            await cn.ExecuteAsync(new CommandDefinition(
-                """
-                UPDATE dbo.V_MV_CPTEINSUMOS
-                   SET IMPORTE = @PrecioFinal,
-                       IMPORTE_S_IVA = @PrecioSinIva,
-                       TOTAL = @TotalFinal,
-                       TOTALFINAL = @TotalFinal,
-                       ALICIVA = @Alicuota,
-                       EXENTO = @Exento,
-                       CLASEPRECIO = 0
-                 WHERE ID = @IdLinea
-                   AND LTRIM(RTRIM(TC)) = 'NP';
-                """,
-                new
-                {
-                    IdLinea = idLinea,
-                    PrecioFinal = precioFinal,
-                    PrecioSinIva = precioSinIva,
-                    TotalFinal = totalFinal,
-                    Alicuota = alicuota,
-                    Exento = exento
-                }, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
+            normalizaciones.Add(new NpNormalizacionLinea(idLinea, precioFinal, precioSinIva, totalFinal, alicuota, exento));
 
             importe += totalFinal;
             importeSinIva += totalSinIva;
@@ -2956,6 +3167,38 @@ public sealed partial class PuntoVentaService(
             importeIva += totalFinal - totalSinIva;
             if (alicuota > 0m)
                 alicuotas.Add(alicuota);
+        }
+
+        if (normalizaciones.Count > 0)
+        {
+            var sql = new StringBuilder("""
+                UPDATE d
+                   SET IMPORTE = v.PrecioFinal,
+                       IMPORTE_S_IVA = v.PrecioSinIva,
+                       TOTAL = v.TotalFinal,
+                       TOTALFINAL = v.TotalFinal,
+                       ALICIVA = v.Alicuota,
+                       EXENTO = v.Exento,
+                       CLASEPRECIO = 0
+                FROM dbo.V_MV_CPTEINSUMOS d
+                INNER JOIN (VALUES
+                """);
+            var parametros = new DynamicParameters();
+            for (var i = 0; i < normalizaciones.Count; i++)
+            {
+                if (i > 0)
+                    sql.AppendLine(",");
+                var linea = normalizaciones[i];
+                sql.Append($"(@Id{i}, @PrecioFinal{i}, @PrecioSinIva{i}, @TotalFinal{i}, @Alicuota{i}, @Exento{i})");
+                parametros.Add($"Id{i}", linea.IdLinea);
+                parametros.Add($"PrecioFinal{i}", linea.PrecioFinal);
+                parametros.Add($"PrecioSinIva{i}", linea.PrecioSinIva);
+                parametros.Add($"TotalFinal{i}", linea.TotalFinal);
+                parametros.Add($"Alicuota{i}", linea.Alicuota);
+                parametros.Add($"Exento{i}", linea.Exento);
+            }
+            sql.AppendLine("\n                ) v(IdLinea, PrecioFinal, PrecioSinIva, TotalFinal, Alicuota, Exento) ON d.ID = v.IdLinea\n                WHERE LTRIM(RTRIM(d.TC)) = 'NP';");
+            await cn.ExecuteAsync(new CommandDefinition(sql.ToString(), parametros, tx, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
         }
 
         var importeRedondeado = decimal.Round(importe, 2, MidpointRounding.AwayFromZero);
@@ -3777,6 +4020,11 @@ public sealed partial class PuntoVentaService(
         return Math.Clamp(decimales > 0 ? decimales : 2, 1, 4);
     }
 
+    private static int? ParseOptionalCantidadDecimales(string? value)
+        => int.TryParse(value, out var decimales) && decimales >= 0
+            ? Math.Clamp(decimales, 0, 4)
+            : null;
+
     private static string ResolveComprobanteHabitual(string? value, bool usaProforma, bool verProformaUsuario)
     {
         var comprobante = (value ?? string.Empty).Trim().ToUpperInvariant();
@@ -4393,6 +4641,25 @@ public sealed partial class PuntoVentaService(
 
         return exists == 1;
     }
+
+    private sealed record NpVersionDetailRow(
+        long IdVersion,
+        string Tipo,
+        string Operacion,
+        string Campo,
+        string? Clave,
+        string? Articulo,
+        string? Descripcion,
+        string Anterior,
+        string Nuevo);
+
+    private sealed record NpNormalizacionLinea(
+        int IdLinea,
+        decimal PrecioFinal,
+        decimal PrecioSinIva,
+        decimal TotalFinal,
+        decimal Alicuota,
+        bool Exento);
 
     private sealed class NpVersionHeaderSnapshot
     {

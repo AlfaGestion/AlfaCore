@@ -34,7 +34,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
 
         var coverBlock = template.Blocks.FirstOrDefault(x => x.Visible && x.Type.Equals(TiposBloqueDocumento.Portada, StringComparison.OrdinalIgnoreCase));
         if (coverBlock is not null)
-            AppendBlock(sb, coverBlock, data, hasCompanyBlock, combinedLogo, theme, tipoTitulo);
+            AppendBlock(sb, coverBlock, data, hasCompanyBlock, combinedLogo, theme, tipoTitulo, template);
 
         sb.Append("<div class=\"doc-content\">");
         var closing = false;
@@ -43,7 +43,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         {
             if (template.TotalesAlPiePagina && !closing && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             { sb.Append("<div class=\"document-closing\">"); closing = true; }
-            AppendBlock(sb, block, data, hasCompanyBlock, combinedLogo, theme, tipoTitulo);
+            AppendBlock(sb, block, data, hasCompanyBlock, combinedLogo, theme, tipoTitulo, template);
             if (!anticipoAgregado && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             {
                 sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
@@ -75,6 +75,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         var logoBlock = template.Blocks.FirstOrDefault(x => x.Type.Equals(TiposBloqueDocumento.Logo, StringComparison.OrdinalIgnoreCase));
         var combinedLogo = logoBlock is { Visible: true, CombineWithCompany: true } ? logoBlock : null;
         var recuadroBlock = template.Blocks.FirstOrDefault(x => x.Visible && x.Type.Equals(TiposBloqueDocumento.RecuadroTipo, StringComparison.OrdinalIgnoreCase));
+        var comprobanteBlock = template.Blocks.FirstOrDefault(x => x.Visible && x.Type.Equals(TiposBloqueDocumento.Comprobante, StringComparison.OrdinalIgnoreCase));
 
         if (data.Cae is { Resultado.Length: > 0 } cae && !string.Equals(cae.Resultado, "A", StringComparison.OrdinalIgnoreCase))
             sb.Append("<div class=\"afip-warning\">Comprobante con observaciones de AFIP")
@@ -97,7 +98,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         {
             if (template.TotalesAlPiePagina && !closing && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             { sb.Append("<div class=\"document-closing\">"); closing = true; }
-            AppendBlockFactura(sb, block, data, hasCompanyBlock, combinedLogo, recuadroBlock, nombre);
+            AppendBlockFactura(sb, block, data, hasCompanyBlock, combinedLogo, recuadroBlock, comprobanteBlock, nombre, template);
             if (!anticipoAgregado && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             {
                 sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
@@ -105,19 +106,19 @@ public sealed class DocumentRenderer : IDocumentRenderer
             }
             if (esFacturaB && block.Type.Equals(TiposBloqueDocumento.Totales, StringComparison.OrdinalIgnoreCase))
             {
-                AppendTransparenciaFiscal(sb, data.Totales);
+                AppendTransparenciaFiscal(sb, data.Totales, template.FormatoImportes);
                 transparenciaFiscalAgregada = true;
             }
             if (esFactura && block.Type.Equals(TiposBloqueDocumento.Items, StringComparison.OrdinalIgnoreCase))
             {
-                AppendDatosTicket(sb, template.DatosTicket, data.DatosTicket, data.Totales.Moneda);
+                AppendDatosTicket(sb, template.DatosTicket, data.DatosTicket, data.Totales.Moneda, template.FormatoImportes);
                 datosTicketAgregados = true;
             }
         }
         if (esFacturaB && !transparenciaFiscalAgregada)
-            AppendTransparenciaFiscal(sb, data.Totales);
+            AppendTransparenciaFiscal(sb, data.Totales, template.FormatoImportes);
         if (esFactura && !datosTicketAgregados)
-            AppendDatosTicket(sb, template.DatosTicket, data.DatosTicket, data.Totales.Moneda);
+            AppendDatosTicket(sb, template.DatosTicket, data.DatosTicket, data.Totales.Moneda, template.FormatoImportes);
         if (!anticipoAgregado) sb.Append(NotaPedidoAnticipo.Html(data.AnticipoPedido!));
         if (closing) sb.Append("</div>");
         if (esFactura && template.DatosTicket.MostrarLeyendaFinal)
@@ -182,10 +183,10 @@ public sealed class DocumentRenderer : IDocumentRenderer
          + ".totals td.iva-label{color:#596579}"
          + ".forma-pago{break-inside:avoid;font-size:9pt;margin-top:4mm}.forma-pago__titulo{font-weight:700;margin-bottom:1.5mm}.forma-pago__texto{line-height:1.35;overflow-wrap:anywhere}";
 
-    private static void AppendBlock(StringBuilder sb, DocumentBlockDefinition block, CotizacionDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentThemePreset theme, string tipoTitulo)
+    private static void AppendBlock(StringBuilder sb, DocumentBlockDefinition block, CotizacionDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentThemePreset theme, string tipoTitulo, DocumentTemplateDefinition template)
     {
         var fields = block.VisibleFields;
-        var style = FontStyle(block.FontSizePt, block.Bold);
+        var style = FontStyle(block.FontSizePt, block.Bold, block.FontFamily);
         switch (block.Type.ToUpperInvariant())
         {
             case "PORTADA":
@@ -234,8 +235,8 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 AppendMuted(sb, clienteValues);
                 sb.Append("</section>");
                 break;
-            case "ITEMS": AppendItems(sb, block, data.Items); break;
-            case "TOTALES": AppendTotals(sb, data.Totales, data.Comprobante.Moneda, fields, style); break;
+            case "ITEMS": AppendItems(sb, block, data.Items, template.FormatoCantidades, template.FormatoImportes); break;
+            case "TOTALES": AppendTotals(sb, data.Totales, data.Comprobante.Moneda, fields, style, template.FormatoImportes); break;
             case "PROPUESTA":
                 if (!string.IsNullOrWhiteSpace(data.PropuestaHtml))
                     sb.Append("<section class=\"proposal\"").Append(style).Append('>').Append(SafeInnerHtml(data.PropuestaHtml)).Append("</section>");
@@ -262,6 +263,8 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("<div class=\"doc-meta\">");
         if (Shows(fields, "Numero")) sb.Append("<b>").Append(E(tipoTitulo)).Append(' ').Append(E(document.Numero)).Append("</b><br>");
         if (Shows(fields, "Fecha")) sb.Append("<span class=\"muted\">Fecha: ").Append(document.Fecha.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
+        if (Shows(fields, "FechaEntrega") && document.FechaEntrega is { } entrega)
+            sb.Append("<br><span class=\"muted\">Entrega: ").Append(entrega.ToString("dd/MM/yyyy HH:mm", CulturaAr)).Append("</span>");
         if (Shows(fields, "Vencimiento") && document.FechaVencimiento is { } due) sb.Append("<br><span class=\"muted\">Vence: ").Append(due.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
         if (Shows(fields, "Moneda") && !string.IsNullOrWhiteSpace(document.Moneda)) sb.Append("<br><span class=\"muted\">Moneda: ").Append(E(document.Moneda)).Append("</span>");
         sb.Append("</div>");
@@ -277,7 +280,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         if (!string.IsNullOrWhiteSpace(value)) values.Add(value);
     }
 
-    private static void AppendItems(StringBuilder sb, DocumentBlockDefinition block, IReadOnlyList<CotizacionDocumentItemData> items)
+    private static void AppendItems(StringBuilder sb, DocumentBlockDefinition block, IReadOnlyList<CotizacionDocumentItemData> items, DocumentNumericFormatDefinition quantityFormat, DocumentNumericFormatDefinition amountFormat)
     {
         var columns = block.Columns.Where(x => x.Visible).ToList();
         if (columns.Count == 0) return;
@@ -289,28 +292,28 @@ public sealed class DocumentRenderer : IDocumentRenderer
         foreach (var item in items)
         {
             sb.Append("<tr>");
-            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValue(item, column.Field)).Append("</td>");
+            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValue(item, column.Field, quantityFormat, amountFormat)).Append("</td>");
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table>");
     }
 
-    private static void AppendTotals(StringBuilder sb, TotalesDocumentData totals, string currency, List<string>? fields, string style)
+    private static void AppendTotals(StringBuilder sb, TotalesDocumentData totals, string currency, List<string>? fields, string style, DocumentNumericFormatDefinition amountFormat)
     {
         sb.Append("<table class=\"totals\"").Append(style).Append("><tbody>");
-        if (Shows(fields, "Neto")) sb.Append("<tr><td>Neto</td><td class=\"right\">").Append(Money(totals.Neto, currency)).Append("</td></tr>");
-        if (ShowsAny(fields, "Descuento", "Descuento1", "Descuento2", "Descuento3", "Descuento4") && totals.Descuento != 0) sb.Append("<tr><td>Descuento</td><td class=\"right\">-").Append(Money(totals.Descuento, currency)).Append("</td></tr>");
-        if (Shows(fields, "Impuestos") && totals.Impuestos != 0) sb.Append("<tr><td>Impuestos</td><td class=\"right\">").Append(Money(totals.Impuestos, currency)).Append("</td></tr>");
-        if (Shows(fields, "Total")) sb.Append("<tr class=\"total-final\"><td>Total</td><td class=\"right\">").Append(Money(totals.Total, currency)).Append("</td></tr>");
+        if (Shows(fields, "Neto")) sb.Append("<tr><td>Neto</td><td class=\"right\">").Append(Money(totals.Neto, currency, amountFormat)).Append("</td></tr>");
+        if (ShowsAny(fields, "Descuento", "Descuento1", "Descuento2", "Descuento3", "Descuento4") && totals.Descuento != 0) sb.Append("<tr><td>Descuento</td><td class=\"right\">-").Append(Money(totals.Descuento, currency, amountFormat)).Append("</td></tr>");
+        if (Shows(fields, "Impuestos") && totals.Impuestos != 0) sb.Append("<tr><td>Impuestos</td><td class=\"right\">").Append(Money(totals.Impuestos, currency, amountFormat)).Append("</td></tr>");
+        if (Shows(fields, "Total")) sb.Append("<tr class=\"total-final\"><td>Total</td><td class=\"right\">").Append(Money(totals.Total, currency, amountFormat)).Append("</td></tr>");
         sb.Append("</tbody></table>");
     }
 
-    private static string ItemValue(CotizacionDocumentItemData item, string field) => field.ToUpperInvariant() switch
+    private static string ItemValue(CotizacionDocumentItemData item, string field, DocumentNumericFormatDefinition quantityFormat, DocumentNumericFormatDefinition amountFormat) => field.ToUpperInvariant() switch
     {
-        "CODIGO" => E(item.Codigo), "DESCRIPCION" => E(item.Descripcion), "CANTIDAD" => item.ImpactaTotal ? item.Cantidad.ToString("N2", CulturaAr) : string.Empty,
-        "PRECIO" => item.ImpactaTotal ? item.Precio.ToString("N2", CulturaAr) : string.Empty,
-        "DESCUENTO" => item.ImpactaTotal ? item.Descuento.ToString("N2", CulturaAr) : string.Empty,
-        "TOTAL" => item.ImpactaTotal ? item.Total.ToString("N2", CulturaAr) : string.Empty, _ => string.Empty
+        "CODIGO" => E(item.Codigo), "DESCRIPCION" => E(item.Descripcion), "CANTIDAD" => item.ImpactaTotal ? Number(item.Cantidad, quantityFormat) : string.Empty,
+        "PRECIO" => item.ImpactaTotal ? Number(item.Precio, amountFormat) : string.Empty,
+        "DESCUENTO" => item.ImpactaTotal ? Number(item.Descuento, amountFormat) : string.Empty,
+        "TOTAL" => item.ImpactaTotal ? Number(item.Total, amountFormat) : string.Empty, _ => string.Empty
     };
 
     /// <summary>True cuando el campo no está restringido (VisibleFields null = "todos") o está
@@ -321,12 +324,23 @@ public sealed class DocumentRenderer : IDocumentRenderer
     private static bool ShowsAny(List<string>? fields, params string[] names)
         => fields is null || names.Any(name => fields.Contains(name, StringComparer.OrdinalIgnoreCase));
 
-    private static string FontStyle(decimal? fontSizePt, bool bold = false)
+    private static string FontStyle(decimal? fontSizePt, bool bold = false, string? fontFamily = null)
     {
         var css = (fontSizePt is > 0 ? $"font-size:{fontSizePt.Value.ToString("0.#", CultureInfo.InvariantCulture)}pt;" : string.Empty)
-            + (bold ? "font-weight:700;" : string.Empty);
+            + (bold ? "font-weight:700;" : string.Empty)
+            + (AllowedFontFamilies.TryGetValue(fontFamily ?? string.Empty, out var family) ? $"font-family:{family};" : string.Empty);
         return css.Length == 0 ? string.Empty : $" style=\"{css}\"";
     }
+
+    private static readonly IReadOnlyDictionary<string, string> AllowedFontFamilies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Arial"] = "Arial, sans-serif",
+        ["Calibri"] = "Calibri, Arial, sans-serif",
+        ["Courier New"] = "'Courier New', monospace",
+        ["Georgia"] = "Georgia, serif",
+        ["Times New Roman"] = "'Times New Roman', serif",
+        ["Verdana"] = "Verdana, sans-serif"
+    };
 
     private static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
     private static string Align(string? value) => value?.ToLowerInvariant() is "center" or "right" ? value.ToLowerInvariant() : "left";
@@ -338,7 +352,14 @@ public sealed class DocumentRenderer : IDocumentRenderer
         var (w, h) = paper.Size.Equals("A5", StringComparison.OrdinalIgnoreCase) ? (148m, 210m) : (210m, 297m);
         return paper.Orientation.Equals("Landscape", StringComparison.OrdinalIgnoreCase) ? (h, w) : (w, h);
     }
-    private static string Money(decimal value, string currency) => E(value.ToString("N2", CulturaAr) + (string.IsNullOrWhiteSpace(currency) ? string.Empty : " " + currency));
+    private static string Money(decimal value, string currency, DocumentNumericFormatDefinition? format = null) => E((format?.MostrarSignoPesos == true ? "$ " : string.Empty) + Number(value, format) + (string.IsNullOrWhiteSpace(currency) ? string.Empty : " " + currency));
+
+    private static string Number(decimal value, DocumentNumericFormatDefinition? format)
+    {
+        var decimals = Math.Clamp(format?.Decimales ?? 2, 0, 4);
+        var pattern = (format?.SeparadorMiles ?? true ? "#,##0" : "0") + (decimals > 0 ? "." + new string('0', decimals) : string.Empty);
+        return value.ToString(pattern, CulturaAr);
+    }
     private static string SafeCss(string? css) => string.IsNullOrWhiteSpace(css) ? string.Empty : css.Replace("</style", string.Empty, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>El HTML de Propuesta ya pasó por el editor de bloques (tickets-rich-editor.js), que
@@ -348,10 +369,10 @@ public sealed class DocumentRenderer : IDocumentRenderer
 
     // ---- Factura A/B/C -----------------------------------------------------------------------
 
-    private static void AppendBlockFactura(StringBuilder sb, DocumentBlockDefinition block, FacturaDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentBlockDefinition? recuadroBlock, string nombreDocumento)
+    private static void AppendBlockFactura(StringBuilder sb, DocumentBlockDefinition block, FacturaDocumentData data, bool hasCompanyBlock, DocumentBlockDefinition? combinedLogo, DocumentBlockDefinition? recuadroBlock, DocumentBlockDefinition? comprobanteBlock, string nombreDocumento, DocumentTemplateDefinition template)
     {
         var fields = block.VisibleFields;
-        var style = FontStyle(block.FontSizePt, block.Bold);
+        var style = FontStyle(block.FontSizePt, block.Bold, block.FontFamily);
         switch (block.Type.ToUpperInvariant())
         {
             case "RECUADROTIPO":
@@ -389,12 +410,12 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 }
                 sb.Append("</div>");
                 if (recuadroBlock is not null) AppendRecuadroTipo(sb, recuadroBlock, data.Comprobante);
-                AppendDocumentMetaFactura(sb, data.Comprobante, hasCompanyBlock ? fields : null, nombreDocumento, fiscales);
+                AppendDocumentMetaFactura(sb, data.Comprobante, comprobanteBlock?.VisibleFields, FontStyle(comprobanteBlock?.FontSizePt, comprobanteBlock?.Bold ?? false, comprobanteBlock?.FontFamily), nombreDocumento, data.Totales.Moneda, fiscales);
                 if (combinedLogo is not null && logoOnRight) AppendLogoSide(sb, combinedLogo, data.Empresa.Logo);
                 sb.Append("</section>");
                 break;
             case "COMPROBANTE":
-                if (!hasCompanyBlock) AppendDocumentMetaFactura(sb, data.Comprobante, fields, nombreDocumento);
+                if (!hasCompanyBlock) AppendDocumentMetaFactura(sb, data.Comprobante, fields, style, nombreDocumento, data.Totales.Moneda);
                 break;
             case "CLIENTE":
                 sb.Append("<section class=\"card\"").Append(style).Append("><strong>").Append(E(string.IsNullOrWhiteSpace(data.EtiquetaTercero) ? "Cliente" : data.EtiquetaTercero)).Append("</strong><br>");
@@ -410,9 +431,9 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 AppendMuted(sb, clienteValues);
                 sb.Append("</section>");
                 break;
-            case "ITEMS": AppendItemsFactura(sb, block, data.Items); break;
-            case "TOTALES": AppendTotalsFactura(sb, data.Totales, data.Comprobante.Letra, fields, style); break;
-            case "MEDIOSPAGO": AppendMediosPagoOrden(sb, data, fields, style); break;
+            case "ITEMS": AppendItemsFactura(sb, block, data.Items, template.FormatoCantidades, template.FormatoImportes); break;
+            case "TOTALES": AppendTotalsFactura(sb, data.Totales, data.Comprobante.Letra, fields, style, template.FormatoImportes); break;
+            case "MEDIOSPAGO": AppendMediosPagoOrden(sb, data, fields, style, template.FormatoImportes); break;
             case "FORMAPAGO":
                 // Como el legacy: los datos para pagar (transferencia, alias, CBU) de la unidad de negocio, tal cual se cargaron.
                 if (!string.IsNullOrWhiteSpace(data.FormaPago))
@@ -425,14 +446,14 @@ public sealed class DocumentRenderer : IDocumentRenderer
     }
 
     /// <summary>Orden de pago: con qué se pagó (efectivo, banco, cheques), lo cancelado con créditos aplicados y el total pagado.</summary>
-    private static void AppendMediosPagoOrden(StringBuilder sb, FacturaDocumentData data, List<string>? fields, string style)
+    private static void AppendMediosPagoOrden(StringBuilder sb, FacturaDocumentData data, List<string>? fields, string style, DocumentNumericFormatDefinition amountFormat)
     {
-        if (Shows(fields, "Medios")) AppendMediosPagoTabla(sb, data, style);
+        if (Shows(fields, "Medios")) AppendMediosPagoTabla(sb, data, style, amountFormat);
         if (Shows(fields, "EnLetras")) sb.Append("<p").Append(style).Append("><strong>Total:</strong> ").Append(E(AlfaCore.Common.NumeroALetras.Pesos(data.Totales.Total))).Append("</p>");
         if (Shows(fields, "Concepto"))
         {
             if (!string.IsNullOrWhiteSpace(data.Concepto)) sb.Append("<p").Append(style).Append("><strong>En concepto de:</strong> ").Append(E(data.Concepto.Trim())).Append("</p>");
-            if (data.AnticipoGenerado > 0) sb.Append("<p").Append(style).Append("><strong>Anticipo generado:</strong> ").Append(Money(data.AnticipoGenerado, data.Totales.Moneda)).Append("</p>");
+            if (data.AnticipoGenerado > 0) sb.Append("<p").Append(style).Append("><strong>Anticipo generado:</strong> ").Append(Money(data.AnticipoGenerado, data.Totales.Moneda, amountFormat)).Append("</p>");
         }
         var autorizado = Shows(fields, "Autorizado"); var recibi = Shows(fields, "Recibi");
         if (autorizado || recibi)
@@ -454,19 +475,19 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("</tr></table>");
     }
 
-    private static void AppendMediosPagoTabla(StringBuilder sb, FacturaDocumentData data, string style)
+    private static void AppendMediosPagoTabla(StringBuilder sb, FacturaDocumentData data, string style, DocumentNumericFormatDefinition amountFormat)
     {
         if (data.MediosPago.Count == 0 && data.CreditosAplicados.Count == 0) return;
         var moneda = data.Totales.Moneda;
         sb.Append("<table class=\"items\"").Append(style).Append("><colgroup><col style=\"width:78%\"><col style=\"width:22%\"></colgroup>")
             .Append("<thead><tr><th>Medio de pago</th><th class=\"right\">Importe</th></tr></thead><tbody>");
         foreach (var medio in data.MediosPago)
-            sb.Append("<tr><td>").Append(E(medio.MedioPago)).Append("</td><td class=\"right\">").Append(Money(medio.Importe, moneda)).Append("</td></tr>");
+            sb.Append("<tr><td>").Append(E(medio.MedioPago)).Append("</td><td class=\"right\">").Append(Money(medio.Importe, moneda, amountFormat)).Append("</td></tr>");
         foreach (var credito in data.CreditosAplicados)
-            sb.Append("<tr><td>Aplicado: ").Append(E(credito.MedioPago)).Append("</td><td class=\"right\">").Append(Money(credito.Importe, moneda)).Append("</td></tr>");
+            sb.Append("<tr><td>Aplicado: ").Append(E(credito.MedioPago)).Append("</td><td class=\"right\">").Append(Money(credito.Importe, moneda, amountFormat)).Append("</td></tr>");
         sb.Append("</tbody></table>");
         sb.Append("<table class=\"totals\"").Append(style).Append("><tbody><tr class=\"total-final\"><td>Total pagado</td><td class=\"right\">")
-            .Append(Money(data.Totales.Total, moneda)).Append("</td></tr></tbody></table>");
+            .Append(Money(data.Totales.Total, moneda, amountFormat)).Append("</td></tr></tbody></table>");
     }
 
     private static void AppendRecuadroTipo(StringBuilder sb, DocumentBlockDefinition block, FacturaComprobanteDocumentData comprobante)
@@ -478,13 +499,21 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("</div>");
     }
 
-    private static void AppendDocumentMetaFactura(StringBuilder sb, FacturaComprobanteDocumentData comprobante, List<string>? fields, string nombreDocumento,
+    private static void AppendDocumentMetaFactura(StringBuilder sb, FacturaComprobanteDocumentData comprobante, List<string>? fields, string style, string nombreDocumento, string moneda,
         IReadOnlyList<string>? fiscales = null)
     {
-        sb.Append("<div class=\"doc-meta\">");
-        sb.Append("<b>").Append(E(nombreDocumento.ToUpperInvariant())).Append(' ').Append(E(comprobante.PuntoVenta)).Append('-').Append(E(comprobante.Numero)).Append("</b><br>");
-        sb.Append("<span class=\"muted\">Fecha: ").Append(comprobante.Fecha.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
-        if (!string.IsNullOrWhiteSpace(comprobante.CondicionVenta)) sb.Append("<br><span class=\"muted\">Cond. venta: ").Append(E(comprobante.CondicionVenta)).Append("</span>");
+        sb.Append("<div class=\"doc-meta\"").Append(style).Append(">");
+        if (Shows(fields, "PuntoVenta") || Shows(fields, "Numero"))
+        {
+            sb.Append("<b>").Append(E(nombreDocumento.ToUpperInvariant()));
+            if (Shows(fields, "PuntoVenta") && !string.IsNullOrWhiteSpace(comprobante.PuntoVenta)) sb.Append(' ').Append(E(comprobante.PuntoVenta));
+            if (Shows(fields, "PuntoVenta") && Shows(fields, "Numero")) sb.Append('-');
+            if (Shows(fields, "Numero")) sb.Append(E(comprobante.Numero));
+            sb.Append("</b>");
+        }
+        if (Shows(fields, "Fecha")) sb.Append("<br><span class=\"muted\">Fecha: ").Append(comprobante.Fecha.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
+        if (Shows(fields, "CondicionVenta") && !string.IsNullOrWhiteSpace(comprobante.CondicionVenta)) sb.Append("<br><span class=\"muted\">Cond. venta: ").Append(E(comprobante.CondicionVenta)).Append("</span>");
+        if (Shows(fields, "Moneda") && !string.IsNullOrWhiteSpace(moneda)) sb.Append("<br><span class=\"muted\">Moneda: ").Append(E(moneda)).Append("</span>");
         if (fiscales is { Count: > 0 })
         {
             sb.Append("<div class=\"fiscal-emisor fiscal-emisor--meta\">");
@@ -494,7 +523,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("</div>");
     }
 
-    private static void AppendItemsFactura(StringBuilder sb, DocumentBlockDefinition block, IReadOnlyList<FacturaDocumentItemData> items)
+    private static void AppendItemsFactura(StringBuilder sb, DocumentBlockDefinition block, IReadOnlyList<FacturaDocumentItemData> items, DocumentNumericFormatDefinition quantityFormat, DocumentNumericFormatDefinition amountFormat)
     {
         var columns = block.Columns.Where(x => x.Visible).ToList();
         if (columns.Count == 0) return;
@@ -506,29 +535,29 @@ public sealed class DocumentRenderer : IDocumentRenderer
         foreach (var item in items)
         {
             sb.Append("<tr>");
-            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValueFactura(item, column.Field)).Append("</td>");
+            foreach (var column in columns) sb.Append("<td data-label=\"").Append(E(column.Title)).Append("\" data-field=\"").Append(E(column.Field)).Append("\" class=\"").Append(AlignClass(column.Align)).Append('"').Append(FontStyle(column.FontSizePt, column.Bold)).Append('>').Append(ItemValueFactura(item, column.Field, quantityFormat, amountFormat)).Append("</td>");
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table>");
     }
 
-    private static string ItemValueFactura(FacturaDocumentItemData item, string field) => field.ToUpperInvariant() switch
+    private static string ItemValueFactura(FacturaDocumentItemData item, string field, DocumentNumericFormatDefinition quantityFormat, DocumentNumericFormatDefinition amountFormat) => field.ToUpperInvariant() switch
     {
         "CODIGO" => E(item.Codigo),
         "DESCRIPCION" => E(item.Descripcion),
         "UNIDAD" => E(item.Unidad),
-        "CANTIDAD" => item.Cantidad.ToString("N2", CulturaAr),
-        "PRECIO" => item.PrecioUnitario.ToString("N2", CulturaAr),
-        "DESCUENTO" => item.Bonificacion != 0 ? item.Bonificacion.ToString("N2", CulturaAr) : string.Empty,
+        "CANTIDAD" => Number(item.Cantidad, quantityFormat),
+        "PRECIO" => Number(item.PrecioUnitario, amountFormat),
+        "DESCUENTO" => item.Bonificacion != 0 ? Number(item.Bonificacion, amountFormat) : string.Empty,
         "IVA" => item.AlicuotaIva != 0 ? item.AlicuotaIva.ToString("0.##", CulturaAr) + "%" : string.Empty,
-        "TOTAL" => item.Subtotal.ToString("N2", CulturaAr),
+        "TOTAL" => Number(item.Subtotal, amountFormat),
         _ => string.Empty
     };
 
     /// <summary>El bloque de totales permite elegir por separado subtotal, descuentos,
     /// impuestos, IVA, IVA del recargo de tarjeta y total. Los nombres antiguos de campos
     /// se mantienen como alias para no romper plantillas ya guardadas.</summary>
-    private static void AppendTotalsFactura(StringBuilder sb, FacturaTotalesDocumentData totals, string letra, List<string>? fields, string style)
+    private static void AppendTotalsFactura(StringBuilder sb, FacturaTotalesDocumentData totals, string letra, List<string>? fields, string style, DocumentNumericFormatDefinition amountFormat)
     {
         var usaCamposAntiguos = fields is not null
             && !fields.Any(x => string.Equals(x, "Iva", StringComparison.OrdinalIgnoreCase)
@@ -541,45 +570,45 @@ public sealed class DocumentRenderer : IDocumentRenderer
         if (Shows(fields, "Neto"))
         {
             var neto = totals.NetoGravado + totals.NetoNoGravado + totals.ImporteExento;
-            sb.Append("<tr><td>Subtotal</td><td class=\"right\">").Append(Money(neto, totals.Moneda)).Append("</td></tr>");
+            sb.Append("<tr><td>Subtotal</td><td class=\"right\">").Append(Money(neto, totals.Moneda, amountFormat)).Append("</td></tr>");
         }
         foreach (var descuento in totals.LineasDescuento.Where(x => x.Numero is >= 1 and <= 4))
         {
             var mostrar = fields is null || (usaCamposAntiguos && Shows(fields, "Descuento")) || Shows(fields, $"Descuento{descuento.Numero}");
             if (mostrar)
-                sb.Append("<tr><td class=\"iva-label\">Descuento ").Append(descuento.Numero).Append(" (").Append(descuento.Porcentaje.ToString("0.##", CulturaAr)).Append("%)</td><td class=\"right\">-").Append(Money(descuento.Importe, totals.Moneda)).Append("</td></tr>");
+                sb.Append("<tr><td class=\"iva-label\">Descuento ").Append(descuento.Numero).Append(" (").Append(descuento.Porcentaje.ToString("0.##", CulturaAr)).Append("%)</td><td class=\"right\">-").Append(Money(descuento.Importe, totals.Moneda, amountFormat)).Append("</td></tr>");
         }
         if (mostrarIva)
             foreach (var iva in totals.LineasIva.Where(x => !x.EsRecargo && x.Importe != 0))
-                sb.Append("<tr><td class=\"iva-label\">IVA ").Append(iva.Alicuota.ToString("0.##", CulturaAr)).Append("%</td><td class=\"right\">").Append(Money(iva.Importe, totals.Moneda)).Append("</td></tr>");
+                sb.Append("<tr><td class=\"iva-label\">IVA ").Append(iva.Alicuota.ToString("0.##", CulturaAr)).Append("%</td><td class=\"right\">").Append(Money(iva.Importe, totals.Moneda, amountFormat)).Append("</td></tr>");
         if (mostrarIvaRecargo)
             foreach (var iva in totals.LineasIva.Where(x => x.EsRecargo && x.Importe != 0))
-                sb.Append("<tr><td class=\"iva-label\">IVA recargo ").Append(iva.Alicuota.ToString("0.##", CulturaAr)).Append("%</td><td class=\"right\">").Append(Money(iva.Importe, totals.Moneda)).Append("</td></tr>");
+                sb.Append("<tr><td class=\"iva-label\">IVA recargo ").Append(iva.Alicuota.ToString("0.##", CulturaAr)).Append("%</td><td class=\"right\">").Append(Money(iva.Importe, totals.Moneda, amountFormat)).Append("</td></tr>");
         if (Shows(fields, "Impuestos") && totals.ImporteImpuestosInternos != 0)
-            sb.Append("<tr><td class=\"iva-label\">Impuestos internos</td><td class=\"right\">").Append(Money(totals.ImporteImpuestosInternos, totals.Moneda)).Append("</td></tr>");
+            sb.Append("<tr><td class=\"iva-label\">Impuestos internos</td><td class=\"right\">").Append(Money(totals.ImporteImpuestosInternos, totals.Moneda, amountFormat)).Append("</td></tr>");
         if (Shows(fields, "Impuestos"))
             foreach (var percepcion in totals.LineasPercepcion.Where(x => x.Importe != 0))
-                sb.Append("<tr><td class=\"iva-label\">").Append(E(percepcion.Descripcion)).Append("</td><td class=\"right\">").Append(Money(percepcion.Importe, totals.Moneda)).Append("</td></tr>");
-        if (Shows(fields, "Total")) sb.Append("<tr class=\"total-final\"><td>Total</td><td class=\"right\">").Append(Money(totals.Total, totals.Moneda)).Append("</td></tr>");
+                sb.Append("<tr><td class=\"iva-label\">").Append(E(percepcion.Descripcion)).Append("</td><td class=\"right\">").Append(Money(percepcion.Importe, totals.Moneda, amountFormat)).Append("</td></tr>");
+        if (Shows(fields, "Total")) sb.Append("<tr class=\"total-final\"><td>Total</td><td class=\"right\">").Append(Money(totals.Total, totals.Moneda, amountFormat)).Append("</td></tr>");
         sb.Append("</tbody></table>");
     }
 
     /// <summary>Bloque obligatorio para Factura B según el Régimen de Transparencia Fiscal al
     /// Consumidor: el IVA incluido en el precio y los demás impuestos nacionales indirectos.</summary>
-    private static void AppendTransparenciaFiscal(StringBuilder sb, FacturaTotalesDocumentData totals)
+    private static void AppendTransparenciaFiscal(StringBuilder sb, FacturaTotalesDocumentData totals, DocumentNumericFormatDefinition amountFormat)
     {
         var ivaContenido = totals.LineasIva.Sum(x => x.Importe);
         sb.Append("<section class=\"transparencia-fiscal\">")
             .Append("<div class=\"transparencia-fiscal__title\">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</div>")
-            .Append("<div class=\"transparencia-fiscal__row\"><span>IVA Contenido:</span><span>$ ")
-            .Append(Money(ivaContenido, totals.Moneda))
+            .Append("<div class=\"transparencia-fiscal__row\"><span>IVA Contenido:</span><span>")
+            .Append(Money(ivaContenido, totals.Moneda, amountFormat))
             .Append("</span></div>")
-            .Append("<div class=\"transparencia-fiscal__row\"><span>Otros Impuestos Nacionales Indirectos:</span><span>$ ")
-            .Append(Money(totals.ImporteImpuestosInternos, totals.Moneda))
+            .Append("<div class=\"transparencia-fiscal__row\"><span>Otros Impuestos Nacionales Indirectos:</span><span>")
+            .Append(Money(totals.ImporteImpuestosInternos, totals.Moneda, amountFormat))
             .Append("</span></div></section>");
     }
 
-    private static void AppendDatosTicket(StringBuilder sb, DocumentTicketExtrasDefinition settings, FacturaTicketExtrasData data, string currency)
+    private static void AppendDatosTicket(StringBuilder sb, DocumentTicketExtrasDefinition settings, FacturaTicketExtrasData data, string currency, DocumentNumericFormatDefinition amountFormat)
     {
         var tienePagos = settings.MostrarMediosPago && data.Pagos.Count > 0;
         var tieneResumen = (settings.MostrarTotalUnidades || settings.MostrarCantidadProductos
@@ -594,7 +623,7 @@ public sealed class DocumentRenderer : IDocumentRenderer
         {
             foreach (var pago in data.Pagos.Where(x => !string.IsNullOrWhiteSpace(x.MedioPago) || x.Importe != 0))
                 sb.Append("<div class=\"ticket-extras__row\"><span>Su pago: ").Append(E(pago.MedioPago)).Append("</span><span>")
-                    .Append(Money(pago.Importe, currency)).Append("</span></div>");
+                    .Append(Money(pago.Importe, currency, amountFormat)).Append("</span></div>");
         }
         if (settings.MostrarTotalUnidades)
             sb.Append("<div class=\"ticket-extras__row\"><span>Total unidades:</span><span>")

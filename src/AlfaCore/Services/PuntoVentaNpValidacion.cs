@@ -46,7 +46,7 @@ public static class PuntoVentaNpValidacion
     public static ValidationResult ValidarFechaEntrega(DateTime? fechaEntrega)
     {
         var resultado = new ValidationResult();
-        if (fechaEntrega is null)
+        if (!fechaEntrega.HasValue)
             resultado.Add(CampoFechaEntrega, "Para generar una nota de pedido ingresá la fecha de entrega.");
         return resultado;
     }

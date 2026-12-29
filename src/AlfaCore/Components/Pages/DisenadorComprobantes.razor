@@ -116,6 +116,27 @@
                         <label>Der. <input type="number" @bind="_draft.Definition.Paper.MarginRightMm" disabled="@IsTemplateReadOnly" /></label>
                     </div>
                 </section>
+                <section class="document-designer__settings-group">
+                    <div class="document-designer__settings-heading">Formato de importes y cantidades</div>
+                    <p class="document-designer__hint">Define cómo se imprimen los números en el detalle, los totales y los medios de pago.</p>
+                    <div class="document-designer__number-format">
+                        <div class="document-designer__number-format-section">
+                            <div class="document-designer__settings-heading document-designer__settings-heading--subtle">Importes y total de factura</div>
+                            <label>Decimales en importes
+                                <input type="number" min="0" max="4" @bind="_draft.Definition.FormatoImportes.Decimales" disabled="@IsTemplateReadOnly" />
+                            </label>
+                            <label class="document-designer__toggle"><input type="checkbox" @bind="_draft.Definition.FormatoImportes.SeparadorMiles" disabled="@IsTemplateReadOnly" /><span>Separador de miles en importes</span></label>
+                            <label class="document-designer__toggle"><input type="checkbox" @bind="_draft.Definition.FormatoImportes.MostrarSignoPesos" disabled="@IsTemplateReadOnly" /><span>Mostrar signo $ en importes</span></label>
+                        </div>
+                        <div class="document-designer__number-format-section">
+                            <div class="document-designer__settings-heading document-designer__settings-heading--subtle">Cantidades</div>
+                            <label>Decimales en cantidades
+                                <input type="number" min="0" max="4" @bind="_draft.Definition.FormatoCantidades.Decimales" disabled="@IsTemplateReadOnly" />
+                            </label>
+                            <label class="document-designer__toggle"><input type="checkbox" @bind="_draft.Definition.FormatoCantidades.SeparadorMiles" disabled="@IsTemplateReadOnly" /><span>Separador de miles en cantidades</span></label>
+                        </div>
+                    </div>
+                </section>
                 @if (PortadaBlock is not null && !EsTicket)
                 {
                     <section class="document-designer__settings-group">
@@ -947,7 +968,7 @@
         <div class="document-designer__settings-heading">@heading</div>
         <label class="document-designer__toggle"><input type="checkbox" @bind="block.Visible" disabled="@IsTemplateReadOnly" /><span>Mostrar esta sección</span></label>
         <div class="document-designer__column-fields">
-            @foreach (var option in DocumentBlockFields.ForDesigner(tipo))
+            @foreach (var option in CamposDelBloqueParaDisenador(tipo))
             {
                 <label class="document-designer__toggle document-designer__toggle--compact">
                     <input type="checkbox" checked="@IsFieldVisible(block, option.Field)" @onchange="args => ToggleField(block, option.Field, args)" disabled="@IsTemplateReadOnly" />
@@ -958,11 +979,27 @@
         <label>Tamaño de letra (pt)
             <input type="number" min="6" max="24" value="@(block.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
         </label>
+        <label>Tipo de letra
+            <select @bind="block.FontFamily" disabled="@IsTemplateReadOnly">
+                <option value="">Predeterminada (Arial)</option>
+                <option>Arial</option>
+                <option>Calibri</option>
+                <option>Courier New</option>
+                <option>Georgia</option>
+                <option>Times New Roman</option>
+                <option>Verdana</option>
+            </select>
+        </label>
         <label class="document-designer__toggle"><input type="checkbox" @bind="block.Bold" disabled="@IsTemplateReadOnly" /><span>Negrita</span></label>
     </section>;
 
     private static bool IsFieldVisible(DocumentBlockDefinition block, string field)
         => block.VisibleFields is null || block.VisibleFields.Contains(field, StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<DocumentFieldOption> CamposDelBloqueParaDisenador(string tipo)
+        => DocumentBlockFields.ForDesigner(tipo)
+            .Where(x => !string.Equals(x.Field, "FechaEntrega", StringComparison.OrdinalIgnoreCase) || EsNotaPedido)
+            .ToArray();
 
     private void ToggleField(DocumentBlockDefinition block, string field, ChangeEventArgs args)
     {

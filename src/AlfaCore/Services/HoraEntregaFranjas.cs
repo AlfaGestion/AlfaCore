@@ -15,7 +15,7 @@ public static class HoraEntregaFranjas
 
     public static readonly TimeOnly DesdePorDefecto = new(6, 0);
     public static readonly TimeOnly HastaPorDefecto = new(20, 0);
-    public const int PasoMinPorDefecto = 15;
+    public const int PasoMinPorDefecto = 30;
 
     /// <summary>Lee "HH:mm"; si el texto no es válido devuelve el valor por defecto.</summary>
     public static TimeOnly ParseHora(string? texto, TimeOnly porDefecto)

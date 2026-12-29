@@ -430,7 +430,7 @@
                                         Options="@SectorOptions" />
                             <small class="articulos-field__help">@(_lookups.Sectores.Count == 0
                                 ? "Todavía no hay sectores cargados: se dan de alta en Archivos › Tablas."
-                                : "Por defecto es el que se llama como la familia. Elegí otro solo si este artículo es la excepción.")</small>
+                                : "Por defecto se toma el sector correspondiente a la familia del artículo. Solo se puede cambiar si este artículo es una excepción.")</small>
                         }
                     </div>
                     </div>
@@ -2275,7 +2275,6 @@
             var porFamilia = ProduccionSectorCalculo.PorFamilia(_form.FamiliaCodigo,
                 _lookups.Familias.Select(f => (f.Codigo, f.Descripcion)), _lookups.Sectores);
             var porDefecto = porFamilia.Length > 0 ? $"{porFamilia} (según la familia)"
-                : _lookups.SectorPorRubro.TryGetValue(_form.RubroCodigo.Trim(), out var delRubro) && delRubro.Length > 0 ? $"{delRubro} (según el rubro)"
                 : "Sin sector";
             var opciones = new List<AlfaSelectOption> { new(string.Empty, porDefecto) };
             opciones.AddRange(_lookups.Sectores.Select(s => new AlfaSelectOption(s, s)));

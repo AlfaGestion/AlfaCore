@@ -15,6 +15,7 @@ public sealed class FacturaDocumentService(
     IDocumentRenderer renderer,
     IDocumentPdfService pdfService,
     IArcaQrService arcaQr,
+    IPuntoVentaService puntoVenta,
     IAppEventService appEvents,
     ILogger<FacturaDocumentService> logger,
     ISessionService sessionService) : IFacturaDocumentService
@@ -30,7 +31,7 @@ public sealed class FacturaDocumentService(
         => RenderCoreAsync(tc, idComprobante, uNegocio, null, ct, previewTemplate);
 
     public Task<DocumentRenderResult> RenderPosAsync(string tc, string idComprobante, string? uNegocio, CancellationToken ct = default)
-        => RenderCoreAsync(tc, idComprobante, uNegocio, null, ct, null, prepararParaPdf: false);
+        => RenderCoreAsync(tc, idComprobante, uNegocio, null, ct, null, prepararParaPdf: false, aplicarFormatoPos: true);
 
     public Task<DocumentRenderResult> RenderAsync(string tc, string idComprobante, string? uNegocio, string tipoDocumento, CancellationToken ct = default, DocumentTemplateDto? previewTemplate = null)
         => RenderCoreAsync(tc, idComprobante, uNegocio, tipoDocumento, ct, previewTemplate);
@@ -44,7 +45,7 @@ public sealed class FacturaDocumentService(
             () => BuildDataAsync(cn, tx, (tc ?? string.Empty).Trim(), (idComprobante ?? string.Empty).Trim(), ct));
 
     private async Task<DocumentRenderResult> RenderCoreAsync(string tc, string idComprobante, string? uNegocio, string? tipoSolicitado, CancellationToken ct, DocumentTemplateDto? previewTemplate,
-        Func<Task<FacturaDocumentData?>>? cargarDatos = null, bool prepararParaPdf = true)
+        Func<Task<FacturaDocumentData?>>? cargarDatos = null, bool prepararParaPdf = true, bool aplicarFormatoPos = false)
     {
         try
         {
@@ -57,6 +58,14 @@ public sealed class FacturaDocumentService(
             if (!string.Equals(TiposDocumentoCore.NormalizarFiscal(template.TipoDocumento), TiposDocumentoCore.NormalizarFiscal(tipoDocumento), StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("La plantilla no corresponde al tipo de comprobante seleccionado.");
             var definition = templates.DeserializeAndValidate(template.TemplateJson, tipoDocumento);
+            if (aplicarFormatoPos)
+            {
+                var settings = await puntoVenta.GetSettingsAsync(ct);
+                if (settings.ImporteDecimalesOverride is { } importeDecimales)
+                    definition.FormatoImportes.Decimales = importeDecimales;
+                if (settings.CantidadDecimalesOverride is { } cantidadDecimales)
+                    definition.FormatoCantidades.Decimales = cantidadDecimales;
+            }
             var theme = await templates.GetGeneralThemeAsync(ct);
             var html = renderer.RenderFactura(definition, data, template.CssCustom, theme, TiposDocumentoCore.EsFiscal(tipoDocumento) ? null : TiposDocumentoCore.NombrePredeterminado(tipoDocumento));
             if (prepararParaPdf && (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80"))

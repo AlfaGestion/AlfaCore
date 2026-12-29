@@ -758,7 +758,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/HoraEntregaFranjas.cs` y `src/AlfaCore/Components/Shared/AlfaDesign/AlfaTimeSlotSelect.razor`
 - Propósito: franjas de hora seleccionables (rango del día en pasos de minutos) y el selector genérico que las muestra; reutilizable en Salón o reservas. En la nota de pedido limita la hora de entrega al horario del negocio.
-- Datos que usa: `TA_CONFIGURACION` (`NP_HORA_ENTREGA_DESDE` 06:00, `NP_HORA_ENTREGA_HASTA` 20:00, `NP_HORA_ENTREGA_PASO_MIN` 15).
+- Datos que usa: `TA_CONFIGURACION` (`NP_HORA_ENTREGA_DESDE` 06:00, `NP_HORA_ENTREGA_HASTA` 20:00, `NP_HORA_ENTREGA_PASO_MIN` 30 por defecto).
 - Observaciones: al editar una NP se respeta una hora ya guardada fuera del horario (se muestra marcada). El servidor valida el horario solo en NP nuevas. Tests en `HoraEntregaFranjasTests`.
 
 ### PuntoVentaAnticipoTicketHtml

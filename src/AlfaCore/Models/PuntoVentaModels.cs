@@ -228,7 +228,15 @@ public sealed class PuntoVentaSettingsDto
     public string CantidadRapida4 { get; set; } = "6";
     public string CantidadRapida5 { get; set; } = "12";
     public string CantidadRapida6 { get; set; } = "0";
+    /// <summary>Override opcional del POS. Null = tomar el formato del Diseñador de comprobantes.</summary>
+    public int? ImporteDecimalesOverride { get; set; }
+    /// <summary>Override opcional del POS. Null = tomar el formato del Diseñador de comprobantes.</summary>
+    public int? CantidadDecimalesOverride { get; set; }
+    public int ImporteDecimales { get; set; } = 2;
     public int CantidadDecimales { get; set; } = 2;
+    public bool MostrarSignoPesos { get; set; } = true;
+    public bool SeparadorMilesImportes { get; set; } = true;
+    public bool SeparadorMilesCantidades { get; set; } = true;
     public bool ConfirmarCantidadPrecio { get; set; }
 }
 
@@ -302,6 +310,7 @@ public sealed class PuntoVentaPaymentMethodDto
     public string Descripcion { get; init; } = string.Empty;
     public string MedioDePago { get; init; } = string.Empty;
     public string Moneda { get; init; } = string.Empty;
+    public bool EsMasUtilizado { get; init; }
 }
 
 public sealed class PuntoVentaPaymentLineDto
@@ -350,6 +359,7 @@ public sealed class PuntoVentaSaleRequestDto
     public string Letra { get; set; } = string.Empty;
     public IReadOnlyList<PuntoVentaCartItemDto> Items { get; init; } = [];
     public IReadOnlyList<PuntoVentaPaymentLineDto> Pagos { get; init; } = [];
+    public IReadOnlyList<PuntoVentaNpAnticipoEdicionDto> AnticiposEdicion { get; init; } = [];
     /// <summary>Callback de presentación del POS. No forma parte de la operación SQL.</summary>
     public Func<string, Task>? Progreso { get; init; }
 }

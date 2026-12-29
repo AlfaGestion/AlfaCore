@@ -15,6 +15,7 @@ public sealed class CotizacionDocumentService(
     IDocumentRenderer renderer,
     IDocumentPdfService pdfService,
     IUsuariosService usuariosService,
+    IPuntoVentaService puntoVenta,
     IAppEventService appEvents,
     ILogger<CotizacionDocumentService> logger,
     ISessionService sessionService) : ICotizacionDocumentService
@@ -124,6 +125,7 @@ public sealed class CotizacionDocumentService(
         var template = previewTemplate ?? await templates.ResolveAsync(TiposDocumentoCore.NotaPedido, uNegocio, ct);
         var definition = templates.DeserializeAndValidate(template.TemplateJson, TiposDocumentoCore.NotaPedido);
         var data = await BuildDataAsync(detail, ct);
+        data.Comprobante.FechaEntrega = header.FechaEntrega;
         data.AnticipoPedido = await NotaPedidoAnticipo.LeerAsync(cn, null, (string)header.IdComprobanteTexto, ct);
         var html = renderer.RenderCotizacion(definition, data, template.CssCustom, await templates.GetGeneralThemeAsync(ct), template.Nombre);
         if (definition.TotalesAlPiePagina || definition.Paper.Size == "Ticket80") html = await pdfService.PrepareHtmlAsync(html, ct);
@@ -182,7 +184,17 @@ public sealed class CotizacionDocumentService(
                 """, new { Id = header.Id }, cancellationToken: ct));
 
             var anticipoPedido = await NotaPedidoAnticipo.LeerAsync(cn, null, header.IdComprobante, ct);
-            var html = ConstruirTicketComercial(header, lines, anticipoPedido?.TotalAnticipos ?? 0m, anticipoPedido, version);
+            var settings = await puntoVenta.GetSettingsAsync(ct);
+            var plantilla = await templates.ResolveAsync(TiposDocumentoCore.NotaPedido, null, ct);
+            var definicion = templates.DeserializeAndValidate(plantilla.TemplateJson, TiposDocumentoCore.NotaPedido);
+            var html = ConstruirTicketComercial(
+                header,
+                lines,
+                anticipoPedido?.TotalAnticipos ?? 0m,
+                anticipoPedido,
+                version,
+                settings.ImporteDecimalesOverride ?? Math.Clamp(definicion.FormatoImportes.Decimales, 0, 4),
+                settings.CantidadDecimalesOverride ?? Math.Clamp(definicion.FormatoCantidades.Decimales, 0, 4));
             return new DocumentRenderResult
             {
                 Html = await pdfService.PrepareHtmlAsync(html, ct),
@@ -203,11 +215,16 @@ public sealed class CotizacionDocumentService(
         IReadOnlyList<NotaPedidoComercialLine> lines,
         decimal anticipos,
         NotaPedidoAnticipoResumen? anticipoPedido,
-        int version)
+        int version,
+        int importeDecimales,
+        int cantidadDecimales)
     {
         static string E(string value) => WebUtility.HtmlEncode(value ?? string.Empty);
-        static string M(decimal value) => value.ToString("N2", CultureInfo.GetCultureInfo("es-AR"));
-        static string Q(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+        var formatoImporte = $"N{Math.Clamp(importeDecimales, 0, 4)}";
+        var formatoCantidad = $"0.{new string('#', Math.Clamp(cantidadDecimales, 0, 4))}";
+        if (cantidadDecimales <= 0) formatoCantidad = "0";
+        string M(decimal value) => value.ToString(formatoImporte, CultureInfo.GetCultureInfo("es-AR"));
+        string Q(decimal value) => value.ToString(formatoCantidad, CultureInfo.GetCultureInfo("es-AR"));
         var sb = new StringBuilder();
         var modalidad = string.IsNullOrWhiteSpace(header.Domicilio) ? "Retiro" : "Envío";
         var saldo = Math.Max(header.Total - anticipos, 0m);

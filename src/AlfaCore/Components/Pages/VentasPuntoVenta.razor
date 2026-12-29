@@ -23,6 +23,7 @@
 @inject AlfaCore.Services.ISessionService SessionSvc
 @inject AlfaCore.Services.IRouteContextService RouteCtx
 @inject AlfaCore.Services.ICentralPublicLinkService PublicLinkSvc
+@inject AlfaCore.Services.IDocumentTemplateService DocumentTemplateSvc
 @inject NavigationManager Nav
 @inject IJSRuntime Js
 @inject ILogger<VentasPuntoVenta> Logger
@@ -1970,6 +1971,42 @@
         font-weight: 700;
     }
 
+    .pos-np-time-field {
+        min-width: 0;
+    }
+
+    .pos-np-time-field > span {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.45rem;
+        min-width: 0;
+    }
+
+    .pos-np-time-field > span > span {
+        min-width: 0;
+    }
+
+    .pos-np-time-field > span > small {
+        flex: 0 0 auto;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .pos-np-time-select {
+        min-width: 0;
+    }
+
+    .pos-np-time-select .alfa-select__control {
+        width: 100%;
+        min-height: 2.7rem;
+        border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+        background: color-mix(in srgb, var(--color-primary) 7%, var(--color-panel));
+        font-weight: 700;
+    }
+
     .pos-charge-modal__field input,
     .pos-charge-modal__field textarea {
         width: 100%;
@@ -3243,6 +3280,101 @@
     .pos-np-anticipo__payment input,
     .pos-np-anticipo__payment select {
         min-height: 2.55rem;
+    }
+
+    .pos-np-anticipo--existing {
+        display: grid;
+        align-items: stretch;
+        justify-content: initial;
+        gap: 0.55rem;
+        border-color: rgba(56, 189, 248, 0.45);
+        background: linear-gradient(135deg, rgba(14, 116, 144, .22), rgba(15, 23, 42, .62));
+        box-shadow: 0 8px 22px rgba(2, 8, 23, .18), inset 0 1px 0 rgba(125, 211, 252, .08);
+    }
+
+    .pos-np-anticipo__edit-row {
+        display: grid;
+        grid-template-columns: minmax(8rem, 1fr) minmax(6rem, .65fr) minmax(8rem, 1fr) auto;
+        gap: .45rem;
+        align-items: center;
+        padding: .5rem;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: rgba(8, 20, 38, .72);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+    }
+
+    .pos-np-anticipo__edit-row > div {
+        display: grid;
+        gap: .1rem;
+    }
+
+    .pos-np-anticipo__edit-row small {
+        color: var(--color-muted);
+        font-size: .68rem;
+    }
+
+    .pos-np-anticipo__edit-row input,
+    .pos-np-anticipo__edit-row select {
+        border: 1px solid rgba(125, 211, 252, .18);
+        border-radius: 7px;
+        background: rgba(15, 30, 52, .9);
+        color: #e5f3ff;
+    }
+
+    .pos-np-anticipo__edit-row input:focus,
+    .pos-np-anticipo__edit-row select:focus {
+        border-color: rgba(34, 211, 238, .85);
+        outline: 0;
+        box-shadow: 0 0 0 3px rgba(34, 211, 238, .13);
+    }
+
+    .pos-np-anticipo__edit-row input,
+    .pos-np-anticipo__edit-row select {
+        min-height: 2.25rem;
+        min-width: 0;
+    }
+
+    .pos-np-anticipo__edit-row .pos-np-anticipo__edit-observation {
+        grid-column: 1 / -1;
+    }
+
+    .pos-np-anticipo__edit-row.is-removed {
+        opacity: .55;
+        border-color: rgba(248, 113, 113, .7);
+    }
+
+    .pos-np-anticipo__remove,
+    .pos-np-anticipo__add {
+        min-height: 2.25rem;
+        padding: .35rem .65rem;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: var(--color-panel);
+        color: var(--color-text);
+        font-weight: 700;
+    }
+
+    .pos-np-anticipo__remove {
+        border-color: rgba(248, 113, 113, .38);
+        color: #fecaca;
+    }
+
+    .pos-np-anticipo__remove:hover {
+        border-color: rgba(248, 113, 113, .8);
+        background: rgba(127, 29, 29, .35);
+    }
+
+    .pos-np-anticipo__add {
+        justify-self: start;
+        border-color: rgba(34, 211, 238, .38);
+        background: rgba(8, 145, 178, .16);
+        color: #a5f3fc;
+    }
+
+    .pos-np-anticipo__add:hover {
+        border-color: rgba(34, 211, 238, .8);
+        background: rgba(8, 145, 178, .28);
     }
 
     .pos-np-observations {
@@ -6463,6 +6595,19 @@
             grid-template-columns: minmax(0, 1fr);
         }
 
+        .pos-np-anticipo__edit-row {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .pos-np-anticipo__edit-row > div,
+        .pos-np-anticipo__edit-row .pos-np-anticipo__edit-observation {
+            grid-column: 1 / -1;
+        }
+
+        .pos-np-anticipo__edit-row .pos-np-anticipo__remove {
+            width: 100%;
+        }
+
         .pos-np-anticipo__options button {
             flex: 1 1 0;
         }
@@ -8318,12 +8463,16 @@
                             <span>Fecha de entrega *</span>
                             <input type="date" @bind="_npFechaEntregaDateInput" />
                         </label>
-                        <label class="pos-charge-modal__field">
-                            <span>Hora de entrega</span>
+                        <label class="pos-charge-modal__field pos-np-time-field">
+                            <span>
+                                <span>Hora de entrega</span>
+                                <small>Turnos de 30 min</small>
+                            </span>
                             <AlfaTimeSlotSelect @bind-Value="_npHoraEntregaInput"
                                                 Desde="_settings.NpHoraEntregaDesde"
                                                 Hasta="_settings.NpHoraEntregaHasta"
-                                                PasoMin="_settings.NpHoraEntregaPasoMin" />
+                                                PasoMin="_settings.NpHoraEntregaPasoMin"
+                                                Class="pos-np-time-select" />
                         </label>
                     </div>
                     @if (_npEntregaADomicilioInput)
@@ -8350,7 +8499,39 @@
                             <span><strong>Ya facturada</strong><small>Usalo si la factura se hizo fuera de este punto de venta. El pedido se puede corregir, pero no volver a facturar.</small></span>
                         </label>
                     }
-                    @if (PideAnticipo && _settings.RelacionaCobranzasConNotasPedido)
+                    @if (_editandoNotaPedidoId is > 0 && _settings.RelacionaCobranzasConNotasPedido)
+                    {
+                        <div class="pos-np-anticipo pos-np-anticipo--existing">
+                            <div class="pos-np-anticipo__question">
+                                <span>Anticipos del pedido</span>
+                                <small>Podés modificar el importe, el medio de pago o quitar el anticipo.</small>
+                            </div>
+                            @foreach (var anticipo in _npAnticiposEdicion)
+                            {
+                                <div class="pos-np-anticipo__edit-row @(anticipo.Eliminar ? "is-removed" : string.Empty)">
+                                    <div>
+                                        <strong>CBCT @anticipo.Comprobante</strong>
+                                        <small>@(string.IsNullOrWhiteSpace(anticipo.DescripcionMedioPago) ? "Medio no identificado" : anticipo.DescripcionMedioPago)</small>
+                                    </div>
+                                    <input type="number" min="0" step="0.01" @bind="anticipo.Importe" disabled="@anticipo.Eliminar" />
+                                    <select @bind="anticipo.CodigoMedioPago" disabled="@anticipo.Eliminar">
+                                        @foreach (var method in PaymentMethodsFiltrados)
+                                        {
+                                            <option value="@method.Codigo">@method.Descripcion</option>
+                                        }
+                                    </select>
+                                    <button type="button" class="pos-np-anticipo__remove" @onclick="() => QuitarAnticipoEdicion(anticipo)">
+                                        @(anticipo.Eliminar ? "Restaurar" : "Quitar")
+                                    </button>
+                                    <input class="pos-np-anticipo__edit-observation" @bind="anticipo.Observaciones" disabled="@anticipo.Eliminar" placeholder="Observación del anticipo" />
+                                </div>
+                            }
+                            <button type="button" class="pos-np-anticipo__add" @onclick="AgregarAnticipoEdicion">
+                                <i class="bi bi-plus-circle"></i> Agregar otro anticipo
+                            </button>
+                        </div>
+                    }
+                    else if (PideAnticipo && _settings.RelacionaCobranzasConNotasPedido)
                     {
                         <div class="pos-np-anticipo pos-np-anticipo--attention">
                             <div class="pos-np-anticipo__question">
@@ -8383,9 +8564,23 @@
                                     <span>Medio de pago</span>
                                     <select class="pos-select" @bind="_selectedPaymentCode">
                                         <option value="">Seleccioná un medio</option>
-                                        @foreach (var method in PaymentMethodsFiltrados)
+                                        @if (PaymentMethodsDestacados.Any())
                                         {
-                                            <option value="@method.Codigo">@method.Descripcion</option>
+                                            <optgroup label="Medios de pago más usados">
+                                                @foreach (var method in PaymentMethodsDestacados)
+                                                {
+                                                    <option value="@method.Codigo">@method.Descripcion</option>
+                                                }
+                                            </optgroup>
+                                        }
+                                        @if (PaymentMethodsOtros.Any())
+                                        {
+                                            <optgroup label="Otros medios de pago">
+                                                @foreach (var method in PaymentMethodsOtros)
+                                                {
+                                                    <option value="@method.Codigo">@method.Descripcion</option>
+                                                }
+                                            </optgroup>
                                         }
                                     </select>
                                 </label>
@@ -10515,6 +10710,7 @@
     private string _npDomicilioEntregaInput = string.Empty;
     private string _npLocalidadEntregaInput = string.Empty;
     private string _npObservacionesInput = string.Empty;
+    private readonly List<NpAnticipoEdicionState> _npAnticiposEdicion = [];
     private string? _npAnticiposError;
     private PuntoVentaNpAnticiposDto? _npAnticiposResultado;
     private PuntoVentaNpPaginaDto? _npAnticiposListado;
@@ -10633,6 +10829,12 @@
         }
     }
 
+    private IReadOnlyList<PuntoVentaPaymentMethodDto> PaymentMethodsDestacados
+        => PaymentMethodsFiltrados.Where(x => x.EsMasUtilizado).ToList();
+
+    private IReadOnlyList<PuntoVentaPaymentMethodDto> PaymentMethodsOtros
+        => PaymentMethodsFiltrados.Where(x => !x.EsMasUtilizado).ToList();
+
     protected override async Task OnInitializedAsync()
     {
         try
@@ -10651,6 +10853,7 @@
                 _tipoComprobanteSeleccionado = PrimerComprobanteHabilitado();
             Marcar("permisos");
             _settings = await PuntoVentaSvc.GetSettingsAsync();
+            await AplicarFormatoNumericoDelDisenadorAsync();
             Marcar("configuracion");
             try
             {
@@ -13126,7 +13329,7 @@
         {
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: "NP");
+            var np = await AnticiposSvc.GetNotaPedidoParaEditarAsync(encargo.IdComprobante, encargo.Cuenta);
             if (np is null)
             {
                 _npAnticiposError = "No se pudo cargar la nota de pedido para editar.";
@@ -13293,6 +13496,18 @@
             _facturandoNotaPedidoId = null;
             _facturandoNotaPedidoComprobante = np.IdComprobante.Trim();
             _paymentLines.Clear();
+            _npAnticiposEdicion.Clear();
+            _npAnticiposEdicion.AddRange(np.Cobranzas
+                .Where(x => !x.Anulada)
+                .Select(x => new NpAnticipoEdicionState
+                {
+                    IdCobranza = x.Id,
+                    Comprobante = x.IdComprobante,
+                    Importe = x.ImporteOriginal,
+                    CodigoMedioPago = x.CodigoMedioPago,
+                    DescripcionMedioPago = x.DescripcionMedioPago,
+                    Observaciones = x.Observaciones
+                }));
             _cuentaCliente = np.Cuenta.Trim();
             _cuentaClienteNombre = np.Cliente.Trim();
             _tipoComprobanteSeleccionado = "NP";
@@ -13319,6 +13534,20 @@
         }
 
         return Task.CompletedTask;
+    }
+
+    private void QuitarAnticipoEdicion(NpAnticipoEdicionState anticipo)
+        => anticipo.Eliminar = !anticipo.Eliminar;
+
+    private void AgregarAnticipoEdicion()
+    {
+        var medio = PaymentMethodsFiltrados.FirstOrDefault();
+        _npAnticiposEdicion.Add(new NpAnticipoEdicionState
+        {
+            CodigoMedioPago = medio?.Codigo ?? string.Empty,
+            DescripcionMedioPago = medio?.Descripcion ?? string.Empty,
+            Observaciones = _npObservacionesInput.Trim()
+        });
     }
 
     private async Task ConsultarNpAnticiposAsync(string? tipoComprobante = null)
@@ -13403,7 +13632,7 @@
         }
     }
 
-    private static string ConstruirTicketProduccion(PuntoVentaNpAnticiposDto np)
+    private string ConstruirTicketProduccion(PuntoVentaNpAnticiposDto np)
     {
         var sb = new System.Text.StringBuilder();
         var entrega = np.FechaEntrega?.ToString("dd/MM/yyyy HH:mm") ?? "A coordinar";
@@ -14814,6 +15043,21 @@
                 _chargeError = PuntoVentaNpValidacion.Mensaje(validacionNp);
                 return;
             }
+
+            if (_editandoNotaPedidoId is > 0)
+            {
+                var anticiposExistentes = _npAnticiposEdicion.Where(x => x.IdCobranza > 0).ToList();
+                if (anticiposExistentes.Count > 0
+                    && anticiposExistentes.All(x => x.Eliminar || x.Importe <= 0m))
+                {
+                    var detalle = string.Join("\n", anticiposExistentes.Select(x =>
+                        $"CBCT {x.Comprobante}: {FmtMoney(x.Importe)}"));
+                    var confirmar = await Js.InvokeAsync<bool>("confirm",
+                        $"La nota quedará sin anticipo.\n\nSe va a anular la cobranza CBCT y no se podrá usar como anticipo:\n{detalle}\n\n¿Confirmás continuar?");
+                    if (!confirmar)
+                        return;
+                }
+            }
         }
 
         try
@@ -14898,6 +15142,15 @@
                 }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 YaFacturada = EsNotaPedido && _npYaFacturadaInput,
                 Pagos = soldPayments,
+                AnticiposEdicion = _npAnticiposEdicion.Select(x => new PuntoVentaNpAnticipoEdicionDto
+                {
+                    IdCobranza = x.IdCobranza,
+                    Comprobante = x.Comprobante,
+                    Importe = x.Importe,
+                    CodigoMedioPago = x.CodigoMedioPago,
+                    Observaciones = x.Observaciones,
+                    Eliminar = x.Eliminar
+                }).ToList(),
                 IdNotaPedidoOrigen = _facturandoNotaPedidoId,
                 ComprobanteNotaPedidoOrigen = _facturandoNotaPedidoComprobante,
                 TcOrigenPendiente = CartState.OrigenTc,
@@ -14916,7 +15169,7 @@
                 _editandoNotaPedidoId = null;
                 _editandoNpSenaVigente = null;
                 _showChargeModal = false;
-                await ActualizarPendientesPosAsync();
+                _ = ActualizarPendientesPosAsync();
                 return;
             }
 
@@ -15065,6 +15318,7 @@
         _npFechaEntregaDateInput = null;
         _npHoraEntregaInput = null;
         _npCargarAnticipoInput = false;
+        _npAnticiposEdicion.Clear();
         _npArcaBuscando = false;
         _npArcaMensaje = null;
         _npArcaOpciones = [];
@@ -15625,6 +15879,7 @@
 
             await PuntoVentaSvc.SaveSettingsAsync(_settings);
             _settings = await PuntoVentaSvc.GetSettingsAsync();
+            await AplicarFormatoNumericoDelDisenadorAsync();
             await LoadCatalogAsync();
             _settingsFeedback = "Configuración guardada. El catálogo se recargó sin perder el carrito actual.";
         }
@@ -15908,11 +16163,42 @@
     private static string DisplayValueOrDash(string? value)
         => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
 
-    private static string FmtMoney(decimal value)
-        => value.ToString("$ #,##0.00", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+    private string FmtMoney(decimal value)
+        => value.ToString(FormatoNumerico(_settings.ImporteDecimales, _settings.MostrarSignoPesos, _settings.SeparadorMilesImportes), System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
 
-    private static string FmtQty(decimal value)
-        => value.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+    private string FmtQty(decimal value)
+        => value.ToString(FormatoNumerico(_settings.CantidadDecimales, incluirSigno: false, _settings.SeparadorMilesCantidades), System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+
+    private static string FormatoNumerico(int decimales, bool incluirSigno, bool separadorMiles)
+    {
+        var cantidad = Math.Clamp(decimales, 0, 4);
+        var ceros = cantidad == 0 ? string.Empty : "." + new string('0', cantidad);
+        var entero = separadorMiles ? "#,##0" : "0";
+        return incluirSigno ? "$ " + entero + ceros : entero + ceros;
+    }
+
+    private async Task AplicarFormatoNumericoDelDisenadorAsync()
+    {
+        try
+        {
+            var tipo = AlfaCore.Models.TiposDocumentoCore.TipoParaComprobante(_tipoComprobanteSeleccionado, "X");
+            var plantilla = await DocumentTemplateSvc.ResolveAsync(tipo, PosUNegocio);
+            var definicion = DocumentTemplateSvc.DeserializeAndValidate(plantilla.TemplateJson, tipo);
+            _settings.ImporteDecimales = _settings.ImporteDecimalesOverride
+                ?? Math.Clamp(definicion.FormatoImportes.Decimales, 0, 4);
+            _settings.CantidadDecimales = _settings.CantidadDecimalesOverride
+                ?? Math.Clamp(definicion.FormatoCantidades.Decimales, 0, 4);
+            _settings.MostrarSignoPesos = definicion.FormatoImportes.MostrarSignoPesos;
+            _settings.SeparadorMilesImportes = definicion.FormatoImportes.SeparadorMiles;
+            _settings.SeparadorMilesCantidades = definicion.FormatoCantidades.SeparadorMiles;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "No se pudo aplicar el formato numérico del Diseñador al POS.");
+            _settings.ImporteDecimales = _settings.ImporteDecimalesOverride ?? 2;
+            _settings.CantidadDecimales = _settings.CantidadDecimalesOverride ?? 2;
+        }
+    }
 
     private static string EstadoEncargoTexto(string? estado)
         => (estado ?? string.Empty).Trim().ToUpperInvariant() switch
@@ -15942,6 +16228,17 @@
         var diferencia = fecha.Value - DateTime.Now;
         return diferencia < TimeSpan.Zero ? " · ATRASADO"
             : diferencia <= TimeSpan.FromHours(24) ? " · PRÓXIMO" : string.Empty;
+    }
+
+    private sealed class NpAnticipoEdicionState
+    {
+        public int IdCobranza { get; set; }
+        public string Comprobante { get; set; } = string.Empty;
+        public decimal Importe { get; set; }
+        public string CodigoMedioPago { get; set; } = string.Empty;
+        public string DescripcionMedioPago { get; set; } = string.Empty;
+        public string Observaciones { get; set; } = string.Empty;
+        public bool Eliminar { get; set; }
     }
 
     private static string RecortarNombreCliente(string? nombre)

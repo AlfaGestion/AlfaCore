@@ -207,6 +207,24 @@
     gap: .55rem;
 }
 
+.document-designer__number-format {
+    display: grid;
+    gap: .85rem;
+}
+
+.document-designer__number-format-section {
+    display: grid;
+    gap: .55rem;
+    padding: .7rem .75rem;
+    border: 1px solid var(--alfa-border-subtle, #e2e8f0);
+    border-radius: .55rem;
+    background: color-mix(in srgb, var(--alfa-surface, #fff) 94%, var(--alfa-text-primary, #0f172a));
+}
+
+.document-designer__number-format-section .document-designer__settings-heading--subtle {
+    margin-top: 0;
+}
+
 .document-designer__toggle {
     display: flex !important;
     grid-template-columns: none !important;
