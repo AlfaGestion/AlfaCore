@@ -636,7 +636,11 @@ else
         finally
         {
             if (generation == _loadGeneration)
+            {
                 _loading = false;
+                // La barra se publicó antes de conocer los WhatsApp: sin esto, los botones que dependen del número quedan apagados.
+                UpdatePageHeader();
+            }
         }
     }
 
