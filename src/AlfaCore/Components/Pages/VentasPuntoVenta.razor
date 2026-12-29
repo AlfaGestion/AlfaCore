@@ -12679,6 +12679,12 @@
         if (!EsMostradorProduccion)
             return;
 
+        // F9 debe poder volver a consultar después de grabar una venta. Si quedó
+        // abierto el comprobante recién generado, la consulta se renderizaba por
+        // detrás de ese modal y parecía que el atajo no respondía.
+        if (_showReceiptModal)
+            CloseReceiptModal();
+
         await OpenConsultaPendientesAsync("NP");
     }
 
@@ -13160,7 +13166,7 @@
             _cargandoNpEnPos = true;
             _npAnticiposLoading = true;
             _npAnticiposError = null;
-            var np = await AnticiposSvc.GetNotaPedidoAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: tcOrigen);
+            var np = await AnticiposSvc.GetNotaPedidoParaFacturarAsync(encargo.IdComprobante, encargo.Cuenta, tipoComprobante: tcOrigen);
             if (np is null)
             {
                 _npAnticiposError = $"No se pudo cargar {nombreOrigen} en el POS.";
@@ -13613,7 +13619,7 @@
         return Task.CompletedTask;
     }
 
-    private Task HandleEscapeShortcutAsync()
+    private async Task HandleEscapeShortcutAsync()
     {
         if (_articuloAdicionales is not null)
             CerrarAdicionales();
@@ -13624,7 +13630,7 @@
         else if (_showReceiptModal)
             CloseReceiptModal();
         else if (_showChargeModal)
-            CloseChargeModal();
+            await CloseChargeModal();
         else if (_selectedCartItemId is not null)
             CloseCartItemModal();
         else if (_showClienteModal)
@@ -13658,7 +13664,6 @@
         else
             OpenCloseModuleConfirm();
 
-        return Task.CompletedTask;
     }
 
     private async Task<string?> RevisarCobroSalonAsync()
@@ -13771,7 +13776,7 @@
         await FocusChargeAmountAsync();
     }
 
-    private void CloseChargeModal()
+    private async Task CloseChargeModal()
     {
         if (_chargeSaving)
             return;
@@ -13794,7 +13799,7 @@
             return;
         }
 
-        _ = CerrarCobranzaInterno();
+        await CerrarCobranzaInterno();
     }
 
     private async Task CerrarCobranzaInterno()

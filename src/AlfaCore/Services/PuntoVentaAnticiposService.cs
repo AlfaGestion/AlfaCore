@@ -690,20 +690,146 @@ public sealed class PuntoVentaAnticiposService(
                 ORDER BY i.SECUENCIA, i.ID;
                 """, new { Comprobante = cabecera.IdComprobante, IdComplemento = cabecera.IdComplemento }, cancellationToken: token))).AsList();
 
-            var anticipo = await cn.QuerySingleOrDefaultAsync<PuntoVentaNpCobranzaDto>(new CommandDefinition("""
-                SELECT TOP (1)
-                    c.ID AS Id,
+            // La facturación necesita todos los anticipos y su saldo, pero no el
+            // historial de acciones/versiones que carga GetNotaPedidoAsync.
+            // Primero se busca por PRVENTA sin aplicar funciones a la columna,
+            // para permitir el uso del índice en las bases legacy.
+            const string cobranzasRelacionadasSql = """
+                SELECT
+                    c.ID,
                     CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
                     LTRIM(RTRIM(c.TC)) AS Tc,
                     LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
+                    LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) AS PrVenta,
+                    LTRIM(RTRIM(CONVERT(nvarchar(max),
+                        COALESCE(NULLIF(CONVERT(nvarchar(max), c.COMENTARIOS), N''),
+                                 CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))))) AS Observaciones,
+                    LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                    c.FECHA AS Fecha,
                     CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteOriginal,
                     CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada
                 FROM dbo.V_MV_CPTE c
-                WHERE LTRIM(RTRIM(c.TC)) IN ('CB', 'CBCT', 'CBFP')
-                  AND LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) = @Comprobante
+                WHERE c.CUENTA = @CuentaClave
+                  AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', 'CBFP')
                   AND ISNULL(c.ANULADA, 0) = 0
+                  AND c.PRVENTA IN (@Comprobante, ' ' + @Comprobante, '  ' + @Comprobante)
                 ORDER BY c.FECHA, c.ID;
-                """, new { Comprobante = cabecera.IdComprobante }, cancellationToken: token));
+                """;
+
+            var cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition(
+                cobranzasRelacionadasSql,
+                new { Comprobante = cabecera.IdComprobante, cabecera.CuentaClave },
+                cancellationToken: token))).AsList();
+
+            if (cobranzas.Count == 0)
+            {
+                cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition("""
+                    SELECT
+                        c.ID,
+                        CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
+                        LTRIM(RTRIM(c.TC)) AS Tc,
+                        LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
+                        LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) AS PrVenta,
+                        LTRIM(RTRIM(CONVERT(nvarchar(max),
+                            COALESCE(NULLIF(CONVERT(nvarchar(max), c.COMENTARIOS), N''),
+                                     CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))))) AS Observaciones,
+                        LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                        c.FECHA AS Fecha,
+                        CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteOriginal,
+                        CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada
+                    FROM dbo.V_MV_CPTE c
+                    WHERE c.CUENTA = @CuentaClave
+                      AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', 'CBFP')
+                      AND ISNULL(c.ANULADA, 0) = 0
+                      AND LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))) = @LegacyObservation
+                    ORDER BY c.FECHA, c.ID;
+                    """, new
+                {
+                    cabecera.CuentaClave,
+                    LegacyObservation = $"Cob.NP {cabecera.IdComprobante}"
+                }, cancellationToken: token))).AsList();
+            }
+
+            cobranzas = cobranzas
+                .GroupBy(x => x.Id)
+                .Select(x => x.First())
+                .OrderBy(x => x.Fecha)
+                .ThenBy(x => x.Id)
+                .ToList();
+
+            var aplicaciones = cobranzas.Count == 0
+                ? []
+                : (await cn.QueryAsync<NpAplicacion>(new CommandDefinition("""
+                    SELECT
+                        LTRIM(RTRIM(a.TC)) AS TcCobranza,
+                        LTRIM(RTRIM(a.IDCOMPROBANTE)) AS IdCobranza,
+                        LTRIM(RTRIM(ISNULL(a.TCO_ORIGEN, ''))) AS TcDestino,
+                        LTRIM(RTRIM(ISNULL(a.IDCOMPROBANTE_ORIGEN, ''))) AS IdDestino,
+                        CONVERT(decimal(18,2), ISNULL(a.IMPORTE, 0)) AS Importe
+                    FROM dbo.MV_APLICACION a
+                    WHERE a.CUENTA = @CuentaClave
+                      AND a.IDCOMPROBANTE IN @Comprobantes
+                      AND LTRIM(RTRIM(a.TC)) IN @Tipos;
+                    """, new
+                {
+                    cabecera.CuentaClave,
+                    Tipos = cobranzas.Select(x => x.Tc.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                    Comprobantes = cobranzas.Select(x => x.IdComprobante.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                }, cancellationToken: token))).AsList();
+
+            var aplicacionesPorCobranza = aplicaciones
+                .GroupBy(x => (Tc: x.TcCobranza, Id: x.IdCobranza), StringTupleComparer.Instance)
+                .ToDictionary(x => x.Key, x => (IReadOnlyList<NpAplicacion>)x.ToList(), StringTupleComparer.Instance);
+
+            var resultadoCobranzas = cobranzas.Select(cobranza =>
+            {
+                var key = (Tc: cobranza.Tc, Id: cobranza.IdComprobante);
+                var relacionadas = aplicacionesPorCobranza.TryGetValue(key, out var filas)
+                    ? filas
+                    : Array.Empty<NpAplicacion>();
+                var calculo = PuntoVentaAnticiposCalculador.Calcular(cobranza.ImporteOriginal, cobranza.Anulada,
+                    relacionadas.Select(x => new PuntoVentaNpAplicacionDto
+                    {
+                        TcCobranza = x.TcCobranza,
+                        IdCobranza = x.IdCobranza,
+                        TcDestino = x.TcDestino,
+                        IdDestino = x.IdDestino,
+                        Importe = x.Importe
+                    }).ToList());
+                var relacion = PuntoVentaAnticiposCalculador.ClasificarRelacion(
+                    cobranza.PrVenta, cobranza.Observaciones, cabecera.IdComprobante);
+
+                return new PuntoVentaNpCobranzaDto
+                {
+                    Id = cobranza.Id,
+                    IdComplemento = cobranza.IdComplemento,
+                    Tc = cobranza.Tc,
+                    IdComprobante = cobranza.IdComprobante,
+                    PrVenta = cobranza.PrVenta,
+                    Observaciones = cobranza.Observaciones,
+                    Cuenta = cobranza.Cuenta,
+                    Fecha = cobranza.Fecha,
+                    ImporteOriginal = cobranza.ImporteOriginal,
+                    Anulada = cobranza.Anulada,
+                    ImporteAplicado = calculo.Aplicado,
+                    ImporteDisponible = calculo.Disponible,
+                    ImporteDisponibleVerificado = calculo.Verificado,
+                    EstadoDisponible = calculo.Estado,
+                    TipoRelacion = relacion.Tipo,
+                    RelacionVerificada = relacion.Verificada,
+                    AdvertenciaRelacion = relacion.Advertencia,
+                    Aplicaciones = relacionadas.Select(x => new PuntoVentaNpAplicacionDto
+                    {
+                        TcCobranza = x.TcCobranza,
+                        IdCobranza = x.IdCobranza,
+                        TcDestino = x.TcDestino,
+                        IdDestino = x.IdDestino,
+                        Importe = x.Importe
+                    }).ToList()
+                };
+            }).ToList();
+
+            var totalAnticipos = PuntoVentaAnticiposCalculador.Totalizar(resultadoCobranzas);
 
             return new PuntoVentaNpAnticiposDto
             {
@@ -717,7 +843,10 @@ public sealed class PuntoVentaAnticiposService(
                 ImporteComercial = cabecera.ImporteComercial,
                 EstadoComprobante = Estado(cabecera),
                 Facturada = cabecera.Facturada,
-                AnticipoAplicable = anticipo,
+                Cobranzas = resultadoCobranzas,
+                TotalAnticiposVigentes = totalAnticipos.Total,
+                TotalAnticiposVerificado = totalAnticipos.Verificado,
+                EstadoAnticipos = totalAnticipos.Estado,
                 Items = items
             };
         }, "No se pudo cargar la nota de pedido para facturar.", ct);
