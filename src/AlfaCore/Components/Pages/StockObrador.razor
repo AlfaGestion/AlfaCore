@@ -110,10 +110,8 @@
         _busy = true; UpdateHeader(); StateHasChanged();
         var r = await UiOps.RunAsync(async () =>
         {
-            var lista = await Service.ListarAsync(new OpFiltro { SoloAbiertas = true, Hasta = DateTime.Today.AddDays(1) }, _lifetime.Token);
-            var detalles = new List<OpDetalle>();
-            foreach (var o in lista) detalles.Add(await Service.GetAsync(o.IdOp, _lifetime.Token));
-            return detalles;
+            var detalles = await Service.ListarConLineasAsync(new OpFiltro { SoloAbiertas = true, Hasta = DateTime.Today.AddDays(1) }, _lifetime.Token);
+            return detalles.ToList();
         }, "Obrador", _lifetime.Token);
         if (r.Success) { _ops = r.Value; _feedback = null; }
         else _feedback = r.Feedback;

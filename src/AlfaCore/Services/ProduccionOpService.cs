@@ -13,6 +13,8 @@ public interface IProduccionOpService
     Task<int> VincularPedidosAsync(DateTime fecha, int diasAnticipo, CancellationToken ct = default);
     Task<IReadOnlyList<OpResumen>> ListarAsync(OpFiltro filtro, CancellationToken ct = default);
     Task<OpDetalle> GetAsync(int idOp, CancellationToken ct = default);
+    /// <summary>Las órdenes del filtro con sus líneas, en dos consultas y sin calcular insumos ni destinos (lo que necesita el obrador).</summary>
+    Task<IReadOnlyList<OpDetalle>> ListarConLineasAsync(OpFiltro filtro, CancellationToken ct = default);
     Task IniciarAsync(int idOp, string? responsable, CancellationToken ct = default);
     /// <summary>Confirma la orden con la cantidad real de cada artículo: ingresa el producto y, si está configurado, descuenta las materias primas.</summary>
     Task<OpResumen> ConfirmarAsync(int idOp, IReadOnlyDictionary<string, decimal> reales, CancellationToken ct = default);
@@ -132,6 +134,25 @@ public sealed class ProduccionOpService(
                 ORDER BY ABS(SUM(ISNULL(l.CantidadReal, l.CantidadPlan)) - SUM(l.CantidadPlan)) DESC, MAX(LTRIM(RTRIM(l.Descripcion)));
                 """, new { Desde = desde?.Date, Hasta = hasta?.Date }, commandTimeout: 60, cancellationToken: token))).AsList();
         }, ct);
+
+    public async Task<IReadOnlyList<OpDetalle>> ListarConLineasAsync(OpFiltro filtro, CancellationToken ct = default)
+    {
+        var cabeceras = await ListarAsync(filtro, ct);
+        if (cabeceras.Count == 0) return [];
+        return await EjecutarAsync<IReadOnlyList<OpDetalle>>("Listar con líneas", async (cn, token) =>
+        {
+            var lineas = (await cn.QueryAsync<(int IdOp, string Articulo, string Descripcion, string Unidad, decimal CantidadPlan, decimal? CantidadReal)>(new CommandDefinition("""
+                SELECT IdOp, LTRIM(RTRIM(Articulo)), LTRIM(RTRIM(Descripcion)), LTRIM(RTRIM(Unidad)), CantidadPlan, CantidadReal
+                FROM dbo.PROD_OP_LINEA WHERE IdOp IN @Ids ORDER BY IdOp, IdOpLinea;
+                """, new { Ids = cabeceras.Select(c => c.IdOp).ToArray() }, commandTimeout: 60, cancellationToken: token)))
+                .ToLookup(x => x.IdOp);
+            return cabeceras.Select(c =>
+            {
+                var l = lineas[c.IdOp].Select(x => new OpLinea { Articulo = x.Articulo, Descripcion = x.Descripcion, Unidad = x.Unidad, CantidadPlan = x.CantidadPlan, CantidadReal = x.CantidadReal }).ToList();
+                return new OpDetalle { Cabecera = c, Lineas = l };
+            }).ToList();
+        }, ct);
+    }
 
     public Task<OpDetalle> GetAsync(int idOp, CancellationToken ct = default)
         => EjecutarAsync("Detalle", async (cn, token) =>
