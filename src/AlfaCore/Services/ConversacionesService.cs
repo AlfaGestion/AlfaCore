@@ -2832,6 +2832,7 @@ public sealed partial class ConversacionesService(
                 whatsAppConfig.BusinessAccountId = runtimeCredential.WabaId;
                 whatsAppConfig.ApiVersion = runtimeCredential.GraphVersion;
                 whatsAppConfig.AccessToken = runtimeCredential.AccessToken;
+                whatsAppConfig.MessagingAccountId = runtimeCredential.MessagingAccountId;
 
                 whatsAppDeliveryProvider = ResolveWhatsAppDeliveryProviderForNumero(whatsAppConfig, numeroWeb);
 
@@ -3376,7 +3377,7 @@ public sealed partial class ConversacionesService(
 
             var reference = runtime.CredentialReference
                 ?? throw new InvalidOperationException("La referencia segura de Meta no está disponible.");
-            var templates = await metaWhatsAppManagementClient.DiscoverTemplatesAsync(runtime.WabaId, reference, token);
+            var templates = await metaWhatsAppManagementClient.DiscoverTemplatesAsync(runtime.MessagingAccountId ?? runtime.WabaId, reference, token);
             return templates.Where(static x => string.Equals(x.Status, "APPROVED", StringComparison.OrdinalIgnoreCase))
                 .Select(template => MapRemoteTemplate(runtime.WabaId, template)).OrderBy(static x => x.NombreVisible, StringComparer.OrdinalIgnoreCase).ToArray();
         }, "No se pudieron cargar las plantillas aprobadas de este WhatsApp.", ct);
@@ -3461,9 +3462,10 @@ public sealed partial class ConversacionesService(
             if (!string.IsNullOrWhiteSpace(listContext.WabaId) && !string.Equals(resolvedWabaId, listContext.WabaId, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("La WABA resuelta no coincide con el WhatsApp seleccionado.");
 
+            var catalogId = runtime.MessagingAccountId ?? resolvedWabaId;
             var remoteTemplates = runtime.CredentialReference is { } reference
-                ? await metaWhatsAppManagementClient.DiscoverTemplatesAsync(resolvedWabaId, reference, token)
-                : await metaWhatsAppManagementClient.DiscoverTemplatesAsync(resolvedWabaId, runtime.AccessToken, runtime.GraphVersion, token);
+                ? await metaWhatsAppManagementClient.DiscoverTemplatesAsync(catalogId, reference, token)
+                : await metaWhatsAppManagementClient.DiscoverTemplatesAsync(catalogId, runtime.AccessToken, runtime.GraphVersion, token);
             var result = new ConversacionPlantillasSyncResultDto { TotalMeta = remoteTemplates.Count };
 
             await using var cn = new SqlConnection(tenant.ConnectionString);
@@ -3886,11 +3888,13 @@ public sealed partial class ConversacionesService(
             config.BusinessAccountId = runtimeCredential.WabaId;
             config.ApiVersion = runtimeCredential.GraphVersion;
             config.AccessToken = runtimeCredential.AccessToken;
+            config.MessagingAccountId = runtimeCredential.MessagingAccountId;
             EnsureWhatsAppMetaProvider(config, "enviar plantillas");
             EnsureTemplateMatchesRuntime(template, runtimeCredential);
             if (!template.Activa)
                 throw new InvalidOperationException("La plantilla seleccionada no está activa.");
-            if (!template.EsMetaRemota && !string.Equals(template.EstadoMeta, "APPROVED", StringComparison.OrdinalIgnoreCase))
+            if (!template.EsMetaRemota && (!string.IsNullOrWhiteSpace(config.MessagingAccountId)
+                || !string.Equals(template.EstadoMeta, "APPROVED", StringComparison.OrdinalIgnoreCase)))
             {
                 var meta = await GetMetaTemplateStatusAsync(config, template, token);
                 await UpdateTemplateMetaStateAsync(
@@ -6206,6 +6210,7 @@ public sealed partial class ConversacionesService(
                 whatsAppConfig.BusinessAccountId = runtimeCredential.WabaId;
                 whatsAppConfig.ApiVersion = runtimeCredential.GraphVersion;
                 whatsAppConfig.AccessToken = runtimeCredential.AccessToken;
+                whatsAppConfig.MessagingAccountId = runtimeCredential.MessagingAccountId;
 
                 var deliveryProvider = ResolveWhatsAppDeliveryProviderForNumero(whatsAppConfig, numero);
                 EnsureWhatsAppProviderImplemented(deliveryProvider, "enviar adjuntos");
@@ -6976,6 +6981,7 @@ public sealed partial class ConversacionesService(
         clone.BusinessAccountId = runtimeCredential.WabaId;
         clone.ApiVersion = runtimeCredential.GraphVersion;
         clone.AccessToken = runtimeCredential.AccessToken;
+        clone.MessagingAccountId = runtimeCredential.MessagingAccountId;
         return clone;
     }
 
@@ -13322,6 +13328,7 @@ public sealed partial class ConversacionesService(
         config.BusinessAccountId = runtimeCredential.WabaId;
         config.ApiVersion = runtimeCredential.GraphVersion;
         config.AccessToken = runtimeCredential.AccessToken;
+        config.MessagingAccountId = runtimeCredential.MessagingAccountId;
         EnsureWhatsAppMetaProvider(config, "enviar alertas de urgencia");
         EnsureTemplateMatchesRuntime(template, runtimeCredential);
 
@@ -14659,7 +14666,10 @@ public sealed partial class ConversacionesService(
 
     private async Task<MetaTemplateResult> CreateMetaTemplateAsync(ConversacionWhatsAppConfigDto config, ConversacionPlantillaDto template, CancellationToken ct)
     {
-        var url = $"https://graph.facebook.com/{config.ApiVersion}/{config.BusinessAccountId}/message_templates";
+        // La plantilla tiene que existir en la cuenta desde la que se envía: si el número usa otra cuenta de
+        // mensajería, creada en la WABA original Meta la aprueba pero el envío falla con 132001.
+        var catalogId = config.MessagingAccountId ?? config.BusinessAccountId;
+        var url = $"https://graph.facebook.com/{config.ApiVersion}/{catalogId}/message_templates";
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.AccessToken.Trim());
 
@@ -14804,7 +14814,8 @@ public sealed partial class ConversacionesService(
 
     private async Task<MetaTemplateStatusResult> GetMetaTemplateStatusAsync(ConversacionWhatsAppConfigDto config, ConversacionPlantillaDto template, CancellationToken ct)
     {
-        var url = $"https://graph.facebook.com/{config.ApiVersion}/{config.BusinessAccountId}/message_templates?name={Uri.EscapeDataString(template.NombreMeta)}";
+        var catalogId = config.MessagingAccountId ?? config.BusinessAccountId;
+        var url = $"https://graph.facebook.com/{config.ApiVersion}/{catalogId}/message_templates?name={Uri.EscapeDataString(template.NombreMeta)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.AccessToken.Trim());
 
@@ -14923,6 +14934,7 @@ public sealed partial class ConversacionesService(
             }
         };
 
+        WhatsAppMessagingAccountSelectionPolicy.Apply(payload, config.MessagingAccountId);
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var client = httpClientFactory.CreateClient();
         client.Timeout = MetaSendTimeout;
@@ -14974,6 +14986,7 @@ public sealed partial class ConversacionesService(
             }
         };
 
+        WhatsAppMessagingAccountSelectionPolicy.Apply(payload, config.MessagingAccountId);
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var client = httpClientFactory.CreateClient();
         client.Timeout = MetaSendTimeout;
@@ -15009,6 +15022,7 @@ public sealed partial class ConversacionesService(
         if (!string.IsNullOrWhiteSpace(replyToMessageId))
             payload["context"] = new Dictionary<string, object?> { ["message_id"] = replyToMessageId.Trim() };
 
+        WhatsAppMessagingAccountSelectionPolicy.Apply(payload, config.MessagingAccountId);
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var client = httpClientFactory.CreateClient();
         client.Timeout = MetaSendTimeout;
@@ -15165,6 +15179,7 @@ public sealed partial class ConversacionesService(
             }
         };
 
+        WhatsAppMessagingAccountSelectionPolicy.Apply(payload, config.MessagingAccountId);
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var client = httpClientFactory.CreateClient();
         using var response = await client.SendAsync(request, ct);
@@ -15212,6 +15227,7 @@ public sealed partial class ConversacionesService(
             [normalizedType] = mediaPayload
         };
 
+        WhatsAppMessagingAccountSelectionPolicy.Apply(payload, config.MessagingAccountId);
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var client = httpClientFactory.CreateClient();
         using var response = await client.SendAsync(request, ct);
@@ -19068,6 +19084,7 @@ public sealed partial class ConversacionesService(
             ct);
         config.PhoneNumberId = runtime.PhoneNumberId;
         config.BusinessAccountId = runtime.WabaId;
+        config.MessagingAccountId = runtime.MessagingAccountId;
         config.ApiVersion = runtime.GraphVersion;
         config.AccessToken = runtime.AccessToken;
         var wabaId = (runtime.WabaId ?? string.Empty).Trim();

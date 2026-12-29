@@ -330,7 +330,10 @@ public interface IWhatsAppRuntimeCredentialResolver
 
 public enum WhatsAppRuntimeCredentialOrigin { Legacy, EmbeddedSignup }
 public sealed record WhatsAppRuntimeCredential(string WabaId, string PhoneNumberId, string GraphVersion, string AccessToken,
-    WhatsAppRuntimeCredentialOrigin Origin, WhatsAppCredentialReference? CredentialReference = null);
+    WhatsAppRuntimeCredentialOrigin Origin, WhatsAppCredentialReference? CredentialReference = null)
+{
+    public string? MessagingAccountId { get; init; }
+}
 
 public interface IWhatsAppPhonePinVault
 {

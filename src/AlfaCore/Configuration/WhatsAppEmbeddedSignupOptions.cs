@@ -1,5 +1,13 @@
 namespace AlfaCore.Configuration;
 
+public sealed class WhatsAppMessagingAccountSelection
+{
+    public int BaseId { get; set; }
+    public string PhoneNumberId { get; set; } = string.Empty;
+    public string WabaId { get; set; } = string.Empty;
+    public string MessagingAccountId { get; set; } = string.Empty;
+}
+
 public sealed class WhatsAppEmbeddedSignupOptions
 {
     public const string SectionName = "WhatsAppEmbeddedSignup";
@@ -7,6 +15,8 @@ public sealed class WhatsAppEmbeddedSignupOptions
     public bool Enabled { get; set; }
     public bool WorkerEnabled { get; set; }
     public bool WebhookRoutingEnabled { get; set; }
+    // Solo se usa para números Embedded Signup con una cuenta de mensajería confirmada.
+    public List<WhatsAppMessagingAccountSelection> MessagingAccountSelections { get; set; } = [];
 
     /// <summary>
     /// Si es <c>true</c>, cualquier base autenticada de AlfaCore puede INICIAR un onboarding de

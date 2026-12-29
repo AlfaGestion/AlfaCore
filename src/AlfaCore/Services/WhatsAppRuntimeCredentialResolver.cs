@@ -132,7 +132,11 @@ public sealed class WhatsAppRuntimeCredentialResolver(IWhatsAppAssetOwnershipSto
         }
 
         if (secret.IsEmpty) throw new WhatsAppEmbeddedVaultUnavailableException("La credencial segura del número Embedded Signup está vacía.");
-        return new(ownership.WabaId, normalizedPhoneId, _options.GraphApiVersion, secret.ToString(), WhatsAppRuntimeCredentialOrigin.EmbeddedSignup, reference);
+        return new(ownership.WabaId, normalizedPhoneId, _options.GraphApiVersion, secret.ToString(), WhatsAppRuntimeCredentialOrigin.EmbeddedSignup, reference)
+        {
+            MessagingAccountId = WhatsAppMessagingAccountSelectionPolicy.Resolve(
+                _options.MessagingAccountSelections, idBase, normalizedPhoneId, ownership.WabaId)
+        };
     }
 
     public async Task<WhatsAppRuntimeCredential> ResolveForSendAsync(int idBase, int? idNumero, string phoneNumberId, ConversacionWhatsAppConfigDto legacyConfig, CancellationToken ct = default)

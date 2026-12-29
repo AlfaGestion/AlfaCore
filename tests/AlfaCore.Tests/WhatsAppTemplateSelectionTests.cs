@@ -17,7 +17,7 @@ public sealed class WhatsAppTemplateSelectionTests
         var local = service.IndexOf("var localTemplates = await GetTemplatesAsync(new ConversacionPlantillaFilters", method, StringComparison.Ordinal);
         var numberFilter = service.IndexOf("IdNumeroWhatsApp = conversation.IdNumeroWhatsApp", local, StringComparison.Ordinal);
         var localReturn = service.IndexOf("return localTemplates;", numberFilter, StringComparison.Ordinal);
-        var remoteDiscovery = service.IndexOf("DiscoverTemplatesAsync(runtime.WabaId", localReturn, StringComparison.Ordinal);
+        var remoteDiscovery = service.IndexOf("DiscoverTemplatesAsync(runtime.MessagingAccountId ?? runtime.WabaId", localReturn, StringComparison.Ordinal);
         var runtime = service.IndexOf("var runtime = await whatsAppRuntimeCredentialResolver.ResolveAsync", method, StringComparison.Ordinal);
 
         Assert.True(method >= 0);
@@ -108,8 +108,8 @@ public sealed class WhatsAppTemplateSelectionTests
         var runtime = service.IndexOf("whatsAppRuntimeCredentialResolver.ResolveAsync", listContext, StringComparison.Ordinal);
         var resolvedWaba = service.IndexOf("var resolvedWabaId = (runtime.WabaId ?? string.Empty).Trim();", runtime, StringComparison.Ordinal);
         var wabaGuard = service.IndexOf("!string.IsNullOrWhiteSpace(listContext.WabaId) && !string.Equals(resolvedWabaId, listContext.WabaId", resolvedWaba, StringComparison.Ordinal);
-        var referenceDiscovery = service.IndexOf("DiscoverTemplatesAsync(resolvedWabaId, reference", wabaGuard, StringComparison.Ordinal);
-        var runtimeDiscovery = service.IndexOf("DiscoverTemplatesAsync(resolvedWabaId, runtime.AccessToken, runtime.GraphVersion", referenceDiscovery, StringComparison.Ordinal);
+        var referenceDiscovery = service.IndexOf("DiscoverTemplatesAsync(catalogId, reference", wabaGuard, StringComparison.Ordinal);
+        var runtimeDiscovery = service.IndexOf("DiscoverTemplatesAsync(catalogId, runtime.AccessToken, runtime.GraphVersion", referenceDiscovery, StringComparison.Ordinal);
         var connection = service.IndexOf("new SqlConnection(tenant.ConnectionString)", runtimeDiscovery, StringComparison.Ordinal);
 
         Assert.True(sync >= 0);
@@ -122,6 +122,20 @@ public sealed class WhatsAppTemplateSelectionTests
         Assert.True(runtimeDiscovery > referenceDiscovery);
         Assert.True(connection > runtimeDiscovery);
         Assert.DoesNotContain("La sincronizaci\u00f3n de cat\u00e1logo requiere un WhatsApp conectado por Embedded Signup.", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LasPlantillasSeCreanYConsultanEnLaCuentaDeMensajeriaElegida()
+    {
+        var service = Read("src", "AlfaCore", "Services", "ConversacionesService.cs");
+        foreach (var metodo in new[] { "Task<MetaTemplateResult> CreateMetaTemplateAsync(", "Task<MetaTemplateStatusResult> GetMetaTemplateStatusAsync(" })
+        {
+            var inicio = service.IndexOf(metodo, StringComparison.Ordinal);
+            Assert.True(inicio >= 0, metodo);
+            var cuerpo = service.Substring(inicio, 900);
+            Assert.Contains("var catalogId = config.MessagingAccountId ?? config.BusinessAccountId;", cuerpo, StringComparison.Ordinal);
+            Assert.Contains("{catalogId}/message_templates", cuerpo, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

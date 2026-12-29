@@ -257,3 +257,35 @@ Para envío productivo también necesitás:
 Nota:
 
 La interfaz de Meta cambia con bastante frecuencia. Si al configurar encontrás diferencias visuales en el panel, tomá como referencia los conceptos y IDs de este documento y validá el paso puntual contra la documentación oficial actual.
+
+
+## Selección explícita de cuenta de mensajería
+
+Al enviar por Embedded Signup se puede configurar `WhatsAppEmbeddedSignup:MessagingAccountSelections`.
+Cada entrada identifica una base, un número, su WABA y la cuenta de mensajería. Los IDs de WABA y
+cuenta de mensajería son independientes. Sin una entrada, el envío conserva el comportamiento anterior.
+Una entrada duplicada o con WABA distinta bloquea el envío de ese número.
+
+Ejemplo (los IDs reales van solo en la configuración del servidor, no en el repo):
+
+```json
+"WhatsAppEmbeddedSignup": {
+  "MessagingAccountSelections": [
+    { "BaseId": 0, "PhoneNumberId": "ID_DEL_NUMERO", "WabaId": "WABA_GUARDADA", "MessagingAccountId": "CUENTA_DE_MENSAJERIA" }
+  ]
+}
+```
+
+Antes de activarlo, confirmar que la credencial de esa base tiene acceso a la cuenta seleccionada:
+`messaging_account_id` selecciona la cuenta y no otorga permisos (sin acceso, Meta responde error 10).
+
+Las plantillas pertenecen a una cuenta. Con una entrada configurada, AlfaCore las crea y las consulta
+en la cuenta de mensajería. Las aprobadas antes en la WABA guardada no sirven para enviar desde la otra
+(error 132001): hay que volver a crearlas. La suscripción a los avisos de Meta también es por cuenta, y
+AlfaCore solo suscribe la WABA guardada.
+
+Para una publicación controlada, comprobar la versión instalada y preparar una entrega compatible
+con esa versión. Respaldar la configuración vigente, incorporar solo la entrada aprobada y verificar
+el alcance de base y número. Si falla, retirar esa entrada y restaurar la versión anterior según
+el procedimiento de publicación. No reemplazar la lista de otras bases. Una prueba real de envío
+requiere autorización específica del cliente.
