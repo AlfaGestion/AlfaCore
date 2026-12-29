@@ -168,7 +168,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/PlantillasInicialesService.cs` (textos: `src/AlfaCore/Models/PlantillasInicialesCatalogo.cs`; con Alfi: `ConsultasIa/PlantillasAccionesAlfi.cs`)
 - Propósito: juego básico de plantillas de WhatsApp (contacto, retomar, saldo, factura, pedido listo, novedades): crea las que faltan y las manda a aprobar a Meta. `GuardarYEnviarAsync` hace lo mismo con una sola.
-- Datos que usa: `CONV_PLANTILLAS` y Meta, siempre por `IConversacionesService`; clave `CONV_PLANTILLAS_INICIALES_AUTO` (grupo CONVERSACIONES, script `2026-12-29-001`).
+- Datos que usa: `CONV_PLANTILLAS` y Meta, siempre por `IConversacionesService`; clave `CONV_PLANTILLAS_INICIALES_AUTO` (grupo CONVERSACIONES, script `2026-12-29-002`).
 - Observaciones: se puede repetir (no duplica; reintenta los borradores sin enviar). Lo usan el botón «Crear plantillas básicas», Alfi (`crear_plantilla_whatsapp`, `crear_plantillas_basicas_whatsapp`, con confirmación; `ver_plantillas_whatsapp` solo lee) y el alta de un número por Embedded Signup (`PlantillasInicialesDisparador`, en segundo plano, solo si la cuenta no tiene plantillas propias y no es una reconexión). Los textos usan variables por nombre (`{{contact.name}}`, `{{libre:ejemplo}}`, `{empresa}`) y `PlantillasInicialesCatalogo.Compilar` las pasa al formato de Meta y valida. Pruebas: `PlantillasInicialesTests`.
 
 ### RecordatoriosService

@@ -461,6 +461,8 @@ public sealed class ActualizacionesService(
         ["2026-11-26-003__archivos_tabla_comprobantes_menu_web.sql"] = "2026-11-26-020__archivos_tabla_comprobantes_menu_web.sql",
         // 2026-12-01: el maestro de vendedores se publicó con la 001, que ya usaba ventas_facturacion_automatica_config; pasó a 003.
         ["2026-12-01-001__archivos_vendedores_menu_web.sql"] = "2026-12-01-003__archivos_vendedores_menu_web.sql",
+        // 2026-12-29: la 001 ya la usó en producción interfaces_costos_importar_menu_web; las plantillas iniciales pasaron a 002.
+        ["2026-12-29-001__conversaciones_plantillas_iniciales.sql"] = "2026-12-29-002__conversaciones_plantillas_iniciales.sql",
     };
 
     /// <summary>
