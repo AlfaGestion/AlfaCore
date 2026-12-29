@@ -41,3 +41,13 @@
 .pedpan-chip.is-enpreparacion { border-color: #d99a1f; }
 .pedpan-chip.is-listoparareunir, .pedpan-chip.is-listo { border-color: #2e9e56; }
 .pedpan-chip.is-bultosreunidos { border-color: var(--alfa-accent); }
+
+.pedpan-ayuda { margin: 0; color: var(--alfa-text-secondary); max-width: 900px; }
+.pedpan-nota { margin: 0; color: var(--alfa-text-secondary); font-size: .9rem; }
+.pedpan-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pedpan-filtros input, .pedpan-filtros select { min-height: 36px; padding: 0 10px; border: 1px solid var(--alfa-border-strong); border-radius: 8px; background: var(--alfa-bg-input); color: var(--alfa-text-primary); }
+.pedpan-filtros .pedpan-buscar { flex: 1 1 220px; max-width: 360px; }
+.pedpan-chips { display: inline-flex; gap: 6px; }
+.pedpan-chip-filtro { height: 28px; padding: 0 12px; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 500; border: 1px solid var(--alfa-border-default); background: transparent; color: var(--alfa-text-secondary); }
+.pedpan-chip-filtro:hover { background: var(--alfa-bg-row-hover); color: var(--alfa-text-primary); }
+.pedpan-chip-filtro.is-on { border-color: var(--alfa-accent); color: var(--alfa-accent); background: color-mix(in srgb, var(--alfa-accent) 16%, transparent); }

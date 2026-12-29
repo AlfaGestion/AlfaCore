@@ -113,10 +113,10 @@ Qué pantalla usar para cada paso:
 |---|---|
 | Dar de alta los sectores | **Archivos › Tablas › Sectores de producción** |
 | Definir qué se fabrica y con qué | Ficha del artículo, solapa **Fórmula** |
-| Cargar y seguir los pedidos | **Ventas → Preparación de pedidos** y **Ventas → Pedidos y producción** |
-| Decidir cuánto fabricar | **Stock → Plan de producción** |
-| Fabricar y confirmar | **Stock → Órdenes de producción** y **Stock → Obrador** |
-| Preparar, reunir y entregar | **Ventas → Comandas por sector** |
+| Cargar y seguir los pedidos | **Producción → Preparación de pedidos** y **Producción → Pedidos y producción** |
+| Decidir cuánto fabricar | **Producción → Plan de producción** |
+| Fabricar y confirmar | **Producción → Órdenes de producción** y **Producción → Obrador** |
+| Preparar, reunir y entregar | **Producción → Comandas por sector** |
 
 ### Antes de empezar: artículos, fórmulas y sectores
 
@@ -130,7 +130,7 @@ Qué pantalla usar para cada paso:
 
 ### Plan de producción
 
-En **Stock → Plan de producción** ves cuánto conviene fabricar.
+En **Producción → Plan de producción** ves cuánto conviene fabricar.
 
 1. Elegí la **Fecha de producción** (viene mañana) y en **Pedidos de los próximos … días** cuántos días de pedidos sumar por adelantado.
 2. Elegí el **Turno** (**Todo el día**, **Turno mañana** o **Turno tarde**) y, si hace falta, un sector.
@@ -158,7 +158,7 @@ Para fechas especiales (Nochebuena, Día de la Madre) donde el promedio de seman
 
 ### Órdenes de producción
 
-En **Stock → Órdenes de producción** está cada orden con su turno, sus artículos, sus materias primas y **Para qué se produce** (qué pedidos cubre y cuánto queda para mostrador y reposición). El filtro **Solo abiertas** esconde las ya confirmadas o anuladas.
+En **Producción → Órdenes de producción** está cada orden con su turno, sus artículos, sus materias primas y **Para qué se produce** (qué pedidos cubre y cuánto queda para mostrador y reposición). El filtro **Solo abiertas** esconde las ya confirmadas o anuladas.
 
 - **Imprimir hoja** imprime la orden elegida.
 - **Iniciar producción** la pasa a **En producción**; sus pedidos pasan a **En preparación**.
@@ -168,7 +168,7 @@ En **Stock → Órdenes de producción** está cada orden con su turno, sus art�
 
 ### Obrador
 
-**Stock → Obrador** es la pantalla para tablet, con botones grandes: las órdenes abiertas **para hoy y atrasadas** y las de mañana, con botones por sector y el turno de cada una. Tocá **Empezar**, ajustá la cantidad real con **−** y **+** y tocá **Terminé** para confirmarla.
+**Producción → Obrador** es la pantalla para tablet, con botones grandes: las órdenes abiertas **para hoy y atrasadas** y las de mañana, con botones por sector y el turno de cada una. Tocá **Empezar**, ajustá la cantidad real con **−** y **+** y tocá **Terminé** para confirmarla.
 
 ### Pedidos, comandas y entrega
 

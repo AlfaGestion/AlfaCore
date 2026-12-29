@@ -23,18 +23,27 @@
             <small>Producción › Pedidos y producción</small>
             <h1>Pedidos y producción</h1>
         </div>
-        <div class="pedpan-controles">
-            <input type="date" aria-label="Fecha de entrega" value="@_fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="CambiarFechaAsync" />
-            <select aria-label="Turno" @bind="_turno">
-                <option value="">Todos los turnos</option>
-                <option value="@PedidoSectorCalculo.TurnoManana">Mañana</option>
-                <option value="@PedidoSectorCalculo.TurnoTarde">Tarde</option>
-            </select>
-            <select aria-label="Sector" @bind="_sector">
-                <option value="">Todos los sectores</option>
-                @foreach (var s in _sectores) { <option value="@s">@s</option> }
-            </select>
-        </div>
+    </div>
+    <p class="pedpan-ayuda">Sigue cada pedido cargado desde que se hace hasta que se entrega. Muestra los pedidos con entrega el @_fecha.ToString("dd/MM/yyyy")@(_fecha == DateTime.Today ? " y los atrasados que siguen abiertos" : ""). <b>Para mandar a producción</b> entrá al paso «1 · Mandar a producción».</p>
+
+    <div class="pedpan-filtros" role="search">
+        <input type="search" class="pedpan-buscar" aria-label="Buscar" placeholder="Cliente, teléfono o N° de pedido" @bind="_texto" @bind:event="oninput" />
+        <input type="date" aria-label="Fecha de entrega" title="Fecha de entrega" value="@_fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="CambiarFechaAsync" />
+        <select aria-label="Turno" @bind="_turno">
+            <option value="">Todos los turnos</option>
+            <option value="@PedidoSectorCalculo.TurnoManana">Mañana</option>
+            <option value="@PedidoSectorCalculo.TurnoTarde">Tarde</option>
+        </select>
+        <select aria-label="Sector" @bind="_sector">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in _sectores) { <option value="@s">@s</option> }
+        </select>
+        <span class="pedpan-chips" role="group" aria-label="Mostrar">
+            @Chip("", "Todos")
+            @Chip("dia", "Del día")
+            @Chip("vencidos", "Vencidos")
+            @Chip("sinfecha", "Sin fecha")
+        </span>
     </div>
 
     @if (_items is null)
@@ -68,7 +77,7 @@
     private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-AR");
     private readonly CancellationTokenSource _lifetime = new();
     private DateTime _fecha = DateTime.Today;
-    private string _turno = "", _sector = "", _texto = "";
+    private string _turno = "", _sector = "", _texto = "", _vista = "";
     private int _paso;
     private int _abierto;
     private List<PedidoPanelItem>? _items;
@@ -78,6 +87,14 @@
     private int? _baseInicial;
 
     private IEnumerable<PedidoPanelItem> Visibles => (_items ?? [])
+        .Where(Coincide)
+        .Where(x => _vista switch
+        {
+            "dia" => !x.Vencido && x.Pedido.FechaEntrega is not null,
+            "vencidos" => x.Vencido,
+            "sinfecha" => x.Pedido.FechaEntrega is null,
+            _ => true
+        })
         .Where(x => _turno.Length == 0 || x.Turno == _turno)
         .Where(x => _sector.Length == 0 || x.Sectores?.Partes.Any(p => string.Equals(p.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)) == true);
 
@@ -131,6 +148,8 @@
         _busy = false; UpdateHeader(); StateHasChanged();
     }
 
+    private RenderFragment Chip(string valor, string texto) => @<button type="button" class="pedpan-chip-filtro @(_vista == valor ? "is-on" : "")" aria-pressed="@(_vista == valor)" @onclick="() => _vista = valor">@texto</button>;
+
     private RenderFragment Paso(int n, string titulo, int cantidad, string detalle) => @<button type="button" class="pedpan-paso @(_paso == n ? "is-on" : "")" aria-pressed="@(_paso == n)" @onclick="() => _paso = n">
         <span>@titulo</span><b>@cantidad</b><small>@detalle</small>
     </button>;
@@ -142,8 +161,7 @@
             <div><span>Entregados</span><b>@todos.Count(x => x.Estado == PedidoPanelEstado.Entregado)</b></div>
             <div><span>Saldo por cobrar</span><b>@Importe(abiertos.Sum(x => x.Pedido.Saldo))</b></div>
         </div>
-        <input type="search" class="pedpan-buscar" placeholder="Cliente, teléfono o N° de pedido" @bind="_texto" @bind:event="oninput" />
-        @{ var lista = abiertos.Where(Coincide).ToList(); }
+        @{ var lista = abiertos; }
         <h2>Pedidos pendientes de entrega</h2>
         @if (lista.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos pendientes" Message="Probá con otra fecha, turno o sector." /> }
         else { @TablaPedidos(lista) }
@@ -232,7 +250,7 @@
             @TablaPedidos(atrasados)
         }
         @{ var consolidado = PedidosPanelCalculo.Consolidado(abiertos, _sector); }
-        @if (consolidado.Count > 0) { <h2>Total a preparar por sector</h2> }
+        @if (consolidado.Count > 0) { <h2>Total a preparar por sector</h2><p class="pedpan-nota">Suma los @abiertos.Count pedidos abiertos de esta lista (entrega del @_fecha.ToString("dd/MM/yyyy")@(_fecha == DateTime.Today ? " y atrasados" : "")), según los filtros de arriba.</p> }
         @if (consolidado.Count == 0) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No queda nada por preparar" /> }
         @foreach (var g in consolidado.GroupBy(x => x.Sector))
         {

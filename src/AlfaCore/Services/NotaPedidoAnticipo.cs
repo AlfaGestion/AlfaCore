@@ -133,7 +133,8 @@ public static class NotaPedidoAnticipo
             if (cobranza.Medios.Count == 0)
                 Fila_(sb, "Medio de pago no informado", string.Empty, "padding-left:3mm");
             foreach (var (medio, importe) in cobranza.Medios)
-                Fila_(sb, medio, Importe(importe), "padding-left:3mm");
+                // Con un solo medio por el total del anticipo no se repite el importe.
+                Fila_(sb, medio, MedioRepiteAnticipo(cobranza, importe) ? string.Empty : Importe(importe), "padding-left:3mm");
         }
         if (r.Cobranzas.Count > 1)
             Fila_(sb, "Total anticipos", Importe(r.TotalAnticipos), "margin-top:2mm");
@@ -172,7 +173,7 @@ public static class NotaPedidoAnticipo
             if (cobranza.Medios.Count == 0)
                 Fila("   Medio de pago no informado", string.Empty);
             foreach (var (medio, importe) in cobranza.Medios)
-                Fila("   " + medio, Importe(importe), "color:#4b5d73");
+                Fila("   " + medio, MedioRepiteAnticipo(cobranza, importe) ? string.Empty : Importe(importe), "color:#4b5d73");
         }
         if (r.Cobranzas.Count > 1)
             Fila("Total anticipos", Importe(r.TotalAnticipos));
@@ -188,6 +189,9 @@ public static class NotaPedidoAnticipo
             Fila("Observaciones", r.Observaciones);
         return sb.Append("</table>").ToString();
     }
+
+    private static bool MedioRepiteAnticipo(NotaPedidoAnticipoCobranza cobranza, decimal importeMedio)
+        => cobranza.Medios.Count == 1 && decimal.Round(importeMedio, 2) == decimal.Round(cobranza.Importe, 2);
 
     private static string Entrega(DateTime? fecha) => fecha switch
     {

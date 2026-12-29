@@ -272,6 +272,31 @@
         color: #fff;
     }
 
+    .pos-doc-badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.15rem;
+        padding: .3rem .75rem;
+        border-radius: .55rem;
+        font-size: .78rem;
+        font-weight: 900;
+        letter-spacing: .04em;
+        white-space: nowrap;
+        color: #fff;
+        background: var(--color-primary);
+    }
+
+    .pos-topbar--doc-np { box-shadow: inset 0 -4px 0 #f59e0b; }
+    .pos-topbar--doc-rm { box-shadow: inset 0 -4px 0 #8b5cf6; }
+    .pos-topbar--doc-fp { box-shadow: inset 0 -4px 0 #22c55e; }
+    .pos-topbar--doc-nc { box-shadow: inset 0 -4px 0 #ef4444; }
+    .pos-topbar--doc-np .pos-topbar__quick-document.is-active, .pos-topbar--doc-np .pos-doc-badge { background: #f59e0b; border-color: #f59e0b; color: #1f1300; }
+    .pos-topbar--doc-rm .pos-topbar__quick-document.is-active, .pos-topbar--doc-rm .pos-doc-badge { background: #8b5cf6; border-color: #8b5cf6; }
+    .pos-topbar--doc-fp .pos-topbar__quick-document.is-active, .pos-topbar--doc-fp .pos-doc-badge { background: #22c55e; border-color: #22c55e; color: #04210e; }
+    .pos-topbar--doc-nc .pos-topbar__quick-document.is-active, .pos-topbar--doc-nc .pos-doc-badge { background: #ef4444; border-color: #ef4444; }
+    .pos-charge--doc-np { background: #f59e0b !important; color: #1f1300 !important; }
+    .pos-charge--doc-rm { background: #8b5cf6 !important; }
+
     .pos-topbar__actions {
         display: flex;
         align-items: center;
@@ -7130,7 +7155,7 @@
     }
     else if (_context is not null)
     {
-        <header class="pos-topbar @(_mobileCartView ? "pos-topbar--mobile-review" : "pos-topbar--mobile-catalog")">
+        <header class="pos-topbar pos-topbar--doc-@ClaseTipoComprobante() @(_mobileCartView ? "pos-topbar--mobile-review" : "pos-topbar--mobile-catalog")">
             <div class="pos-topbar__brand">
                 <div class="pos-topbar__logo">PV</div>
                 <div class="pos-topbar__copy">
@@ -7165,6 +7190,7 @@
                                 disabled="@(_editandoNotaPedidoId is > 0 && !string.Equals(acceso.Codigo, "NP", StringComparison.OrdinalIgnoreCase))"
                                 @onclick="() => SeleccionarTipoComprobante(acceso.Codigo)">@acceso.Etiqueta</button>
                     }
+                    <span class="pos-doc-badge" title="Comprobante elegido" aria-live="polite">@NombreTipoComprobante()</span>
                     @if (EsNotaCredito)
                     {
                         <button type="button" class="pos-topbar__quick-document is-active" @onclick="AbrirModalNcOrigenAsync"
@@ -7521,7 +7547,7 @@
                         }
                         else
                         {
-                            <button type="button" class="pos-mobile-footer__primary" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))">@(EsRemitoONotaPedido ? "Generar" : "Cobrar")</button>
+                            <button type="button" class="pos-mobile-footer__primary" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))">@(EsRemitoONotaPedido ? TextoBotonGenerar() : "Cobrar")</button>
                         }
                     </div>
                 }
@@ -7539,7 +7565,7 @@
                     {
                         <div class="pos-sidebar__empty">
                             <strong>@(MostrarPedidoExistenteSalon ? "Todavía no agregaste nada nuevo" : "Carrito vacio")</strong>
-                            <span>@(MostrarPedidoExistenteSalon ? "Lo que agregues acá se envía a cocina/barra." : "Agrega articulos desde el catalogo para empezar a vender.")</span>
+                            <span>@(MostrarPedidoExistenteSalon ? "Lo que agregues acá se envía a cocina/barra." : TextoCarritoVacio())</span>
                         </div>
                     }
                     else
@@ -7654,9 +7680,9 @@
                         }
                         else
                         {
-                            <button type="button" class="pos-charge" data-ayuda="pos-cobrar" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
+                            <button type="button" class="pos-charge pos-charge--doc-@ClaseTipoComprobante()" data-ayuda="pos-cobrar" @onclick="OpenChargeModalAsync" disabled="@(!_cartItems.Any() || (_idPuntoVentaActual > 0 && _turnoActual is null))" title="@(EsRemitoONotaPedido ? TipoComprobanteSeleccionadoLabel() : "Cobrar")">
                                 <i class="bi @(EsRemitoONotaPedido ? "bi-file-earmark-text" : "bi-cash-stack") pos-charge__icon"></i>
-                                <span class="pos-charge__label">@(EsRemitoONotaPedido ? "Generar" : "Cobrar")</span>
+                                <span class="pos-charge__label">@(EsRemitoONotaPedido ? TextoBotonGenerar() : "Cobrar")</span>
                             </button>
                         }
 
@@ -10221,6 +10247,10 @@
     private bool _reprintLoading;
     private bool _receiptIsReprint;
     private bool _receiptIsAnticipo;
+    private bool _imprimirAnticipoAutomatico;
+    private bool ReciboAnticipoDesactivado
+        => !string.Equals(_settings.ModalidadReciboAnticipo, PuntoVentaReciboAnticipoModalidadKeys.Preguntar, StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(_settings.ModalidadReciboAnticipo, PuntoVentaReciboAnticipoModalidadKeys.Automatico, StringComparison.OrdinalIgnoreCase);
     private PuntoVentaReceiptDataDto? _anticipoReceiptData;
     private string? _anticipoReceiptPreviewHtml;
     private string? _anticipoReceiptPreviewError;
@@ -11210,7 +11240,7 @@
             _printReceiptAfterRender = false;
             // Nota de pedido con seña: el recibo de anticipo sale a continuación del comprobante,
             // así se pegan juntos en el cuaderno sin un segundo clic.
-            if (_anticipoReceiptData is not null && !string.IsNullOrWhiteSpace(_anticipoReceiptPreviewHtml))
+            if (_imprimirAnticipoAutomatico && _anticipoReceiptData is not null && !string.IsNullOrWhiteSpace(_anticipoReceiptPreviewHtml))
                 await PrintAutomaticReceiptsAsync();
             else
                 await PrintReceiptAsync();
@@ -13938,6 +13968,43 @@
         return ("Total cobrado", "Venta finalizada");
     }
 
+    private string ClaseTipoComprobante()
+        => _tipoComprobanteSeleccionado switch
+        {
+            "NP" => "np",
+            "RM" => "rm",
+            "FP" or "NCFP" => "fp",
+            "NC" => "nc",
+            _ => "fc"
+        };
+
+    private string NombreTipoComprobante()
+        => _tipoComprobanteSeleccionado switch
+        {
+            "NP" => "NOTA DE PEDIDO",
+            "RM" => "REMITO",
+            "FP" => "FACTURA PROFORMA",
+            "NCFP" => "NOTA DE CRÉDITO PROFORMA",
+            "NC" => "NOTA DE CRÉDITO",
+            _ => "FACTURA"
+        };
+
+    private string TextoBotonGenerar()
+        => _tipoComprobanteSeleccionado switch
+        {
+            "NP" => "Generar nota de pedido",
+            "RM" => "Generar remito",
+            _ => "Generar"
+        };
+
+    private string TextoCarritoVacio()
+        => _tipoComprobanteSeleccionado switch
+        {
+            "NP" => "Nota de pedido: agregá los artículos del pedido. Se pedirá fecha de entrega y teléfono, y se puede registrar una seña.",
+            "RM" => "Remito: agregá los artículos a entregar. No cobra: queda pendiente de facturar.",
+            _ => "Agrega articulos desde el catalogo para empezar a vender."
+        };
+
     private string TipoComprobanteSeleccionadoLabel()
         => _tipoComprobanteSeleccionado switch
         {
@@ -14926,9 +14993,13 @@
                         NoGravado = _settings.RecargoTarjetaSinIva
                     }))
                 .ToList();
+            // Modalidad del punto de venta: NO = no se prepara ni se imprime; PREGUNTAR = queda el botón
+            // «Imprimir recibo de anticipo» sin imprimir solo; AUTOMATICO = sale a continuación del comprobante.
             var tieneAnticipoRegistrado = EsRemitoONotaPedido
                 && string.Equals(result.TipoComprobante.Trim(), "NP", StringComparison.OrdinalIgnoreCase)
-                && result.IdCobranza > 0;
+                && result.IdCobranza > 0
+                && !ReciboAnticipoDesactivado;
+            _imprimirAnticipoAutomatico = string.Equals(_settings.ModalidadReciboAnticipo, PuntoVentaReciboAnticipoModalidadKeys.Automatico, StringComparison.OrdinalIgnoreCase);
 
             await OpenReceiptModalAsync(result, receiptItems, soldPayments);
             if (tieneAnticipoRegistrado)
@@ -15160,7 +15231,16 @@
             var receipt = await receiptTask;
             var notaPedido = await notaPedidoTask
                 ?? throw new InvalidOperationException($"No se encontró la nota de pedido {idNotaPedido}.");
+            // El importe recibido sale de la cobranza grabada de la nota de pedido; la suma de los
+            // asientos puede venir en cero y el recibo mostraba 0 mientras igual restaba la seña del saldo.
+            var cobranzaRecibo = notaPedido.Cobranzas.FirstOrDefault(x => x.Id == idCobranza);
             var anticipoRecibo = receipt.Pagos.Sum(x => x.Importe);
+            if (anticipoRecibo <= 0m)
+                anticipoRecibo = cobranzaRecibo?.ImporteOriginal ?? 0m;
+            var pagosRecibo = receipt.Pagos
+                .Select(x => (x.DescripcionMedioPago, Importe: x.Importe > 0m ? x.Importe : receipt.Pagos.Count == 1 ? anticipoRecibo : 0m))
+                .Where(x => x.Importe > 0m)
+                .ToList();
             _anticipoReceiptData = receipt;
             _anticipoReceiptPreviewHtml = PuntoVentaAnticipoTicketHtml.Build(
                 new PuntoVentaAnticipoTicketDatos(
@@ -15171,7 +15251,7 @@
                     notaPedido.ImporteComercial,
                     anticipoRecibo,
                     notaPedido.TotalAnticiposVerificado ? notaPedido.TotalAnticiposVigentes ?? anticipoRecibo : anticipoRecibo,
-                    receipt.Pagos.Select(x => (x.DescripcionMedioPago, x.Importe)).ToList(),
+                    pagosRecibo,
                     notaPedido.FechaEntrega,
                     AppUserSession.GetCurrentUserName(string.Empty)),
                 _settings);
@@ -15299,7 +15379,7 @@
                     var notaPedido = await AnticiposSvc.GetNotaPedidoAsync(receipt.Resultado.IdComprobanteTexto);
                     var cobranzaAnticipo = notaPedido?.Cobranzas
                         .FirstOrDefault(x => !x.Anulada && x.ImporteOriginal > 0m);
-                    if (cobranzaAnticipo is not null)
+                    if (cobranzaAnticipo is not null && !ReciboAnticipoDesactivado)
                         await PrepararAnticipoReceiptPreviewAsync(cobranzaAnticipo.Id, receipt.Resultado.IdComprobanteTexto);
                 }
                 catch (Exception ex)
