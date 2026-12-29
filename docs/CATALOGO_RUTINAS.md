@@ -173,7 +173,7 @@ Criterio aplicado:
 
 ### WhatsAppNumeroParaChat
 
-- Tipo: Helper
+- Tipo: DTO
 - Ubicación: `src/AlfaCore/Models/WhatsAppNumeroParaChat.cs` y `ConversacionWhatsAppNumeroDto` (`OfrecePlantillas`, `PuedeEnviar`)
 - Propósito: `DadoDeBajaSql(alias)` es la condición SQL de "chat de un WhatsApp dado de baja" (historial); `Elegir` decide desde qué WhatsApp se abre un chat cuando nadie lo eligió.
 - Datos que usa: `CONV_WHATSAPP_NUMEROS` (`Activo`, `PhoneNumberId`, `WebInstanceName`) y `CONV_CONVERSACIONES.IdNumeroWhatsApp`
