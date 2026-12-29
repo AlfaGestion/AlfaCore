@@ -169,4 +169,51 @@ public sealed class PlantillasInicialesTests
         Assert.True(PlantillasInicialesService.EstaHabilitado(null));
         Assert.False(PlantillasInicialesService.EstaHabilitado(" n "));
     }
+
+    [Fact]
+    public void SinNombreElSaludoSaleSinNombreYNuncaConElTelefono()
+    {
+        const string hola = "Hola {{1}}, te escribimos de Fernandez.";
+        Assert.Equal("Ana", PlantillaNombre.Valor(hola, 1, "", "Ana"));
+        Assert.Equal("Ana", PlantillaNombre.Valor(hola, 1, "+54 9 11 5555-0000", "Ana"));
+        foreach (var vacio in new[] { null, "", "-", "CONSUMIDOR FINAL", "5491155550000", "+54 9 (11) 5555-0000" })
+            Assert.Equal("qué tal", PlantillaNombre.Valor(hola, 1, vacio));
+        Assert.Equal("qué tal", PlantillaNombre.Valor("¡Buenas tardes {{ 1 }}! Ya está.", 1, ""));
+        // Fuera de un saludo no se inventa nada: se pide.
+        Assert.Equal("", PlantillaNombre.Valor("El cliente {{1}} pidió un turno.", 1, ""));
+        Assert.Equal("", PlantillaNombre.Valor("Hola {{1}}, viene {{2}} a tu casa.", 2, ""));
+        // Las 6 básicas llevan el nombre en el saludo.
+        Assert.All(PlantillasInicialesCatalogo.Todas, p => Assert.True(PlantillaNombre.EsSaludo(PlantillasInicialesCatalogo.Compilar(p, "X").CuerpoTexto, 1)));
+    }
+
+    [Fact]
+    public void LaDeudaYLosDatosVanEnUnRenglon()
+    {
+        var d = ConversacionesService.DetalleDeudaUnaLinea(150000m, 2, 12, new DateTime(2026, 12, 1));
+        Assert.Contains("150.000,00", d);
+        Assert.EndsWith("en 2 comprobantes, el más antiguo del 01/12/2026, con 12 días de atraso", d);
+        Assert.EndsWith("en 1 comprobante", ConversacionesService.DetalleDeudaUnaLinea(1m, 1, 0, null));
+        Assert.Equal(["Alias: X Titular: Y", "", "42"], ConversacionesService.NormalizeTemplateValues(["Alias: X\r\n\tTitular:     Y ", " ", "42"]));
+    }
+
+    [Fact]
+    public void LaFacturaSinNombreNoSaleConGuion()
+    {
+        var pl = new ConversacionPlantillaDto { CuerpoTexto = "Hola {{1}}, te enviamos el comprobante {{2}}. Saludos." };
+        pl.VariableMappings = new Dictionary<int, string> { [1] = "cliente.nombre", [2] = "factura.detalle" };
+        Assert.Equal(["qué tal", "FC 1"], CargaComprobantesService.ValoresWhatsAppComprobante(pl, "", "1", "FC 1", ""));
+        Assert.Equal(["Ana", "FC 1"], CargaComprobantesService.ValoresWhatsAppComprobante(pl, "Ana", "1", "FC 1", ""));
+    }
+
+    [Fact]
+    public void AlfiCargaLaFormaDePagoSinTocarLosDatos()
+    {
+        Assert.Equal("transferencia al alias MI.EMPRESA, a nombre de Ana", CobranzaAccionesAlfi.Validar(" transferencia al alias MI.EMPRESA,\n a nombre de Ana. "));
+        Assert.Throws<InvalidOperationException>(() => CobranzaAccionesAlfi.Validar(" "));
+        Assert.Null(CobranzaAccionesAlfi.AvisoCbu("CBU 0170099220000067797370, tel 1155550000"));
+        Assert.Contains("tiene 21", CobranzaAccionesAlfi.AvisoCbu("CBU 017009922000006779737"));
+        Assert.True(AlfiAcciones.EsAccion(CobranzaAccionesAlfi.CargarFormaPago));
+        Assert.DoesNotContain(AlfiAcciones.ParaOpenAi(ConsultasIaAccesos.DesdeRutas(["/conversaciones"])), x => x["function"]!["name"]!.GetValue<string>() == CobranzaAccionesAlfi.CargarFormaPago);
+        Assert.Contains("alias o CBU", new PlantillasInicialesResultado { Falta = PlantillasInicialesService.AvisoFormaPago }.Texto());
+    }
 }

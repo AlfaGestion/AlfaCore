@@ -102,6 +102,21 @@ public sealed class ReclamoSaldosService(ISessionService sessions, IAppUserSessi
             return true;
         }, ct);
 
+    /// <summary>Guarda solo la forma de pago (la carga Alfi). Si la base usa también la clave vieja de Conversaciones, quedan iguales.</summary>
+    public Task GuardarFormaPagoAsync(string texto, CancellationToken ct = default)
+        => Ejecutar("GuardarFormaPago", "No se pudo guardar la forma de pago.", async (cn, _, token) =>
+        {
+            var v = (texto ?? string.Empty).Trim();
+            if (v.Length == 0) throw new InvalidOperationException("Falta la forma de pago.");
+            await Set(cn, "FORMA-PAGO", v, token);
+            await cn.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.TA_CONFIGURACION SET VALOR=@v, ValorAux=@aux, FechaHora_Modificacion=GETDATE()
+                WHERE UPPER(LTRIM(RTRIM(CLAVE)))=N'CONV_COBRANZA_FORMA_PAGO' AND (LTRIM(RTRIM(ISNULL(VALOR,'')))<>'' OR ISNULL(CONVERT(nvarchar(max),ValorAux),'')<>'');
+                """, new { v = v.Length > 150 ? string.Empty : v, aux = v.Length > 150 ? v : null }, cancellationToken: token));
+            await events.LogAuditAsync("ReclamoSaldos", "GuardarFormaPago", "TA_CONFIGURACION", Prefijo + "FORMA-PAGO", "Forma de pago cargada con Alfi.", new { Texto = v }, token);
+            return true;
+        }, ct);
+
     // Convención de TA_CONFIGURACION: hasta 150 caracteres en VALOR, más largo en ValorAux. Nunca se borra la tabla.
     private static async Task Set(SqlConnection cn, string clave, string valor, CancellationToken ct, string? descripcion = null)
     {

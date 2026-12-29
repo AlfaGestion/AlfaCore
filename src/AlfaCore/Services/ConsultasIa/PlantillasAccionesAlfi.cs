@@ -38,7 +38,7 @@ public sealed class PlantillasAccionesAlfi(IPlantillasInicialesService iniciales
             foreach (var n in PorCuenta(await NumerosAsync(ct)))
                 foreach (var p in await conversaciones.GetTemplatesAsync(new ConversacionPlantillaFilters { IdNumeroWhatsApp = n.IdNumero }, ct))
                     lista.Add(new { whatsapp = n.Nombre, nombre = p.NombreVisible, categoria = p.Categoria, estado = Estado(p.EstadoMeta), motivoRechazo = p.MetaRechazoMotivo, texto = p.CuerpoTexto });
-            return JsonSerializer.Serialize(new { cantidad = lista.Count, plantillas = lista.Take(60), nota = "El estado es el de la última sincronización con Meta." });
+            return JsonSerializer.Serialize(new { cantidad = lista.Count, plantillas = lista.Take(60), nota = "El estado es el de la última sincronización con Meta.", faltaCargar = await iniciales.FaltaFormaPagoAsync(ct) });
         }
         catch (InvalidOperationException ex)
         {
@@ -74,11 +74,13 @@ public sealed class PlantillasAccionesAlfi(IPlantillasInicialesService iniciales
             ("Mensaje (con datos de ejemplo)", PlantillasInicialesCatalogo.VistaPrevia(p))
         };
         if (p.PieTexto.Length > 0) datos.Add(("Pie", p.PieTexto));
+        var avisos = new List<string> { "Después de enviarla a Meta no se puede editar." };
+        if (p.VariableMappings.ContainsValue(WhatsAppTemplateVariableCatalog.PagoFormaPago) && await iniciales.FaltaFormaPagoAsync(ct) is { Length: > 0 } falta) avisos.Add(falta);
         return new AccionPreparada
         {
             Resumen = $"Crear la plantilla \"{p.NombreVisible}\" y mandarla a Meta para su aprobación.",
             Datos = datos,
-            Avisos = ["Después de enviarla a Meta no se puede editar."],
+            Avisos = avisos,
             Hacer = async c => await iniciales.GuardarYEnviarAsync(p, numero.IdNumero, c) is { } motivo
                 ? throw new InvalidOperationException($"No se pudo enviar la plantilla a Meta: {motivo.TrimEnd('.')}. Si quedó como borrador, está en Conversaciones → Plantillas.")
                 : $"Listo: la plantilla \"{p.NombreVisible}\" ya está en Meta para su revisión. Cuando la aprueben la vas a poder usar."
@@ -92,11 +94,13 @@ public sealed class PlantillasAccionesAlfi(IPlantillasInicialesService iniciales
     {
         await ExigirPermisoAsync(ct);
         var numero = await ElegirNumeroAsync(whatsapp, ct);
+        var avisos = new List<string> { "Las que ya existan no se repiten. Después de enviarlas a Meta no se pueden editar." };
+        if (await iniciales.FaltaFormaPagoAsync(ct) is { Length: > 0 } falta) avisos.Add(falta);
         return new AccionPreparada
         {
             Resumen = $"Crear las plantillas básicas en {numero.Nombre} y mandarlas a Meta para su aprobación.",
             Datos = PlantillasInicialesCatalogo.Todas.Select(p => (p.NombreVisible, PlantillasInicialesCatalogo.VistaPrevia(PlantillasInicialesCatalogo.Compilar(p, numero.Nombre)))).ToList(),
-            Avisos = ["Las que ya existan no se repiten. Después de enviarlas a Meta no se pueden editar."],
+            Avisos = avisos,
             Hacer = async c => (await iniciales.CrearYEnviarAsync(numero.IdNumero, false, c)).Texto()
         };
     }
@@ -146,5 +150,9 @@ public sealed class PlantillasAccionesAlfi(IPlantillasInicialesService iniciales
     internal const string ReglasPrompt =
         "- Plantillas de WhatsApp: si pide plantillas 'sobre' algo, escribilas vos completas con lo que dijo (no le pidas el texto) y prepará una acción por " +
         "cada una; si pide 'un par' son 2, con enfoques distintos. Aclarale que al confirmar se mandan a Meta y que Meta decide si las aprueba. " +
-        "Crear una plantilla no le manda mensajes a ningún cliente.";
+        "Crear una plantilla no le manda mensajes a ningún cliente.\n" +
+        "- Datos de las plantillas: el nombre del contacto y la deuda se completan solos (el nombre sale de Contactos o del cliente; si no hay, el saludo sale sin nombre). " +
+        "La forma de pago la carga la empresa una sola vez: si falta, o el usuario pregunta cómo completar las variables, pedile en una pregunta el alias o CBU y a nombre de quién está, y cuando te lo diga usá " +
+        CobranzaAccionesAlfi.CargarFormaPago + "; si prefiere hacerlo él, es en Ventas → Reclamo de saldos → Mensaje y configuración. " +
+        "Nunca inventes esos datos. Los que cambian en cada envío (número de pedido, fecha) los escribe quien manda la plantilla desde el chat.";
 }

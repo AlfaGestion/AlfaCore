@@ -173,7 +173,8 @@ public sealed partial class CargaComprobantesService
         for (var i = 1; i <= n; i++)
         {
             var key = pl.VariableMappings.TryGetValue(i, out var k) ? k : i <= orden.Length ? orden[i - 1] : string.Empty;
-            valores.Add(porKey.TryGetValue(key, out var v) && v.Length > 0 ? ReclamoSaldosPlantilla.LimpiarParaWhatsApp(v) : "-");
+            if (PlantillaNombre.EsVariableDeNombre(key) && PlantillaNombre.Valor(pl.CuerpoTexto, i, nombre) is { Length: > 0 } persona) valores.Add(ReclamoSaldosPlantilla.LimpiarParaWhatsApp(persona));
+            else valores.Add(porKey.TryGetValue(key, out var v) && v.Length > 0 ? ReclamoSaldosPlantilla.LimpiarParaWhatsApp(v) : "-");
         }
         return valores;
     }

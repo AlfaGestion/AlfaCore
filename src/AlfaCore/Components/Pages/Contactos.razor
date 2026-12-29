@@ -7,6 +7,7 @@
 @inject IContactosService ContactosSvc
 @inject ICuentasComercialesService CuentasSvc
 @inject IConversacionesService ConversacionesSvc
+@inject AlfaCore.Services.IConversacionesConfigService ConversacionesConfigSvc
 @inject IAppUiOperationService UiOps
 @inject IAppUserSessionService AppUserSession
 @inject IRouteContextService RouteContext
@@ -428,9 +429,23 @@
                     <span>Se enviará a contactos seleccionados que tengan celular o teléfono. Si la conversación no existe, se crea automáticamente.</span>
                 </div>
 
+                @if (_bulkNumeros.Count > 1)
+                {
+                    <div class="field">
+                        <label for="contactos-wa-numero">Enviar desde</label>
+                        <select id="contactos-wa-numero" class="contactos-control" @bind="_bulkNumeroId" @bind:after="LoadBulkTemplatesAsync" disabled="@(_loadingBulkTemplates || _sendingBulkTemplate)">
+                            <option value="0">Elegí el WhatsApp...</option>
+                            @foreach (var n in _bulkNumeros)
+                            {
+                                <option value="@n.IdNumero">@n.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                }
+
                 <div class="field">
                     <label>Plantilla aprobada</label>
-                    <select class="contactos-control" @bind="_bulkTemplateId" disabled="@(_loadingBulkTemplates || _sendingBulkTemplate)">
+                    <select class="contactos-control" @bind="_bulkTemplateId" @bind:after="CargarVariablesPlantillaAsync" disabled="@(_loadingBulkTemplates || _sendingBulkTemplate)">
                         <option value="0">@(_loadingBulkTemplates ? "Cargando plantillas..." : "Seleccionar plantilla...")</option>
                         @foreach (var template in _bulkTemplates)
                         {
@@ -447,7 +462,12 @@
                         <span class="context-card__muted">@TruncateText(SelectedBulkTemplate.CuerpoTexto, 220)</span>
                     </div>
 
-                    @if (CountTemplateVariables(SelectedBulkTemplate.CuerpoTexto) > 0)
+                    @if (_bulkNombres.Count > 0)
+                    {
+                        <small class="panel-card__subtitle">El nombre se completa solo con el de cada contacto.</small>
+                    }
+
+                    @if (BulkManuales(SelectedBulkTemplate) > 0)
                     {
                         <div class="field">
                             <label>Valores de variables</label>
@@ -456,7 +476,7 @@
                                       placeholder="Un valor por línea. Para textos largos separá variables con ---"
                                       @bind="_bulkTemplateValuesText"
                                       disabled="@_sendingBulkTemplate"></textarea>
-                            <small class="panel-card__subtitle">Esta plantilla requiere @CountTemplateVariables(SelectedBulkTemplate.CuerpoTexto) valor(es). Se usarán los mismos para todos los contactos seleccionados.</small>
+                            <small class="panel-card__subtitle">Completá @BulkTextoManuales(SelectedBulkTemplate). Se usarán los mismos para todos los contactos seleccionados.</small>
                         </div>
                     }
                 }
@@ -3037,8 +3057,7 @@
         _bulkTemplateError = string.Empty;
         _bulkTemplateValuesText = string.Empty;
         _showBulkTemplateModal = true;
-        if (_bulkTemplates.Count == 0)
-            await LoadBulkTemplatesAsync();
+        await CargarNumerosMasivoAsync();
     }
 
     private void CloseBulkTemplateModal()
@@ -3060,14 +3079,39 @@
         _showBulkTemplateConfirm = false;
     }
 
+    // Las plantillas son de cada cuenta de WhatsApp: hay que saber desde cuál se manda para mostrar las suyas.
+    private List<ConversacionWhatsAppNumeroDto> _bulkNumeros = [];
+    private int _bulkNumeroId;
+
+    private async Task CargarNumerosMasivoAsync()
+    {
+        var r = await UiOps.RunAsync(() => ConversacionesConfigSvc.GetWhatsAppNumerosAsync(), "No se pudieron leer los WhatsApp de la empresa.");
+        if (!r.Success || r.Value is null)
+        {
+            _bulkTemplateError = r.Feedback?.Message ?? "No se pudieron leer los WhatsApp de la empresa.";
+            return;
+        }
+        var usuario = AppUserSession.CurrentUser;
+        _bulkNumeros = r.Value.Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId)
+            && (usuario?.SuperAdmin == true || n.Usuarios.Count == 0 || n.Usuarios.Contains(usuario?.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase))).ToList();
+        if (_bulkNumeros.Count == 1) _bulkNumeroId = _bulkNumeros[0].IdNumero;
+        else if (_bulkNumeros.All(n => n.IdNumero != _bulkNumeroId)) _bulkNumeroId = 0;
+        await LoadBulkTemplatesAsync();
+    }
+
     private async Task LoadBulkTemplatesAsync()
     {
-        _loadingBulkTemplates = true;
+        _bulkTemplates.Clear();
+        _bulkTemplateId = 0;
+        _bulkNombres = [];
         _bulkTemplateError = string.Empty;
+        if (_bulkNumeros.Count > 1 && _bulkNumeroId == 0) return;
+        var numero = _bulkNumeroId;
+        _loadingBulkTemplates = true;
         try
         {
             var result = await UiOps.RunAsync(
-                () => ConversacionesSvc.GetTemplatesAsync(new ConversacionPlantillaFilters { EstadoMeta = "APPROVED", IncluirInactivas = false }),
+                () => ConversacionesSvc.GetTemplatesAsync(new ConversacionPlantillaFilters { EstadoMeta = "APPROVED", IncluirInactivas = false, IdNumeroWhatsApp = numero > 0 ? numero : null }),
                 "No se pudieron cargar las plantillas aprobadas.");
 
             if (!result.Success || result.Value is null)
@@ -3087,6 +3131,39 @@
         }
     }
 
+    // Posiciones que llevan el nombre: se completan con el de cada contacto, no con uno igual para todos.
+    private HashSet<int> _bulkNombres = [];
+    // La deuda es distinta para cada uno: ese envío se hace desde Reclamo de saldos.
+    private bool _bulkLlevaDeuda;
+    private const string BulkAvisoDeuda = "Esta plantilla lleva la deuda de cada cliente: enviala desde Ventas → Reclamo de saldos, que la calcula para cada uno.";
+
+    private async Task CargarVariablesPlantillaAsync()
+    {
+        _bulkNombres = [];
+        _bulkLlevaDeuda = false;
+        _bulkTemplateError = string.Empty;
+        var id = _bulkTemplateId;
+        if (id <= 0) return;
+        var r = await UiOps.RunAsync(() => ConversacionesSvc.GetTemplateAsync(id), "No se pudieron leer las variables de la plantilla.");
+        if (id != _bulkTemplateId) return;
+        if (!r.Success) { _bulkTemplateId = 0; _bulkTemplateError = r.Feedback?.Message ?? "No se pudieron leer las variables de la plantilla."; return; }
+        _bulkNombres = r.Value?.VariableMappings.Where(x => PlantillaNombre.EsVariableDeNombre(x.Value)).Select(x => x.Key).ToHashSet() ?? [];
+        _bulkLlevaDeuda = r.Value?.VariableMappings.ContainsValue(WhatsAppTemplateVariableCatalog.CobranzaDetalleDeuda) == true;
+        if (_bulkLlevaDeuda) _bulkTemplateError = BulkAvisoDeuda;
+    }
+
+    private IEnumerable<int> BulkPosicionesManuales(ConversacionPlantillaDto t)
+        => Enumerable.Range(1, CountTemplateVariables(t.CuerpoTexto)).Where(p => !_bulkNombres.Contains(p));
+    private int BulkManuales(ConversacionPlantillaDto t) => BulkPosicionesManuales(t).Count();
+    private string BulkTextoManuales(ConversacionPlantillaDto t) => string.Join(", ", BulkPosicionesManuales(t).Select(p => $"{{{{{p}}}}}"));
+
+    private List<string> BulkValores(ConversacionPlantillaDto t, IReadOnlyList<string> manuales, string nombre)
+    {
+        var usados = 0;
+        return Enumerable.Range(1, CountTemplateVariables(t.CuerpoTexto))
+            .Select(p => _bulkNombres.Contains(p) ? PlantillaNombre.Valor(t.CuerpoTexto, p, nombre) : manuales[usados++]).ToList();
+    }
+
     private void SendBulkTemplateAsync()
     {
         var template = SelectedBulkTemplate;
@@ -3096,11 +3173,16 @@
             return;
         }
 
-        var values = ParseTemplateValues(_bulkTemplateValuesText).ToList();
-        var required = CountTemplateVariables(template.CuerpoTexto);
-        if (values.Count < required)
+        if (_bulkLlevaDeuda)
         {
-            _bulkTemplateError = $"Esta plantilla requiere {required} valor(es) de variables.";
+            _bulkTemplateError = BulkAvisoDeuda;
+            return;
+        }
+
+        var values = ParseTemplateValues(_bulkTemplateValuesText).ToList();
+        if (values.Count != BulkManuales(template))
+        {
+            _bulkTemplateError = $"Completá {BulkTextoManuales(template)}: un valor por línea.";
             return;
         }
 
@@ -3149,12 +3231,12 @@
                 var phone = FirstNonEmpty(contact.Celular, contact.Telefono);
                 try
                 {
-                    var conversation = await ConversacionesSvc.CreateOrGetWhatsAppConversationAsync(new ConversacionCrearWhatsAppRequest { TelefonoWhatsApp = phone });
+                    var conversation = await ConversacionesSvc.CreateOrGetWhatsAppConversationAsync(new ConversacionCrearWhatsAppRequest { TelefonoWhatsApp = phone, IdNumeroWhatsApp = _bulkNumeroId > 0 ? _bulkNumeroId : null });
                     var result = await ConversacionesSvc.SendTemplateMessageAsync(new ConversacionPlantillaSendRequest
                     {
                         IdConversacion = conversation.IdConversacion,
                         IdPlantilla = template.IdPlantilla,
-                        ValoresVariables = values
+                        ValoresVariables = BulkValores(template, values, contact.NombreApellido)
                     });
 
                     if (IsKnownFailedDeliveryState(result.EstadoEnvio))

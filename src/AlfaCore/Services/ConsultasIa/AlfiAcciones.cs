@@ -81,7 +81,8 @@ public sealed record DefinicionAccion(string Nombre, string Titulo, string Descr
 public sealed class AlfiAcciones(IServiceProvider servicios)
 {
     /// <summary>Clases de acciones habilitadas (se registran en el contenedor desde Program.cs).</summary>
-    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi), typeof(RecordatoriosAccionesAlfi), typeof(PlantillasAccionesAlfi)];
+    public static readonly IReadOnlyList<Type> Modulos = [typeof(TicketsAccionesAlfi), typeof(RecordatoriosAccionesAlfi), typeof(PlantillasAccionesAlfi),
+        typeof(CobranzaAccionesAlfi)];
 
     public static readonly IReadOnlyList<DefinicionAccion> Definiciones = Leer(Modulos);
 

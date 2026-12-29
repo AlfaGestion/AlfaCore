@@ -4012,16 +4012,11 @@ public sealed partial class ConversacionesService(
         }, "No se pudo enviar la plantilla con el documento por WhatsApp.", ct);
 
     /// <summary>
-    /// Valor de contact.name: reusa exactamente la misma fuente que el heurístico histórico (posición 1
-    /// = nombre), factorizada para que tanto el path "con mapping" como el path "legacy sin mapping"
-    /// (más abajo) llamen a la misma función en vez de duplicar la lógica.
+    /// Valor de contact.name: el nombre del cliente, del contacto o el visible. Nunca el teléfono: sin nombre
+    /// devuelve vacío y <see cref="PlantillaNombre.Valor"/> decide según el texto de la plantilla.
     /// </summary>
     internal static string ResolveContactNameAutoValue(ConversacionDetalleDto conversation)
-        => FirstNonEmpty(
-            conversation.ClienteNombre,
-            conversation.ContactoNombre,
-            conversation.NombreVisible,
-            conversation.TelefonoWhatsApp);
+        => PlantillaNombre.Elegir(conversation.ClienteNombre, conversation.ContactoNombre, conversation.NombreVisible);
 
     /// <summary>
     /// Variables que salen de la conversación o de la fecha/hora del negocio, sin consultas extra:
@@ -4092,7 +4087,7 @@ public sealed partial class ConversacionesService(
         if (string.IsNullOrWhiteSpace(payment))
             payment = await ReadConversationConfigValueAsync(cn, "RECLAMO-SALDOS-FORMA-PAGO", ct);
         if (string.IsNullOrWhiteSpace(payment))
-            return (false, string.Empty, "Faltan los datos de transferencia: cargalos en Ventas → Reclamo de saldos → Forma de pago.");
+            return (false, string.Empty, "Falta la forma de pago de la empresa: decísela a Alfi y la carga, o completala en Ventas → Reclamo de saldos → Mensaje y configuración.");
 
         return (true, payment, null);
     }
@@ -4116,6 +4111,12 @@ public sealed partial class ConversacionesService(
             await cn.OpenAsync(token);
 
             var mappings = await LoadTemplateVariableMappingsAsync(cn, idPlantilla, WhatsAppTemplateVariableCatalog.ComponenteBody, token);
+            string cuerpo;
+            await using (var cmdCuerpo = new SqlCommand("SELECT TOP (1) ISNULL(CuerpoTexto, '') FROM dbo.CONV_PLANTILLAS WHERE IdPlantilla = @Id;", cn))
+            {
+                cmdCuerpo.Parameters.AddWithValue("@Id", idPlantilla);
+                cuerpo = await cmdCuerpo.ExecuteScalarAsync(token) as string ?? string.Empty;
+            }
 
             var values = new List<string>();
             var observations = new List<string>();
@@ -4131,12 +4132,24 @@ public sealed partial class ConversacionesService(
                         continue;
                     }
 
+                    if (PlantillaNombre.EsVariableDeNombre(variableKey))
+                    {
+                        var nombre = PlantillaNombre.Valor(cuerpo, pos, ResolveContactNameAutoValue(conversation));
+                        if (nombre.Length > 0)
+                        {
+                            values.Add(nombre);
+                            continue;
+                        }
+                        observations.Add($"Falta el nombre para {{{{{pos}}}}}: el contacto no tiene uno cargado. Completalo a mano o cargalo en Contactos.");
+                        stopped = true;
+                        continue;
+                    }
+
                     var definition = WhatsAppTemplateVariableCatalog.Find(variableKey);
                     if (definition is { CanResolveAutomaticallyInManualSend: true })
                     {
                         var (resolved, value, observation) = variableKey switch
                         {
-                            WhatsAppTemplateVariableCatalog.ContactName => (true, ResolveContactNameAutoValue(conversation), (string?)null),
                             WhatsAppTemplateVariableCatalog.CobranzaDetalleDeuda => await ResolveCobranzaDetalleDeudaAutoValueAsync(cn, conversation, token),
                             WhatsAppTemplateVariableCatalog.PagoFormaPago => await ResolvePagoFormaPagoAutoValueAsync(cn, token),
                             _ => ResolveSimpleTemplateAutoValue(variableKey, conversation, BusinessNow())
@@ -4165,12 +4178,28 @@ public sealed partial class ConversacionesService(
                     continue;
                 }
 
-                // Sin mapping para esta posición: heurístico histórico previo a esta feature, preservado
-                // bit a bit para que las plantillas ya existentes sin mapping sigan funcionando igual.
+                // La plantilla tiene otras variables asignadas y esta no: es un dato libre (número de pedido, fecha...).
+                // Se pide a mano; antes se completaba con la deuda del cliente (2026-12-29, "Pedido listo").
+                if (mappings.Count > 0)
+                {
+                    observations.Add($"El dato {{{{{pos}}}}} cambia en cada envío: completalo a mano.");
+                    stopped = true;
+                    continue;
+                }
+
+                // Plantilla sin ninguna variable asignada: heurístico histórico previo a esta feature, para que
+                // las ya existentes sigan funcionando igual.
                 switch (pos)
                 {
                     case 1:
-                        values.Add(ResolveContactNameAutoValue(conversation));
+                        var nombreHistorico = PlantillaNombre.Valor(cuerpo, pos, ResolveContactNameAutoValue(conversation));
+                        if (nombreHistorico.Length > 0)
+                            values.Add(nombreHistorico);
+                        else
+                        {
+                            observations.Add("El contacto no tiene nombre cargado: completá {{1}} a mano.");
+                            stopped = true;
+                        }
                         break;
                     case 2:
                     {
@@ -7786,6 +7815,11 @@ public sealed partial class ConversacionesService(
         return !string.IsNullOrWhiteSpace(value);
     }
 
+    internal static string DetalleDeudaUnaLinea(decimal saldo, int cantidad, int dias, DateTime? masAntiguo)
+        => $"saldo {ReclamoSaldosPlantilla.Dinero(saldo)} en {cantidad} {(cantidad == 1 ? "comprobante" : "comprobantes")}"
+           + (masAntiguo is { } f ? $", el más antiguo del {f.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : string.Empty)
+           + (dias > 0 ? $", con {dias} {(dias == 1 ? "día" : "días")} de atraso" : string.Empty);
+
     private async Task<DebtTemplateDetail> TryBuildDebtDetailAsync(SqlConnection cn, string clienteCodigo, CancellationToken ct)
     {
         foreach (var source in DebtSourceCandidates)
@@ -7839,22 +7873,18 @@ public sealed partial class ConversacionesService(
                 {
                     return new DebtTemplateDetail
                     {
-                        DetailText = "No se registran comprobantes pendientes de pago.",
-                        Observation = $"Fuente consultada: {source}."
+                        // Vacío: no se manda un recordatorio de deuda a quien no debe nada.
+                        DetailText = string.Empty,
+                        Observation = "El cliente no tiene comprobantes pendientes de pago."
                     };
                 }
 
-                var detail = $"""
-                    SALDO ACTUAL............................................: {saldo:N2}
-                    Cantidad de comprobantes pendientes de pago: {cantidad}
-                    Dias de atraso...............................................: {dias}
-                    Fecha comprobante mas antiguo....................: {(fecha.HasValue ? fecha.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "Sin dato")}
-                    """;
+                // En un solo renglón: Meta rechaza los datos con saltos de línea.
+                var detail = DetalleDeudaUnaLinea(saldo, cantidad, dias, fecha);
 
                 return new DebtTemplateDetail
                 {
-                    DetailText = detail,
-                    Observation = $"Fuente consultada: {source}."
+                    DetailText = detail
                 };
             }
             catch (Exception ex)
@@ -19632,9 +19662,10 @@ public sealed partial class ConversacionesService(
         return result;
     }
 
-    private static List<string> NormalizeTemplateValues(IEnumerable<string>? values)
+    // Meta rechaza un dato con saltos de línea, tabulaciones o muchos espacios seguidos: va todo en un renglón.
+    internal static List<string> NormalizeTemplateValues(IEnumerable<string>? values)
         => values?
-            .Select(x => (x ?? string.Empty).Trim())
+            .Select(x => ReclamoSaldosPlantilla.LimpiarParaWhatsApp(x ?? string.Empty, 1024))
             .ToList() ?? [];
 
     private static ConversacionPlantillaDto MapRemoteTemplate(string wabaId, MetaMessageTemplate template)

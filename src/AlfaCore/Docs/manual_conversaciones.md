@@ -179,6 +179,10 @@ En **Conversaciones → Plantillas** (pestaña de la barra de arriba) se adminis
 - [[bi:magic]] **Crear plantillas básicas** arma de una vez seis plantillas con el nombre de tu empresa y las manda a Meta: primer contacto, retomar conversación, recordatorio de saldo, envío de factura, pedido listo, y novedades y ofertas. Si ya hay plantillas en la lista, está en el menú de los tres puntos. Se puede repetir: no duplica las que ya existen.
 - Al **conectar un WhatsApp nuevo**, AlfaCore crea esas seis solo y las manda a aprobar, salvo que la cuenta ya tenga plantillas propias.
 - También podés pedírselas a **Alfi**: "creame un par de plantillas para avisar que cerramos por vacaciones". Te muestra el texto y, cuando tocás **Confirmar**, las manda a Meta. Necesitás el Asistente IA con permiso para hacer tareas.
+
+- **Qué datos se completan solos:** el nombre del cliente o contacto y el detalle de la deuda. Si no hay un nombre cargado, el saludo sale sin nombre ("Hola qué tal, ..."), nunca con el teléfono. Al enviar a varios contactos, cada uno recibe el suyo.
+- **La forma de pago** se carga una sola vez: decile a Alfi tu alias o CBU y a nombre de quién está, revisá y tocá **Confirmar**; o completala en **Ventas → Reclamo de saldos → Mensaje y configuración**.
+- **Los datos que cambian en cada envío** (número de pedido, fecha de entrega) se escriben al mandar la plantilla desde el chat.
 - Meta decide si aprueba cada plantilla y puede cambiarle la categoría. Una vez enviada no se puede editar. Para ver la respuesta, tocá **Sincronizar con Meta**.
 - **Sincronizar con Meta** trae las plantillas y sus estados desde Meta. **Sincronizar estado** actualiza una sola.
 - **Archivar** saca de la lista una plantilla que ya no se usa.

@@ -96,7 +96,7 @@ public static class WhatsAppTemplateVariableCatalog
             GroupContacto,
             RequiredContext: null,
             CanResolveAutomaticallyInManualSend: true,
-            Detail: "Si no hay nombre cargado, se usa el teléfono."),
+            Detail: "Si no hay nombre cargado, el saludo sale sin nombre (nunca con el teléfono)."),
 
         new(ContactPhone,
             "Teléfono del contacto",

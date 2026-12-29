@@ -140,7 +140,7 @@ public sealed class WhatsAppTemplateVariableCatalogTests
     // ---------------------------------------------------------------------------------------------
 
     [Fact]
-    public void ResolveContactNameAutoValue_PrefersClienteNombre_ThenContacto_ThenVisible_ThenPhone()
+    public void ResolveContactNameAutoValue_PrefersClienteNombre_ThenContacto_ThenVisible_NeverPhone()
     {
         var withCliente = new ConversacionDetalleDto { ClienteNombre = "Cliente SA", ContactoNombre = "Contacto", NombreVisible = "Visible", TelefonoWhatsApp = "54911" };
         Assert.Equal("Cliente SA", ConversacionesService.ResolveContactNameAutoValue(withCliente));
@@ -152,7 +152,9 @@ public sealed class WhatsAppTemplateVariableCatalogTests
         Assert.Equal("Visible", ConversacionesService.ResolveContactNameAutoValue(withVisible));
 
         var onlyPhone = new ConversacionDetalleDto { ClienteNombre = "", ContactoNombre = "", NombreVisible = "", TelefonoWhatsApp = "54911" };
-        Assert.Equal("54911", ConversacionesService.ResolveContactNameAutoValue(onlyPhone));
+        Assert.Equal("", ConversacionesService.ResolveContactNameAutoValue(onlyPhone));
+        onlyPhone.NombreVisible = "+54 9 11 5555-0000";
+        Assert.Equal("", ConversacionesService.ResolveContactNameAutoValue(onlyPhone));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -185,7 +187,7 @@ public sealed class WhatsAppTemplateVariableCatalogTests
         // no arma un array posicional fijo var1/var2/var3 como hacía la versión vieja.
         Assert.Contains("mappings.TryGetValue(pos, out var variableKey)", body, StringComparison.Ordinal);
         Assert.Contains("WhatsAppTemplateVariableCatalog.Find(variableKey)", body, StringComparison.Ordinal);
-        Assert.Contains("WhatsAppTemplateVariableCatalog.ContactName =>", body, StringComparison.Ordinal);
+        Assert.Contains("PlantillaNombre.EsVariableDeNombre(variableKey)", body, StringComparison.Ordinal);
         Assert.Contains("WhatsAppTemplateVariableCatalog.CobranzaDetalleDeuda =>", body, StringComparison.Ordinal);
         Assert.Contains("WhatsAppTemplateVariableCatalog.PagoFormaPago =>", body, StringComparison.Ordinal);
     }

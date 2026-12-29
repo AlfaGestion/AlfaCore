@@ -16,6 +16,9 @@ public sealed class PlantillasInicialesResultado
     /// <summary>Plantilla y motivo. Si llegó a guardarse, queda como borrador y se reintenta al volver a pedirlas.</summary>
     public List<(string Nombre, string Motivo)> ConError { get; } = [];
 
+    /// <summary>Datos de la empresa sin cargar que alguna plantilla necesita, dicho para el usuario.</summary>
+    public string Falta { get; set; } = string.Empty;
+
     public string Texto()
     {
         if (YaTeniaPropias) return "La cuenta ya tenía plantillas propias: no se creó ninguna.";
@@ -23,6 +26,7 @@ public sealed class PlantillasInicialesResultado
         if (Enviadas.Count > 0) partes.Add($"Enviadas a Meta para su aprobación: {string.Join(", ", Enviadas)}.");
         if (YaEstaban.Count > 0) partes.Add($"Ya estaban: {string.Join(", ", YaEstaban)}.");
         if (ConError.Count > 0) partes.Add("No se pudieron enviar: " + string.Join("; ", ConError.Select(x => $"{x.Nombre} ({x.Motivo.TrimEnd('.')})")) + ".");
+        if (Falta.Length > 0) partes.Add(Falta);
         return string.Join(" ", partes);
     }
 }
@@ -38,6 +42,9 @@ public interface IPlantillasInicialesService
 
     /// <summary>CONV_PLANTILLAS_INICIALES_AUTO: crear el juego básico solo al conectar un número (de fábrica, sí).</summary>
     Task<bool> AlConectarHabilitadoAsync(CancellationToken ct = default);
+
+    /// <summary>Aviso si la empresa no cargó su forma de pago (la usa el recordatorio de saldo), o vacío.</summary>
+    Task<string> FaltaFormaPagoAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -89,6 +96,7 @@ public sealed class PlantillasInicialesService(
                 if (error is null) r.Enviadas.Add(p.NombreVisible);
                 else r.ConError.Add((p.NombreVisible, error));
             }
+            r.Falta = await FaltaFormaPagoAsync(ct);
             return r;
         }
         finally { turno.Release(); }
@@ -123,6 +131,24 @@ public sealed class PlantillasInicialesService(
             "SELECT TOP (1) LTRIM(RTRIM(ISNULL(VALOR, ''))) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) = @Clave;",
             new { Clave = ClaveAlConectar }, cancellationToken: ct));
         return EstaHabilitado(valor);
+    }
+
+    internal const string AvisoFormaPago = "Para que el recordatorio de saldo salga completo falta la forma de pago de la empresa: " +
+        "decile a Alfi tu alias o CBU y a nombre de quién está, y la carga; o completala en Ventas → Reclamo de saldos → Mensaje y configuración.";
+
+    public async Task<string> FaltaFormaPagoAsync(CancellationToken ct = default)
+    {
+        // Es solo un aviso: si no se puede leer, no tiene que tapar el resultado de las plantillas que ya se enviaron.
+        try
+        {
+            await using var cn = new SqlConnection(sesion.GetConnectionString());
+            var cargadas = await cn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT COUNT(1) FROM dbo.TA_CONFIGURACION WHERE UPPER(LTRIM(RTRIM(CLAVE))) IN (N'RECLAMO-SALDOS-FORMA-PAGO', N'CONV_COBRANZA_FORMA_PAGO')
+                    AND (LTRIM(RTRIM(ISNULL(VALOR,''))) <> '' OR ISNULL(CONVERT(nvarchar(max),ValorAux),'') <> '');
+                """, cancellationToken: ct));
+            return cargadas > 0 ? string.Empty : AvisoFormaPago;
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException) { return string.Empty; }
     }
 
     internal static bool EstaHabilitado(string? valor) => (valor ?? string.Empty).Trim().ToUpperInvariant() is not ("N" or "NO" or "0" or "FALSE");

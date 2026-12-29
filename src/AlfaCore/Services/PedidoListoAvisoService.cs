@@ -47,7 +47,7 @@ public sealed class PedidoListoAvisoService(
                 return $"Aviso por WhatsApp: la plantilla no es compatible ({motivoPlantilla}).";
 
             var n = ReclamoSaldosPlantilla.ContarVariablesPlantilla(plantilla.CuerpoTexto);
-            var base3 = new[] { cliente.Trim(), idComprobante.Trim(), fechaEntrega is { } f ? f.ToString("dd/MM HH:mm") : "-" };
+            var base3 = new[] { PlantillaNombre.Valor(plantilla.CuerpoTexto, 1, cliente), idComprobante.Trim(), fechaEntrega is { } f ? f.ToString("dd/MM HH:mm") : "-" };
             var valores = Enumerable.Range(0, n).Select(i => i < base3.Length && base3[i].Length > 0 ? base3[i] : "-").ToList();
 
             int.TryParse(await ConfigAsync(cn, ClaveNumero, ct), out var numero);

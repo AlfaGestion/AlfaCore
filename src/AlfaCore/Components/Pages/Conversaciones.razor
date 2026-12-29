@@ -9812,7 +9812,7 @@
         }
     }
 
-    private void OnProgramarTemplateChanged()
+    private async Task OnProgramarTemplateChanged()
     {
         _programarVariables = new();
         if (!long.TryParse(_programarIdPlantillaStr, out var id))
@@ -9823,6 +9823,15 @@
         var n = CountTemplateVariables(t.CuerpoTexto);
         for (var i = 0; i < n; i++)
             _programarVariables.Add(string.Empty);
+        if (n == 0 || _selectedConversation?.IdConversacion is not { } idConversacion)
+            return;
+        // Los que se pueden completar solos (nombre, deuda, forma de pago) vienen cargados; el resto queda para escribir.
+        var auto = await UiOps.RunAsync(() => ConversacionesSvc.GetTemplateAutoValuesAsync(idConversacion, id, n), "No se pudieron completar los datos de la plantilla.");
+        if (_programarIdPlantillaStr != id.ToString() || _selectedConversation?.IdConversacion != idConversacion || !auto.Success || auto.Value is null)
+            return;
+        for (var i = 0; i < Math.Min(n, auto.Value.Valores.Count); i++)
+            if (_programarVariables[i].Length == 0)
+                _programarVariables[i] = auto.Value.Valores[i];
     }
 
     private async Task ConfirmarProgramarAsync()
@@ -10134,7 +10143,6 @@
             }
         }
 
-        var fallback = GetTemplateDefaultVariableValue(_selectedConversation);
         current = forceReload ? [] : current;
 
         // El servicio ya devuelve, en orden, únicamente las posiciones que pudo resolver
@@ -10146,9 +10154,6 @@
         // silencio con un valor inventado una variable que no se pudo resolver de verdad.
         while (current.Count < required && automaticValues.Count > current.Count)
             current.Add(automaticValues[current.Count]);
-
-        if (current.Count == 0 && automaticValues.Count == 0 && required > 0)
-            current.Add(fallback);
 
         _templateValuesText = JoinTemplateValuesForEditing(current.Take(required));
     }
@@ -13196,34 +13201,6 @@
         => values.Count == CountTemplateVariables(template.CuerpoTexto)
            && values.All(x => !string.IsNullOrWhiteSpace(x))
            && string.IsNullOrEmpty(WhatsAppTemplateValidation.UnsupportedReason(template, headerFileAvailable));
-
-    private static string GetTemplateDefaultVariableValue(ConversacionDetalleDto? conversation)
-    {
-        if (conversation is null)
-            return "cliente";
-
-        var visibleName = IsPhoneLike(conversation.NombreVisible, conversation.TelefonoWhatsApp)
-            ? string.Empty
-            : conversation.NombreVisible;
-
-        return FirstNonEmpty(
-            conversation.ContactoNombre,
-            visibleName,
-            conversation.ClienteNombre,
-            conversation.TelefonoWhatsApp,
-            "cliente");
-    }
-
-    private static bool IsPhoneLike(string? value, string? phone)
-    {
-        var normalizedValue = OnlyDigits(value);
-        if (normalizedValue.Length < 6)
-            return false;
-
-        var normalizedPhone = OnlyDigits(phone);
-        return normalizedValue == normalizedPhone
-               || normalizedValue.Length == (value ?? string.Empty).Count(char.IsDigit);
-    }
 
     private static string OnlyDigits(string? value)
         => new((value ?? string.Empty).Where(char.IsDigit).ToArray());
