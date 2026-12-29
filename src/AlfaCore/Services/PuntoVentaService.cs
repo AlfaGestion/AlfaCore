@@ -2695,6 +2695,10 @@ public sealed partial class PuntoVentaService(
         if (!contacto.IsValid)
             throw new AppValidationException(PuntoVentaNpValidacion.Mensaje(contacto), contacto);
 
+        var fechaEntrega = PuntoVentaNpValidacion.ValidarFechaEntrega(request.FechaEntrega);
+        if (!fechaEntrega.IsValid)
+            throw new AppValidationException(PuntoVentaNpValidacion.Mensaje(fechaEntrega), fechaEntrega);
+
         // La hora de entrega de una NP nueva debe caer en el horario del negocio. Al editar se respeta
         // la hora que ya tenía la NP (puede haberse grabado antes de configurar el horario).
         if (request.IdNotaPedidoEdicion is not > 0 && request.FechaEntrega is { } entrega && entrega.TimeOfDay != TimeSpan.Zero)

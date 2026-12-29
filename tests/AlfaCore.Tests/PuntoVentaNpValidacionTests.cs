@@ -41,6 +41,15 @@ public sealed class PuntoVentaNpValidacionTests
     }
 
     [Fact]
+    public void FechaDeEntregaEsObligatoria()
+    {
+        var r = PuntoVentaNpValidacion.ValidarFechaEntrega(null);
+
+        Assert.Contains(r.Issues, x => x.FieldKey == PuntoVentaNpValidacion.CampoFechaEntrega);
+        Assert.True(PuntoVentaNpValidacion.ValidarFechaEntrega(new DateTime(2026, 12, 28)).IsValid);
+    }
+
+    [Fact]
     public void AnticipoMayorAlTotalSeRechaza()
     {
         // Caso real: NP de $23.000 con seña de $30.000.

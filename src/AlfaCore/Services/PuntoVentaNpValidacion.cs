@@ -13,6 +13,7 @@ public static class PuntoVentaNpValidacion
     public const string CampoAnticipo = "anticipo";
     public const string CampoNotaPedido = "notaPedido";
     public const string CampoHoraEntrega = "horaEntrega";
+    public const string CampoFechaEntrega = "fechaEntrega";
 
     /// <summary>Clave de TA_CONFIGURACION con la cantidad mínima de dígitos del teléfono de una NP.</summary>
     public const string ClaveTelefonoMinDigitos = "NP_TELEFONO_MIN_DIGITOS";
@@ -38,6 +39,15 @@ public static class PuntoVentaNpValidacion
         else if (ContarDigitos(telefono) < Math.Max(minDigitosTelefono, 1))
             resultado.Add(CampoTelefono, $"El teléfono del cliente debe tener al menos {Math.Max(minDigitosTelefono, 1)} dígitos.");
 
+        return resultado;
+    }
+
+    /// <summary>La fecha de entrega es obligatoria: sin ella la producción no ve el pedido.</summary>
+    public static ValidationResult ValidarFechaEntrega(DateTime? fechaEntrega)
+    {
+        var resultado = new ValidationResult();
+        if (fechaEntrega is null)
+            resultado.Add(CampoFechaEntrega, "Para generar una nota de pedido ingresá la fecha de entrega.");
         return resultado;
     }
 

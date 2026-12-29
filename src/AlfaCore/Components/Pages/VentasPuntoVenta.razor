@@ -8288,8 +8288,8 @@
                         <input @bind="_npTelefonoInput" maxlength="100" placeholder="Ej.: 11-4444-5555" />
                     </label>
                     <div class="pos-charge-modal__field-row">
-                        <label class="pos-charge-modal__field">
-                            <span>Fecha de entrega</span>
+                        <label class="pos-charge-modal__field @(_npCampoError == PuntoVentaNpValidacion.CampoFechaEntrega ? "pos-charge-modal__field--invalid" : string.Empty)">
+                            <span>Fecha de entrega *</span>
                             <input type="date" @bind="_npFechaEntregaDateInput" />
                         </label>
                         <label class="pos-charge-modal__field">
@@ -13691,10 +13691,13 @@
             // solo una NP nueva arranca con el formulario vacío.
             if (_editandoNotaPedidoId is not > 0)
             {
-                _npFechaEntregaDateInput = null;
+                // La fecha de entrega es obligatoria: arranca con la fecha del pedido (hoy).
+                _npFechaEntregaDateInput = DateTime.Today;
                 _npHoraEntregaInput = null;
                 _npObservacionesInput = string.Empty;
             }
+            else if (!_npFechaEntregaDateInput.HasValue)
+                _npFechaEntregaDateInput = DateTime.Today;
             _npArcaBuscando = false;
             _npArcaMensaje = null;
             _npArcaOpciones = [];
@@ -14729,8 +14732,10 @@
         if (string.Equals(_tipoComprobanteSeleccionado.Trim(), "NP", StringComparison.OrdinalIgnoreCase))
         {
             var validacionNp = PuntoVentaNpValidacion.ValidarContacto(_npNombreContactoInput, _npTelefonoInput, _settings.NpTelefonoMinDigitos);
+            if (validacionNp.IsValid)
+                validacionNp = PuntoVentaNpValidacion.ValidarFechaEntrega(CombinarNpFechaHora());
             if (validacionNp.IsValid && _editandoNotaPedidoId is not > 0)
-                validacionNp = PuntoVentaNpValidacion.ValidarAnticipo(TotalCarrito, TotalPagado);
+                validacionNp =PuntoVentaNpValidacion.ValidarAnticipo(TotalCarrito, TotalPagado);
             if (!validacionNp.IsValid)
             {
                 _npCampoError = validacionNp.Issues[0].FieldKey;
