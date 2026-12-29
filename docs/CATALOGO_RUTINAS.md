@@ -171,6 +171,14 @@ Criterio aplicado:
 - Datos que usa: `CONV_PLANTILLAS` y Meta, siempre por `IConversacionesService`; clave `CONV_PLANTILLAS_INICIALES_AUTO` (grupo CONVERSACIONES, script `2026-12-29-002`).
 - Observaciones: se puede repetir (no duplica; reintenta los borradores sin enviar). Lo usan el botón «Crear plantillas básicas», Alfi (`crear_plantilla_whatsapp`, `crear_plantillas_basicas_whatsapp`, con confirmación; `ver_plantillas_whatsapp` solo lee) y el alta de un número por Embedded Signup (`PlantillasInicialesDisparador`, en segundo plano, solo si la cuenta no tiene plantillas propias y no es una reconexión). Los textos usan variables por nombre (`{{contact.name}}`, `{{libre:ejemplo}}`, `{empresa}`) y `PlantillasInicialesCatalogo.Compilar` las pasa al formato de Meta y valida. El nombre de la persona sale siempre de `PlantillaNombre.Valor` (`Models/PlantillaNombre.cs`): nunca el teléfono ni "Consumidor Final"; sin nombre, "qué tal" si es un saludo o vacío para pedirlo. Avisa si falta la forma de pago (`FaltaFormaPagoAsync`), que Alfi carga con `cargar_forma_de_pago` (`CobranzaAccionesAlfi` → `ReclamoSaldosService.GuardarFormaPagoAsync`). Pruebas: `PlantillasInicialesTests`.
 
+### WhatsAppNumeroParaChat
+
+- Tipo: Helper
+- Ubicación: `src/AlfaCore/Models/WhatsAppNumeroParaChat.cs` y `ConversacionWhatsAppNumeroDto` (`OfrecePlantillas`, `PuedeEnviar`)
+- Propósito: `DadoDeBajaSql(alias)` es la condición SQL de "chat de un WhatsApp dado de baja" (historial); `Elegir` decide desde qué WhatsApp se abre un chat cuando nadie lo eligió.
+- Datos que usa: `CONV_WHATSAPP_NUMEROS` (`Activo`, `PhoneNumberId`, `WebInstanceName`) y `CONV_CONVERSACIONES.IdNumeroWhatsApp`
+- Observaciones: para listar números usar `OfrecePlantillas` (plantillas) o `PuedeEnviar` (escribir), nunca `Activo` más `PhoneNumberId` a mano: las conexiones viejas por QR guardan `WEBPENDING-...`. Pruebas: `WhatsAppNumeroDadoDeBajaTests`.
+
 ### RecordatoriosService
 
 - Tipo: Service

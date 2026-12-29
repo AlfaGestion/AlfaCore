@@ -642,6 +642,18 @@ public sealed class ConversacionWhatsAppNumeroDto
         string.Equals(WebSessionStatus, ConversacionWhatsAppWebSessionStatuses.Connected, StringComparison.OrdinalIgnoreCase)
         && !string.IsNullOrWhiteSpace(WebInstanceName);
 
+    /// <summary>Número conectado con Meta (no por QR). Los QR sin terminar guardan "WEBPENDING-..." como id.</summary>
+    public bool EsDeMeta =>
+        !string.IsNullOrWhiteSpace(PhoneNumberId)
+        && !PhoneNumberId.Trim().StartsWith("WEBPENDING-", StringComparison.OrdinalIgnoreCase)
+        && string.IsNullOrWhiteSpace(WebInstanceName);
+
+    /// <summary>Único criterio para ofrecer plantillas: el mismo que usa la lista de Canales.</summary>
+    public bool OfrecePlantillas => Activo && EsDeMeta;
+
+    /// <summary>Se puede escribir desde este WhatsApp. Uno dado de baja (Activo = false) nunca, aunque le quede sesión.</summary>
+    public bool PuedeEnviar => Activo && (EsDeMeta || IsWebSessionReady);
+
     public bool HasWebPairingQr =>
         !string.IsNullOrWhiteSpace(WebPairingQrDataUrl) &&
         WebPairingExpiresAtUtc.HasValue;

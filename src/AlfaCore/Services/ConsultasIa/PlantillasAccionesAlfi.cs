@@ -113,7 +113,7 @@ public sealed class PlantillasAccionesAlfi(IPlantillasInicialesService iniciales
 
     private async Task<List<ConversacionWhatsAppNumeroDto>> NumerosAsync(CancellationToken ct)
     {
-        var lista = (await config.GetWhatsAppNumerosAsync(ct)).Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId))
+        var lista = (await config.GetWhatsAppNumerosAsync(ct)).Where(n => n.OfrecePlantillas)
             // Los mismos que le ofrece la pantalla de Plantillas.
             .Where(n => usuario.CurrentUser?.SuperAdmin == true || n.Usuarios.Count == 0
                         || n.Usuarios.Contains(usuario.CurrentUser?.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase)).ToList();

@@ -166,7 +166,7 @@ public sealed class ReclamoSaldosService(ISessionService sessions, IAppUserSessi
     /// <summary>Números de WhatsApp activos de Conversaciones (los que pueden enviar plantillas).</summary>
     public Task<IReadOnlyList<ReclamoNumeroWhatsApp>> NumerosWhatsAppAsync(CancellationToken ct = default)
         => Ejecutar<IReadOnlyList<ReclamoNumeroWhatsApp>>("Numeros", "No se pudieron leer los números de WhatsApp.", async (_, _, token) =>
-            (await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId))
+            (await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Where(n => n.OfrecePlantillas)
                 .Select(n => new ReclamoNumeroWhatsApp(n.IdNumero, n.Nombre.Length > 0 ? n.Nombre : n.PhoneNumberId)).ToList(), ct);
 
     /// <summary>
@@ -176,7 +176,7 @@ public sealed class ReclamoSaldosService(ISessionService sessions, IAppUserSessi
     private async Task<int?> NumeroEfectivoAsync(int configurado, CancellationToken ct)
     {
         var numeros = await conversacionesConfig.GetWhatsAppNumerosAsync(ct);
-        var activos = numeros.Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId)).ToList();
+        var activos = numeros.Where(n => n.OfrecePlantillas).ToList();
         if (configurado > 0 && activos.Any(n => n.IdNumero == configurado)) return configurado;
         return activos.Count == 1 ? activos[0].IdNumero : null;
     }

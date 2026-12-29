@@ -739,6 +739,7 @@ public sealed class CentroAvisosService(
                 ORDER BY x.FechaHora DESC, x.IdAsignacion DESC
             ) a
             WHERE c.FechaHoraCierre IS NULL
+              AND NOT {WhatsAppNumeroParaChat.DadoDeBajaSql("c")}
               AND LTRIM(RTRIM(ISNULL(c.IdTecnico, N''))) IN ({string.Join(", ", tecnicoParams)})
               AND LTRIM(RTRIM(ISNULL(a.IdTecnico, N''))) = LTRIM(RTRIM(ISNULL(c.IdTecnico, N'')))
               AND a.FechaHora >= @Desde

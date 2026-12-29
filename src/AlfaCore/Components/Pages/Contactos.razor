@@ -3092,7 +3092,7 @@
             return;
         }
         var usuario = AppUserSession.CurrentUser;
-        _bulkNumeros = r.Value.Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId)
+        _bulkNumeros = r.Value.Where(n => n.OfrecePlantillas
             && (usuario?.SuperAdmin == true || n.Usuarios.Count == 0 || n.Usuarios.Contains(usuario?.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase))).ToList();
         if (_bulkNumeros.Count == 1) _bulkNumeroId = _bulkNumeros[0].IdNumero;
         else if (_bulkNumeros.All(n => n.IdNumero != _bulkNumeroId)) _bulkNumeroId = 0;

@@ -76,6 +76,7 @@ public sealed class BriefService(IConfiguration configuration) : IBriefService
             ) cm
             WHERE ISNULL(est.EsCerrado, 0) = 0
               AND ISNULL(c.Archivada, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM dbo.CONV_WHATSAPP_NUMEROS n WHERE n.IdNumero = c.IdNumeroWhatsApp AND n.Activo = 0)
             ORDER BY
                 CASE WHEN ISNULL(ult.Direction, N'ENTRANTE') = N'ENTRANTE'
                      THEN DATEDIFF(MINUTE, ISNULL(ult.FechaHora, c.FechaHoraUltimoMensaje), GETDATE())

@@ -740,7 +740,7 @@ else
 
     private IReadOnlyList<ConversacionWhatsAppNumeroDto> TemplateWhatsAppNumeros
         => _whatsappNumeros
-            .Where(x => x.Activo && !string.IsNullOrWhiteSpace(x.PhoneNumberId))
+            .Where(x => x.OfrecePlantillas)
             .Where(x => AppUserSession.CurrentUser?.SuperAdmin == true
                         || x.Usuarios.Count == 0
                         || x.Usuarios.Contains(AppUserSession.CurrentUser?.UserName ?? string.Empty, StringComparer.OrdinalIgnoreCase))

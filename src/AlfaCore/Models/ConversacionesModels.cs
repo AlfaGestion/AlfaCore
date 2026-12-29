@@ -258,6 +258,8 @@ public sealed class ConversacionInboxItemDto
     public string MercadoLibreItemStatus { get; set; } = string.Empty;
     /// <summary>Hilo interno de avisos del sistema (Monitor de Clientes, backups): se ve en Todos, resaltado.</summary>
     public bool EsAvisoSistema { get; set; }
+    /// <summary>El WhatsApp de este chat se dio de baja: se ve solo al buscar y no se puede responder.</summary>
+    public bool EsHistorial { get; set; }
 }
 
 public sealed class ConversacionDetalleDto

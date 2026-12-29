@@ -22,7 +22,7 @@ public sealed partial class CargaComprobantesService
     public Task<IReadOnlyList<ReclamoNumeroWhatsApp>> NumerosWhatsAppAsync(CancellationToken ct = default)
         => ExecuteAsync<IReadOnlyList<ReclamoNumeroWhatsApp>>("NumerosWhatsApp", async (_, _, token) =>
             conversacionesConfig is null ? [] :
-            (await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId))
+            (await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Where(n => n.OfrecePlantillas)
                 .Select(n => new ReclamoNumeroWhatsApp(n.IdNumero, n.Nombre.Length > 0 ? n.Nombre : n.PhoneNumberId)).ToList(), ct);
 
     public Task<IReadOnlyList<ComprobanteWhatsAppPlantilla>> PlantillasWhatsAppComprobanteAsync(int idNumero, CancellationToken ct = default)
@@ -48,7 +48,7 @@ public sealed partial class CargaComprobantesService
                 return borrador;
             }
             var numero = await NumeroWhatsAppEfectivoAsync(config.IdNumeroWhatsApp, token);
-            if (numero is null && !(await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Any(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId)))
+            if (numero is null && !(await conversacionesConfig.GetWhatsAppNumerosAsync(token)).Any(n => n.OfrecePlantillas))
             {
                 borrador.Problema = "No hay ningún número de WhatsApp activo en Conversaciones.";
                 return borrador;
@@ -122,7 +122,7 @@ public sealed partial class CargaComprobantesService
     private async Task<int?> NumeroWhatsAppEfectivoAsync(int configurado, CancellationToken ct)
     {
         if (conversacionesConfig is null) return null;
-        var activos = (await conversacionesConfig.GetWhatsAppNumerosAsync(ct)).Where(n => n.Activo && !string.IsNullOrWhiteSpace(n.PhoneNumberId)).ToList();
+        var activos = (await conversacionesConfig.GetWhatsAppNumerosAsync(ct)).Where(n => n.OfrecePlantillas).ToList();
         if (configurado > 0 && activos.Any(n => n.IdNumero == configurado)) return configurado;
         return activos.Count == 1 ? activos[0].IdNumero : null;
     }

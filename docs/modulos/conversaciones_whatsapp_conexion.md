@@ -165,6 +165,10 @@ número no tiene que hacer nada distinto: sigue funcionando exactamente igual qu
   "Administrador del sistema" general (Autorización de tareas).
 - Un usuario que **no** es administrador de conversaciones solo ve, en el inbox, las
   conversaciones de los números donde está vinculado.
+- **Dar de baja un número** (Canales → WhatsApp → «Quitar de AlfaCore», también para conexiones viejas por QR):
+  deja de ofrecerse en chats, plantillas y envíos. Sus conversaciones quedan como historial: no se ven en la
+  bandeja, aparecen al buscar con la etiqueta «Historial», no se puede responder desde ellas y ofrecen seguir
+  desde un WhatsApp activo. Si el número se vuelve a conectar, vuelven a verse.
 
 ### Dónde se configura en AlfaCore
 

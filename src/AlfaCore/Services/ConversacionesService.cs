@@ -1124,7 +1124,8 @@ public sealed partial class ConversacionesService(
                         THEN CAST(1 AS bit)
                         ELSE CAST(0 AS bit)
                     END AS EsWhatsAppQr,
-                    CASE WHEN {AvisoSistemaSql} THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS EsAvisoSistema
+                    CASE WHEN {AvisoSistemaSql} THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS EsAvisoSistema,
+                    CASE WHEN {WhatsAppNumeroParaChat.DadoDeBajaSql("c")} THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS EsHistorial
                 """;
 
             // Bloque FROM/WHERE compartido entre la consulta paginada y el COUNT de respaldo
@@ -1329,6 +1330,11 @@ public sealed partial class ConversacionesService(
                             c.Canal = N'WHATSAPP'
                             AND c.IdNumeroWhatsApp = @IdNumeroWhatsApp
                         )
+                    )
+                    AND (
+                        -- Los chats de un WhatsApp dado de baja son historial: solo aparecen al buscar o en la ficha del cliente.
+                        @Search IS NOT NULL OR @ClienteCodigo IS NOT NULL OR @Auditoria IS NOT NULL
+                        OR NOT {WhatsAppNumeroParaChat.DadoDeBajaSql("c")}
                     )
                     AND (
                         @CodigoEstado IS NULL
@@ -1634,12 +1640,13 @@ public sealed partial class ConversacionesService(
                     ClasificacionCodigo = GetString(rd, 31),
                     ClasificacionColorHex = rd.IsDBNull(32) ? string.Empty : VbColorIntToHex(Convert.ToInt32(rd.GetValue(32))),
                     EsWhatsAppQr = !rd.IsDBNull(33) && rd.GetBoolean(33),
-                    EsAvisoSistema = !rd.IsDBNull(34) && rd.GetBoolean(34)
+                    EsAvisoSistema = !rd.IsDBNull(34) && rd.GetBoolean(34),
+                    EsHistorial = !rd.IsDBNull(35) && rd.GetBoolean(35)
                 });
 
                 if (!hasTotalCount)
                 {
-                    totalCount = rd.GetInt32(35);
+                    totalCount = rd.GetInt32(36);
                     hasTotalCount = true;
                 }
             }
@@ -2788,6 +2795,7 @@ public sealed partial class ConversacionesService(
                         ? request.IdNumeroWhatsApp
                         : conversation.IdNumeroWhatsApp;
 
+                await EnsureNumeroNoDadoDeBajaAsync(idNumeroWhatsAppParaEnvio, token);
                 whatsAppConfig = await conversacionesConfigService.GetWhatsAppConfigAsync(token);
 
                 // El proveedor global (Meta vs Web) es sólo un default de base: la conversación ya
@@ -3842,6 +3850,7 @@ public sealed partial class ConversacionesService(
                 throw new InvalidOperationException("Las plantillas solo se envían por WhatsApp.");
             if (string.IsNullOrWhiteSpace(conversation.TelefonoWhatsApp))
                 throw new InvalidOperationException("La conversación no tiene teléfono WhatsApp.");
+            await EnsureNumeroNoDadoDeBajaAsync(conversation.IdNumeroWhatsApp, token);
 
             ConversacionPlantillaDto template;
             if (request.EsMetaRemota)
@@ -6025,8 +6034,7 @@ public sealed partial class ConversacionesService(
             }
             else
             {
-                var defaultWebNumero = await ResolveDefaultWhatsAppWebNumeroForManualConversationAsync(token);
-                idNumeroWhatsApp = defaultWebNumero?.IdNumero;
+                idNumeroWhatsApp = await ResolveNumeroParaIniciarChatAsync(cn, phone, token);
             }
             if (idNumeroWhatsApp.HasValue)
                 await conversacionesAuthorizationService.EnsureCanUseWhatsAppNumeroAsync(idNumeroWhatsApp.Value, token);
@@ -6098,7 +6106,11 @@ public sealed partial class ConversacionesService(
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """;
 
-            var displayName = FirstNonEmpty(contact.Name, phone);
+            // Si ya había un chat con esta persona en otro WhatsApp, el nuevo conserva su nombre, contacto y cliente.
+            var previo = await GetIdentidadDeOtroChatAsync(cn, phone, token);
+            if (!contact.IdContact.HasValue && string.IsNullOrWhiteSpace(contact.ClientCode))
+                contact = previo;
+            var displayName = FirstNonEmpty(contact.Name, previo.Name, phone);
             await using var cmd = new SqlCommand(insertSql, cn);
             cmd.Parameters.AddWithValue("@TelefonoWhatsApp", phone);
             cmd.Parameters.AddWithValue("@NombreVisible", DbNullable(displayName));
@@ -6174,6 +6186,7 @@ public sealed partial class ConversacionesService(
                     : request.IdNumeroWhatsApp is > 0
                         ? request.IdNumeroWhatsApp
                         : conversation.IdNumeroWhatsApp;
+                await EnsureNumeroNoDadoDeBajaAsync(idNumeroWhatsAppParaEnvio, token);
                 var numero = idNumeroWhatsAppParaEnvio.HasValue
                     ? await conversacionesConfigService.GetWhatsAppNumeroAsync(idNumeroWhatsAppParaEnvio.Value, token)
                     : null;
@@ -15474,6 +15487,87 @@ public sealed partial class ConversacionesService(
         return fallback;
     }
 
+    /// <summary>
+    /// Desde qué WhatsApp se abre un chat cuando nadie lo eligió. Nunca uno dado de baja: antes el chat quedaba
+    /// sin número (o en el viejo) y no aparecían las plantillas.
+    /// </summary>
+    private async Task<int?> ResolveNumeroParaIniciarChatAsync(SqlConnection cn, string phone, CancellationToken ct)
+    {
+        if (await ResolveDefaultWhatsAppWebNumeroForManualConversationAsync(ct) is { } web)
+            return web.IdNumero;
+
+        var numeros = await conversacionesConfigService.GetWhatsAppNumerosAsync(ct);
+        if (!numeros.Any(static n => n.PuedeEnviar))
+            return null;
+
+        var usables = new List<ConversacionWhatsAppNumeroDto>();
+        foreach (var numero in numeros.Where(static n => n.PuedeEnviar))
+        {
+            try
+            {
+                await conversacionesAuthorizationService.EnsureCanUseWhatsAppNumeroAsync(numero.IdNumero, ct);
+                usables.Add(numero);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ese WhatsApp es de otros usuarios: no se elige por esta persona.
+            }
+        }
+
+        var config = await conversacionesConfigService.GetWhatsAppConfigAsync(ct);
+        var ultimo = await GetUltimoNumeroUsadoConTelefonoAsync(cn, phone, ct);
+        return WhatsAppNumeroParaChat.Elegir(numeros, usables, config.IsConfiguredForSend ? config.PhoneNumberId : null, ultimo);
+    }
+
+    private static async Task<int?> GetUltimoNumeroUsadoConTelefonoAsync(SqlConnection cn, string phone, CancellationToken ct)
+    {
+        var sql = $"""
+            SELECT TOP (1) c.IdNumeroWhatsApp
+            FROM dbo.CONV_CONVERSACIONES c
+            INNER JOIN dbo.CONV_WHATSAPP_NUMEROS n ON n.IdNumero = c.IdNumeroWhatsApp
+            WHERE c.Canal = N'WHATSAPP'
+              AND ISNULL(n.Activo, 1) = 1
+              AND ({SqlPhoneEquivalentPredicate("c.TelefonoWhatsApp", "@Telefono", "@TelefonoTail")})
+            ORDER BY c.FechaHoraUltimoMensaje DESC, c.IdConversacion DESC;
+            """;
+        await using var cmd = new SqlCommand(sql, cn);
+        cmd.Parameters.AddWithValue("@Telefono", phone);
+        cmd.Parameters.AddWithValue("@TelefonoTail", DbNullable(GetPhoneComparableTail(phone)));
+        return await cmd.ExecuteScalarAsync(ct) is int id ? id : null;
+    }
+
+    private static async Task<ContactLookupResult> GetIdentidadDeOtroChatAsync(SqlConnection cn, string phone, CancellationToken ct)
+    {
+        var sql = $"""
+            SELECT TOP (1) c.IdContacto, ISNULL(c.ClienteCodigo, N''), ISNULL(c.NombreVisible, N'')
+            FROM dbo.CONV_CONVERSACIONES c
+            WHERE c.Canal = N'WHATSAPP'
+              AND LTRIM(RTRIM(ISNULL(c.NombreVisible, N''))) NOT IN (N'', LTRIM(RTRIM(ISNULL(c.TelefonoWhatsApp, N''))))
+              AND ({SqlPhoneEquivalentPredicate("c.TelefonoWhatsApp", "@Telefono", "@TelefonoTail")})
+            ORDER BY c.FechaHoraUltimoMensaje DESC, c.IdConversacion DESC;
+            """;
+        await using var cmd = new SqlCommand(sql, cn);
+        cmd.Parameters.AddWithValue("@Telefono", phone);
+        cmd.Parameters.AddWithValue("@TelefonoTail", DbNullable(GetPhoneComparableTail(phone)));
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        if (!await rd.ReadAsync(ct))
+            return ContactLookupResult.Empty;
+        return new ContactLookupResult
+        {
+            IdContact = rd.IsDBNull(0) ? null : rd.GetInt32(0),
+            ClientCode = GetString(rd, 1),
+            Name = GetString(rd, 2)
+        };
+    }
+
+    /// <summary>Un chat de un WhatsApp dado de baja es solo historial: ni una persona, ni un programado, ni el bot escriben por ahí.</summary>
+    private async Task EnsureNumeroNoDadoDeBajaAsync(int? idNumero, CancellationToken ct)
+    {
+        if (idNumero is > 0
+            && await conversacionesConfigService.GetWhatsAppNumeroAsync(idNumero.Value, ct) is { Activo: false } numero)
+            throw new InvalidOperationException($"El WhatsApp «{numero.Nombre}» se dio de baja: este chat es solo historial. Escribile desde un WhatsApp activo.");
+    }
+
     private async Task<ConversacionWhatsAppNumeroDto?> ResolveDefaultWhatsAppWebNumeroForManualConversationAsync(CancellationToken ct)
         => (await conversacionesConfigService.GetWhatsAppNumerosAsync(ct))
             .Where(IsUsableWhatsAppWebNumero)
@@ -15483,7 +15577,7 @@ public sealed partial class ConversacionesService(
             .FirstOrDefault();
 
     private static bool IsUsableWhatsAppWebNumero(ConversacionWhatsAppNumeroDto? numero)
-        => numero is not null
+        => numero is { Activo: true }
            && numero.IsWebSessionReady
            && !string.IsNullOrWhiteSpace(numero.WebInstanceName);
 

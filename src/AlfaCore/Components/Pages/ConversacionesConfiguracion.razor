@@ -285,6 +285,22 @@ else
                     </button>
                 }
 
+                @* Conexiones viejas por QR: ya no tienen pantalla propia, pero mientras sigan activas se tienen
+                   que poder ver y dar de baja acá (si no, quedan dando vueltas en el resto de AlfaCore). *@
+                @foreach (var numero in ActiveBusinessNumeros)
+                {
+                    <div class="wa-api-number-row">
+                        <strong>@GetNumeroDisplayName(numero)</strong>
+                        <span>Conexión anterior por QR</span>
+                        <span class="wa-api-number-row__meta">
+                            <AlfaTag Tone="@(numero.IsWebSessionReady ? AlfaTagTone.Success : AlfaTagTone.Neutral)">@(numero.IsWebSessionReady ? "Conectado" : "Sin conexión")</AlfaTag>
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi bi-archive"
+                                        Disabled="@(Saving || ApiArchiveSaving)"
+                                        OnClick="@(() => { _apiArchiveCandidate = CloneNumero(numero); _apiArchiveError = string.Empty; })">Quitar de AlfaCore</AlfaButton>
+                        </span>
+                    </div>
+                }
+
                 @if (!WhatsAppApiNumeros.Any() && !_embeddedPendingConnections.Any())
                 {
                     <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData"
@@ -998,8 +1014,8 @@ else
 
     <AlfaConfirmDialog Open="@(_apiArchiveCandidate is not null)"
                        Title="Quitar número de AlfaCore"
-                       Message="El número dejará de aparecer entre los números activos de AlfaCore. Esta acción no elimina el número ni modifica su configuración en Meta."
-                       SecondaryMessage="La fila, las conversaciones, los mensajes, el historial y las asignaciones existentes se conservan."
+                       Message="El número deja de aparecer en todo AlfaCore: chats, plantillas y envíos. No elimina el número ni cambia nada en Meta."
+                       SecondaryMessage="Sus conversaciones quedan como historial: no se ven en la bandeja, solo al buscar, y no se puede responder desde ellas. Los mensajes nuevos que lleguen a ese número tampoco se van a ver."
                        ConfirmLabel="Quitar de AlfaCore"
                        LoadingLabel="Quitando..."
                        Loading="@ApiArchiveSaving"
@@ -4280,6 +4296,20 @@ else
         await InvokeAsync(StateHasChanged);
 
         var draft = CloneNumero(_apiArchiveCandidate);
+        if (IsWhatsAppWebManagedNumero(draft) && !string.IsNullOrWhiteSpace(draft.WebInstanceName))
+        {
+            var cierre = await UiOps.RunAsync(
+                () => WhatsAppWebSessionSvc.StopSessionAsync(draft.IdNumero),
+                "No se pudo cerrar la conexión de este WhatsApp.");
+            if (!cierre.Success || cierre.Value is null)
+            {
+                _apiArchiveError = cierre.Feedback?.Message ?? "No se pudo cerrar la conexión de este WhatsApp.";
+                ApiArchiveSaving = false;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+            draft = CloneNumero(cierre.Value);
+        }
         draft.Activo = false;
         var result = await UiOps.RunAsync(
             () => ConfigSvc.SaveWhatsAppNumeroAsync(draft),
