@@ -50,7 +50,7 @@ public sealed class AlfaLookupTests
             var root = await renderer.RenderComponentAsync<AlfaLookup<CargaComprobantesOpcionFiltro>>(parametros);
             var lookup = activador.Lookup ?? throw new InvalidOperationException("No se pudo obtener el componente.");
 
-            await Invocar(lookup, "HandleInputAsync", new ChangeEventArgs { Value = "cons" });
+            await Invocar(lookup, "HandleInputAsync", "cons");
 
             var html = System.Net.WebUtility.HtmlDecode(root.ToHtmlString());
             Assert.DoesNotContain("Buscando", html);

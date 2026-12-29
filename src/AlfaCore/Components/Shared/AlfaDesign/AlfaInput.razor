@@ -14,15 +14,14 @@
            class="alfa-input__control"
            type="@Type"
            step="@Step"
-           value="@Value"
+           @bind:get="ValorCampo" @bind:set="UpdateValueAsync" @bind:event="oninput"
            placeholder="@Placeholder"
            maxlength="@MaxLength"
            disabled="@Disabled"
            required="@Required"
            aria-invalid="@HasError.ToString().ToLowerInvariant()"
            aria-describedby="@DescribedBy"
-           @oninput="UpdateValueAsync"
-           @onblur="() => OnBlur.InvokeAsync()" />
+           @onblur="HandleBlurAsync" />
     @if (!string.IsNullOrWhiteSpace(ErrorText))
     {
         <div id="@ErrorId" class="alfa-field__message alfa-field__message--error">@ErrorText</div>
@@ -68,9 +67,29 @@
             Class
         }.Where(static x => !string.IsNullOrWhiteSpace(x)));
 
-    private async Task UpdateValueAsync(ChangeEventArgs args)
+    // Lo que se está escribiendo en un campo numérico; null cuando no se está editando.
+    private string? _escrito;
+
+    // Mientras se escribe un número no se reemplaza por su versión convertida: al tipear "1250." el navegador
+    // informa vacío, la pantalla lo toma como 0 y ese 0 borraba lo escrito (1250.75 quedaba en 75).
+    private string? ValorCampo
+        => _escrito is not null && ANumero(_escrito) is { } escrito && escrito == ANumero(Value) ? _escrito : Value;
+
+    private static decimal? ANumero(string? texto)
+        => string.IsNullOrWhiteSpace(texto) ? 0m
+            : decimal.TryParse(texto, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    // Con @bind y no value + @oninput: así el servidor no le devuelve al campo cada letra (con demora de red las pisaba).
+    private async Task UpdateValueAsync(string? texto)
     {
-        Value = args.Value?.ToString();
-        await ValueChanged.InvokeAsync(Value);
+        _escrito = Type == "number" ? texto ?? string.Empty : null;
+        Value = texto;
+        await ValueChanged.InvokeAsync(texto);
+    }
+
+    private async Task HandleBlurAsync()
+    {
+        _escrito = null;
+        await OnBlur.InvokeAsync();
     }
 }

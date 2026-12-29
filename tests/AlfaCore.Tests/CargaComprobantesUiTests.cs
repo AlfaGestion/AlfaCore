@@ -55,7 +55,7 @@ public sealed class CargaComprobantesUiTests
             Assert.Equal("ventas", header.Current.ModuleKey); Assert.Equal("Carga directa", header.Current.Title);
             Assert.Contains(header.Current.Actions, x => x.Key == "nuevo-cliente");
             var lookup = activator.Cliente!;
-            await InvokeAsync(lookup, "HandleInputAsync", new ChangeEventArgs { Value = "papelera" });
+            await InvokeAsync(lookup, "HandleInputAsync", "papelera");
             Assert.Equal("papelera", fake.UltimaBusquedaCliente);
             Assert.Equal("papelera", page.GetType().GetField("_clienteTexto", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page));
             await header.Current.Actions.Single(x => x.Key == "nuevo-cliente").OnClick!();

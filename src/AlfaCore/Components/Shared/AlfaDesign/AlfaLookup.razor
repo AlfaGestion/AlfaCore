@@ -11,7 +11,7 @@
         <i class="bi bi-search" aria-hidden="true"></i>
         <input id="@_inputId"
                type="search"
-               value="@SearchText"
+               @bind:get="SearchText" @bind:set="HandleInputAsync" @bind:event="oninput"
                placeholder="@Placeholder"
                autocomplete="off"
                disabled="@Disabled"
@@ -23,7 +23,6 @@
                data-alfa-escape-scope="lookup"
                data-f4-propio="@(ConsultaF4 is null ? null : "true")"
                title="@(ConsultaF4 is null ? null : "F4: consulta")"
-               @oninput="HandleInputAsync"
                @onfocus="HandleFocusAsync"
                @onkeydown="HandleKeyDownAsync" />
         @if (Loading)
@@ -153,7 +152,8 @@
     private string? ActiveDescendantId => Open && _activeIndex >= 0 && _activeIndex < _items.Count ? OptionId(_activeIndex) : null;
     private string OptionId(int index) => $"{_listId}-option-{index}";
 
-    private async Task HandleInputAsync(ChangeEventArgs args)
+    // Con @bind y no value + @oninput: así el servidor no le devuelve al campo cada letra (con demora de red las pisaba).
+    private async Task HandleInputAsync(string? texto)
     {
         if (!_hasEditSnapshot)
         {
@@ -162,7 +162,7 @@
             _editSnapshotText = SearchText;
         }
 
-        SearchText = args.Value?.ToString() ?? string.Empty;
+        SearchText = texto ?? string.Empty;
         SelectedItem = null;
         _activeIndex = -1;
         await SearchTextChanged.InvokeAsync(SearchText);
