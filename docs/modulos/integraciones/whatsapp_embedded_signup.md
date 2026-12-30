@@ -46,6 +46,8 @@ Script manual:
 
 Destino exclusivo: `ALFA_CENTRAL`. No pertenece a `App_Data/updates`, porque ese mecanismo actualiza bases cliente.
 
+Actualización pendiente de aplicar en la central (30-12-2026): `docs/base-datos/sql-referencia/2026-12-30-001__alfa_central_whatsapp_motivo_configuracion_callback.sql`. Permite guardar el motivo `CALLBACK_ROUTING_CONFIGURATION_INVALID`; sin ella, una conexión con la dirección pública mal configurada no llega a quedar en "requiere acción". Es repetible y no modifica datos.
+
 El script no se ejecutó en ES-1/ES-1.5. La conexión local identificada apunta a servidor `10.8.0.31`, catálogo `ALFA_CENTRAL`, pero no contiene una marca que demuestre inequívocamente que sea un ambiente aislado de desarrollo/test. Por seguridad no se abrió conexión ni se ejecutó DDL/DML contra ese destino.
 
 Tablas:

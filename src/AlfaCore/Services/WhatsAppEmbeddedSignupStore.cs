@@ -238,7 +238,9 @@ public sealed class WhatsAppEmbeddedSignupStore(IConfiguration configuration, IH
 
     private async Task<WhatsAppEmbeddedOnboardingDto?> ClaimNextInternalAsync(string workerId, int[]? allowedBaseIds, DateTime nowUtc, DateTime claimExpiresAtUtc, CancellationToken ct)
     {
+        // La conexión puede volver del pool en SERIALIZABLE (WhatsAppSecureVault, WhatsAppAssetOwnershipStore) y ahí READPAST falla.
         const string sql = """
+            SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
             ;WITH next_item AS
             (
                 SELECT TOP (1) * FROM dbo.WhatsAppEmbeddedOnboarding WITH (UPDLOCK, READPAST, ROWLOCK)

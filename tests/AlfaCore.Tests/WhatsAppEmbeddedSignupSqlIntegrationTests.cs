@@ -248,23 +248,26 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
     public async Task StartAsync_RoundTripsTheAuthoritativeModeFromSql()
     {
         var store = new WhatsAppEmbeddedSignupStore(Configuration);
-        var (baseA, _) = await GetTwoBaseIdsAsync();
+        const int baseA = 1900000001; // ficticia: la real de la base de ensayo tiene conexiones en curso
         var orchestrator = new WhatsAppEmbeddedSignupOrchestrator(
             store,
             new WhatsAppEmbeddedSignupStateProtector(),
             new UnusedMetaOAuthClient(),
             new UnusedCredentialVault(),
-            Options.Create(new WhatsAppEmbeddedSignupOptions { Enabled = true, AllowedBaseIds = [baseA], OnboardingExpirationMinutes = 30 }));
+            Options.Create(OpcionesDeInicio(baseA)));
         WhatsAppEmbeddedStartResult? standard = null;
         WhatsAppEmbeddedStartResult? coexistence = null;
         try
         {
             standard = await orchestrator.StartAsync(new(baseA, "TEST", "integration-test", WhatsAppEmbeddedOnboardingMode.Standard));
+            Assert.Equal(WhatsAppEmbeddedOnboardingMode.Standard, standard.OnboardingMode);
+            Assert.Equal(WhatsAppEmbeddedOnboardingMode.Standard, (await store.GetAsync(standard.IdOnboarding))?.OnboardingMode);
+            // Una sola conexión en curso por base: la segunda se rechaza hasta cerrar la primera.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => orchestrator.StartAsync(new(baseA, "TEST", "integration-test", WhatsAppEmbeddedOnboardingMode.BusinessAppCoexistence)));
+            await CleanupOnboardingsAsync([standard.IdOnboarding]);
             coexistence = await orchestrator.StartAsync(new(baseA, "TEST", "integration-test", WhatsAppEmbeddedOnboardingMode.BusinessAppCoexistence));
 
-            Assert.Equal(WhatsAppEmbeddedOnboardingMode.Standard, standard.OnboardingMode);
             Assert.Equal(WhatsAppEmbeddedOnboardingMode.BusinessAppCoexistence, coexistence.OnboardingMode);
-            Assert.Equal(WhatsAppEmbeddedOnboardingMode.Standard, (await store.GetAsync(standard.IdOnboarding))?.OnboardingMode);
             Assert.Equal(WhatsAppEmbeddedOnboardingMode.BusinessAppCoexistence, (await store.GetAsync(coexistence.IdOnboarding))?.OnboardingMode);
         }
         finally
@@ -277,13 +280,13 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
     public async Task UiChoiceMapping_RoundTripsDeterministicallyThroughStartAsyncAndSql()
     {
         var store = new WhatsAppEmbeddedSignupStore(Configuration);
-        var (baseA, _) = await GetTwoBaseIdsAsync();
+        const int baseA = 1900000001; // ficticia: la real de la base de ensayo tiene conexiones en curso
         var orchestrator = new WhatsAppEmbeddedSignupOrchestrator(
             store,
             new WhatsAppEmbeddedSignupStateProtector(),
             new UnusedMetaOAuthClient(),
             new UnusedCredentialVault(),
-            Options.Create(new WhatsAppEmbeddedSignupOptions { Enabled = true, AllowedBaseIds = [baseA], OnboardingExpirationMinutes = 30 }));
+            Options.Create(OpcionesDeInicio(baseA)));
         var created = new List<Guid>();
 
         async Task AssertRoundTripAsync(WhatsAppConnectionChoice choice, WhatsAppEmbeddedOnboardingMode expectedMode)
@@ -302,6 +305,7 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
             Assert.Equal(expectedMode, start.OnboardingMode);
             Assert.Equal(expectedMode, persisted?.OnboardingMode);
             Assert.Equal(correlationId, persisted?.CorrelationId);
+            await CleanupOnboardingsAsync([start.IdOnboarding]); // una sola en curso por base
         }
 
         try
@@ -334,9 +338,8 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
     public async Task Claiming_ProvidesSingleLeaseRecoveryAndExcludesTerminalStates()
     {
         var store = new WhatsAppEmbeddedSignupStore(Configuration);
-        var (baseA, _) = await GetTwoBaseIdsAsync();
-        // El store reclama globalmente. Un reloj futuro mantiene fuera del lease a onboardings
-        // reales de prueba supervisada sin modificar ni limpiar su evidencia.
+        // Base ficticia propia: la base de ensayo guarda conexiones de pruebas supervisadas y no hay que tomarlas ni borrarlas.
+        const int baseA = 1900000002;
         var now = DateTime.UtcNow.AddDays(7);
         var claimable = NewOnboarding(baseA, WhatsAppEmbeddedOnboardingStatus.Authorized, now.AddHours(1));
         claimable.NextAttemptUtc = now.AddSeconds(-1);
@@ -346,25 +349,51 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
         {
             await store.CreateAsync(claimable);
             var claims = await Task.WhenAll(
-                store.ClaimNextAsync("worker-a", now, now.AddMinutes(1)),
-                store.ClaimNextAsync("worker-b", now, now.AddMinutes(1)));
+                store.ClaimNextForBasesAsync("worker-a", [baseA], now, now.AddMinutes(1)),
+                store.ClaimNextForBasesAsync("worker-b", [baseA], now, now.AddMinutes(1)));
             Assert.Single(claims, x => x?.IdOnboarding == claimable.IdOnboarding);
             Assert.Single(claims, x => x is null);
 
-            var recovered = await store.ClaimNextAsync("worker-c", now.AddMinutes(2), now.AddMinutes(3));
+            var recovered = await store.ClaimNextForBasesAsync("worker-c", [baseA], now.AddMinutes(2), now.AddMinutes(3));
             Assert.Equal(claimable.IdOnboarding, recovered?.IdOnboarding);
             await store.ReleaseClaimAsync(claimable.IdOnboarding, "worker-c", now.AddHours(2));
-            Assert.Null(await store.ClaimNextAsync("worker-d", now.AddMinutes(3), now.AddMinutes(4)));
+            Assert.Null(await store.ClaimNextForBasesAsync("worker-d", [baseA], now.AddMinutes(3), now.AddMinutes(4)));
 
             foreach (var onboarding in terminal)
                 await store.CreateAsync(onboarding);
-            Assert.Null(await store.ClaimNextAsync("worker-e", now.AddMinutes(3), now.AddMinutes(4)));
+            Assert.Null(await store.ClaimNextForBasesAsync("worker-e", [baseA], now.AddMinutes(3), now.AddMinutes(4)));
         }
         finally
         {
             await CleanupOnboardingsAsync([claimable.IdOnboarding, .. terminal.Select(x => x.IdOnboarding)]);
         }
     }
+
+    [SqlIntegrationFact]
+    public async Task Claiming_FuncionaConUnaConexionQueQuedoEnSerializable()
+    {
+        const int idBase = 1900000002;
+        // Conexión única en el pool: la que usa el store es la misma que quedó en SERIALIZABLE (como la deja WhatsAppSecureVault).
+        var cs = new SqlConnectionStringBuilder(ConnectionString) { MaxPoolSize = 1, ApplicationName = "claim-" + Guid.NewGuid().ToString("N") }.ConnectionString;
+        var store = new WhatsAppEmbeddedSignupStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AlfaCentral"] = cs,
+            ["WhatsAppEmbeddedSignup:UseApplicationCentralConnection"] = "true"
+        }).Build());
+        await using (var cn = new SqlConnection(cs))
+        {
+            await cn.OpenAsync();
+            await using var tx = await cn.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await tx.CommitAsync();
+        }
+        Assert.Null(await store.ClaimNextForBasesAsync("worker-serializable", [idBase], DateTime.UtcNow, DateTime.UtcNow.AddMinutes(1)));
+    }
+
+    private static WhatsAppEmbeddedSignupOptions OpcionesDeInicio(int idBase) => new()
+    {
+        Enabled = true, AllowedBaseIds = [idBase], OnboardingExpirationMinutes = 30,
+        AppId = "test-app", BusinessPortfolioId = "test-business", SystemUserId = "test-user", EmbeddedSignupConfigId = "test-config"
+    };
 
     [SqlIntegrationFact]
     public async Task ReleasingClaim_PreservesRetryScheduledByOrchestrator()
@@ -405,7 +434,7 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
     public async Task Claiming_AllowsPostAuthorizationImportAfterOAuthStateExpiration()
     {
         var store = new WhatsAppEmbeddedSignupStore(Configuration);
-        var (baseA, _) = await GetTwoBaseIdsAsync();
+        const int baseA = 1900000002; // ficticia: no toma conexiones de pruebas supervisadas
         var now = DateTime.UtcNow;
         var onboarding = NewOnboarding(baseA, WhatsAppEmbeddedOnboardingStatus.Importing, now.AddMinutes(-1));
         onboarding.OnboardingMode = WhatsAppEmbeddedOnboardingMode.BusinessAppCoexistence;
@@ -481,7 +510,7 @@ public sealed class WhatsAppEmbeddedSignupSqlIntegrationTests
     public async Task MarkActionRequired_FromRetriedFailedRetryable_ClearsNextAttempt_PreservesRetryCount_AndStopsWorkerClaims()
     {
         var store = new WhatsAppEmbeddedSignupStore(Configuration);
-        var (baseA, _) = await GetTwoBaseIdsAsync();
+        const int baseA = 1900000002; // ficticia: no toma conexiones de pruebas supervisadas
         var now = DateTime.UtcNow.AddDays(7);
         var onboarding = NewOnboarding(baseA, WhatsAppEmbeddedOnboardingStatus.FailedRetryable, now.AddHours(1));
         onboarding.NextAttemptUtc = now.AddSeconds(-1); // ya venció -- sería reclamable si el Estado no lo excluyera.
