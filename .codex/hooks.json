@@ -1,0 +1,48 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python 'c:\\dev\\AlfaCore\\.codex\\hooks\\partes_hook.py' inicio",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python 'c:\\dev\\AlfaCore\\.codex\\hooks\\partes_hook.py' fin",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python 'c:\\dev\\AlfaCore\\.codex\\hooks\\partes_hook.py' prompt",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python 'c:\\dev\\AlfaCore\\.codex\\hooks\\partes_hook.py' turno",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
