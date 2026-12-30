@@ -94,7 +94,9 @@ public sealed class CotizacionDocumentService(
         var header = await cn.QuerySingleOrDefaultAsync<dynamic>(new CommandDefinition("""
             SELECT TOP (1) ID AS IdComprobante, ISNULL(IDCOMPLEMENTO, 0) AS IdComplemento,
                    IDCOMPROBANTE AS IdComprobanteTexto, FECHA AS Fecha,
-                   CUENTA AS CodigoCliente, NOMBRE AS EmpresaProspecto, IMPORTE AS Total
+                   CUENTA AS CodigoCliente, NOMBRE AS EmpresaProspecto,
+                   LTRIM(RTRIM(ISNULL(TELEFONO, ''))) AS Telefono,
+                   FECHAENTREGA AS FechaEntrega, IMPORTE AS Total
             FROM dbo.V_MV_Cpte WHERE ID = @Id AND UPPER(LTRIM(RTRIM(TC))) = N'NP';
             """, new { Id = idComprobante }, cancellationToken: ct));
         if (header is null) throw new InvalidOperationException("La nota de pedido indicada no existe.");
@@ -107,6 +109,7 @@ public sealed class CotizacionDocumentService(
             Numero = idComprobante,
             TC = "NP",
             Total = header.Total,
+            ContactoTelefono = header.Telefono,
             Subtotal = header.Total,
             Lineas = (await cn.QueryAsync<CotizacionLineaDto>(new CommandDefinition("""
                 SELECT ROW_NUMBER() OVER (ORDER BY ISNULL(SECUENCIA, 0), ISNULL(ID, 0)) AS Orden,
@@ -234,9 +237,9 @@ public sealed class CotizacionDocumentService(
         sb.Append("<h1>NOTA DE PEDIDO</h1>");
         sb.Append($"<div class='row'><span>N.º</span><strong>{E(header.IdComprobante)}</strong></div>");
         sb.Append($"<div class='row'><span>Emisión</span><strong>{header.Fecha:dd/MM/yyyy HH:mm}</strong></div>");
-        sb.Append($"<div class='row'><span>Entrega</span><strong>{(header.FechaEntrega.HasValue ? header.FechaEntrega.Value.ToString("dd/MM/yyyy HH:mm") : "A coordinar")}</strong></div>");
         sb.Append($"<div class='row'><span>Cliente</span><strong>{E(header.Cliente)}</strong></div>");
         if (!string.IsNullOrWhiteSpace(header.Telefono)) sb.Append($"<div class='row'><span>Teléfono</span><strong>{E(header.Telefono)}</strong></div>");
+        sb.Append($"<div class='row'><span>Fecha entrega</span><strong>{(header.FechaEntrega.HasValue ? header.FechaEntrega.Value.ToString("dd/MM/yyyy HH:mm") : "A coordinar")}</strong></div>");
         sb.Append($"<div class='row'><span>Modalidad</span><strong>{modalidad}</strong></div>");
         if (!string.IsNullOrWhiteSpace(header.Domicilio)) sb.Append($"<div class='row'><span>Dirección</span><strong>{E(header.Domicilio)}{(string.IsNullOrWhiteSpace(header.Localidad) ? string.Empty : $" · {E(header.Localidad)}")}</strong></div>");
         sb.Append("<div class='line'></div><div class='items'>");

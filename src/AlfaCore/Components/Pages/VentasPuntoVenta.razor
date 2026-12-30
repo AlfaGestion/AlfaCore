@@ -9,7 +9,6 @@
 @inject AlfaCore.Services.IPuntoVentaPedidoService PedidoSvc
 @inject AlfaCore.Services.IPuntoVentaAnticiposService AnticiposSvc
 @inject AlfaCore.Services.INotaPedidoCierreService NpCierreSvc
-@inject AlfaCore.Services.ICotizacionDocumentService CotizacionDocumentSvc
 @inject AlfaCore.Services.IPuntoVentaSalonService SalonSvc
 @inject AlfaCore.Services.PuntoVentaAdicionalesService AdicionalesSvc
 @inject AlfaCore.Services.IPuntoVentaConfigService PosConfigSvc
@@ -7775,23 +7774,26 @@
                                           OnConfirmed="AceptarIngresoRapidoAsync"
                                           OnPreparedChanged="ActualizarIngresoRapidoPreparadoAsync" />
                     }
-                    <div class="pos-sidebar__notes">
-                        <div class="pos-sidebar__scan-wrap">
-                            <i class="bi bi-upc-scan pos-sidebar__scan-icon"></i>
-                            <input class="pos-sidebar__scan"
-                                   placeholder="Código o código de barras"
-                                   @ref="_scanInputRef"
-                                   @bind="_scanCode"
-                                   @bind:event="oninput"
-                                   @onkeydown="HandleScanKeyAsync"
-                                   disabled="@_scanLoading"
-                                   autocomplete="off" />
+                    @if (!_settings.OcultarCodigoBarra)
+                    {
+                        <div class="pos-sidebar__notes">
+                            <div class="pos-sidebar__scan-wrap">
+                                <i class="bi bi-upc-scan pos-sidebar__scan-icon"></i>
+                                <input class="pos-sidebar__scan"
+                                       placeholder="Código o código de barras"
+                                       @ref="_scanInputRef"
+                                       @bind="_scanCode"
+                                       @bind:event="oninput"
+                                       @onkeydown="HandleScanKeyAsync"
+                                       disabled="@_scanLoading"
+                                       autocomplete="off" />
+                            </div>
+                            @if (!string.IsNullOrEmpty(_scanError))
+                            {
+                                <span class="pos-sidebar__scan-error">@_scanError</span>
+                            }
                         </div>
-                        @if (!string.IsNullOrEmpty(_scanError))
-                        {
-                            <span class="pos-sidebar__scan-error">@_scanError</span>
-                        }
-                    </div>
+                    }
 
                     <div class="pos-sidebar__client">
                             <button type="button" class="pos-sidebar__client-btn" data-ayuda="pos-cliente" @onclick="() => _showClienteModal = true" title="Consultar cliente">
@@ -9157,6 +9159,11 @@
             </div>
         }
 
+        @if (!string.IsNullOrWhiteSpace(_npPrintError))
+        {
+            <div class="pos-charge-modal__feedback pos-charge-modal__feedback--error">@_npPrintError</div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(_npAnticiposError))
         {
             <div class="pos-charge-modal__feedback pos-charge-modal__feedback--error">@_npAnticiposError</div>
@@ -9218,7 +9225,7 @@
                                             <button type="button" class="btn btn--primary btn--sm" disabled="@(!puedeFacturar)" title="Cargar en el POS" @onclick="() => FacturarEncargoDesdeListado(encargo)">Facturar</button>
                                         }
                                         <button type="button" class="btn btn--secondary btn--sm" disabled="@(!puedeEditar || _npAnticiposLoading)" title="Editar nota de pedido" @onclick="() => EditarEncargoDesdeListadoAsync(encargo)"><i class="bi bi-pencil"></i> Editar</button>
-                                        <button type="button" class="btn btn--secondary btn--sm" title="Ver detalle" @onclick="() => AbrirDetalleEncargoAsync(encargo)">Detalle</button>
+                                        <button type="button" class="btn btn--secondary btn--sm" title="Imprimir nota de pedido" disabled="@_npPrinting" @onclick="() => ImprimirEncargoDesdeListadoAsync(encargo)"><i class="bi bi-printer"></i> Imprimir</button>
                                     </td>
                                 </tr>
                             }
@@ -12021,6 +12028,7 @@
 
         _settings.CargaRapidaGrafica = puntoVenta.CargaRapidaGrafica;
         _settings.MostrarBadgeOferta = puntoVenta.MostrarBadgeOferta;
+        _settings.OcultarCodigoBarra = puntoVenta.OcultarCodigoBarra;
         _settings.TecladoAlCostado = puntoVenta.TecladoAlCostado;
         _settings.TicketCompacto = puntoVenta.TicketCompacto;
         _settings.RemitosSoloDelDia = puntoVenta.RemitosSoloDelDia;
@@ -12925,7 +12933,9 @@
         _npSucursalInput = string.Empty;
         _npEntregaDesdeInput = null;
         _npEntregaHastaInput = null;
-        _npOrdenarPorEntregaInput = true;
+        // La consulta inicial prioriza los pedidos recientes para abrir rápido.
+        // El orden por entrega sigue disponible desde los filtros.
+        _npOrdenarPorEntregaInput = false;
         _npUnidadInput = string.Empty;
         _npIncluirAnuladasInput = false;
         _npAnticiposPagina = 1;
@@ -13583,6 +13593,12 @@
     }
 
     private async Task ImprimirEncargoAsync(PuntoVentaNpAnticiposDto np)
+        => await ImprimirNotaPedidoComercialAsync(np.Id, np.IdComprobante);
+
+    private async Task ImprimirEncargoDesdeListadoAsync(PuntoVentaNpResumenDto encargo)
+        => await ImprimirNotaPedidoComercialAsync(encargo.Id, encargo.IdComprobante);
+
+    private async Task ImprimirNotaPedidoComercialAsync(int id, string comprobante)
     {
         if (_npPrinting)
             return;
@@ -13591,19 +13607,36 @@
         {
             _npPrinting = true;
             _npPrintError = null;
-            var documento = await CotizacionDocumentSvc.RenderNotaPedidoComercialAsync(np.Id);
+            var documento = await FacturaDocumentSvc.RenderPosAsync("NP", comprobante, PosUNegocio);
             var impreso = await Js.InvokeAsync<bool>("alfaPosPrintHtml", "pos-np-print-frame", documento.Html);
             if (!impreso)
-                _npPrintError = "No se encontró el visor de impresión de la nota de pedido.";
+                _npPrintError = $"No se encontró el visor de impresión de la nota de pedido {comprobante}.";
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "No se pudo imprimir la nota de pedido {IdComprobante}.", np.IdComprobante);
+            Logger.LogError(ex, "No se pudo imprimir la nota de pedido {IdComprobante}.", comprobante);
             _npPrintError = ex.Message;
         }
         finally
         {
             _npPrinting = false;
+        }
+    }
+
+    private async Task ImprimirNotaPedidoEditadaAsync(int id, string comprobante)
+    {
+        try
+        {
+            var documento = await FacturaDocumentSvc.RenderPosAsync("NP", comprobante, PosUNegocio);
+            await PuntoVentaSvc.MarkReceiptPrintedAsync(id);
+            var impreso = await Js.InvokeAsync<bool>("alfaPosPrintHtml", "pos-np-print-frame", documento.Html);
+            if (!impreso)
+                _error = $"La nota de pedido {comprobante} se actualizó, pero no se encontró el visor de impresión.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo imprimir la nota de pedido editada {IdComprobante}.", comprobante);
+            _error = $"La nota de pedido {comprobante} se actualizó, pero no se pudo imprimir: {ex.Message}";
         }
     }
 
@@ -13640,7 +13673,8 @@
         sb.AppendLine("<style>body{font-family:Arial,sans-serif;width:72mm;margin:0;padding:4mm;color:#111}h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;border-bottom:1px solid #111;padding-bottom:3px}p{font-size:11px;margin:3px 0}.line{border-bottom:1px dashed #777;padding:5px 0}.qty{font-size:16px;font-weight:700;margin-right:6px}.obs{font-size:10px;font-style:italic;margin-top:2px}.foot{font-size:10px;margin-top:8px}</style></head><body>");
         sb.AppendLine($"<h1>PRODUCCIÓN · NP {HtmlEncode(np.IdComprobante)}</h1>");
         sb.AppendLine($"<p><b>Cliente:</b> {HtmlEncode(DisplayValueOrDash(np.Cliente))}</p>");
-        sb.AppendLine($"<p><b>Entrega:</b> {HtmlEncode(entrega)}</p>");
+        sb.AppendLine($"<p><b>Teléfono:</b> {HtmlEncode(DisplayValueOrDash(np.Telefono))}</p>");
+        sb.AppendLine($"<p><b>Fecha entrega:</b> {HtmlEncode(entrega)}</p>");
         if (!string.IsNullOrWhiteSpace(np.Observaciones))
             sb.AppendLine($"<p><b>Observaciones:</b> {HtmlEncode(np.Observaciones)}</p>");
         sb.AppendLine("<h2>Artículos</h2>");
@@ -15162,6 +15196,8 @@
 
             if (_editandoNotaPedidoId is > 0)
             {
+                var idNotaPedidoEditada = _editandoNotaPedidoId.Value;
+                var comprobanteNotaPedidoEditado = _facturandoNotaPedidoComprobante;
                 await PuntoVentaSvc.ActualizarNotaPedidoAsync(saleRequest);
                 _chargeSuccess = $"Nota de pedido { _facturandoNotaPedidoComprobante } actualizada correctamente.";
                 _cartItems.Clear();
@@ -15169,7 +15205,8 @@
                 _editandoNotaPedidoId = null;
                 _editandoNpSenaVigente = null;
                 _showChargeModal = false;
-                _ = ActualizarPendientesPosAsync();
+                if (imprimir)
+                    await ImprimirNotaPedidoEditadaAsync(idNotaPedidoEditada, comprobanteNotaPedidoEditado);
                 return;
             }
 

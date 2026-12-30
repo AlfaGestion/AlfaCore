@@ -25,80 +25,127 @@ public sealed class PuntoVentaAnticiposService(
             var unidad = (filtro.Unidad ?? string.Empty).Trim();
             var busquedaEsComprobante = EsBusquedaExacta(buscar);
             var busquedaEsNumero = buscar.Length > 0 && buscar.Length <= 8 && buscar.All(char.IsDigit);
-            // Para texto usamos prefijo: la consulta anterior con "%texto%" obligaba a
-            // revisar todos los pedidos y no podía aprovechar los índices disponibles.
-            var condicionBusqueda = busquedaEsNumero
-                ? "AND c.NUMERO IN (@Buscar, @BuscarNumero8)"
-                : busquedaEsComprobante
-                ? "AND (c.IDCOMPROBANTE IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.CUENTA IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar) OR c.DOCUMENTONUMERO IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar))"
-                : "AND (@Buscar = '' OR c.IDCOMPROBANTE LIKE @BuscarLike OR c.CUENTA LIKE @BuscarLike OR c.NOMBRE LIKE @BuscarLike OR c.TELEFONO LIKE @BuscarLike OR c.DOCUMENTONUMERO LIKE @BuscarLike)";
+            var condicionEstado = estado switch
+            {
+                "PENDIENTE" => """
+                    AND (c.ANULADA = 0 OR c.ANULADA IS NULL)
+                    AND (c.BLOQUEADA = 0 OR c.BLOQUEADA IS NULL)
+                    AND (c.FINALIZADA = 0 OR c.FINALIZADA IS NULL)
+                    AND (c.CERRADA = 0 OR c.CERRADA IS NULL)
+                    """,
+                "ANULADA" => "AND c.ANULADA = 1",
+                "BLOQUEADA" => """
+                    AND (c.ANULADA = 0 OR c.ANULADA IS NULL)
+                    AND c.BLOQUEADA = 1
+                    """,
+                "FINALIZADA" => """
+                    AND (c.ANULADA = 0 OR c.ANULADA IS NULL)
+                    AND (c.BLOQUEADA = 0 OR c.BLOQUEADA IS NULL)
+                    AND c.FINALIZADA = 1
+                    """,
+                "CERRADA" => """
+                    AND (c.ANULADA = 0 OR c.ANULADA IS NULL)
+                    AND (c.BLOQUEADA = 0 OR c.BLOQUEADA IS NULL)
+                    AND (c.FINALIZADA = 0 OR c.FINALIZADA IS NULL)
+                    AND c.CERRADA = 1
+                    """,
+                _ => string.Empty
+            };
+            var condicionesCabecera = new List<string>();
+            if (!filtro.IncluirAnuladas)
+                condicionesCabecera.Add("AND (c.ANULADA = 0 OR c.ANULADA IS NULL)");
+            if (filtro.Desde is not null)
+                condicionesCabecera.Add("AND c.FECHA >= @Desde");
+            if (filtro.Hasta is not null)
+                condicionesCabecera.Add("AND c.FECHA < DATEADD(day, 1, @Hasta)");
+            if (filtro.EntregaDesde is not null)
+                condicionesCabecera.Add("AND c.FECHAENTREGA >= @EntregaDesde");
+            if (filtro.EntregaHasta is not null)
+                condicionesCabecera.Add("AND c.FECHAENTREGA < DATEADD(day, 1, @EntregaHasta)");
+            if (sucursal.Length > 0)
+                condicionesCabecera.Add("AND c.SUCURSAL IN (@Sucursal, ' ' + @Sucursal, '  ' + @Sucursal)");
+            if (unidad.Length > 0)
+                condicionesCabecera.Add("AND c.UNEGOCIO IN (@Unidad, ' ' + @Unidad, '  ' + @Unidad)");
+            var condicionesCabeceraSql = string.Join("\n                      ", condicionesCabecera);
+            // La búsqueda se hace por candidatos separados para que cada campo pueda
+            // aprovechar su índice. Un OR entre cinco columnas hacía escanear todo el maestro.
+            var condicionesBusqueda = buscar.Length == 0
+                ? Array.Empty<string>()
+                : busquedaEsNumero
+                    ? ["c.NUMERO IN (@Buscar, @BuscarNumero8)"]
+                    : busquedaEsComprobante
+                        ? [
+                            "c.IDCOMPROBANTE IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar)",
+                            "c.CUENTA IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar)",
+                            "c.DOCUMENTONUMERO IN (@Buscar, ' ' + @Buscar, '  ' + @Buscar)"
+                        ]
+                        : [
+                            "c.IDCOMPROBANTE LIKE @BuscarLike",
+                            "c.CUENTA LIKE @BuscarLike",
+                            "c.NOMBRE LIKE @BuscarLike",
+                            "c.TELEFONO LIKE @BuscarLike",
+                            "c.DOCUMENTONUMERO LIKE @BuscarLike"
+                        ];
+            var candidatosSql = string.Join(
+                "\n                UNION ALL\n",
+                condicionesBusqueda.Select(condicion =>
+                    $"SELECT c.ID FROM dbo.V_MV_CPTE c WHERE c.TC IN (@TipoComprobante, ' ' + @TipoComprobante, '  ' + @TipoComprobante) AND {condicion}"));
+            var busquedaCte = buscar.Length == 0
+                ? string.Empty
+                : $"candidatos AS\n    (\n        {candidatosSql}\n    ),";
+            var condicionBusqueda = buscar.Length == 0
+                ? string.Empty
+                : "AND EXISTS (SELECT 1 FROM candidatos b WHERE b.ID = c.ID)";
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
             // Orden elegido entre dos literales fijos (nunca texto del usuario).
-            var orden = filtro.OrdenarPorEntrega
-                ? "CASE WHEN n.FechaEntrega IS NULL THEN 1 ELSE 0 END, n.FechaEntrega ASC, n.ID ASC"
-                : "n.Fecha DESC, n.ID DESC";
+            var ordenConsulta = filtro.OrdenarPorEntrega
+                ? "CASE WHEN c.FECHAENTREGA IS NULL THEN 1 ELSE 0 END, c.FECHAENTREGA ASC, c.ID ASC"
+                : "c.FECHA DESC, c.ID DESC";
+            var ordenResultado = filtro.OrdenarPorEntrega
+                ? "CASE WHEN c.FECHAENTREGA IS NULL THEN 1 ELSE 0 END, c.FECHAENTREGA ASC, c.ID ASC"
+                : "c.FECHA DESC, c.ID DESC";
 
             var sqlBase = $"""
-                WITH np_base AS
+                WITH
+                {busquedaCte}
+                np_ids AS
                 (
-                    SELECT c.ID,
-                        CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
-                        LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
-                        LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
-                        LTRIM(RTRIM(ISNULL(c.NOMBRE, ''))) AS Cliente,
-                        LTRIM(RTRIM(ISNULL(c.TELEFONO, ''))) AS Telefono,
-                        c.FECHA AS Fecha,
-                        c.FECHAENTREGA AS FechaEntrega,
-                        CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteComercial,
-                        LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.COMENTARIOS, N'')))) AS Comentarios,
-                        CONVERT(bit, ISNULL(c.ANULADA, 0)) AS Anulada,
-                        CONVERT(bit, ISNULL(c.BLOQUEADA, 0)) AS Bloqueada,
-                        CONVERT(bit, ISNULL(c.FINALIZADA, 0)) AS Finalizada,
-                        -- Se determina después de paginar. Calcularlo aquí obligaba a recorrer
-                        -- la vista de saldos para todos los pedidos históricos antes del TOP/OFFSET.
-                        CONVERT(bit, 0) AS Facturada,
-                        CONVERT(bit, ISNULL(c.CERRADA, 0)) AS Cerrada
+                    SELECT c.ID
                     FROM dbo.V_MV_CPTE c
                     WHERE c.TC IN (@TipoComprobante, ' ' + @TipoComprobante, '  ' + @TipoComprobante)
-                      AND (@IncluirAnuladas = 1 OR ISNULL(c.ANULADA, 0) = 0)
                       {condicionBusqueda}
-                      AND (@Desde IS NULL OR c.FECHA >= @Desde)
-                      AND (@Hasta IS NULL OR c.FECHA < DATEADD(day, 1, @Hasta))
-                      AND (@EntregaDesde IS NULL OR c.FECHAENTREGA >= @EntregaDesde)
-                      AND (@EntregaHasta IS NULL OR c.FECHAENTREGA < DATEADD(day, 1, @EntregaHasta))
-                      AND (@Sucursal = '' OR LTRIM(RTRIM(ISNULL(c.SUCURSAL, ''))) = @Sucursal)
-                      AND (@Unidad = '' OR LTRIM(RTRIM(ISNULL(c.UNEGOCIO, ''))) = @Unidad)
-                      AND (@Estado = '' OR @Estado = CASE
-                            WHEN ISNULL(c.ANULADA, 0) = 1 THEN 'ANULADA'
-                            WHEN ISNULL(c.BLOQUEADA, 0) = 1 THEN 'BLOQUEADA'
-                            WHEN ISNULL(c.FINALIZADA, 0) = 1 THEN 'FINALIZADA'
-                            WHEN ISNULL(c.CERRADA, 0) = 1 THEN 'CERRADA'
-                            ELSE 'PENDIENTE' END)
-                )
-                , np AS
-                (
-                    SELECT n.*
-                    FROM np_base n
-                    ORDER BY /*ORDEN*/
+                      {condicionesCabeceraSql}
+                      {condicionEstado}
+                    ORDER BY /*ORDEN_CONSULTA*/
                     OFFSET @Offset ROWS FETCH NEXT @TamanoConSiguiente ROWS ONLY
                 )
-                SELECT n.ID, n.IdComprobante, n.Cuenta, n.Cliente, n.Telefono, n.Fecha, n.FechaEntrega, n.ImporteComercial,
-                    n.Comentarios,
+                SELECT c.ID,
+                    LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante,
+                    LTRIM(RTRIM(ISNULL(c.CUENTA, ''))) AS Cuenta,
+                    LTRIM(RTRIM(ISNULL(c.NOMBRE, ''))) AS Cliente,
+                    LTRIM(RTRIM(ISNULL(c.TELEFONO, ''))) AS Telefono,
+                    c.FECHA AS Fecha,
+                    c.FECHAENTREGA AS FechaEntrega,
+                    CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS ImporteComercial,
+                    LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.COMENTARIOS, N'')))) AS Comentarios,
                     CAST(NULL AS decimal(18,2)) AS TotalAnticiposVigentes,
                     CAST(0 AS bit) AS TotalAnticiposVerificado,
                     CONVERT(varchar(20), 'NO_VERIFICADO') AS EstadoAnticipos,
-                    CONVERT(varchar(20), CASE WHEN n.Anulada = 1 THEN 'ANULADA' WHEN n.Bloqueada = 1 THEN 'BLOQUEADA'
-                        WHEN n.Finalizada = 1 THEN 'FINALIZADA' WHEN n.Cerrada = 1 THEN 'CERRADA' ELSE 'PENDIENTE' END) AS EstadoComprobante,
-                    n.Facturada,
-                    CONVERT(varchar(20), CASE WHEN n.Finalizada = 1 THEN 'LISTO' ELSE 'PENDIENTE' END) AS EstadoProduccion,
-                    CONVERT(varchar(20), CASE WHEN n.Anulada = 1 THEN 'ANULADA' ELSE 'PENDIENTE' END) AS EstadoEntrega
-                FROM np n
-                ORDER BY /*ORDEN*/
+                    CONVERT(varchar(20), CASE WHEN c.ANULADA = 1 THEN 'ANULADA' WHEN c.BLOQUEADA = 1 THEN 'BLOQUEADA'
+                        WHEN c.FINALIZADA = 1 THEN 'FINALIZADA' WHEN c.CERRADA = 1 THEN 'CERRADA' ELSE 'PENDIENTE' END) AS EstadoComprobante,
+                    CONVERT(bit, 0) AS Facturada,
+                    CONVERT(varchar(20), CASE WHEN c.FINALIZADA = 1 THEN 'LISTO' ELSE 'PENDIENTE' END) AS EstadoProduccion,
+                    CONVERT(varchar(20), CASE WHEN c.ANULADA = 1 THEN 'ANULADA' ELSE 'PENDIENTE' END) AS EstadoEntrega
+                FROM dbo.V_MV_CPTE c
+                INNER JOIN np_ids p ON p.ID = c.ID
+                ORDER BY /*ORDEN_RESULTADO*/
                 OPTION (RECOMPILE);
                 """;
-            var sql = sqlBase.Replace("/*ORDEN*/", orden, StringComparison.Ordinal);
+            var sql = sqlBase
+                .Replace("/*ORDEN_CONSULTA*/", ordenConsulta, StringComparison.Ordinal)
+                .Replace("/*ORDEN_RESULTADO*/", ordenResultado, StringComparison.Ordinal);
 
             var items = (await cn.QueryAsync<PuntoVentaNpResumenRow>(new CommandDefinition(sql, new
             {
@@ -129,19 +176,55 @@ public sealed class PuntoVentaAnticiposService(
             if (tipoComprobante == "NP" && idsPagina.Length > 0)
             {
                 var marcaFacturadaSql = await ExisteTablaAsync(cn, "PROD_PEDIDO_ESTADO", token)
-                    ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = c.ID AND CONVERT(int, e.Estado) = 7)"
+                    ? " OR EXISTS (SELECT 1 FROM dbo.PROD_PEDIDO_ESTADO e WHERE e.IdCpte = p.Id AND CONVERT(int, e.Estado) = 7)"
                     : string.Empty;
                 var facturados = await cn.QueryAsync<int>(new CommandDefinition($"""
-                    SELECT c.ID
-                    FROM dbo.V_MV_CPTE c
-                    WHERE c.ID IN @Ids
-                      AND LTRIM(RTRIM(c.TC)) = 'NP'
-                      AND (NOT EXISTS (
-                          SELECT 1 FROM dbo.VT_V_MV_INSUMOS_SALDOSRM s
-                          WHERE s.TC = c.TC AND s.IDCOMPROBANTE = c.IDCOMPROBANTE
-                            AND LTRIM(RTRIM(s.TC)) = 'NP'
-                            AND LTRIM(RTRIM(s.IDCOMPROBANTE)) = LTRIM(RTRIM(c.IDCOMPROBANTE))
-                            AND ISNULL(s.SALDO, 0) > 0){marcaFacturadaSql});
+                    WITH pagina AS
+                    (
+                        SELECT c.ID, c.TC, LTRIM(RTRIM(c.IDCOMPROBANTE)) AS IdComprobante
+                        FROM dbo.V_MV_CPTE c
+                        WHERE c.ID IN @Ids
+                    ),
+                    pedido_items AS
+                    (
+                        SELECT p.ID,
+                               LTRIM(RTRIM(i.IDARTICULO)) AS IdArticulo,
+                               SUM(CONVERT(decimal(18,4), ISNULL(i.CANTIDAD, 0))) AS CantidadPedida
+                        FROM pagina p
+                        INNER JOIN dbo.V_MV_CPTEINSUMOS i
+                            ON i.TC IN ('NP', ' NP', '  NP')
+                           AND i.IDCOMPROBANTE IN (p.IdComprobante, ' ' + p.IdComprobante, '  ' + p.IdComprobante)
+                           AND ISNULL(i.IDCOMPLEMENTO, 0) = 0
+                        GROUP BY p.ID, LTRIM(RTRIM(i.IDARTICULO))
+                    ),
+                    aplicadas AS
+                    (
+                        SELECT p.ID,
+                            LTRIM(RTRIM(i.IDARTICULO)) AS IdArticulo,
+                            SUM(CONVERT(decimal(18,4), ISNULL(i.CANTIDAD, 0))) AS CantidadAplicada
+                        FROM pagina p
+                        INNER JOIN dbo.MV_APLICACION a
+                            ON a.TCO_ORIGEN IN ('NP', ' NP', '  NP')
+                           AND a.IDCOMPROBANTE_ORIGEN IN (p.IdComprobante, ' ' + p.IdComprobante, '  ' + p.IdComprobante)
+                        INNER JOIN dbo.V_MV_CPTEINSUMOS i
+                            ON i.TC = a.TC
+                           AND i.IDCOMPROBANTE = a.IDCOMPROBANTE
+                        GROUP BY
+                            p.ID,
+                            LTRIM(RTRIM(i.IDARTICULO))
+                    )
+                    SELECT p.ID
+                    FROM pagina p
+                    WHERE NOT EXISTS
+                    (
+                        SELECT 1
+                        FROM pedido_items i
+                        LEFT JOIN aplicadas a
+                            ON a.ID = i.ID
+                           AND a.IdArticulo = LTRIM(RTRIM(i.IDARTICULO))
+                        WHERE i.ID = p.ID
+                          AND i.CantidadPedida - ISNULL(a.CantidadAplicada, 0) > 0
+                    ){marcaFacturadaSql};
                     """, new { Ids = idsPagina }, cancellationToken: token));
                 idsFacturados = facturados.ToHashSet();
             }
@@ -345,7 +428,7 @@ public sealed class PuntoVentaAnticiposService(
                 ORDER BY i.SECUENCIA, i.ID;
                 """, new { Comprobante = cabecera.IdComprobante, cabecera.IdComplemento }, cancellationToken: token))).AsList();
 
-            var cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition("""
+            const string cobranzasSql = """
                 SELECT c.ID,
                        CONVERT(int, ISNULL(c.IDCOMPLEMENTO, 0)) AS IdComplemento,
                        LTRIM(RTRIM(c.TC)) AS Tc,
@@ -365,20 +448,42 @@ public sealed class PuntoVentaAnticiposService(
                            ISNULL(LTRIM(RTRIM(m.DESCRIPCION)), LTRIM(RTRIM(a.CUENTA))) AS DescripcionMedioPago
                     FROM dbo.MV_ASIENTOS a
                     LEFT JOIN dbo.MA_CUENTAS m ON LTRIM(RTRIM(m.CODIGO)) = LTRIM(RTRIM(a.CUENTA))
-                    WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
-                      AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
-                      AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
-                      AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                    WHERE a.TC = c.TC
+                      AND a.SUCURSAL = c.SUCURSAL
+                      AND a.NUMERO = c.NUMERO
+                      AND a.LETRA = c.LETRA
                       AND a.SECUENCIA > 1
-                      AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D'
+                      AND a.[DEBE-HABER] = 'D'
                     ORDER BY a.SECUENCIA
                 ) mp
                 WHERE c.CUENTA = @CuentaClave
                   AND c.TC IN ('CB', ' CB', '  CB', 'CBCT', ' CBCT', '  CBCT', 'CBFP', ' CBFP', '  CBFP')
-                  AND (LTRIM(RTRIM(ISNULL(c.PRVENTA, ''))) = @Comprobante
-                       OR LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))) = @LegacyObservation)
+                  AND c.FECHA >= @Desde
+                  AND /*RELACION*/
                 ORDER BY c.FECHA, c.ID;
-                """, new { CuentaClave = cabecera.CuentaClave, Comprobante = cabecera.IdComprobante, LegacyObservation = $"Cob.NP {cabecera.IdComprobante}" }, cancellationToken: token))).AsList();
+                """;
+
+            var parametrosCobranzas = new
+            {
+                CuentaClave = cabecera.CuentaClave,
+                Comprobante = cabecera.IdComprobante,
+                LegacyObservation = $"Cob.NP {cabecera.IdComprobante}",
+                Desde = (cabecera.Fecha ?? DateTime.Today).AddDays(-NotaPedidoAnticipo.DiasAtrasCobranzas)
+            };
+            var cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition(
+                cobranzasSql.Replace("/*RELACION*/", "c.PRVENTA IN (@Comprobante, ' ' + @Comprobante, '  ' + @Comprobante)", StringComparison.Ordinal),
+                parametrosCobranzas,
+                cancellationToken: token))).AsList();
+
+            // Las NP antiguas podían relacionar el anticipo solo en OBSERVACIONES.
+            // Ese camino se consulta únicamente cuando no hay relación directa por PRVENTA.
+            if (cobranzas.Count == 0)
+            {
+                cobranzas = (await cn.QueryAsync<NpCobranza>(new CommandDefinition(
+                    cobranzasSql.Replace("/*RELACION*/", "LTRIM(RTRIM(CONVERT(nvarchar(max), ISNULL(c.OBSERVACIONES, N'')))) = @LegacyObservation", StringComparison.Ordinal),
+                    parametrosCobranzas,
+                    cancellationToken: token))).AsList();
+            }
 
             var resultado = cobranzas.Select(c => new PuntoVentaNpCobranzaDto
             {

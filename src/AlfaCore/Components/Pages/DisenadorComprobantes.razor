@@ -976,6 +976,24 @@
                 </label>
             }
         </div>
+        @if (string.Equals(tipo, TiposBloqueDocumento.Cliente, StringComparison.OrdinalIgnoreCase))
+        {
+            var telefonoStyle = GetFieldStyle(block, "Telefono");
+            var entregaStyle = GetFieldStyle(block, "FechaEntrega");
+            <div class="document-designer__settings-heading document-designer__settings-heading--subtle">Datos opcionales del cliente</div>
+            <p class="document-designer__hint">Activá los campos que querés mostrar dentro del recuadro del cliente. La fecha se imprime con día y hora.</p>
+            <div class="document-designer__settings-grid">
+                <label>Tamaño teléfono (pt)
+                    <input type="number" min="6" max="24" value="@(telefonoStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetTelefonoFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
+                </label>
+                @if (EsNotaPedido)
+                {
+                    <label>Tamaño entrega (pt)
+                        <input type="number" min="6" max="24" value="@(entregaStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetEntregaFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
+                    </label>
+                }
+            </div>
+        }
         <label>Tamaño de letra (pt)
             <input type="number" min="6" max="24" value="@(block.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Automático" />
         </label>
@@ -998,7 +1016,8 @@
 
     private IReadOnlyList<DocumentFieldOption> CamposDelBloqueParaDisenador(string tipo)
         => DocumentBlockFields.ForDesigner(tipo)
-            .Where(x => !string.Equals(x.Field, "FechaEntrega", StringComparison.OrdinalIgnoreCase) || EsNotaPedido)
+            .Where(x => !string.Equals(x.Field, "FechaEntrega", StringComparison.OrdinalIgnoreCase)
+                || (EsNotaPedido && string.Equals(tipo, TiposBloqueDocumento.Cliente, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
     private void ToggleField(DocumentBlockDefinition block, string field, ChangeEventArgs args)
@@ -1013,6 +1032,26 @@
 
     private static void SetFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
         => block.FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;
+
+    private static DocumentFieldStyleDefinition GetFieldStyle(DocumentBlockDefinition block, string field)
+    {
+        block.FieldStyles ??= new(StringComparer.OrdinalIgnoreCase);
+        if (!block.FieldStyles.TryGetValue(field, out var style))
+        {
+            style = new DocumentFieldStyleDefinition();
+            block.FieldStyles[field] = style;
+        }
+        return style;
+    }
+
+    private static void SetFieldFontSize(DocumentBlockDefinition block, string field, ChangeEventArgs args)
+        => GetFieldStyle(block, field).FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;
+
+    private static void SetEntregaFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
+        => SetFieldFontSize(block, "FechaEntrega", args);
+
+    private static void SetTelefonoFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
+        => SetFieldFontSize(block, "Telefono", args);
 
     private static void SetColumnFontSize(DocumentItemColumnDefinition column, ChangeEventArgs args)
         => column.FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;

@@ -947,6 +947,11 @@
                             <span class="pv-admin-switch__track" aria-hidden="true"></span>
                             <span class="pv-admin-switch__text">Renglones compactos</span>
                         </label>
+                        <label class="pv-admin-switch @(_puntoVentaForm.OcultarCodigoBarra ? "is-on" : string.Empty)">
+                            <input class="pv-admin-switch__input" type="checkbox" @bind="_puntoVentaForm.OcultarCodigoBarra" />
+                            <span class="pv-admin-switch__track" aria-hidden="true"></span>
+                            <span class="pv-admin-switch__text">Ocultar código de barra</span>
+                        </label>
                     </section>
                     <section class="field pv-admin-config-section">
                         <h4>Remitos pendientes</h4>
@@ -1763,6 +1768,7 @@
             CargaRapidaGrafica = pv.CargaRapidaGrafica,
             ModoIngresoRapido = pv.ModoIngresoRapido,
             MostrarBadgeOferta = pv.MostrarBadgeOferta,
+            OcultarCodigoBarra = pv.OcultarCodigoBarra,
             TecladoAlCostado = pv.TecladoAlCostado,
             TicketCompacto = pv.TicketCompacto,
             RemitosSoloDelDia = pv.RemitosSoloDelDia,

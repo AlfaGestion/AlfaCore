@@ -346,6 +346,7 @@ public sealed class DocumentTemplateService(
                 && block.Width is < 20 or > 60)
                 throw new InvalidOperationException("El tamaño del QR debe estar entre 20 y 60 mm.");
             if (block.FontSizePt is < 6 or > 24) throw new InvalidOperationException("El tamaño de letra debe estar entre 6 y 24 puntos.");
+            if (block.FieldStyles?.Values.Any(x => x.FontSizePt is < 6 or > 24) == true) throw new InvalidOperationException("El tamaño de letra de un campo debe estar entre 6 y 24 puntos.");
             if (block.VisibleFields is null) continue;
             var allowedFields = DocumentBlockFields.For(block.Type);
             if (allowedFields.Count == 0) continue;

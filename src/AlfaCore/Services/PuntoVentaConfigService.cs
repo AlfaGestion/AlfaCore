@@ -474,6 +474,7 @@ public sealed class PuntoVentaConfigService(
                     ISNULL(CARGARAPIDAGRAFICA, 0) AS CargaRapidaGrafica,
                     ISNULL(MODO_INGRESO_RAPIDO, CASE WHEN ISNULL(CARGARAPIDAGRAFICA, 0) = 1 THEN 'COMPLETO' ELSE 'DESHABILITADO' END) AS ModoIngresoRapido,
                     ISNULL(MOSTRAR_BADGE_OFERTA, 1) AS MostrarBadgeOferta,
+                    ISNULL(OCULTAR_CODIGO_BARRA, 0) AS OcultarCodigoBarra,
                     ISNULL(TECLADO_AL_COSTADO, 0) AS TecladoAlCostado,
                     ISNULL(TICKET_COMPACTO, 0) AS TicketCompacto,
                     ISNULL(REMITOS_SOLO_DIA, 0) AS RemitosSoloDelDia,
@@ -535,6 +536,7 @@ public sealed class PuntoVentaConfigService(
                     ISNULL(CARGARAPIDAGRAFICA, 0) AS CargaRapidaGrafica,
                     ISNULL(MODO_INGRESO_RAPIDO, CASE WHEN ISNULL(CARGARAPIDAGRAFICA, 0) = 1 THEN 'COMPLETO' ELSE 'DESHABILITADO' END) AS ModoIngresoRapido,
                     ISNULL(MOSTRAR_BADGE_OFERTA, 1) AS MostrarBadgeOferta,
+                    ISNULL(OCULTAR_CODIGO_BARRA, 0) AS OcultarCodigoBarra,
                     ISNULL(TECLADO_AL_COSTADO, 0) AS TecladoAlCostado,
                     ISNULL(TICKET_COMPACTO, 0) AS TicketCompacto,
                     ISNULL(REMITOS_SOLO_DIA, 0) AS RemitosSoloDelDia,
@@ -646,9 +648,9 @@ public sealed class PuntoVentaConfigService(
             {
                 const string insertSql = """
                     INSERT INTO dbo.POS_PUNTOVENTA
-                        (CODIGO, NOMBRE, MODO, UNEGOCIO, IDCAJA, SUCURSAL, IDLISTA, CLASEPRECIO, CARGARAPIDAGRAFICA, MODO_INGRESO_RAPIDO, MOSTRAR_BADGE_OFERTA, TECLADO_AL_COSTADO, TICKET_COMPACTO, REMITOS_SOLO_DIA, GOUR_IMPORTE1, GOUR_IMPORTE2, GOUR_IMPORTE3, GOUR_IMPORTE4, GOUR_IMPORTE5, GOUR_IMPORTE6, GOUR_CANTIDAD1, GOUR_CANTIDAD2, GOUR_CANTIDAD3, GOUR_CANTIDAD4, GOUR_CANTIDAD5, GOUR_CANTIDAD6, RECIBO_ANTICIPO_MODALIDAD, RECIBO_ANTICIPO_FORMATO, RECIBO_ANTICIPO_EMPRESA, RECIBO_ANTICIPO_PEDIDO, RECIBO_ANTICIPO_CLIENTE, RECIBO_ANTICIPO_IMPORTES, RECIBO_ANTICIPO_MEDIOS, RECIBO_ANTICIPO_ENTREGA, RECIBO_ANTICIPO_USUARIO, ACTIVO, USUARIO, FECHAHORA_ALTA)
+                        (CODIGO, NOMBRE, MODO, UNEGOCIO, IDCAJA, SUCURSAL, IDLISTA, CLASEPRECIO, CARGARAPIDAGRAFICA, MODO_INGRESO_RAPIDO, MOSTRAR_BADGE_OFERTA, OCULTAR_CODIGO_BARRA, TECLADO_AL_COSTADO, TICKET_COMPACTO, REMITOS_SOLO_DIA, GOUR_IMPORTE1, GOUR_IMPORTE2, GOUR_IMPORTE3, GOUR_IMPORTE4, GOUR_IMPORTE5, GOUR_IMPORTE6, GOUR_CANTIDAD1, GOUR_CANTIDAD2, GOUR_CANTIDAD3, GOUR_CANTIDAD4, GOUR_CANTIDAD5, GOUR_CANTIDAD6, RECIBO_ANTICIPO_MODALIDAD, RECIBO_ANTICIPO_FORMATO, RECIBO_ANTICIPO_EMPRESA, RECIBO_ANTICIPO_PEDIDO, RECIBO_ANTICIPO_CLIENTE, RECIBO_ANTICIPO_IMPORTES, RECIBO_ANTICIPO_MEDIOS, RECIBO_ANTICIPO_ENTREGA, RECIBO_ANTICIPO_USUARIO, ACTIVO, USUARIO, FECHAHORA_ALTA)
                     VALUES
-                        (@Codigo, @Nombre, @Modo, @Unegocio, @IdCaja, @Sucursal, @IdLista, @ClasePrecio, @CargaRapidaGrafica, @ModoIngresoRapido, @MostrarBadgeOferta, @TecladoAlCostado, @TicketCompacto, @RemitosSoloDelDia, @ImporteRapido1, @ImporteRapido2, @ImporteRapido3, @ImporteRapido4, @ImporteRapido5, @ImporteRapido6, @CantidadRapida1, @CantidadRapida2, @CantidadRapida3, @CantidadRapida4, @CantidadRapida5, @CantidadRapida6, @ModalidadReciboAnticipo, @FormatoReciboAnticipo, @ReciboAnticipoMuestraEmpresa, @ReciboAnticipoMuestraPedido, @ReciboAnticipoMuestraCliente, @ReciboAnticipoMuestraImportes, @ReciboAnticipoMuestraMediosPago, @ReciboAnticipoMuestraEntrega, @ReciboAnticipoMuestraUsuario, @Activo, @Usuario, GETDATE());
+                        (@Codigo, @Nombre, @Modo, @Unegocio, @IdCaja, @Sucursal, @IdLista, @ClasePrecio, @CargaRapidaGrafica, @ModoIngresoRapido, @MostrarBadgeOferta, @OcultarCodigoBarra, @TecladoAlCostado, @TicketCompacto, @RemitosSoloDelDia, @ImporteRapido1, @ImporteRapido2, @ImporteRapido3, @ImporteRapido4, @ImporteRapido5, @ImporteRapido6, @CantidadRapida1, @CantidadRapida2, @CantidadRapida3, @CantidadRapida4, @CantidadRapida5, @CantidadRapida6, @ModalidadReciboAnticipo, @FormatoReciboAnticipo, @ReciboAnticipoMuestraEmpresa, @ReciboAnticipoMuestraPedido, @ReciboAnticipoMuestraCliente, @ReciboAnticipoMuestraImportes, @ReciboAnticipoMuestraMediosPago, @ReciboAnticipoMuestraEntrega, @ReciboAnticipoMuestraUsuario, @Activo, @Usuario, GETDATE());
                     SELECT CAST(SCOPE_IDENTITY() AS int);
                     """;
                 var nuevoId = await cn.ExecuteScalarAsync<int>(new CommandDefinition(insertSql, new
@@ -664,6 +666,7 @@ public sealed class PuntoVentaConfigService(
                     request.CargaRapidaGrafica,
                     request.ModoIngresoRapido,
                     request.MostrarBadgeOferta,
+                    request.OcultarCodigoBarra,
                     request.TecladoAlCostado,
                     request.TicketCompacto,
                     request.RemitosSoloDelDia,
@@ -711,6 +714,7 @@ public sealed class PuntoVentaConfigService(
                     CARGARAPIDAGRAFICA = @CargaRapidaGrafica,
                     MODO_INGRESO_RAPIDO = @ModoIngresoRapido,
                     MOSTRAR_BADGE_OFERTA = @MostrarBadgeOferta,
+                    OCULTAR_CODIGO_BARRA = @OcultarCodigoBarra,
                     TECLADO_AL_COSTADO = @TecladoAlCostado,
                     TICKET_COMPACTO = @TicketCompacto,
                     REMITOS_SOLO_DIA = @RemitosSoloDelDia,
@@ -754,6 +758,7 @@ public sealed class PuntoVentaConfigService(
                 request.CargaRapidaGrafica,
                 request.ModoIngresoRapido,
                 request.MostrarBadgeOferta,
+                request.OcultarCodigoBarra,
                 request.TecladoAlCostado,
                 request.TicketCompacto,
                 request.RemitosSoloDelDia,

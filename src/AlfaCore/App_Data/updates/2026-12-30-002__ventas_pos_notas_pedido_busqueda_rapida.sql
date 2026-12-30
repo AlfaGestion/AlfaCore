@@ -1,0 +1,143 @@
+/*
+   Índices de lectura para la bandeja de NP/RM del POS.
+   La consulta trabaja siempre por TC y usa prefijos de comprobante,
+   cuenta, cliente o teléfono. PRVENTA acelera el cálculo de señas
+   cuando una NP antigua no tiene el resumen guardado en comentarios.
+*/
+SET NOCOUNT ON;
+
+IF OBJECT_ID(N'dbo.V_MV_Cpte', N'U') IS NULL
+    RETURN;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_TipoFecha'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_TipoFecha
+        ON dbo.V_MV_Cpte (TC ASC, FECHA DESC, ID DESC)
+        INCLUDE (IDCOMPROBANTE, IDCOMPLEMENTO, CUENTA, NOMBRE, TELEFONO,
+                 FECHAENTREGA, IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA,
+                 FINALIZADA, CERRADA, SUCURSAL, UNEGOCIO, NUMERO, DOCUMENTONUMERO);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_PendientesEntrega'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_PendientesEntrega
+        ON dbo.V_MV_Cpte
+        (TC ASC, ANULADA ASC, BLOQUEADA ASC, FINALIZADA ASC, CERRADA ASC, FECHAENTREGA ASC, ID ASC)
+        INCLUDE (IDCOMPROBANTE, IDCOMPLEMENTO, CUENTA, NOMBRE, TELEFONO, FECHA,
+                 IMPORTE, COMENTARIOS, SUCURSAL, UNEGOCIO, DOCUMENTONUMERO);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_BusquedaComprobante'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_BusquedaComprobante
+        ON dbo.V_MV_Cpte (TC ASC, IDCOMPROBANTE ASC, ID ASC)
+        INCLUDE (IDCOMPLEMENTO, FECHA, FECHAENTREGA, CUENTA, NOMBRE, TELEFONO,
+                 DOCUMENTONUMERO, IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA,
+                 FINALIZADA, CERRADA, SUCURSAL, UNEGOCIO, NUMERO);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_BusquedaCuenta'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_BusquedaCuenta
+        ON dbo.V_MV_Cpte (TC ASC, CUENTA ASC, ID ASC)
+        INCLUDE (IDCOMPROBANTE, FECHA, FECHAENTREGA, NOMBRE, TELEFONO,
+                 DOCUMENTONUMERO, IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA,
+                 FINALIZADA, CERRADA, SUCURSAL, UNEGOCIO, NUMERO);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_BusquedaNombre'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_BusquedaNombre
+        ON dbo.V_MV_Cpte (TC ASC, NOMBRE ASC, ID ASC)
+        INCLUDE (IDCOMPROBANTE, CUENTA, TELEFONO, FECHA, FECHAENTREGA,
+                 IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA, FINALIZADA, CERRADA);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_BusquedaTelefono'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_BusquedaTelefono
+        ON dbo.V_MV_Cpte (TC ASC, TELEFONO ASC, ID ASC)
+        INCLUDE (IDCOMPROBANTE, CUENTA, NOMBRE, FECHA, FECHAENTREGA,
+                 IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA, FINALIZADA, CERRADA);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_BusquedaNumero'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_BusquedaNumero
+        ON dbo.V_MV_Cpte (TC ASC, NUMERO ASC, ID ASC)
+        INCLUDE (IDCOMPROBANTE, CUENTA, NOMBRE, TELEFONO, FECHA, FECHAENTREGA,
+                 IMPORTE, COMENTARIOS, ANULADA, BLOQUEADA, FINALIZADA, CERRADA);
+END;
+
+IF NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.V_MV_Cpte')
+      AND name = N'IX_V_MV_Cpte_POS_PrVenta'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_V_MV_Cpte_POS_PrVenta
+        ON dbo.V_MV_Cpte (TC ASC, PRVENTA ASC, ANULADA ASC, ID ASC)
+        INCLUDE (IMPORTE, FECHA, CUENTA);
+END;
+
+IF OBJECT_ID(N'dbo.MV_APLICACION', N'U') IS NOT NULL
+   AND NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.MV_APLICACION')
+      AND name = N'IX_MV_APLICACION_POS_Origen'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_MV_APLICACION_POS_Origen
+        ON dbo.MV_APLICACION (TCO_ORIGEN ASC, IDCOMPROBANTE_ORIGEN ASC, TC ASC, IDCOMPROBANTE ASC)
+        INCLUDE (IDCOMPLEMENTO_ORIGEN, CUENTA, IMPORTE);
+END;
+
+IF OBJECT_ID(N'dbo.MV_ASIENTOS', N'U') IS NOT NULL
+   AND NOT EXISTS
+(
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.MV_ASIENTOS')
+      AND name = N'IX_MV_ASIENTOS_POS_Comprobante'
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_MV_ASIENTOS_POS_Comprobante
+        ON dbo.MV_ASIENTOS (TC ASC, SUCURSAL ASC, NUMERO ASC, LETRA ASC, SECUENCIA ASC)
+        INCLUDE (CUENTA, [DEBE-HABER], IMPORTE, CABIMPORTE);
+END;

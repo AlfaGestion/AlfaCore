@@ -215,13 +215,13 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 if (Shows(fields, "Email")) AddIf(empresaValues, data.Empresa.Email);
                 AppendMuted(sb, empresaValues);
                 sb.Append("</div>");
-                AppendDocumentMeta(sb, data.Comprobante, hasCompanyBlock ? fields : null, tipoTitulo);
+                AppendDocumentMeta(sb, data.Comprobante, hasCompanyBlock ? fields : null, block, tipoTitulo);
                 if (combinedLogo is not null && logoOnRight) AppendLogoSide(sb, combinedLogo, data.Empresa.Logo);
                 sb.Append("</section>");
                 break;
             case "COMPROBANTE":
                 // Ya forma parte del encabezado para evitar duplicar información en el formato estándar.
-                if (!hasCompanyBlock) AppendDocumentMeta(sb, data.Comprobante, fields, tipoTitulo);
+                if (!hasCompanyBlock) AppendDocumentMeta(sb, data.Comprobante, fields, block, tipoTitulo);
                 break;
             case "CLIENTE":
                 sb.Append("<section class=\"card\"").Append(style).Append("><strong>Cliente</strong><br>");
@@ -230,9 +230,19 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 var clienteValues = new List<string>();
                 if (Shows(fields, "Cuit")) AddIf(clienteValues, data.Cliente.Cuit);
                 if (Shows(fields, "Domicilio")) AddIf(clienteValues, data.Cliente.Domicilio);
-                if (Shows(fields, "Telefono")) AddIf(clienteValues, data.Cliente.Telefono);
                 if (Shows(fields, "Email")) AddIf(clienteValues, data.Cliente.Email);
                 AppendMuted(sb, clienteValues);
+                if (Shows(fields, "Telefono") && !string.IsNullOrWhiteSpace(data.Cliente.Telefono))
+                    sb.Append("<div class=\"muted\"><span").Append(FieldFontSize(block, "Telefono")).Append(">Teléfono: ")
+                        .Append(E(data.Cliente.Telefono)).Append("</span></div>");
+                if (Shows(fields, "FechaEntrega"))
+                {
+                    var entrega = data.Comprobante.FechaEntrega is { } fecha
+                        ? fecha.ToString("dd/MM/yyyy HH:mm", CulturaAr)
+                        : "Sin informar";
+                    sb.Append("<div class=\"muted\"><span").Append(FieldFontSize(block, "FechaEntrega")).Append(">Fecha entrega: ")
+                        .Append(E(entrega)).Append("</span></div>");
+                }
                 sb.Append("</section>");
                 break;
             case "ITEMS": AppendItems(sb, block, data.Items, template.FormatoCantidades, template.FormatoImportes); break;
@@ -258,16 +268,20 @@ public sealed class DocumentRenderer : IDocumentRenderer
         sb.Append("<div class=\"logo-side\"><img class=\"logo\" style=\"max-width:").Append(logoBlock.Width is > 0 ? logoBlock.Width.Value.ToString("0", CultureInfo.InvariantCulture) : "120").Append("px\" src=\"data:image/png;base64,").Append(Convert.ToBase64String(logo)).Append("\" alt=\"Logo\"></div>");
     }
 
-    private static void AppendDocumentMeta(StringBuilder sb, ComprobanteDocumentData document, List<string>? fields, string tipoTitulo)
+    private static void AppendDocumentMeta(StringBuilder sb, ComprobanteDocumentData document, List<string>? fields, DocumentBlockDefinition block, string tipoTitulo)
     {
         sb.Append("<div class=\"doc-meta\">");
         if (Shows(fields, "Numero")) sb.Append("<b>").Append(E(tipoTitulo)).Append(' ').Append(E(document.Numero)).Append("</b><br>");
         if (Shows(fields, "Fecha")) sb.Append("<span class=\"muted\">Fecha: ").Append(document.Fecha.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
-        if (Shows(fields, "FechaEntrega") && document.FechaEntrega is { } entrega)
-            sb.Append("<br><span class=\"muted\">Entrega: ").Append(entrega.ToString("dd/MM/yyyy HH:mm", CulturaAr)).Append("</span>");
         if (Shows(fields, "Vencimiento") && document.FechaVencimiento is { } due) sb.Append("<br><span class=\"muted\">Vence: ").Append(due.ToString("dd/MM/yyyy", CulturaAr)).Append("</span>");
         if (Shows(fields, "Moneda") && !string.IsNullOrWhiteSpace(document.Moneda)) sb.Append("<br><span class=\"muted\">Moneda: ").Append(E(document.Moneda)).Append("</span>");
         sb.Append("</div>");
+    }
+
+    private static string FieldFontSize(DocumentBlockDefinition? block, string field)
+    {
+        if (block?.FieldStyles is null || !block.FieldStyles.TryGetValue(field, out var style)) return string.Empty;
+        return style.FontSizePt is { } size ? FontStyle(size) : string.Empty;
     }
 
     private static void AppendMuted(StringBuilder sb, List<string> values)
@@ -429,6 +443,15 @@ public sealed class DocumentRenderer : IDocumentRenderer
                 if (Shows(fields, "Telefono")) AddIf(clienteValues, data.Cliente.Telefono);
                 if (Shows(fields, "Email")) AddIf(clienteValues, data.Cliente.Email);
                 AppendMuted(sb, clienteValues);
+                if (string.Equals(data.Comprobante.Tc, "NP", StringComparison.OrdinalIgnoreCase)
+                    && Shows(fields, "FechaEntrega"))
+                {
+                    var entrega = data.Comprobante.FechaEntrega is { } fecha
+                        ? fecha.ToString("dd/MM/yyyy HH:mm", CulturaAr)
+                        : "Sin informar";
+                    sb.Append("<div class=\"muted\">Fecha entrega: ")
+                        .Append(E(entrega)).Append("</div>");
+                }
                 sb.Append("</section>");
                 break;
             case "ITEMS": AppendItemsFactura(sb, block, data.Items, template.FormatoCantidades, template.FormatoImportes); break;

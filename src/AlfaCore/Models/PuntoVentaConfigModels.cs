@@ -89,6 +89,8 @@ public sealed class PuntoVentaEntidadDto
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
     /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
     public bool MostrarBadgeOferta { get; set; } = true;
+    /// <summary>Oculta el input de código/código de barras del facturador.</summary>
+    public bool OcultarCodigoBarra { get; set; }
     /// <summary>Ingreso rápido en una columna al costado del ticket (POS_PUNTOVENTA.TECLADO_AL_COSTADO).</summary>
     public bool TecladoAlCostado { get; set; }
     /// <summary>Renglones del ticket en dos líneas (POS_PUNTOVENTA.TICKET_COMPACTO).</summary>
@@ -139,6 +141,8 @@ public sealed class PuntoVentaEntidadSaveRequest
     public string ModoIngresoRapido { get; set; } = PuntoVentaIngresoRapidoModoKeys.Deshabilitado;
     /// <summary>Muestra la etiqueta "Oferta $..." sobre los artículos en oferta (POS_PUNTOVENTA.MOSTRAR_BADGE_OFERTA).</summary>
     public bool MostrarBadgeOferta { get; set; } = true;
+    /// <summary>Oculta el input de código/código de barras del facturador.</summary>
+    public bool OcultarCodigoBarra { get; set; }
     /// <summary>Ingreso rápido en una columna al costado del ticket (POS_PUNTOVENTA.TECLADO_AL_COSTADO).</summary>
     public bool TecladoAlCostado { get; set; }
     /// <summary>Renglones del ticket en dos líneas (POS_PUNTOVENTA.TICKET_COMPACTO).</summary>

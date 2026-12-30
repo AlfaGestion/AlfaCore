@@ -199,7 +199,7 @@ public static class DocumentBlockFields
     {
         [TiposBloqueDocumento.Empresa] = [new("Nombre", "Nombre"), new("Cuit", "CUIT"), new("Domicilio", "Domicilio"), new("Telefono", "Teléfono"), new("Email", "Email")],
         [TiposBloqueDocumento.Comprobante] = [new("PuntoVenta", "Punto de venta"), new("Numero", "Número"), new("Fecha", "Fecha"), new("FechaEntrega", "Fecha de entrega (con hora)"), new("Vencimiento", "Vencimiento"), new("CondicionVenta", "Condición de venta"), new("Moneda", "Moneda")],
-        [TiposBloqueDocumento.Cliente] = [new("Codigo", "Código"), new("RazonSocial", "Razón social"), new("Cuit", "CUIT"), new("CondicionIva", "Condición IVA"), new("Domicilio", "Domicilio"), new("Telefono", "Teléfono"), new("Email", "Email")],
+        [TiposBloqueDocumento.Cliente] = [new("Codigo", "Código"), new("RazonSocial", "Razón social"), new("Cuit", "CUIT"), new("CondicionIva", "Condición IVA"), new("Domicilio", "Domicilio"), new("Telefono", "Teléfono"), new("Email", "Email"), new("FechaEntrega", "Fecha de entrega (con hora)")],
         // "Descuento" se conserva como alias de compatibilidad para plantillas
         // anteriores. El diseñador nuevo usa los cuatro descuentos por separado.
         [TiposBloqueDocumento.Totales] =
@@ -463,7 +463,16 @@ public sealed class DocumentBlockDefinition
     /// combina en una sola cabecera con recuadro junto a los datos de la empresa. El lado lo decide
     /// Align (left/right) del propio bloque Logo.</summary>
     public bool CombineWithCompany { get; set; }
+    /// <summary>Formato específico de campos que necesitan una presentación distinta dentro del bloque.</summary>
+    public Dictionary<string, DocumentFieldStyleDefinition> FieldStyles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<DocumentItemColumnDefinition> Columns { get; set; } = [];
+}
+
+public sealed class DocumentFieldStyleDefinition
+{
+    public decimal? FontSizePt { get; set; }
+    public string FontFamily { get; set; } = string.Empty;
+    public bool Bold { get; set; }
 }
 
 public sealed class DocumentItemColumnDefinition
@@ -585,6 +594,7 @@ public sealed class FacturaComprobanteDocumentData
     public string PuntoVenta { get; set; } = string.Empty;
     public string Numero { get; set; } = string.Empty;
     public DateTime Fecha { get; set; }
+    public DateTime? FechaEntrega { get; set; }
     public string CondicionVenta { get; set; } = string.Empty;
     public string Vendedor { get; set; } = string.Empty;
 }

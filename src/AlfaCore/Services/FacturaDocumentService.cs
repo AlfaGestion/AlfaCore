@@ -264,6 +264,7 @@ public sealed class FacturaDocumentService(
                 ISNULL(LTRIM(RTRIM(v.TC)), '') AS Tc, ISNULL(LTRIM(RTRIM(v.LETRA)), '') AS Letra,
                 ISNULL(LTRIM(RTRIM(v.SUCURSAL)), '') AS Sucursal, ISNULL(LTRIM(RTRIM(v.NUMERO)), '') AS Numero,
                 v.FECHA AS Fecha,
+                v.FECHAENTREGA AS FechaEntrega,
                 LTRIM(RTRIM(v.Moneda)) AS Moneda, LTRIM(RTRIM(v.UNEGOCIO)) AS UNegocio,
                 ISNULL(LTRIM(RTRIM(v.CUENTA)), '') AS CodigoCliente, ISNULL(LTRIM(RTRIM(v.NOMBRE)), '') AS RazonSocial,
                 ISNULL(LTRIM(RTRIM(v.DOMICILIO)), '') AS Domicilio, ISNULL(LTRIM(RTRIM(v.LOCALIDAD)), '') AS Localidad,
@@ -371,6 +372,7 @@ public sealed class FacturaDocumentService(
                 Tc = header.Tc, Letra = letra, CodigoAfip = codigoAfip,
                 TipoDocumento = header.TipoCpte.HasValue ? TiposDocumentoCore.Fiscal(header.TipoCpte.Value)!.Tipo : tipoCabecera,
                 PuntoVenta = header.Sucursal, Numero = header.Numero, Fecha = header.Fecha,
+                FechaEntrega = header.FechaEntrega,
                 CondicionVenta = header.CondicionVenta,
                 Vendedor = string.IsNullOrWhiteSpace(header.VendedorNombre) ? header.IdVendedor : header.VendedorNombre
             },
@@ -655,6 +657,7 @@ public sealed class FacturaDocumentService(
         public string Sucursal { get; set; } = string.Empty;
         public string Numero { get; set; } = string.Empty;
         public DateTime Fecha { get; set; }
+        public DateTime? FechaEntrega { get; set; }
         public string CodigoCliente { get; set; } = string.Empty;
         public string RazonSocial { get; set; } = string.Empty;
         public string Domicilio { get; set; } = string.Empty;

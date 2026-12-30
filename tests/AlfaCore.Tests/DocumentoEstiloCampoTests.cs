@@ -58,4 +58,41 @@ public class DocumentoEstiloCampoTests
         Assert.Equal(11m, Items(vuelta).Columns[0].FontSizePt);
         Assert.True(Items(vuelta).Columns[0].Bold);
     }
+
+    [Fact]
+    public void FechaEntrega_SePuedeOcultar_YConservarFechaYHora()
+    {
+        var definicion = DocumentTemplateDefinition.CrearNotaPedidoEstandar();
+        var cliente = definicion.Blocks.Single(x => x.Type == TiposBloqueDocumento.Cliente);
+        cliente.VisibleFields = ["RazonSocial", "FechaEntrega"];
+        cliente.FieldStyles["FechaEntrega"] = new DocumentFieldStyleDefinition { FontSizePt = 14, Bold = true };
+        var html = new DocumentRenderer().RenderCotizacion(definicion, new CotizacionDocumentData
+        {
+            Comprobante = new() { Numero = "0001", Fecha = new DateTime(2026, 12, 30), FechaEntrega = new DateTime(2026, 12, 31, 13, 30, 0) }
+        }, tituloDocumento: "NOTA DE PEDIDO");
+
+        Assert.Contains("Entrega: 31/12/2026 13:30", html);
+        Assert.Contains("font-size:14pt;">Entrega:", html);
+
+        cliente.VisibleFields.Remove("FechaEntrega");
+        html = new DocumentRenderer().RenderCotizacion(definicion, new CotizacionDocumentData
+        {
+            Comprobante = new() { Numero = "0001", Fecha = new DateTime(2026, 12, 30), FechaEntrega = new DateTime(2026, 12, 31, 13, 30, 0) }
+        }, tituloDocumento: "NOTA DE PEDIDO");
+        Assert.DoesNotContain("Entrega: 31/12/2026 13:30", html);
+    }
+
+    [Fact]
+    public void Telefono_RespetaElEstiloEspecificoDelCampo()
+    {
+        var definicion = DocumentTemplateDefinition.CrearNotaPedidoEstandar();
+        var cliente = definicion.Blocks.Single(x => x.Type == TiposBloqueDocumento.Cliente);
+        cliente.FieldStyles["Telefono"] = new DocumentFieldStyleDefinition { FontSizePt = 12, Bold = true };
+        var html = new DocumentRenderer().RenderCotizacion(definicion, new CotizacionDocumentData
+        {
+            Cliente = new() { RazonSocial = "Cliente", Telefono = "221 555-0101" }
+        }, tituloDocumento: "NOTA DE PEDIDO");
+
+        Assert.Contains("font-size:12pt;font-weight:700;\">Teléfono: 221 555-0101</span>", html);
+    }
 }

@@ -1118,17 +1118,17 @@ public sealed partial class PuntoVentaService(
                     CONVERT(decimal(18,2), ISNULL(c.IMPORTE, 0)) AS Importe,
                     ISNULL((SELECT TOP (1) LTRIM(RTRIM(a.CUENTA))
                             FROM dbo.MV_ASIENTOS a
-                            WHERE LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
-                              AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
-                              AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
-                              AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                            WHERE a.TC = c.TC
+                              AND a.SUCURSAL = c.SUCURSAL
+                              AND a.NUMERO = c.NUMERO
+                              AND a.LETRA = c.LETRA
                               AND a.SECUENCIA > 1
-                              AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D'
+                              AND a.[DEBE-HABER] = 'D'
                             ORDER BY a.SECUENCIA), '') AS CodigoMedioPago
                 FROM dbo.V_MV_CPTE c
                 WHERE c.ID = @Id
-                  AND LTRIM(RTRIM(c.TC)) = 'CBCT'
-                  AND LTRIM(RTRIM(c.PRVENTA)) = @ComprobanteNotaPedido;
+                  AND c.TC IN ('CBCT', ' CBCT', '  CBCT')
+                  AND c.PRVENTA IN (@ComprobanteNotaPedido, ' ' + @ComprobanteNotaPedido, '  ' + @ComprobanteNotaPedido);
                 """, new { Id = anticipo.IdCobranza, ComprobanteNotaPedido = comprobanteNotaPedido.Trim() }, cancellationToken: ct));
 
             if (string.IsNullOrWhiteSpace(actual.Comprobante))
@@ -1142,7 +1142,7 @@ public sealed partial class PuntoVentaService(
                            COMENTARIOS = CONCAT(ISNULL(NULLIF(CONVERT(nvarchar(max), COMENTARIOS), N''), N''),
                                                 CASE WHEN ISNULL(NULLIF(CONVERT(nvarchar(max), COMENTARIOS), N''), N'') = N'' THEN N'' ELSE N' | ' END,
                                                 N'Anticipo anulado al modificar la nota de pedido')
-                     WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'CBCT';
+                     WHERE ID = @Id AND TC IN ('CBCT', ' CBCT', '  CBCT');
                     """, new { Id = anticipo.IdCobranza }, commandTimeout: SaleCommandTimeoutSeconds, cancellationToken: ct));
 
                 await ComprobanteAcciones.RegistrarAsync(cn, null, "CBCT", actual.Comprobante,
@@ -1165,7 +1165,7 @@ public sealed partial class PuntoVentaService(
                        PRVENTA = @ComprobanteNotaPedido,
                        COMENTARIOS = NULLIF(@Observaciones, N''),
                        OBSERVACIONES = CONCAT(N'Cob.NP ', @ComprobanteNotaPedido)
-                 WHERE ID = @Id AND LTRIM(RTRIM(TC)) = 'CBCT';
+                 WHERE ID = @Id AND TC IN ('CBCT', ' CBCT', '  CBCT');
 
                 UPDATE a
                    SET IMPORTE = @Importe,
@@ -1173,13 +1173,13 @@ public sealed partial class PuntoVentaService(
                        CUENTA = CASE WHEN @CodigoMedioPago = N'' THEN a.CUENTA ELSE @CodigoMedioPago END
                 FROM dbo.MV_ASIENTOS a
                 INNER JOIN dbo.V_MV_CPTE c
-                    ON LTRIM(RTRIM(a.TC)) = LTRIM(RTRIM(c.TC))
-                   AND LTRIM(RTRIM(a.SUCURSAL)) = LTRIM(RTRIM(c.SUCURSAL))
-                   AND LTRIM(RTRIM(a.NUMERO)) = LTRIM(RTRIM(c.NUMERO))
-                   AND LTRIM(RTRIM(a.LETRA)) = LTRIM(RTRIM(c.LETRA))
+                    ON a.TC = c.TC
+                   AND a.SUCURSAL = c.SUCURSAL
+                   AND a.NUMERO = c.NUMERO
+                   AND a.LETRA = c.LETRA
                 WHERE c.ID = @Id
                   AND a.SECUENCIA > 1
-                  AND LTRIM(RTRIM(a.[DEBE-HABER])) = 'D';
+                  AND a.[DEBE-HABER] = 'D';
                 """, new
             {
                 Id = anticipo.IdCobranza,
@@ -1464,21 +1464,36 @@ public sealed partial class PuntoVentaService(
         decimal totalNotaPedido,
         CancellationToken ct)
     {
-        var importeAnticipos = await cn.ExecuteScalarAsync<decimal>(new CommandDefinition(
+        const string relacionPorPrVentaSql = """
+            SELECT CONVERT(decimal(18,2), SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END))
+            FROM dbo.V_MV_CPTE
+            WHERE TC IN ('CB', ' CB', '  CB', 'CBCT', ' CBCT', '  CBCT', 'CBFP', ' CBFP', '  CBFP')
+              AND PRVENTA IN (@Comprobante, ' ' + @Comprobante, '  ' + @Comprobante);
+            """;
+
+        var importeAnticipos = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition(
+            relacionPorPrVentaSql,
+            new { Comprobante = comprobanteNotaPedido.Trim() },
+            commandTimeout: SaleCommandTimeoutSeconds,
+            cancellationToken: ct));
+
+        // Las cobranzas antiguas podían no tener PRVENTA y guardar la relación solo
+        // en OBSERVACIONES. Ese camino queda como respaldo para no escanearlo siempre.
+        if (importeAnticipos is null)
+        {
+            importeAnticipos = await cn.ExecuteScalarAsync<decimal?>(new CommandDefinition(
             """
-            SELECT CONVERT(decimal(18,2), ISNULL(SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END), 0))
+            SELECT CONVERT(decimal(18,2), SUM(CASE WHEN ISNULL(ANULADA, 0) = 0 THEN IMPORTE ELSE 0 END))
             FROM dbo.V_MV_CPTE
             WHERE LTRIM(RTRIM(TC)) IN ('CB', 'CBCT', 'CBFP')
-              AND (
-                    LTRIM(RTRIM(ISNULL(PRVENTA, ''))) = @Comprobante
-                    OR LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) = @Observacion
-                  );
+              AND LTRIM(RTRIM(ISNULL(CONVERT(nvarchar(max), OBSERVACIONES), ''))) = @Observacion;
             """,
             new { Comprobante = comprobanteNotaPedido.Trim(), Observacion = $"Cob.NP {comprobanteNotaPedido.Trim()}" },
             commandTimeout: SaleCommandTimeoutSeconds,
             cancellationToken: ct));
+        }
 
-        await GuardarResumenSenaNotaPedidoAsync(cn, idNotaPedido, totalNotaPedido, importeAnticipos, ct);
+        await GuardarResumenSenaNotaPedidoAsync(cn, idNotaPedido, totalNotaPedido, importeAnticipos ?? 0m, ct);
     }
 
     public Task<ArcaCaeIntentoDto> RetryCaeAsync(int idComprobante, CancellationToken ct = default)

@@ -218,7 +218,16 @@
     padding: .7rem .75rem;
     border: 1px solid var(--alfa-border-subtle, #e2e8f0);
     border-radius: .55rem;
-    background: color-mix(in srgb, var(--alfa-surface, #fff) 94%, var(--alfa-text-primary, #0f172a));
+    background: transparent;
+    color: var(--alfa-text-primary, #f5f7fb);
+}
+
+.document-designer__number-format-section label,
+.document-designer__number-format-section .document-designer__settings-heading,
+.document-designer__number-format-section .document-designer__settings-heading--subtle,
+.document-designer__number-format-section .document-designer__toggle,
+.document-designer__number-format-section .document-designer__toggle:has(input:disabled) {
+    color: var(--alfa-text-primary, #f5f7fb) !important;
 }
 
 .document-designer__number-format-section .document-designer__settings-heading--subtle {
@@ -233,6 +242,11 @@
     min-height: 2rem;
     color: var(--alfa-text-primary, #0f172a) !important;
     font-weight: 600 !important;
+}
+
+.document-designer__toggle:has(input:disabled) {
+    color: var(--alfa-text-secondary, #596579) !important;
+    opacity: 1;
 }
 
 .document-designer__column {
@@ -391,6 +405,25 @@
 /* === modo claro (generado por tools/modo_claro/generar_claro.py) === */
 html[data-theme="light"] .document-designer input:not([type="checkbox"]):disabled,
 html[data-theme="light"] .document-designer select:disabled {
-    background: color-mix(in srgb, var(--alfa-bg-input, var(--alfa-bg-surface)) 70%, var(--alfa-bg-surface, var(--alfa-bg-surface)));
+    background: #eef1f5;
+    border-color: #d4dbe5;
+    color: #667085;
+    color-scheme: light;
+}
+
+html[data-theme="light"] .document-designer__toggle:has(input:disabled) {
+    color: #667085 !important;
+}
+
+html[data-theme="light"] .document-designer__toggle:has(input:disabled) input[type="checkbox"] {
+    accent-color: #98a2b3;
+}
+
+.document-designer__number-format-section input:not([type="checkbox"]):disabled,
+.document-designer__number-format-section select:disabled {
+    background: var(--alfa-bg-input, #252830);
+    border-color: var(--alfa-border-default, #333640);
+    color: var(--alfa-text-primary, #f5f7fb);
+    opacity: 1;
 }
 /* === fin modo claro === */
