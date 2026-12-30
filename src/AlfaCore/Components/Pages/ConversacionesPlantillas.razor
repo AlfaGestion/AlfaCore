@@ -1669,6 +1669,8 @@ else
 
         _showArchiveConfirm = true;
         _feedback = null;
+        // La acción se dispara desde el encabezado (layout), que no vuelve a dibujar esta página.
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void CloseArchiveConfirm()
