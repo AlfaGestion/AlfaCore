@@ -62,6 +62,20 @@ public static class SoporteTicketsEndpoints
         public string Descripcion { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// Datos de conexión a la base SQL de un cliente (ALFA_CENTRAL.bases), para tickets.py conexion / sqlcmd.
+    /// La clave solo viaja con ConClave = true y una base elegida, y queda registrada.
+    /// </summary>
+    public sealed class SoporteConexionRequest
+    {
+        public string Usuario { get; set; } = string.Empty;
+        public string Clave { get; set; } = string.Empty;
+        public string Cliente { get; set; } = string.Empty;
+        public int? IdBase { get; set; }
+        public bool ConClave { get; set; }
+        public int? NumeroTicket { get; set; }
+    }
+
     private static readonly string[] OrigenesIa = ["CLAUDE", "CODEX"];
     private const int MaxDescripcionParte = 1000;
 
@@ -105,6 +119,31 @@ public static class SoporteTicketsEndpoints
             {
                 logger.LogError(ex, "Soporte: no se pudo registrar el parte de horas {Clave} (usuario {Usuario}).", body.ClaveExterna, usuario);
                 return Results.Json(new { ok = false, error = ex.Message }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        group.MapPost("/conexion", async (SoporteConexionRequest body, HttpContext http, IServiceProvider sp, ILogger<SoporteTicketsLog> logger, CancellationToken ct) =>
+        {
+            var (error, usuario, sistema) = await AutenticarConSistemaAsync(http, sp, body.Usuario, body.Clave, ct);
+            if (error is not null)
+                return error;
+
+            try
+            {
+                return await ConexionAsync(body, usuario, sistema, sp, logger, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Rechazo(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Soporte: no se pudieron leer los datos de conexion del cliente {Cliente} (usuario {Usuario}).", body.Cliente, usuario);
+                return Results.Json(new { ok = false, error = "No se pudieron leer los datos de conexion." }, statusCode: StatusCodes.Status500InternalServerError);
             }
         });
 
@@ -361,6 +400,92 @@ public static class SoporteTicketsEndpoints
         });
     }
 
+    private static async Task<IResult> ConexionAsync(
+        SoporteConexionRequest body, string usuario, string sistema, IServiceProvider sp, ILogger logger, CancellationToken ct)
+    {
+        var config = sp.GetRequiredService<IConfiguration>();
+        var gestionCs = config.GetConnectionString("AlfaGestion")!;
+        var centralCs = config.GetConnectionString("AlfaCentral");
+        if (string.IsNullOrWhiteSpace(centralCs))
+            return Results.Json(new { ok = false, error = "Este servidor no tiene configurada la base central." }, statusCode: StatusCodes.Status404NotFound);
+
+        var cuenta = (body.Cliente ?? string.Empty).Trim();
+        if (cuenta.Length == 0 || cuenta.Length > 20)
+            return Rechazo("Falta el codigo de cliente.");
+
+        // Mismos permisos que la pantalla Tickets > Asistencia remota.
+        var claves = body.ConClave
+            ? new[] { "D010185-WEB-TICKETS-ASISREM", PermisosWebCatalogo.AsistenciaRemotaClaves }
+            : new[] { "D010185-WEB-TICKETS-ASISREM" };
+        if (!await TieneTareasWebAsync(gestionCs, usuario, sistema, claves, ct))
+            return Results.Json(new { ok = false, error = body.ConClave
+                ? "Tu usuario no tiene permiso para ver claves de asistencia remota."
+                : "Tu usuario no tiene habilitada la pantalla de Asistencia remota." }, statusCode: StatusCodes.Status403Forbidden);
+
+        string razonSocial;
+        await using (var cn = new SqlConnection(gestionCs))
+        {
+            razonSocial = await cn.ExecuteScalarAsync<string?>(new CommandDefinition(
+                "SELECT TOP (1) ISNULL(RAZON_SOCIAL, N'') FROM dbo.VT_CLIENTES WHERE LTRIM(RTRIM(CODIGO)) = @Cuenta;",
+                new { Cuenta = cuenta }, cancellationToken: ct)) ?? string.Empty;
+        }
+
+        if (body.ConClave)
+        {
+            if (body.IdBase is not > 0)
+                return Rechazo("Para pedir la clave hay que indicar la base (--base <id>).");
+            var (b, clave) = await AsistenciaRemotaBasesService.LeerClaveAsync(centralCs, cuenta, body.IdBase.Value, ct);
+            int? idTicket = null;
+            if (body.NumeroTicket is > 0 && await sp.GetRequiredService<ITicketsService>().GetByNumeroAsync(body.NumeroTicket.Value, ct) is { } t)
+                idTicket = AsistenciaRemotaConector.TicketParaRegistro(t.IdTicket);
+            await AsistenciaRemotaBasesService.RegistrarAsync(gestionCs, usuario, cuenta, b, AsistenciaRemotaAcciones.ClaveSoporte, idTicket, ct);
+            logger.LogInformation("Soporte: clave de la base {IdBase} del cliente {Cliente} entregada a {Usuario}.", b.IdBase, cuenta, usuario);
+            return Results.Json(new { ok = true, b.IdBase, servidor = b.Servidor, baseDatos = b.BaseDatos, usuario = b.Usuario, clave });
+        }
+
+        var bases = await AsistenciaRemotaBasesService.LeerBasesAsync(centralCs, gestionCs, cuenta, ct);
+        return Results.Json(new
+        {
+            ok = true,
+            cliente = cuenta,
+            razonSocial,
+            bases = bases.Select(b => new
+            {
+                b.IdBase,
+                b.Nombre,
+                b.Servidor,
+                b.BaseDatos,
+                b.Usuario,
+                clave = b.ClaveDescripcion,
+                b.ClaveIgualBase,
+                b.Principal,
+                b.PrincipalMarcada,
+                b.EsWireGuard,
+                tunel = b.Tunel is null ? null : new { b.Tunel.Nombre, b.Tunel.Activo, b.Tunel.UltimoContacto }
+            })
+        });
+    }
+
+    /// <summary>
+    /// Regla de <see cref="PermissionService"/> para opciones comunes, sin sesión web: si el usuario no tiene ningún
+    /// permiso web cargado ve todo; si tiene, tienen que estar todas las claves pedidas.
+    /// </summary>
+    private static async Task<bool> TieneTareasWebAsync(string cs, string usuario, string sistema, string[] claves, CancellationToken ct)
+    {
+        await using var cn = new SqlConnection(cs);
+        var rows = (await cn.QueryAsync<string>(new CommandDefinition("""
+            IF OBJECT_ID(N'dbo.ALFACORE_TAREAS_WEB', N'U') IS NULL
+                SELECT CAST(N'' AS nvarchar(100)) WHERE 1 = 0;
+            ELSE
+                SELECT DISTINCT UPPER(LTRIM(RTRIM(Clave)))
+                FROM dbo.ALFACORE_TAREAS_WEB
+                WHERE UPPER(LTRIM(RTRIM(USUARIO))) = @Usuario AND UPPER(LTRIM(RTRIM(SISTEMA))) = @Sistema
+                  AND ISNULL(Clave, N'') <> N'';
+            """, new { Usuario = usuario.Trim().ToUpperInvariant(), Sistema = sistema.Trim().ToUpperInvariant() },
+            commandTimeout: 5, cancellationToken: ct))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return rows.Count == 0 || claves.All(rows.Contains);
+    }
+
     /// <summary>
     /// Fija la base de Alfa Gestion para este request y valida usuario/clave contra su TA_USUARIOS.
     /// Devuelve (resultado de error, null) o (null, nombre del usuario validado).
@@ -368,15 +493,23 @@ public static class SoporteTicketsEndpoints
     private static async Task<(IResult? Error, string Usuario)> AutenticarAsync(
         HttpContext http, IServiceProvider sp, string? usuario, string? clave, CancellationToken ct)
     {
+        var (error, nombre, _) = await AutenticarConSistemaAsync(http, sp, usuario, clave, ct);
+        return (error, nombre);
+    }
+
+    /// <summary>Igual que <see cref="AutenticarAsync"/>, y además el sistema del usuario (para sus permisos web).</summary>
+    private static async Task<(IResult? Error, string Usuario, string Sistema)> AutenticarConSistemaAsync(
+        HttpContext http, IServiceProvider sp, string? usuario, string? clave, CancellationToken ct)
+    {
         http.Response.Headers.CacheControl = "no-store";
 
         var config = sp.GetRequiredService<IConfiguration>();
         var cs = config.GetConnectionString("AlfaGestion");
         if (string.IsNullOrWhiteSpace(cs))
-            return (Results.NotFound(), string.Empty);
+            return (Results.NotFound(), string.Empty, string.Empty);
 
         if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(clave))
-            return (Results.Json(new { ok = false, error = "Faltan usuario y clave." }, statusCode: StatusCodes.Status401Unauthorized), string.Empty);
+            return (Results.Json(new { ok = false, error = "Faltan usuario y clave." }, statusCode: StatusCodes.Status401Unauthorized), string.Empty, string.Empty);
 
         var b = new SqlConnectionStringBuilder(cs);
         sp.GetRequiredService<ISessionService>().SetWebhookOverride(new SessionDto
@@ -394,7 +527,7 @@ public static class SoporteTicketsEndpoints
         {
             var info = await sp.GetRequiredService<ILegacyBaseUserSessionService>()
                 .LoginAsync(usuario.Trim(), clave, cs, null, ct);
-            return (null, string.IsNullOrWhiteSpace(info.UserName) ? usuario.Trim() : info.UserName.Trim());
+            return (null, string.IsNullOrWhiteSpace(info.UserName) ? usuario.Trim() : info.UserName.Trim(), (info.SystemCode ?? string.Empty).Trim());
         }
         catch (OperationCanceledException)
         {
@@ -404,7 +537,7 @@ public static class SoporteTicketsEndpoints
         {
             // No distinguir "no existe" de "clave invalida".
             await Task.Delay(800, ct);
-            return (Results.Json(new { ok = false, error = "Usuario o clave invalidos." }, statusCode: StatusCodes.Status401Unauthorized), string.Empty);
+            return (Results.Json(new { ok = false, error = "Usuario o clave invalidos." }, statusCode: StatusCodes.Status401Unauthorized), string.Empty, string.Empty);
         }
     }
 }

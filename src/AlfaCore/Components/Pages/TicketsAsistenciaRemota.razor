@@ -134,6 +134,8 @@
                     </div>
                 </section>
 
+                <AsistenciaRemotaBasesCard @ref="_basesCard" ClienteCodigo="@_cliente.Codigo" IdTicket="@TicketQuery" />
+
                 @if (_edicion is not null)
                 {
                     @RenderEdicion()
@@ -170,6 +172,7 @@
 
     private bool _cargandoCliente;
     private AsistenciaRemotaClienteDto? _cliente;
+    private AsistenciaRemotaBasesCard? _basesCard;
     private AsistenciaRemotaEquipoDto? _equipo;
     private List<AsistenciaRemotaHistorialDto> _historial = [];
     private List<AsistenciaRemotaRegistroDto> _registro = [];
@@ -340,6 +343,8 @@
         await ElegirClienteAsync(_cliente.Codigo);
         if (equipo is not null && _cliente?.Equipos.Any(e => e.Nombre == equipo) == true)
             await ElegirEquipoAsync(equipo);
+        if (_basesCard is not null)
+            await _basesCard.RecargarAsync();
     }
 
     private async Task ElegirEquipoAsync(string nombre)

@@ -1,0 +1,139 @@
+.asrb {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.asrb__lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.asrb__base {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.asrb__base + .asrb__base {
+    padding-top: 8px;
+    border-top: 1px solid var(--alfa-border-default, #e5e7eb);
+}
+
+.asrb__titulo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.asrb__base.is-principal .asrb__titulo strong,
+.asrb__base.is-principal .asrb__titulo .bi-hdd-stack {
+    color: var(--alfa-accent, #2563eb);
+}
+
+.asrb__tunel {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: .75rem;
+    white-space: nowrap;
+}
+
+.asrb__tunel .bi-circle-fill {
+    font-size: .55rem;
+}
+
+.asrb__tunel.is-activo {
+    color: var(--alfa-success, #15803d);
+}
+
+.asrb__tunel.is-caido {
+    color: var(--alfa-danger, #b91c1c);
+}
+
+.asrb__tunel.is-sin {
+    color: var(--alfa-warning, #b45309);
+}
+
+.asrb__marcar,
+.asrb__mas {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--alfa-accent, #2563eb);
+    font-size: .8rem;
+    cursor: pointer;
+}
+
+.asrb__marcar {
+    margin-left: auto;
+}
+
+.asrb__mas {
+    align-self: flex-start;
+}
+
+.asrb__datos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 2px 16px;
+    margin: 0;
+    font-size: .85rem;
+}
+
+.asrb--compacto .asrb__datos {
+    grid-template-columns: 1fr;
+    font-size: .8rem;
+}
+
+.asrb__datos div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.asrb__datos dt {
+    flex: 0 0 64px;
+    color: var(--alfa-text-muted, #6b7280);
+    font-weight: normal;
+}
+
+.asrb__datos dd {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    min-width: 0;
+}
+
+.asrb__datos code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.asrb__copiar {
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--alfa-text-muted, #6b7280);
+    cursor: pointer;
+}
+
+.asrb__copiar:hover {
+    color: var(--alfa-accent, #2563eb);
+}
+
+.asrb__muted {
+    margin: 0;
+    color: var(--alfa-text-muted, #6b7280);
+    font-size: .8rem;
+}

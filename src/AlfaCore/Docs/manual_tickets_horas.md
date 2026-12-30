@@ -161,6 +161,15 @@ Cada programa cargado (AnyDesk, RustDesk, TeamViewer) tiene su tarjeta con el ID
 
 Para guardar usuario y clave de Windows, SQL, el router, la VPN, etc. Se guardan solo cifradas (no quedan en texto plano en la base). Tocá [[bi:plus-lg]] **Agregar**, completá **Descripción**, **Usuario** y **Clave**, y **Grabar credencial**. Conviene pasar acá las claves que estén escritas en las notas.
 
+### Bases del cliente
+
+Debajo de los datos del cliente, la tarjeta [[bi:database]] **Bases del cliente** muestra las bases SQL con las que AlfaCore entra al cliente: **Servidor**, **Base**, **Usuario** y cómo es la **Clave**. La base principal (la del servidor) va primero, con [[bi:hdd-stack]].
+
+- [[bi:copy]] copia el dato. Para la clave: [[bi:eye]] la muestra y [[bi:copy]] la copia, con el permiso **Ver claves de asistencia remota**. Queda registrado quién la pidió.
+- **Túnel activo** / **Túnel caído** indica el estado de WireGuard del servidor. **Sin WireGuard** avisa que el servidor no es una IP 10.8.x.x: puede que desde la oficina no se llegue.
+- Si la principal que se eligió sola no es la correcta, tocá **Marcar principal** en la que corresponde. Es la que usa la herramienta de soporte al registrar el parte de horas.
+- Los datos se cargan en la central (son los mismos con los que entra AlfaCore): acá solo se consultan. La tarjeta solo se ve desde la base de ALFA NET.
+
 ### Cifrar las claves ya cargadas
 
 [[bi:shield-lock]] **Cifrar claves cargadas** (arriba) copia al almacén cifrado todas las claves de AnyDesk, TeamViewer y RustDesk que se cargaron desde la Mesa de Ayuda. La Mesa de Ayuda sigue funcionando igual. Lo puede usar quien tenga el permiso **Cifrar claves de asistencia remota** (el administrador del sistema lo tiene).

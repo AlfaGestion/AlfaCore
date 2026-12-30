@@ -1,0 +1,229 @@
+@* Bases SQL del cliente (ALFA_CENTRAL.bases): servidor, base, usuario y clave para conectarse, con la principal
+   primero y el estado del túnel de WireGuard. Solo se ve desde la base de ALFA NET y con la pantalla de Asistencia
+   remota habilitada; la clave se pide aparte (permiso de ver claves) y queda registrada.
+   Compacto = para el panel de Conversaciones: muestra la principal y el resto a pedido, sin "Marcar principal". *@
+@using AlfaCore.Services
+@inject IAsistenciaRemotaBasesService Bases
+@inject IAppUiOperationService UiOps
+@inject IPermissionService Permisos
+@inject AsistenciaRemotaConector Conector
+
+@if (_habilitado && !string.IsNullOrWhiteSpace(ClienteCodigo) && (_cargando || _bases.Count > 0))
+{
+    <section class="@(Compacto ? "ctx-card" : "panel-card") asrb @(Compacto ? "asrb--compacto" : null)">
+        @if (Compacto)
+        {
+            <span class="ctx-card__label"><i class="bi bi-database" aria-hidden="true"></i> Bases</span>
+        }
+        else
+        {
+            <h3 class="panel-card__title"><i class="bi bi-database" aria-hidden="true"></i> Bases del cliente</h3>
+        }
+
+        <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+        @if (_cargando)
+        {
+            <p class="asrb__muted">Cargando bases…</p>
+        }
+        else
+        {
+            <ul class="asrb__lista">
+                @foreach (var b in Visibles)
+                {
+                    var item = b;
+                    var clave = _clavesVisibles.GetValueOrDefault(item.IdBase);
+                    <li class="asrb__base @(item.Principal ? "is-principal" : null)">
+                        <div class="asrb__titulo">
+                            @if (item.Principal)
+                            {
+                                <i class="bi bi-hdd-stack" title="@(item.PrincipalMarcada ? "Base principal" : "Base principal (elegida sola: la de WireGuard más antigua)")" aria-hidden="true"></i>
+                            }
+                            <strong>@(string.IsNullOrWhiteSpace(item.Nombre) ? item.BaseDatos : item.Nombre)</strong>
+                            @if (item.Tunel is not null)
+                            {
+                                <span class="asrb__tunel @(item.Tunel.Activo ? "is-activo" : "is-caido")"
+                                      title="WireGuard @item.Tunel.Nombre — último contacto @(item.Tunel.UltimoContacto?.ToString("dd/MM/yyyy HH:mm") ?? "nunca")">
+                                    <i class="bi bi-circle-fill" aria-hidden="true"></i> @(item.Tunel.Activo ? "Túnel activo" : "Túnel caído")
+                                </span>
+                            }
+                            else if (!item.EsWireGuard)
+                            {
+                                <span class="asrb__tunel is-sin" title="El servidor no es una IP de WireGuard (10.8.x.x): desde acá puede no llegarse.">
+                                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Sin WireGuard
+                                </span>
+                            }
+                            @if (!Compacto && !item.Principal)
+                            {
+                                <button type="button" class="asrb__marcar" disabled="@_grabando" title="Mostrarla primero y usarla en la herramienta de soporte"
+                                        @onclick="() => MarcarPrincipalAsync(item)">Marcar principal</button>
+                            }
+                        </div>
+                        <dl class="asrb__datos">
+                            <div>
+                                <dt>Servidor</dt>
+                                <dd><code>@item.Servidor</code> <button type="button" class="asrb__copiar" title="Copiar servidor" @onclick='() => CopiarAsync(item.Servidor, "Servidor copiado.")'><i class="bi bi-copy"></i></button></dd>
+                            </div>
+                            <div>
+                                <dt>Base</dt>
+                                <dd><code>@item.BaseDatos</code> <button type="button" class="asrb__copiar" title="Copiar base" @onclick='() => CopiarAsync(item.BaseDatos, "Base copiada.")'><i class="bi bi-copy"></i></button></dd>
+                            </div>
+                            <div>
+                                <dt>Usuario</dt>
+                                <dd><code>@item.Usuario</code> <button type="button" class="asrb__copiar" title="Copiar usuario" @onclick='() => CopiarAsync(item.Usuario, "Usuario copiado.")'><i class="bi bi-copy"></i></button></dd>
+                            </div>
+                            <div>
+                                <dt>Clave</dt>
+                                <dd>
+                                    @if (clave is not null)
+                                    {
+                                        <code>@clave</code>
+                                    }
+                                    else
+                                    {
+                                        <span class="asrb__muted">@item.ClaveDescripcion</span>
+                                    }
+                                    @if (item.TieneClave && _puedeVerClaves)
+                                    {
+                                        <button type="button" class="asrb__copiar" title="@(clave is null ? "Ver la clave" : "Ocultar")" @onclick="() => VerClaveAsync(item)"><i class="bi @(clave is null ? "bi-eye" : "bi-eye-slash")"></i></button>
+                                        <button type="button" class="asrb__copiar" title="Copiar la clave" @onclick="() => CopiarClaveAsync(item)"><i class="bi bi-copy"></i></button>
+                                    }
+                                </dd>
+                            </div>
+                        </dl>
+                    </li>
+                }
+            </ul>
+
+            @if (Compacto && _bases.Count > 1)
+            {
+                <button type="button" class="asrb__mas" @onclick="() => _verTodas = !_verTodas">
+                    @(_verTodas ? "Ver solo la principal" : $"Ver las {_bases.Count} bases")
+                </button>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public string? ClienteCodigo { get; set; }
+    [Parameter] public long? IdTicket { get; set; }
+    [Parameter] public bool Compacto { get; set; }
+
+    private bool _habilitado;
+    private bool _permisosLeidos;
+    private bool _puedeVerClaves;
+    private bool _cargando;
+    private bool _grabando;
+    private bool _verTodas;
+    private string? _cargado;
+    private List<AsistenciaRemotaBaseDto> _bases = [];
+    private readonly Dictionary<int, string> _clavesVisibles = [];
+    private AppUiMessage? _feedback;
+
+    private IEnumerable<AsistenciaRemotaBaseDto> Visibles => Compacto && !_verTodas ? _bases.Take(1) : _bases;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_permisosLeidos)
+        {
+            _permisosLeidos = true;
+            try
+            {
+                _habilitado = Bases.Disponible && await Permisos.HasAccessAsync("D010185-WEB-TICKETS-ASISREM");
+                _puedeVerClaves = _habilitado && await Permisos.HasAccessAsync(PermisosWebCatalogo.AsistenciaRemotaClaves);
+            }
+            catch
+            {
+                _habilitado = false;
+            }
+        }
+
+        if (!_habilitado)
+            return;
+
+        var codigo = (ClienteCodigo ?? string.Empty).Trim();
+        if (codigo != _cargado)
+        {
+            _cargado = codigo;
+            _bases = [];
+            _clavesVisibles.Clear();
+            _verTodas = false;
+            _feedback = null;
+            if (codigo.Length > 0)
+                await CargarAsync(codigo);
+        }
+    }
+
+    /// <summary>Vuelve a leer las bases (por ejemplo, al tocar Recargar en la pantalla).</summary>
+    public async Task RecargarAsync()
+    {
+        if (_habilitado && !string.IsNullOrWhiteSpace(_cargado))
+        {
+            _clavesVisibles.Clear();
+            await CargarAsync(_cargado);
+            StateHasChanged();
+        }
+    }
+
+    private async Task CargarAsync(string codigo)
+    {
+        _cargando = true;
+        var r = await UiOps.RunAsync(() => Bases.GetBasesAsync(codigo), "No se pudieron leer las bases del cliente.");
+        _cargando = false;
+        if (codigo != _cargado)
+            return;
+        _bases = r.Success && r.Value is not null ? r.Value : [];
+        if (!r.Success && !Compacto)
+            _feedback = r.Feedback;
+    }
+
+    private async Task VerClaveAsync(AsistenciaRemotaBaseDto b)
+    {
+        if (_clavesVisibles.Remove(b.IdBase))
+            return;
+        var clave = await PedirClaveAsync(b, AsistenciaRemotaAcciones.VerClave);
+        if (clave is not null)
+            _clavesVisibles[b.IdBase] = clave;
+    }
+
+    private async Task CopiarClaveAsync(AsistenciaRemotaBaseDto b)
+    {
+        var clave = await PedirClaveAsync(b, AsistenciaRemotaAcciones.CopiarClave);
+        if (clave is not null)
+            await CopiarAsync(clave, "Clave copiada.");
+    }
+
+    private async Task<string?> PedirClaveAsync(AsistenciaRemotaBaseDto b, string accion)
+    {
+        var codigo = _cargado!;
+        var r = await UiOps.RunAsync(() => Bases.ObtenerClaveAsync(codigo, b.IdBase, accion, AsistenciaRemotaConector.TicketParaRegistro(IdTicket)),
+            "No se pudo obtener la clave.");
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return null;
+        }
+        return r.Value ?? string.Empty;
+    }
+
+    private async Task MarcarPrincipalAsync(AsistenciaRemotaBaseDto b)
+    {
+        _grabando = true;
+        var codigo = _cargado!;
+        var r = await UiOps.RunAsync(() => Bases.MarcarPrincipalAsync(codigo, b.IdBase), "No se pudo marcar la base principal.");
+        _grabando = false;
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+        await CargarAsync(codigo);
+        _feedback = AsistenciaRemotaConector.Exito($"«{(string.IsNullOrWhiteSpace(b.Nombre) ? b.BaseDatos : b.Nombre)}» quedó como base principal.");
+    }
+
+    private async Task CopiarAsync(string texto, string mensaje)
+        => _feedback = await Conector.CopiarAsync(texto)
+            ? AsistenciaRemotaConector.Exito(mensaje)
+            : AsistenciaRemotaConector.Aviso("No se pudo copiar al portapapeles.");
+}

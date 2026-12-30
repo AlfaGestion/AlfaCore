@@ -147,6 +147,7 @@ Si la conversación está relacionada con un cliente que tiene equipos cargados 
 
 - Cada equipo tiene un botón por programa (**AnyDesk**, **RustDesk**, **TeamViewer**, **RDP**): abre el programa con el ID y deja la clave copiada para pegar con Ctrl+V. Queda registrado quién se conectó.
 - Tocá el nombre del equipo para ver los IDs y sus notas. **Ver los N equipos** muestra el resto.
+- Debajo, la tarjeta [[bi:database]] **Bases** muestra el servidor, la base y el usuario SQL de la base principal, con el estado del túnel de WireGuard. **Ver las N bases** muestra el resto. La clave se ve o se copia con el permiso de ver claves.
 - [[bi:box-arrow-up-right]] **Abrir** lleva a Asistencia remota con el cliente elegido. Lo mismo hacen **Equipos y conexión** (junto a **Ver cliente**) y **Equipos del cliente** en el menú de acciones de la conversación.
 
 ## Crear un ticket desde la conversación

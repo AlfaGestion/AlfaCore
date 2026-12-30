@@ -33,6 +33,9 @@ public static class AsistenciaRemotaAcciones
     public const string CopiarClave = "COPIAR_CLAVE";
     public const string Grabar = "GRABAR";
     public const string Cifrar = "CIFRAR";
+    public const string MarcarPrincipal = "MARCAR_PRINCIPAL";
+    /// <summary>La herramienta de soporte (tickets.py conexion) pidió la clave de la base para conectarse.</summary>
+    public const string ClaveSoporte = "CLAVE_SOPORTE";
 }
 
 public sealed class AsistenciaRemotaClienteResumenDto
@@ -159,4 +162,41 @@ public sealed class AsistenciaRemotaCifradoResultado
     public int ClavesCifradas { get; set; }
     public int YaCifradas { get; set; }
     public bool QuitadasDelFormatoViejo { get; set; }
+}
+
+/// <summary>
+/// Una base SQL del cliente según ALFA_CENTRAL.dbo.bases (la misma con la que AlfaCore entra a esa base). Nunca trae
+/// la clave: solo cómo es (igual al nombre de la base, igual al usuario u otra); se pide aparte y queda registrado.
+/// </summary>
+public sealed class AsistenciaRemotaBaseDto
+{
+    public int IdBase { get; set; }
+    public string Nombre { get; set; } = string.Empty;
+    public string Servidor { get; set; } = string.Empty;
+    public string BaseDatos { get; set; } = string.Empty;
+    public string Usuario { get; set; } = string.Empty;
+    public bool TieneClave { get; set; }
+    public bool ClaveIgualBase { get; set; }
+    public bool ClaveIgualUsuario { get; set; }
+    /// <summary>IP del servidor (sin instancia ni puerto) si es una IP; vacío si es un nombre de equipo.</summary>
+    public string Ip { get; set; } = string.Empty;
+    public bool EsWireGuard { get; set; }
+    public bool Principal { get; set; }
+    /// <summary>true = alguien la marcó como principal; false = se eligió sola.</summary>
+    public bool PrincipalMarcada { get; set; }
+    public AsistenciaRemotaTunelDto? Tunel { get; set; }
+
+    /// <summary>Texto corto de cómo es la clave, para mostrar sin revelarla.</summary>
+    public string ClaveDescripcion => !TieneClave ? "sin clave cargada"
+        : ClaveIgualBase ? "igual al nombre de la base"
+        : ClaveIgualUsuario ? "igual al usuario"
+        : "otra clave";
+}
+
+/// <summary>Estado del túnel de WireGuard de la IP (ALFA_CENTRAL.dbo.WG_CLIENTES_ESTADO).</summary>
+public sealed class AsistenciaRemotaTunelDto
+{
+    public string Nombre { get; set; } = string.Empty;
+    public bool Activo { get; set; }
+    public DateTime? UltimoContacto { get; set; }
 }

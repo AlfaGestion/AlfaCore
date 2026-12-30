@@ -2067,3 +2067,19 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: tarjeta «Equipos» del cliente con botones para conectarse y notas, y formulario para guardar un ID de AnyDesk recibido por chat en un equipo existente o nuevo.
 - Datos que usa: `IAsistenciaRemotaService`, `AsistenciaRemotaConector`, `IPermissionService`.
 - Observaciones: en el panel derecho de Conversaciones; no se muestra sin la opción `D010185-WEB-TICKETS-ASISREM` ni si el cliente no tiene equipos.
+
+### AsistenciaRemotaBasesService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenciaRemotaBasesService.cs`
+- Propósito: bases SQL del cliente para conectarse (servidor, base, usuario; la clave aparte, con permiso y registrada), base principal y estado del túnel WireGuard.
+- Datos que usa: `ALFA_CENTRAL.dbo.bases`, `ALFA_CENTRAL.dbo.WG_CLIENTES_ESTADO`, `ASIS_BASE_PRINCIPAL`, `ASIS_CONEXIONES_LOG`.
+- Observaciones: solo desde la base de ALFA NET (`EsBaseAlfaNet`); los estáticos `LeerBasesAsync`/`LeerClaveAsync` los usa `POST /api/soporte/conexion` (tickets.py conexion / sqlcmd). Reglas puras en `AsistenciaRemotaBasesReglas` (IP, WireGuard, principal).
+
+### AsistenciaRemotaBasesCard
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/AsistenciaRemotaBasesCard.razor`
+- Propósito: tarjeta «Bases del cliente» con copiar servidor/base/usuario, ver/copiar clave, túnel y Marcar principal; versión compacta para Conversaciones.
+- Datos que usa: `IAsistenciaRemotaBasesService`, `AsistenciaRemotaConector`, `IPermissionService`.
+- Observaciones: no se muestra fuera de la base de ALFA NET, sin la opción `D010185-WEB-TICKETS-ASISREM` ni si el cliente no tiene bases.
