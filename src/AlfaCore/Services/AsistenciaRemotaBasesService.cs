@@ -204,7 +204,9 @@ public sealed class AsistenciaRemotaBasesService(
                            CAST(NULL AS datetime) AS UltimoContacto WHERE 1 = 0;
                 ELSE
                     SELECT REPLACE(LTRIM(RTRIM(AllowedIPs)), N'/32', N'') AS Ip, ISNULL(Nombre, N'') AS Nombre,
-                           CAST(ISNULL(Activo, 0) AS bit) AS Activo, LastHandshake AS UltimoContacto
+                           CAST(ISNULL(Activo, 0) AS bit) AS Activo,
+                           -- LastHandshake viene de WireGuard en UTC: se pasa a la hora del servidor.
+                           DATEADD(minute, DATEDIFF(minute, GETUTCDATE(), GETDATE()), LastHandshake) AS UltimoContacto
                     FROM dbo.WG_CLIENTES_ESTADO
                     WHERE ISNULL(Eliminado, 0) = 0 AND REPLACE(LTRIM(RTRIM(AllowedIPs)), N'/32', N'') IN @Ips;
                 """, new { Ips = ips }, commandTimeout: 10, cancellationToken: ct))).ToList();
