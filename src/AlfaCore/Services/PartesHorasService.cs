@@ -187,6 +187,16 @@ public sealed class PartesHorasService(
                 }, cancellationToken: token));
             }
 
+            // Tramo horario real (cierre de conversaciones): permite avisar superposiciones.
+            if (request.FechaHoraDesde.HasValue && request.FechaHoraHasta.HasValue && request.FechaHoraHasta.Value > request.FechaHoraDesde.Value)
+            {
+                await cn.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.ALFACORE_PARTES_HORAS
+                    SET FechaHoraDesde = @Desde, FechaHoraHasta = @Hasta
+                    WHERE IdParteHora = @Id;
+                    """, new { Desde = request.FechaHoraDesde.Value, Hasta = request.FechaHoraHasta.Value, Id = id }, cancellationToken: token));
+            }
+
             await LogTicketActivityAsync(cn, id, normalized, token);
             await appEvents.LogAuditAsync(ModuleName, "Save", "ALFACORE_PARTES_HORAS", id.ToString(), "Parte de horas guardado.", new { normalized.ClienteCodigo, normalized.IdTicket, normalized.Minutos }, token);
             return id;
@@ -540,6 +550,39 @@ public sealed class PartesHorasService(
 
     public Task RechazarAsync(long idParteHora, string usuarioAccion, CancellationToken ct = default)
         => CambiarEstadoAsync(idParteHora, ParteHoraEstadoKeys.Rechazado, usuarioAccion, "Rechazar", ct);
+
+    public Task<IReadOnlyList<ParteHoraSuperpuestoDto>> GetSuperpuestosAsync(string clienteCodigo, DateTime desde, DateTime hasta, CancellationToken ct = default)
+        => ExecuteLoggedAsync<IReadOnlyList<ParteHoraSuperpuestoDto>>("Superpuestos", async token =>
+        {
+            var cliente = clienteCodigo?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (cliente.Length == 0 || hasta <= desde)
+                return [];
+
+            await using var cn = new SqlConnection(ConnectionString);
+            var rows = await cn.QueryAsync<ParteHoraSuperpuestoDto>(new CommandDefinition($"""
+                SELECT
+                    p.IdParteHora,
+                    ISNULL(p.IdTecnico, '') AS IdTecnico,
+                    ISNULL(tec.Nombre, '') AS TecnicoNombre,
+                    {OrigenSql} AS Origen,
+                    ISNULL(p.Estado, '') AS Estado,
+                    p.Minutos,
+                    p.FechaHoraDesde,
+                    p.FechaHoraHasta,
+                    ISNULL(p.Descripcion, '') AS Descripcion
+                FROM dbo.ALFACORE_PARTES_HORAS p
+                LEFT JOIN dbo.V_TA_Tecnicos tec ON LTRIM(RTRIM(tec.IdTecnico)) = LTRIM(RTRIM(p.IdTecnico))
+                WHERE ISNULL(p.Baja, 0) = 0
+                  AND UPPER(LTRIM(RTRIM(ISNULL(p.Estado, '')))) <> @Rechazado
+                  AND UPPER(LTRIM(RTRIM(ISNULL(p.ClienteCodigo, '')))) = @Cliente
+                  AND p.FechaHoraDesde IS NOT NULL
+                  AND p.FechaHoraHasta IS NOT NULL
+                  AND p.FechaHoraDesde < @Hasta
+                  AND p.FechaHoraHasta > @Desde
+                ORDER BY p.FechaHoraDesde, p.IdParteHora;
+                """, new { Cliente = cliente, Desde = desde, Hasta = hasta, Rechazado = ParteHoraEstadoKeys.Rechazado }, cancellationToken: token));
+            return rows.ToList();
+        }, "No se pudieron revisar los partes superpuestos.", ct);
 
     // Origen del parte: lo graba la API de soporte (CLAUDE/CODEX); los generados desde una
     // conversacion se reconocen por su descripcion ("Atencion de conversacion #N..."); el resto, MANUAL.

@@ -4128,6 +4128,39 @@
             </div>
         </div>
 
+        @if (_parteHoraSuperpuestos.Count > 0)
+        {
+            var cubiertos = ParteHoraMinutosCubiertosTecnico();
+            var sinCubrir = ParteHoraSuperposicion.MinutosSinCubrir(_parteHoraSuggestedMinutes, cubiertos);
+            <div class="conversations-hours-hint conversations-hours-hint--warning" role="alert">
+                <i class="bi bi-exclamation-triangle"></i>
+                <div class="conversations-hours-overlap">
+                    <strong>Ya hay partes cargados en este tramo para este cliente. Revisá no cargar dos veces las mismas horas.</strong>
+                    <ul>
+                        @foreach (var parte in _parteHoraSuperpuestos)
+                        {
+                            <li>@FormatParteHoraSuperpuesto(parte)</li>
+                        }
+                    </ul>
+                    @if (cubiertos > 0)
+                    {
+                        <span>
+                            Tus partes ya cubren @FormatParteHorasDuration(cubiertos) de este tramo.
+                            @(sinCubrir > 0
+                                ? $"Sin cubrir quedan {FormatParteHorasDuration(sinCubrir)}."
+                                : "No queda tiempo sin cubrir: si no hiciste otra tarea, usá \"No cargar parte\".")
+                        </span>
+                        @if (sinCubrir > 0)
+                        {
+                            <button type="button" class="btn btn--ghost btn--sm" @onclick="DescontarParteHoraSuperpuesto" disabled="@_savingParteHora">
+                                <i class="bi bi-dash-circle"></i> Cargar solo @FormatParteHorasDuration(sinCubrir)
+                            </button>
+                        }
+                    }
+                </div>
+            </div>
+        }
+
         @if (_parteHoraTickets.Count > 1)
         {
             <div class="conversations-hours-hint">
@@ -4939,6 +4972,7 @@
     private bool _savingParteHora;
     private string? _parteHoraError;
     private int _parteHoraSuggestedMinutes;
+    private IReadOnlyList<ParteHoraSuperpuestoDto> _parteHoraSuperpuestos = [];
     private string _parteHoraTipo = ParteHoraTipoTrabajoKeys.Soporte;
     private bool _parteHoraFacturable;
     private long? _parteHoraTicketId;
@@ -7880,6 +7914,7 @@
             }
         ];
         _parteHoraTickets = [];
+        _parteHoraSuperpuestos = [];
         _parteHoraTicketDetail = null;
         _parteHoraTicketMode = ParteHoraTicketPanelMode.None;
         _parteHoraTicketError = null;
@@ -7899,6 +7934,69 @@
         {
             _parteHoraError = $"No se pudieron cargar tickets relacionados: {ex.Message}";
         }
+
+        // Partes ya cargados para el mismo cliente en este tramo (p. ej. la sesion de IA que registra
+        // sola el tiempo): se avisa para no cargar dos veces las mismas horas.
+        if (!string.IsNullOrWhiteSpace(prompt.ClienteCodigo))
+        {
+            try
+            {
+                _parteHoraSuperpuestos = await PartesHorasSvc.GetSuperpuestosAsync(prompt.ClienteCodigo, prompt.Inicio, prompt.Fin);
+            }
+            catch
+            {
+                // El aviso es una ayuda: si falla, el parte se carga igual.
+                _parteHoraSuperpuestos = [];
+            }
+        }
+    }
+
+    // Minutos del tramo que ya cubren partes del tecnico de la primera linea (el que esta cerrando).
+    private int ParteHoraMinutosCubiertosTecnico()
+    {
+        if (_parteHoraInicio is not DateTime inicio || _parteHoraFin is not DateTime fin)
+            return 0;
+
+        var tecnico = (_parteHoraLineas.FirstOrDefault()?.IdTecnico ?? string.Empty).Trim();
+        if (tecnico.Length == 0)
+            return 0;
+
+        return ParteHoraSuperposicion.MinutosCubiertos(
+            inicio,
+            fin,
+            _parteHoraSuperpuestos
+                .Where(p => string.Equals(p.IdTecnico.Trim(), tecnico, StringComparison.OrdinalIgnoreCase))
+                .Select(p => (p.FechaHoraDesde, p.FechaHoraHasta)));
+    }
+
+    private void DescontarParteHoraSuperpuesto()
+    {
+        var linea = _parteHoraLineas.FirstOrDefault();
+        if (linea is null)
+            return;
+
+        var sinCubrir = ParteHoraSuperposicion.MinutosSinCubrir(_parteHoraSuggestedMinutes, ParteHoraMinutosCubiertosTecnico());
+        if (sinCubrir <= 0)
+            return;
+
+        linea.Horas = sinCubrir / 60;
+        linea.Minutos = sinCubrir % 60;
+    }
+
+    private static string FormatParteHoraSuperpuesto(ParteHoraSuperpuestoDto parte)
+    {
+        var origen = parte.Origen.ToUpperInvariant() switch
+        {
+            "CLAUDE" or "CODEX" => "sesión IA",
+            "CONVERSACION" => "conversación",
+            _ => "carga manual"
+        };
+        var tecnico = string.IsNullOrWhiteSpace(parte.TecnicoNombre) ? parte.IdTecnico : parte.TecnicoNombre;
+        var estado = string.IsNullOrWhiteSpace(parte.Estado)
+            ? string.Empty
+            : $", {parte.Estado.ToLowerInvariant()}";
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"#{parte.IdParteHora} {tecnico.Trim()} ({origen}{estado}): {parte.FechaHoraDesde:HH:mm} - {parte.FechaHoraHasta:HH:mm}, {FormatParteHorasDuration(parte.Minutos)}");
     }
 
     private async Task PromptCloseConversationAsync(string closeStatusCode, string previousStatusCode)
@@ -8262,7 +8360,9 @@
                     Facturable = _parteHoraFacturable,
                     Estado = ParteHoraEstadoKeys.Presentado,
                     Descripcion = linea.Descripcion,
-                    UsuarioAccion = CurrentUserNameForAudit
+                    UsuarioAccion = CurrentUserNameForAudit,
+                    FechaHoraDesde = _parteHoraInicio,
+                    FechaHoraHasta = _parteHoraFin
                 }));
             }
 

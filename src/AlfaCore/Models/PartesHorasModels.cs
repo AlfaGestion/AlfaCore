@@ -112,6 +112,81 @@ public sealed class ParteHoraSaveRequest
     /// un parte que ya existe (la sesion de IA lo actualiza varias veces) para no repetirla.
     /// </summary>
     public bool RegistrarActividadTicket { get; set; } = true;
+    /// <summary>
+    /// Tramo horario real del trabajo (opcional). Lo graban el cierre de conversaciones y la API de
+    /// soporte; sirve para avisar cuando dos partes del mismo cliente se superponen.
+    /// </summary>
+    public DateTime? FechaHoraDesde { get; set; }
+    public DateTime? FechaHoraHasta { get; set; }
+}
+
+/// <summary>
+/// Parte ya cargado (no anulado ni rechazado) cuyo tramo horario se cruza con otro tramo del mismo cliente.
+/// </summary>
+public sealed class ParteHoraSuperpuestoDto
+{
+    public long IdParteHora { get; set; }
+    public string IdTecnico { get; set; } = string.Empty;
+    public string TecnicoNombre { get; set; } = string.Empty;
+    public string Origen { get; set; } = string.Empty;
+    public string Estado { get; set; } = string.Empty;
+    public int Minutos { get; set; }
+    public DateTime FechaHoraDesde { get; set; }
+    public DateTime FechaHoraHasta { get; set; }
+    public string Descripcion { get; set; } = string.Empty;
+}
+
+public static class ParteHoraSuperposicion
+{
+    /// <summary>
+    /// Minutos del tramo [desde, hasta] que ya cubren otros tramos. Une los tramos que se pisan
+    /// entre si para no descontar dos veces el mismo minuto.
+    /// </summary>
+    public static int MinutosCubiertos(DateTime desde, DateTime hasta, IEnumerable<(DateTime Desde, DateTime Hasta)> tramos)
+    {
+        if (hasta <= desde)
+            return 0;
+
+        var recortados = tramos
+            .Select(t => (Desde: t.Desde < desde ? desde : t.Desde, Hasta: t.Hasta > hasta ? hasta : t.Hasta))
+            .Where(t => t.Hasta > t.Desde)
+            .OrderBy(t => t.Desde)
+            .ToList();
+
+        var total = TimeSpan.Zero;
+        DateTime? actualDesde = null;
+        var actualHasta = DateTime.MinValue;
+        foreach (var t in recortados)
+        {
+            if (actualDesde is null)
+            {
+                actualDesde = t.Desde;
+                actualHasta = t.Hasta;
+            }
+            else if (t.Desde <= actualHasta)
+            {
+                if (t.Hasta > actualHasta)
+                    actualHasta = t.Hasta;
+            }
+            else
+            {
+                total += actualHasta - actualDesde.Value;
+                actualDesde = t.Desde;
+                actualHasta = t.Hasta;
+            }
+        }
+
+        if (actualDesde is not null)
+            total += actualHasta - actualDesde.Value;
+
+        return (int)Math.Round(total.TotalMinutes, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Minutos que conviene cargar: lo sugerido menos lo que ya esta cubierto (nunca negativo).
+    /// </summary>
+    public static int MinutosSinCubrir(int minutosSugeridos, int minutosCubiertos)
+        => Math.Max(0, minutosSugeridos - Math.Max(0, minutosCubiertos));
 }
 
 public sealed class ParteHoraClienteConfigDto

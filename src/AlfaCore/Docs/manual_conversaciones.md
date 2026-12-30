@@ -126,6 +126,8 @@ Al tocar [[bi:lock-fill]] **Cerrar conversación** se abre **Parte de horas** co
 
 Si no corresponde cargar horas, tocá **No cargar parte**: la conversación se cierra igual.
 
+Si en ese mismo tramo ya hay partes cargados para el cliente (por ejemplo, el que registra sola una sesión de IA mientras atendías la conversación), aparece un aviso [[bi:exclamation-triangle]] con cada parte, su técnico y su horario, para que no cargues dos veces las mismas horas. Si son tuyos, el aviso dice cuánto tiempo ya está cubierto y el botón [[bi:dash-circle]] **Cargar solo...** deja en la línea únicamente el tiempo que falta. Si ya está todo cubierto, usá **No cargar parte**.
+
 ## Etiquetas
 
 Tocá [[bi:tags]] **Etiquetar**, debajo del nombre del cliente. Elegí una etiqueta de la lista o escribí una nueva y tocá [[bi:plus-lg]] **Crear**. Para sacarla, tocá la [[bi:x]] de la etiqueta.

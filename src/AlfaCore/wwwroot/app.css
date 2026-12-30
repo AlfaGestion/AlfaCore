@@ -7733,6 +7733,32 @@ html[data-theme="light"] .conversations-context::-webkit-scrollbar-thumb {
     font-size: .9rem;
 }
 
+/* Aviso de partes que ya cubren parte del tramo (p. ej. la sesion de IA del mismo cliente) */
+.conversations-hours-hint--warning {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    border-color: rgba(251, 191, 36, .4);
+    background: rgba(251, 191, 36, .08);
+    color: #fde68a;
+}
+
+.conversations-hours-overlap {
+    display: grid;
+    flex: 1 1 18rem;
+    gap: .35rem;
+}
+
+.conversations-hours-overlap ul {
+    display: grid;
+    gap: .2rem;
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.conversations-hours-overlap .btn {
+    justify-self: start;
+}
+
 .conversations-hours-dialog > .conversations-error {
     margin: 0 clamp(1rem, 2.8vw, 1.5rem) .85rem;
 }
@@ -31051,6 +31077,11 @@ html[data-theme="light"] .conversations-hours-summary > div {
 
 html[data-theme="light"] .conversations-hours-hint {
     color: var(--alfa-text-primary);
+}
+
+html[data-theme="light"] .conversations-hours-hint--warning {
+    border-color: rgba(217, 119, 6, .45);
+    background: rgba(251, 191, 36, .14);
 }
 
 html[data-theme="light"] .conversations-hours-check {

@@ -20,4 +20,8 @@ public interface IPartesHorasService
     Task SaveClienteConfigAsync(ParteHoraClienteConfigDto config, string usuarioAccion, CancellationToken ct = default);
     Task AprobarAsync(long idParteHora, string usuarioAccion, CancellationToken ct = default);
     Task RechazarAsync(long idParteHora, string usuarioAccion, CancellationToken ct = default);
+    /// <summary>
+    /// Partes del cliente (sin anulados ni rechazados) con tramo horario que se cruza con [desde, hasta].
+    /// </summary>
+    Task<IReadOnlyList<ParteHoraSuperpuestoDto>> GetSuperpuestosAsync(string clienteCodigo, DateTime desde, DateTime hasta, CancellationToken ct = default);
 }
