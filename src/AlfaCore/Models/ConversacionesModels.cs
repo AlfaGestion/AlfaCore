@@ -943,7 +943,12 @@ public sealed class ConversacionPlantillaAutoValuesDto
     public string ClienteCodigo { get; set; } = string.Empty;
     public string ClienteNombre { get; set; } = string.Empty;
     public string Observaciones { get; set; } = string.Empty;
+    /// <summary>Datos que no se pudieron completar solos.</summary>
+    public List<PlantillaDatoFaltante> Faltantes { get; set; } = [];
 }
+
+/// <summary>Variable de una plantilla sin dato. Clave vacía: es un dato libre, que se escribe en cada envío.</summary>
+public sealed record PlantillaDatoFaltante(string Clave, int Posicion, string Mensaje);
 
 /// <summary>
 /// Formato del encabezado (HEADER) de una plantilla creada en AlfaCore. DOCUMENT: el archivo se elige

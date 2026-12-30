@@ -11,6 +11,7 @@
 @inject AlfaCore.Services.IRouteContextService RouteContext
 @inject AlfaCore.Services.IPermissionService Permisos
 @inject AlfaCore.Services.IPlantillasInicialesService Iniciales
+@inject AlfaCore.Services.ConsultasIa.AlfiAvisos AlfiAvisos
 @inject NavigationManager Nav
 @implements IDisposable
 @using AlfaCore.Models
@@ -779,9 +780,21 @@ else
             UpdatePageHeader();
     }
 
+    // Alfi avisa si la plantilla usa un dato de la empresa que todavía no se cargó (2026-12-30).
+    private async Task AvisarDatosFaltantesAsync(ConversacionPlantillaDto plantilla)
+    {
+        var falta = plantilla.VariableMappings.ContainsValue(WhatsAppTemplateVariableCatalog.PagoFormaPago)
+                    && await Iniciales.FaltaFormaPagoAsync(_lifetimeCts.Token) is { Length: > 0 } motivo
+            ? AlfaCore.Services.ConsultasIa.AlfiAvisos.ParaPlantilla(plantilla.NombreVisible, [new PlantillaDatoFaltante(WhatsAppTemplateVariableCatalog.PagoFormaPago, 0, motivo)])
+            : null;
+        if (_selectedId == plantilla.IdPlantilla)
+            AlfiAvisos.Mostrar(falta);
+    }
+
     public void Dispose()
     {
         _lifetimeCts.Cancel();
+        AlfiAvisos.Quitar();
         SessionSvc.SessionChanged -= OnTenantContextChanged;
         AppUserSession.StateChanged -= OnTenantContextChanged;
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
@@ -1288,6 +1301,7 @@ else
             _selectedId = item.IdPlantilla;
             _selected = item;
             await LoadHeaderFileAsync(item.IdPlantilla);
+            await AvisarDatosFaltantesAsync(item);
         }
         catch (Exception)
         {

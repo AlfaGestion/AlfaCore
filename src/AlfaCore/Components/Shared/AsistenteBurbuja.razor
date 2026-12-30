@@ -5,6 +5,8 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja CharlaBurbuja
+@inject AlfaCore.Services.ConsultasIa.AlfiAvisos Avisos
+@inject AlfaCore.Services.ConsultasIa.CobranzaAccionesAlfi Cobranza
 @inject IAyudaIaService Ia
 @inject IAyudaHistorialService Historial
 @inject IAsistenteAyudaService Asistente
@@ -302,6 +304,27 @@
                                             @BotonesRecordatorio(recMsg)
                                         }
                                     }
+                                    @if (m.Dato is { } dato)
+                                    {
+                                        <div class="asis-tarea @(m.DatoResultado is null ? null : "is-cerrada")" role="group" aria-label="Dato para guardar">
+                                            <p>@dato.Datos[0].Valor</p>
+                                            @if (m.DatoResultado is { } guardado)
+                                            {
+                                                <p><strong>@guardado</strong></p>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var a in dato.Avisos)
+                                                {
+                                                    <p class="asis-tarea__aviso"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @a</p>
+                                                }
+                                                <div class="asis-msg__acciones">
+                                                    <button type="button" class="asis-btn" disabled="@_guardandoDato" @onclick="() => CorregirDato(m)">Corregir</button>
+                                                    <button type="button" class="asis-btn asis-btn--primario" disabled="@_guardandoDato" @onclick="() => GuardarDatoAsync(m)">@(_guardandoDato ? "Guardando…" : "Guardar")</button>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
                                     @if (m.Ia is { } ia)
                                     {
                                         @ResultadosIa(ia)
@@ -433,6 +456,28 @@
             @* Durante la guía el panel se achica a esta tarjeta, para no tapar la pantalla en la que se trabaja. *@
             <div class="asis-aviso asis-aviso--guia">@TarjetaGuia</div>
         }
+        else if (!_oculta && Avisos.Actual is { } falta)
+        {
+            @* Falta un dato para lo que está haciendo (2026-12-30): lo explica y, si se puede, lo carga por chat. *@
+            <div class="asis-aviso" role="status">
+                <span class="asis-aviso__avatar" aria-hidden="true"><AlfiMascota Tam="28" /></span>
+                <div class="asis-aviso__cuerpo">
+                    <strong class="asis-aviso__titulo">@Nombre, te doy una mano</strong>
+                    <p>@falta.Texto</p>
+                    <div class="asis-msg__acciones">
+                        @if (falta.SePuedeCargar)
+                        {
+                            <button type="button" class="asis-btn asis-btn--primario" @onclick="() => Avisos.PedirChat(falta)">Pasártela por acá</button>
+                            <button type="button" class="asis-btn" @onclick="Avisos.Descartar">Ahora no</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="asis-btn asis-btn--primario" @onclick="Avisos.Descartar">Entendido</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
         else if (_mostrarAviso && PreguntarExperiencia)
         {
             @* Avisos (2026-12-16, diseño de Alfi): habla en primera persona y trae una acción concreta. *@
@@ -482,7 +527,7 @@
                 aria-label="@(_abierto ? "Minimizar a " + AlfiMascota.Nombre : "Abrir a " + AlfiMascota.Nombre)"
                 title="@AlfiMascota.Nombre · arrastrame para moverme" aria-expanded="@(_abierto ? "true" : "false")">
             <AlfiMascota Tam="36" Vivo="true" />
-            @if (!_abierto && (_mostrarAviso || _tip is not null || _vencidos.Count > 0)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
+            @if (!_abierto && (_mostrarAviso || _tip is not null || _vencidos.Count > 0 || Avisos.Actual is not null)) { <span class="asis-burbuja__punto" aria-hidden="true"></span> }
         </button>
         <div class="asis-zona-ocultar" aria-hidden="true"><i class="bi bi-eye-slash"></i> Soltá acá para esconderla</div>
     </div>
@@ -514,6 +559,9 @@
         /// <summary>Recordatorio vencido que avisa Alfi (2026-12-17) y qué hizo la persona con él.</summary>
         public RecordatorioDto? Recordatorio { get; init; }
         public string? RecordatorioResultado { get; set; }
+        /// <summary>Dato que faltaba (2026-12-30), a la vista antes de guardarlo, y qué pasó con él.</summary>
+        public AlfaCore.Services.ConsultasIa.AccionPreparada? Dato { get; init; }
+        public string? DatoResultado { get; set; }
     }
     private sealed record EstadoLocal(bool Oculta, bool Vista, string[] Hechos, string? Rubro);
     private sealed record TareaVisible(AyudaTarea Tarea, AyudaGuia Guia);
@@ -570,7 +618,8 @@
     private string _experiencia = "";
     private const string ExperienciaNuevo = "nuevo", ExperienciaUsa = "usa";
 
-    private bool Visible => _cargado && _config.Habilitada && !_config.OcultaEn(Nav.Uri);
+    // En una pantalla sin burbuja (la bandeja de Conversaciones) aparece solo mientras avisa o carga un dato que falta.
+    private bool Visible => _cargado && _config.Habilitada && (!_config.OcultaEn(Nav.Uri) || Avisos.Actual is not null || _porAviso);
     private string Nombre
     {
         get
@@ -685,6 +734,68 @@
     private int _versionPlanilla;
     private string? _tareaConfirmando;
     private const string RutaAsistenteIa = "/consultas-ia";
+
+    // ---- Datos que faltan (2026-12-30) ----
+    // Se guarda sin pasar por la IA: anda en todas las empresas y el alias queda tal como lo escribió la persona.
+    private AlfaCore.Services.ConsultasIa.AlfiAviso? _pedido;
+    private bool _guardandoDato;
+    private bool _porAviso;
+
+    private void AlCambiarAviso() => _ = InvokeAsync(StateHasChanged);
+
+    private void AlPedirChat(AlfaCore.Services.ConsultasIa.AlfiAviso aviso) => _ = InvokeAsync(async () =>
+    {
+        _porAviso = true;
+        if (!_abierto) await AbrirAsync();
+        _enChat = true;
+        var camino = AyudaIaService.CaminoMenu(aviso.Ruta, _menu);
+        // Sin permiso no la puede guardar: decirlo antes de que escriba el alias.
+        _pedido = camino is null ? null : aviso;
+        _mensajes.Add(new Mensaje
+        {
+            Texto = _pedido?.Pedido ?? "Tu usuario no tiene permiso para cargar la forma de pago. Pedísela a quien administra AlfaCore en tu empresa: se carga una sola vez."
+        });
+        _bajarAlFinal = true;
+        StateHasChanged();
+    });
+
+    private async Task PrepararDatoAsync(string texto)
+    {
+        foreach (var anterior in _mensajes.Where(x => x.Dato is not null && x.DatoResultado is null)) anterior.DatoResultado = "No lo guardé.";
+        _mensajes.Add(new Mensaje { DelUsuario = true, Texto = texto });
+        try { _mensajes.Add(new Mensaje { Texto = "Así lo va a leer tu cliente:", Dato = await Cobranza.CargarFormaDePago(texto) }); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _mensajes.Add(new Mensaje { Texto = MotivoDato(ex) }); }
+        _bajarAlFinal = true;
+    }
+
+    private async Task GuardarDatoAsync(Mensaje m)
+    {
+        if (_guardandoDato || m.Dato is null || m.DatoResultado is not null) return;
+        _guardandoDato = true;
+        try
+        {
+            m.DatoResultado = await m.Dato.Hacer(CancellationToken.None);
+            _pedido = null;
+            Avisos.AvisarTareaHecha();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _mensajes.Add(new Mensaje { Texto = MotivoDato(ex) }); }
+        finally { _guardandoDato = false; _bajarAlFinal = true; }
+    }
+
+    private void CorregirDato(Mensaje m)
+    {
+        m.DatoResultado = "No lo guardé.";
+        _mensajes.Add(new Mensaje { Texto = "Dale, escribímelo de nuevo como tiene que quedar." });
+        _bajarAlFinal = true;
+    }
+
+    private string MotivoDato(Exception ex)
+    {
+        if (ex is AppUserFacingException u) return u.UserMessage + (string.IsNullOrWhiteSpace(u.ErrorCode) ? "" : $" (código {u.ErrorCode})");
+        if (ex is InvalidOperationException) return ex.Message;
+        Logger.LogWarning(ex, "Asistente Alfa: no se pudo cargar el dato que faltaba.");
+        return "No pude guardarlo ahora. Probá de nuevo en un rato.";
+    }
     private const int FilasEnBurbuja = 5;
 
     private async Task CargarAsistenteIaAsync()
@@ -785,7 +896,10 @@
                 ? await Consultas.ConfirmarTareaAsync(m.IdMensaje, indice)
                 : await Consultas.DescartarTareaAsync(m.IdMensaje, indice);
             if (confirmar && m.Herramientas[indice].Tarea is { Estado: AlfaCore.Models.ConsultasIaTareaDto.Hecha })
+            {
+                Avisos.AvisarTareaHecha();
                 _info = await Asistente.RecorridoAsync();
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or AppUserFacingException)
         {
@@ -904,6 +1018,8 @@
             _config = await Asistente.ConfigAsync();
             if (_config.Habilitada)
             {
+                Avisos.Cambio += AlCambiarAviso;
+                Avisos.ChatPedido += AlPedirChat;
                 _menu = await Menu.GetSearchItemsAsync();
                 await CargarAsistenteIaAsync();
                 _usuarioInfo = await Asistente.UsuarioAsync();
@@ -966,6 +1082,8 @@
         if (EnAsistenteCompleto(e.Location)) { _abierto = false; _cerrando = false; }
         // El dato era de la pantalla anterior; en la nueva puede tocar otro (si pasaron los días de espera).
         _tip = null;
+        _porAviso = false;
+        Avisos.Quitar();
         _ = InvokeAsync(async () =>
         {
             StateHasChanged();
@@ -1059,7 +1177,7 @@
         await GuardarAsync("tip-fecha", _tipFecha);
     }
 
-    private bool PuedeMostrarTip => _config.TipsHabilitados && Visible && !_oculta && !_abierto && _guia is null && !_mostrarAviso && _tip is null;
+    private bool PuedeMostrarTip => _config.TipsHabilitados && Visible && Avisos.Actual is null && !_porAviso && !_oculta && !_abierto && _guia is null && !_mostrarAviso && _tip is null;
 
     private void DescartarTip() => _tip = null;
 
@@ -1083,6 +1201,8 @@
         await Task.Delay(DuracionCierreMs);
         _cerrando = false;
         _abierto = false;
+        _porAviso = false;
+        _pedido = null;
     }
 
     /// <summary>En la pantalla completa del Asistente la burbuja queda minimizada: es el mismo chat, en grande.</summary>
@@ -1144,6 +1264,12 @@
     private async Task PreguntarAsync(string pregunta)
     {
         _enChat = true;
+        // Una pregunta ("¿para qué es?") se contesta como siempre; el resto es el dato que se le pidió.
+        if (_pedido is not null && _planilla is null && !pregunta.Contains('?'))
+        {
+            await PrepararDatoAsync(pregunta);
+            return;
+        }
         if (_ia is not null)
         {
             await PreguntarAlAsistenteIaAsync(pregunta);
@@ -1637,6 +1763,8 @@
     public async ValueTask DisposeAsync()
     {
         Nav.LocationChanged -= AlCambiarPantalla;
+        Avisos.Cambio -= AlCambiarAviso;
+        Avisos.ChatPedido -= AlPedirChat;
         _recCts?.Cancel();
         _recCts?.Dispose();
         _cts?.Cancel();

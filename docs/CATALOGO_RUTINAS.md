@@ -155,6 +155,14 @@ Criterio aplicado:
 - Datos que usa: las rutas del menú web visibles del usuario (`IMenuService.GetSearchItemsAsync`, mismos permisos de `ALFACORE_TAREAS_WEB`).
 - Observaciones: cada consulta de datos (`AreasPorHerramienta`) y cada vista `dir.` de la consulta libre (`AreasPorVista`) tiene un área; un área se habilita si el usuario ve alguna pantalla suya. Cada ruta cuenta para su prefijo más largo (ver solo `/ventas/cobranzas` no habilita Ventas). `PuedeRuta` es el permiso de las acciones. Una consulta nueva de `AlfaCore.Dir` sin área no se ofrece: `ConsultasIaTests` lo exige. Superadministrador: `Todas`.
 
+### AlfiAvisos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAvisos.cs`
+- Propósito: que una pantalla le pida a Alfi avisar que falta un dato y, si se puede, cargarlo por chat. La burbuja muestra el aviso; al confirmar la tarea dispara `TareaHecha` y la pantalla vuelve a leer sus datos.
+- Datos que usa: ninguno propio; es estado de la sesión (scoped). El dato lo graba la acción de Alfi que corresponda (ej. `CobranzaAccionesAlfi`), sin pasar por la IA: anda también sin el Asistente IA.
+- Observaciones: lo usan el envío y la programación de plantillas en Conversaciones y la pantalla Plantillas (`ParaPlantilla`). Lo descartado con «Ahora no» no se repite en la sesión. Llamar a `Quitar()` al cerrar la pantalla. Pruebas: `AlfiAvisosTests`.
+
 ### AlfiAcciones
 
 - Tipo: Service

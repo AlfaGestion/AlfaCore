@@ -13,6 +13,7 @@
 @inject AlfaCore.Services.ICuentasComercialesService CuentasSvc
 @inject AlfaCore.Services.IPortalClienteAutoLoginService PortalClienteAutoLoginSvc
 @inject AlfaCore.Services.IAppUiOperationService UiOps
+@inject AlfaCore.Services.ConsultasIa.AlfiAvisos AlfiAvisos
 @inject AlfaCore.Services.ITicketsService TicketsSvc
 @inject AlfaCore.Services.IConversacionesEtiquetasService EtiquetasSvc
 @inject AlfaCore.Services.IConversacionesRespuestasRapidasService RespuestasRapidasSvc
@@ -3636,6 +3637,13 @@
                         </div>
                     }
 
+                    @if (_templateAlfi is { SePuedeCargar: true } pedido && AlfiAvisos.Disponible)
+                    {
+                        <button type="button" class="btn btn--ghost btn--sm" style="width: fit-content;" @onclick="() => AlfiAvisos.PedirChat(pedido)">
+                            <i class="bi bi-chat-dots"></i> Pasarle el dato a Alfi
+                        </button>
+                    }
+
                     <div class="field">
                         <label>Adjuntos</label>
                         <label class="btn btn--ghost" title="Adjuntar archivo" style="cursor:pointer; width: fit-content;">
@@ -4706,6 +4714,7 @@
     private bool _loadingTemplates;
     private string _templateValuesText = string.Empty;
     private string? _templateAutoNotice;
+    private AlfaCore.Services.ConsultasIa.AlfiAviso? _templateAlfi;
     private int _templateLoadGeneration;
     private bool _uploadingTemplateFile;
     private TemplateHeaderChosenFile? _templateHeaderChosen;
@@ -5155,6 +5164,7 @@
     {
         _floatingWindowRegistration = FloatingWindows.Register(AlfaCore.Services.FloatingWindowType.DropdownMenu, CloseFloatingWindowsAsync);
         Nav.LocationChanged += OnLocationChanged;
+        AlfiAvisos.TareaHecha += OnAlfiTareaHecha;
         SessionSvc.SessionChanged += OnSessionChanged;
         _attachmentUrlUserToken = NormalizeAttachmentUserToken(AppUserSession.CurrentToken);
         _attachmentUrlAuthSignature = BuildAttachmentAuthSignature();
@@ -9927,6 +9937,12 @@
         var n = CountTemplateVariables(t.CuerpoTexto);
         for (var i = 0; i < n; i++)
             _programarVariables.Add(string.Empty);
+        await CompletarProgramarAsync(id, n, t.NombreVisible);
+    }
+
+    private async Task CompletarProgramarAsync(long id, int n, string plantilla)
+    {
+        AlfiAvisos.Quitar();
         if (n == 0 || _selectedConversation?.IdConversacion is not { } idConversacion)
             return;
         // Los que se pueden completar solos (nombre, deuda, forma de pago) vienen cargados; el resto queda para escribir.
@@ -9936,7 +9952,19 @@
         for (var i = 0; i < Math.Min(n, auto.Value.Valores.Count); i++)
             if (_programarVariables[i].Length == 0)
                 _programarVariables[i] = auto.Value.Valores[i];
+        AlfiAvisos.Mostrar(AlfaCore.Services.ConsultasIa.AlfiAvisos.ParaPlantilla(plantilla, auto.Value.Faltantes));
     }
+
+    // Alfi cargó un dato: se completa lo que faltaba sin tocar lo que ya se escribió a mano.
+    private void OnAlfiTareaHecha() => _ = InvokeAsync(async () =>
+    {
+        if (_templateAlfi is not null)
+            await PrepareTemplateValuesAsync();
+        if (long.TryParse(_programarIdPlantillaStr, out var id) && _programarVariables.Any(string.IsNullOrWhiteSpace)
+            && _programarTemplates.FirstOrDefault(x => x.IdPlantilla == id) is { } t)
+            await CompletarProgramarAsync(id, _programarVariables.Count, t.NombreVisible);
+        StateHasChanged();
+    });
 
     private async Task ConfirmarProgramarAsync()
     {
@@ -10204,6 +10232,8 @@
     private async Task PrepareTemplateValuesAsync(bool forceReload = false)
     {
         _templateAutoNotice = null;
+        _templateAlfi = null;
+        AlfiAvisos.Quitar();
         var selectedTemplate = SelectedTemplate;
         var selectedTemplateId = _selectedTemplateId;
         var selectedConversationId = _selectedConversation?.IdConversacion;
@@ -10237,6 +10267,8 @@
                 _templateAutoNotice = string.IsNullOrWhiteSpace(autoValues.Observaciones)
                     ? "Variables cargadas automáticamente desde la conversación y la cuenta del cliente."
                     : autoValues.Observaciones;
+                _templateAlfi = AlfaCore.Services.ConsultasIa.AlfiAvisos.ParaPlantilla(selectedTemplate.NombreVisible, autoValues.Faltantes);
+                AlfiAvisos.Mostrar(_templateAlfi);
             }
             catch (Exception ex)
             {
@@ -12882,6 +12914,8 @@
         _loadingTemplates = false;
         _templateValuesText = string.Empty;
         _templateAutoNotice = null;
+        _templateAlfi = null;
+        AlfiAvisos.Quitar();
         _templatePendingAttachments = [];
         _templateHeaderChosen = null;
         _templateHeaderDefault = null;
@@ -15595,6 +15629,8 @@
         if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
             PageHeader.Clear();
         Nav.LocationChanged -= OnLocationChanged;
+        AlfiAvisos.TareaHecha -= OnAlfiTareaHecha;
+        AlfiAvisos.Quitar();
         SessionSvc.SessionChanged -= OnSessionChanged;
         _tenantRequestCts?.Cancel();
         CancelAiSuggestionRequest();

@@ -4133,7 +4133,14 @@ public sealed partial class ConversacionesService(
 
             var values = new List<string>();
             var observations = new List<string>();
+            var faltantes = new List<PlantillaDatoFaltante>();
             var stopped = false;
+            void Falta(string clave, int posicion, string mensaje)
+            {
+                observations.Add(mensaje);
+                faltantes.Add(new PlantillaDatoFaltante(clave, posicion, mensaje));
+                stopped = true;
+            }
 
             for (var pos = 1; pos <= variableCount && !stopped; pos++)
             {
@@ -4153,8 +4160,7 @@ public sealed partial class ConversacionesService(
                             values.Add(nombre);
                             continue;
                         }
-                        observations.Add($"Falta el nombre para {{{{{pos}}}}}: el contacto no tiene uno cargado. Completalo a mano o cargalo en Contactos.");
-                        stopped = true;
+                        Falta(variableKey, pos, $"Falta el nombre para {{{{{pos}}}}}: el contacto no tiene uno cargado. Completalo a mano o cargalo en Contactos.");
                         continue;
                     }
 
@@ -4168,24 +4174,22 @@ public sealed partial class ConversacionesService(
                             _ => ResolveSimpleTemplateAutoValue(variableKey, conversation, BusinessNow())
                         };
 
-                        if (observation is not null)
-                            observations.Add(observation);
-
                         if (resolved)
                         {
+                            if (observation is not null)
+                                observations.Add(observation);
                             values.Add(value);
                             continue;
                         }
 
-                        stopped = true;
+                        Falta(variableKey, pos, observation ?? $"No se pudo completar {{{{{pos}}}}}: escribilo a mano.");
                     }
                     else
                     {
                         var context = definition?.RequiredContext;
-                        observations.Add(string.IsNullOrWhiteSpace(context)
+                        Falta(string.Empty, pos, string.IsNullOrWhiteSpace(context)
                             ? $"La variable {{{{{pos}}}}} ({definition?.Label ?? variableKey}) no tiene resolución automática disponible en el envío manual; completála a mano."
                             : $"La variable {{{{{pos}}}}} ({definition?.Label ?? variableKey}) {context} No se puede completar automáticamente desde el envío manual; completála a mano.");
-                        stopped = true;
                     }
 
                     continue;
@@ -4195,13 +4199,13 @@ public sealed partial class ConversacionesService(
                 // Se pide a mano; antes se completaba con la deuda del cliente (2026-12-29, "Pedido listo").
                 if (mappings.Count > 0)
                 {
-                    observations.Add($"El dato {{{{{pos}}}}} cambia en cada envío: completalo a mano.");
-                    stopped = true;
+                    Falta(string.Empty, pos, $"El dato {{{{{pos}}}}} cambia en cada envío: completalo a mano.");
                     continue;
                 }
 
                 // Plantilla sin ninguna variable asignada: heurístico histórico previo a esta feature, para que
-                // las ya existentes sigan funcionando igual.
+                // las ya existentes sigan funcionando igual. Deuda y forma de pago, solo si el texto habla de eso, y lo que
+                // no se sabe queda para completar: antes iba un texto de relleno que podía llegarle al cliente (2026-12-30).
                 switch (pos)
                 {
                     case 1:
@@ -4210,30 +4214,46 @@ public sealed partial class ConversacionesService(
                             values.Add(nombreHistorico);
                         else
                         {
-                            observations.Add("El contacto no tiene nombre cargado: completá {{1}} a mano.");
-                            stopped = true;
+                            Falta(WhatsAppTemplateVariableCatalog.ContactName, pos, "El contacto no tiene nombre cargado: completá {{1}} a mano.");
                         }
                         break;
-                    case 2:
+                    case 2 when PlantillaDeuda.HablaDeDeuda(cuerpo):
                     {
                         var (resolved, value, observation) = await ResolveCobranzaDetalleDeudaAutoValueAsync(cn, conversation, token);
+                        if (!resolved)
+                        {
+                            Falta(WhatsAppTemplateVariableCatalog.CobranzaDetalleDeuda, pos, observation ?? "No se pudo calcular la deuda del cliente.");
+                            break;
+                        }
                         if (observation is not null)
                             observations.Add(observation);
-                        values.Add(resolved ? value : "Detalle de deuda pendiente de completar.");
+                        values.Add(value);
                         break;
                     }
-                    case 3:
+                    case 3 when PlantillaDeuda.HablaDeDeuda(cuerpo):
                     {
                         var (resolved, value, observation) = await ResolvePagoFormaPagoAutoValueAsync(cn, token);
-                        if (observation is not null)
-                            observations.Add(observation);
-                        values.Add(resolved ? value : "Datos de transferencia pendientes de configurar.");
+                        if (!resolved)
+                        {
+                            Falta(WhatsAppTemplateVariableCatalog.PagoFormaPago, pos, observation ?? "Falta la forma de pago de la empresa.");
+                            break;
+                        }
+                        values.Add(value);
                         break;
                     }
                     default:
-                        values.Add($"Dato {pos}");
+                        Falta(string.Empty, pos, $"Completá el dato {{{{{pos}}}}} a mano.");
                         break;
                 }
+            }
+
+            // Se frena en el primer dato que falta. La forma de pago se avisa igual aunque venga después: se carga una sola vez.
+            if (faltantes.All(f => f.Clave != WhatsAppTemplateVariableCatalog.PagoFormaPago)
+                && mappings.Where(m => m.Value == WhatsAppTemplateVariableCatalog.PagoFormaPago && m.Key > values.Count && m.Key <= variableCount).Select(m => m.Key).FirstOrDefault() is > 0 and var posPago)
+            {
+                var (resolved, _, observation) = await ResolvePagoFormaPagoAutoValueAsync(cn, token);
+                if (!resolved)
+                    Falta(WhatsAppTemplateVariableCatalog.PagoFormaPago, posPago, observation ?? "Falta la forma de pago de la empresa.");
             }
 
             return new ConversacionPlantillaAutoValuesDto
@@ -4241,7 +4261,8 @@ public sealed partial class ConversacionesService(
                 Valores = values,
                 ClienteCodigo = conversation.ClienteCodigo,
                 ClienteNombre = conversation.ClienteNombre,
-                Observaciones = string.Join(" ", observations)
+                Observaciones = string.Join(" ", observations),
+                Faltantes = faltantes
             };
         }, "No se pudieron preparar las variables automáticas.", ct);
 

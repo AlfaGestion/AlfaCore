@@ -670,6 +670,7 @@ public class Program
         builder.Services.AddScoped<IRecordatoriosService, RecordatoriosService>();
         builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.ConsultasIaCharlaActual>();
 builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja>();
+builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiAvisos>();
         foreach (var tipo in AlfaCore.Services.ConsultasIa.AlfiAcciones.Modulos)
             builder.Services.AddScoped(tipo);
         builder.Services.AddSingleton<AlfaCore.Services.ConsultasIa.ConsultasIaTraspasos>();

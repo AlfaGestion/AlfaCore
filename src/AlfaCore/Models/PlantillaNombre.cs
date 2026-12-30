@@ -29,3 +29,10 @@ public static class PlantillaNombre
     public static bool EsVariableDeNombre(string? clave)
         => clave is WhatsAppTemplateVariableCatalog.ContactName or WhatsAppTemplateVariableCatalog.ClienteNombre;
 }
+
+/// <summary>Plantillas sin variables asignadas: solo las que hablan de deuda se completan con el saldo y la forma de pago.</summary>
+public static class PlantillaDeuda
+{
+    public static bool HablaDeDeuda(string? cuerpo)
+        => Regex.IsMatch(cuerpo ?? string.Empty, @"\b(saldo|deuda|adeud|pago|pagar|abon|venc|cobr)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+}

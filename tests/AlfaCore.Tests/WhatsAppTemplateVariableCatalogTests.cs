@@ -204,15 +204,16 @@ public sealed class WhatsAppTemplateVariableCatalogTests
     }
 
     [Fact]
-    public void GetTemplateAutoValuesAsync_UnmappedPosition_PreservesTheHistoricalHeuristic_ForBackwardCompatibility()
+    public void GetTemplateAutoValuesAsync_UnmappedPosition_NuncaCompletaConTextoDeRelleno()
     {
         var body = ReadMethodBody("public Task<ConversacionPlantillaAutoValuesDto> GetTemplateAutoValuesAsync(");
 
-        // Compatibilidad total: una posición SIN mapping se resuelve igual que antes de esta feature
-        // (heurístico histórico posición 1/2/3), para no romper plantillas ya existentes sin mapping.
-        Assert.Contains("Detalle de deuda pendiente de completar.", body, StringComparison.Ordinal);
-        Assert.Contains("Datos de transferencia pendientes de configurar.", body, StringComparison.Ordinal);
-        Assert.Contains("$\"Dato {pos}\"", body, StringComparison.Ordinal);
+        // El heurístico histórico (nombre, deuda, forma de pago) sigue solo en plantillas que hablan de deuda, y lo que no se
+        // sabe queda sin completar: el relleno podía llegarle al cliente (2026-12-30).
+        Assert.Contains("PlantillaDeuda.HablaDeDeuda(cuerpo)", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("pendiente de completar", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("pendientes de configurar", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("$\"Dato {pos}\"", body, StringComparison.Ordinal);
     }
 
     [Fact]
