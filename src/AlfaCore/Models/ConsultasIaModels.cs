@@ -361,6 +361,8 @@ public sealed class ConsultasIaTareaDto
     public const string Hecha = "HECHA";
     public const string Descartada = "DESCARTADA";
     public const string Fallida = "FALLIDA";
+    /// <summary>Se hizo y después el usuario la volvió atrás (2026-12-30).</summary>
+    public const string Deshecha = "DESHECHA";
 
     public const string TipoPrecios = "PRECIOS";
     public const string TipoAltaArticulos = "ALTA_ARTICULOS";
@@ -391,8 +393,27 @@ public sealed class ConsultasIaTareaDto
     public string? Resultado { get; set; }
     public DateTime? FechaHecha { get; set; }
     public string? HechaPor { get; set; }
+    /// <summary>Lo necesario para volverla atrás; null si no se puede.</summary>
+    public ConsultasIaDeshacerDto? Deshacer { get; set; }
 
     public bool EstaPendiente => Estado == Pendiente;
+    /// <summary>Hasta cuándo se ofrece deshacer: más tarde los datos ya se usaron.</summary>
+    public static readonly TimeSpan PlazoDeshacer = TimeSpan.FromHours(24);
+    public bool SePuedeDeshacer => Estado == Hecha && Deshacer is not null && FechaHecha is DateTime f && DateTime.Now - f < PlazoDeshacer;
+}
+
+/// <summary>Cómo volver atrás una tarea hecha por Alfi (2026-12-30): según el tipo se completa una de las formas.</summary>
+public sealed class ConsultasIaDeshacerDto
+{
+    /// <summary>Alta de artículos: los códigos que se crearon y los rubros nuevos que se crearon con ellos.</summary>
+    public List<string> Articulos { get; set; } = [];
+    public List<string> Rubros { get; set; } = [];
+    /// <summary>Precios: cómo estaban y cómo quedaron (si alguien los cambió después, no se tocan).</summary>
+    public List<ArticuloPreciosFoto> PreciosAntes { get; set; } = [];
+    public List<ArticuloPreciosFoto> PreciosDespues { get; set; } = [];
+    /// <summary>Acción de Alfi: la acción contraria con sus argumentos (volver el ticket al estado que tenía).</summary>
+    public string? Accion { get; set; }
+    public string? ArgumentosAccion { get; set; }
 }
 
 /// <summary>Una oportunidad del CRM propuesta por el Asistente IA (2026-12-16).</summary>
@@ -426,6 +447,8 @@ public sealed class ConsultasIaAltaArticuloDto
     /// <summary>Rubro o unidad que no existen y se crean al grabar (se avisa en la vista previa).</summary>
     public bool RubroNuevo { get; set; }
     public bool UnidadNueva { get; set; }
+    /// <summary>El código lo propuso el sistema (no lo pidió el usuario): si al confirmar ya se usó, se toma el siguiente.</summary>
+    public bool CodigoPropuesto { get; set; }
 }
 
 /// <summary>Un cliente nuevo propuesto por el Asistente IA desde una planilla (2026-12-15). Ya validado con las reglas de la ficha.</summary>

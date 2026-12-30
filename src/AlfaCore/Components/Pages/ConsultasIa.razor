@@ -15,6 +15,9 @@
 @inject IRouteContextService RouteContext
 @inject NavigationManager Nav
 @inject AlfiCharlaBurbuja CharlaBurbuja
+@inject AlfiAvisos Avisos
+@inject IMenuService Menu
+@inject IAsistenteAyudaService Asistente
 @inject IJSRuntime Js
 @implements IAsyncDisposable
 
@@ -267,6 +270,16 @@
                                         </button>
                                     }
                                 </div>
+                                @if (Capacidades.Count > 0)
+                                {
+                                    <h2 class="cia-capacidades__titulo">También hago cosas por vos</h2>
+                                    <div class="cia-capacidades">
+                                        @foreach (var c in Capacidades)
+                                        {
+                                            <button type="button" class="cia-capacidad" disabled="@_ocupado" title="@(c.Ayuda.Length > 0 ? c.Ayuda : null)" @onclick="() => EmpezarCapacidadAsync(c)"><i class="bi @c.Icono" aria-hidden="true"></i> @c.Titulo</button>
+                                        }
+                                    </div>
+                                }
                                 @if (_accionesDoc.Count > 0)
                                 {
                                     <div class="cia-archivos-franja"><i class="bi bi-paperclip" aria-hidden="true"></i><span>También leo archivos: adjuntá una factura de compra, un extracto o una liquidación de tarjeta y te la dejo lista para revisar.</span></div>
@@ -319,7 +332,24 @@
                                                     @TareaPreparada(m, indice, tarea)
                                                 }
                                             }
+                                            var ayuda = AyudaDe(m);
+                                            @if (ayuda.Fuente is not null && _pasosAbiertos.Contains(m.IdMensaje) && ayuda.Pasos is { } pasos)
+                                            {
+                                                <div class="cia-pasos">@((MarkupString)AyudaManuales.Html(pasos))</div>
+                                            }
                                             <div class="cia-acciones">
+                                                @if (ayuda.Guia is { } guia)
+                                                {
+                                                    <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Icon="bi-stars" OnClick="_ => Guiar(guia)">Llevame a la pantalla</AlfaButton>
+                                                }
+                                                @if (ayuda.Pasos is not null)
+                                                {
+                                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-list-ol" OnClick="_ => AlternarPasos(m)">@(_pasosAbiertos.Contains(m.IdMensaje) ? "Ocultar los pasos" : "Ver los pasos")</AlfaButton>
+                                                }
+                                                @if (ayuda.Fuente is { } fuente && Avisos.PuedeGuiar)
+                                                {
+                                                    <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-book" OnClick="_ => Avisos.PedirManual(fuente)">Abrir el manual</AlfaButton>
+                                                }
                                                 <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-clipboard" OnClick="_ => CopiarAsync(m)">Copiar</AlfaButton>
                                                 @if (m.Herramientas.Any(h => h.Error is null && !h.EsBusqueda && h.Presupuesto is null && ConsultasIaHerramientas.Buscar(h.Herramienta) is not null))
                                                 {
@@ -402,7 +432,7 @@
                     <div class="cia-composer">
                         <div class="cia-caja">
                             <label for="cia-pregunta" class="visually-hidden">Escribí tu consulta</label>
-                            <textarea id="cia-pregunta" rows="2" maxlength="2000" disabled="@(_ocupado || _transcribiendo)"
+                            <textarea id="cia-pregunta" @ref="_caja" rows="2" maxlength="@ConsultasIaService.MaxLargoCaja" disabled="@(_ocupado || _transcribiendo)"
                                       placeholder="Escribí tu consulta… por ejemplo: ¿cuánto le vendí a un cliente este año, mes por mes?"
                                       @bind="_pregunta" @bind:event="oninput" @onkeydown="TeclaAsync"></textarea>
                             <div class="cia-caja__pie">
@@ -428,9 +458,13 @@
                                 else if (_planilla is { } adjunta)
                                 {
                                     <span class="cia-caja__ayuda cia-caja__planilla" role="status">
-                                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @adjunta.Nombre (@adjunta.Filas.Count.ToString("N0") filas) · decile qué hacer, por ejemplo «dame de alta estos clientes»
+                                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @adjunta.Nombre (@adjunta.Descripcion) · decile qué hacer, por ejemplo «dame de alta estos clientes»
                                         <button type="button" class="cia-caja__quitar" aria-label="Quitar la planilla" @onclick="() => _planilla = null"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                                     </span>
+                                }
+                                else if (_ayudaCaja.Length > 0)
+                                {
+                                    <span class="cia-caja__ayuda" role="status">@_ayudaCaja</span>
                                 }
                                 else
                                 {
@@ -615,6 +649,7 @@
             await RecargarListasAsync();
             var acciones = await UiOps.RunAsync(() => Documentos.GetAccionesAsync(), "Asistente IA");
             if (acciones.Success) _accionesDoc = acciones.Value!.ToList();
+            await CargarAyudaAsync();
             // Sin una consulta elegida, sigue la charla que la burbuja tiene abierta (2026-12-21).
             if ((ConversacionInicial ?? CharlaBurbuja.IdConversacion) is int inicial && _conversaciones.FirstOrDefault(c => c.IdConversacion == inicial) is { } conv)
                 await AbrirAsync(conv);
@@ -770,6 +805,58 @@
         var r = await UiOps.RunAsync(() => Service.GetMensajesAsync(c.IdConversacion), "No se pudo abrir la consulta");
         if (!r.Success) { _feedback = r.Feedback; return; }
         _actual = c; _mensajes = r.Value!.ToList(); _tablasCompletas.Clear(); _documentos.Clear();
+        CharlaBurbuja.IdConversacion = c.IdConversacion;
+    }
+
+    // ---- «Guiame», los pasos y el manual en cada respuesta (2026-12-30) --------------------------------------------
+    // Igual que en la burbuja: la IA deja marcado de qué artículo del manual salió la respuesta.
+    private IReadOnlyList<ShellMenuSearchItemDto> _menu = [];
+    private AsistenteConfig _configAyuda = AsistenteConfig.PorDefecto;
+    private readonly HashSet<int> _pasosAbiertos = [];
+    private readonly Dictionary<int, AyudaRespuestaIa> _ayudas = [];
+    private ElementReference _caja;
+    private string _ayudaCaja = string.Empty;
+    private IReadOnlyList<AlfiCapacidad> Capacidades { get; set; } = [];
+
+    private sealed record AyudaRespuestaIa(AyudaFuente? Fuente, AyudaGuia? Guia, string? Pasos);
+
+    private async Task CargarAyudaAsync()
+    {
+        var r = await UiOps.RunAsync(async () =>
+        {
+            _menu = await Menu.GetSearchItemsAsync();
+            _configAyuda = await Asistente.ConfigAsync();
+        }, "Asistente IA");
+        if (!r.Success) return; // sin menú no se ofrecen guías; las respuestas andan igual
+        Capacidades = AlfiCapacidades.Para(_ctx?.Permisos.HaceTareas == true, _menu);
+    }
+
+    private AyudaRespuestaIa AyudaDe(ConsultasIaMensajeDto m)
+    {
+        if (_ayudas.TryGetValue(m.IdMensaje, out var a)) return a;
+        var (texto, id) = ConsultasIaFuenteAyuda.Separar(m.Respuesta);
+        var fuente = id is null ? null : AyudaIaService.Articulo(id);
+        a = fuente is null ? new(null, null, null) : new(fuente,
+            AyudaGuias.ParaRespuesta(new AyudaRespuesta(texto, [fuente]), _menu, _configAyuda.OcultaEn),
+            AyudaManuales.Obtener(fuente.Tema).Articulos.FirstOrDefault(x => x.Id == fuente.Articulo)?.Contenido);
+        return _ayudas[m.IdMensaje] = a;
+    }
+
+    private void AlternarPasos(ConsultasIaMensajeDto m) { if (!_pasosAbiertos.Remove(m.IdMensaje)) _pasosAbiertos.Add(m.IdMensaje); }
+
+    /// <summary>Lleva a la pantalla y sigue esta misma charla en la burbuja, que marca cada botón.</summary>
+    private void Guiar(AyudaGuia guia)
+    {
+        if (Avisos.PuedeGuiar && _actual is { } charla) Avisos.PedirGuia(new AlfiGuiaPedida(charla.IdConversacion, guia));
+        else Nav.NavigateTo(RouteContext.BuildRoute(guia.Ruta));
+    }
+
+    private async Task EmpezarCapacidadAsync(AlfiCapacidad c)
+    {
+        _pregunta = c.Texto; _ayudaCaja = c.Ayuda;
+        StateHasChanged();
+        try { await _caja.FocusAsync(); }
+        catch (JSException) { }
     }
 
     private async Task AbrirFrecuenteAsync(ConsultasIaFrecuenteDto f)
@@ -807,7 +894,8 @@
         var texto = (sugerencia ?? _pregunta).Trim();
         var planilla = sugerencia is null ? _planilla : null;
         if ((texto.Length == 0 && planilla is null) || _ocupado || _grabando || _transcribiendo) return;
-        _ocupado = true; _pendiente = planilla is null ? texto : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre}\n{texto}"; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
+        _ayudaCaja = string.Empty;
+        _ocupado = true; _pendiente = planilla is null ? (texto.Length > 300 ? texto[..300] + "…" : texto) : $"{ConsultasIaFuenteAyuda.MarcaPlanilla} {planilla.Nombre}\n{texto}"; _pregunta = string.Empty; _frecuente = null; UpdateHeader();
         StateHasChanged();
         try
         {
@@ -821,6 +909,7 @@
             _mensajes.Add(res.Mensaje);
             _conversaciones = (await Service.GetConversacionesAsync(_buscar)).ToList();
             _actual = _conversaciones.FirstOrDefault(c => c.IdConversacion == res.IdConversacion) ?? _actual;
+            CharlaBurbuja.IdConversacion = res.IdConversacion;
             _proyectos = (await Service.GetProyectosAsync()).ToList();
             if (_ctx?.Permisos.VeCreditos == true) await RecargarContextoAsync();
         }
@@ -1081,7 +1170,8 @@
     };
 
     // ---- tareas del Asistente IA ---------------------------------------------------------------------------------
-    private string? _tareaEnCurso;
+    private string? _tareaEnCurso, _tareaADeshacer;
+    private string _avance = string.Empty;
 
     private static string ClaveTarea(ConsultasIaMensajeDto m, int indice) => $"{m.IdMensaje}-{indice}";
 
@@ -1098,6 +1188,10 @@
                 @if (!string.IsNullOrEmpty(t.Resultado))
                 {
                     <div class="cia-nota cia-nota--error" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>@t.Resultado</span></div>
+                }
+                @if (ocupada && _avance.Length > 0)
+                {
+                    <p class="cia-tarea__ayuda" role="status">@_avance</p>
                 }
                 <div class="cia-tarea__acciones">
                     <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@(_tareaEnCurso is not null)" OnClick="_ => DescartarTareaAsync(m, indice)">Descartar</AlfaButton>
@@ -1146,6 +1240,24 @@
                     {
                         <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-box-arrow-up-right" OnClick="IrAArticulos">Ver artículos</AlfaButton>
                     }
+                    @if (t.SePuedeDeshacer && _ctx?.Permisos.HaceTareas == true)
+                    {
+                        @if (_tareaADeshacer == ClaveTarea(m, indice))
+                        {
+                            <span>¿Lo vuelvo atrás?</span>
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Disabled="@ocupada" OnClick="_ => _tareaADeshacer = null">No</AlfaButton>
+                            <AlfaButton Variant="AlfaButtonVariant.Primary" Size="AlfaSize.Sm" Loading="@ocupada" OnClick="_ => DeshacerTareaAsync(m, indice)">Sí, deshacer</AlfaButton>
+                        }
+                        else
+                        {
+                            <AlfaButton Variant="AlfaButtonVariant.Ghost" Size="AlfaSize.Sm" Icon="bi-arrow-counterclockwise" Disabled="@(_tareaEnCurso is not null)" OnClick="_ => _tareaADeshacer = ClaveTarea(m, indice)">Deshacer</AlfaButton>
+                        }
+                    }
+                }
+                else if (t.Estado == ConsultasIaTareaDto.Deshecha)
+                {
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@t.Resultado</span>
                 }
                 else if (t.Estado == ConsultasIaTareaDto.Fallida)
                 {
@@ -1167,13 +1279,34 @@
         _tareaEnCurso = ClaveTarea(m, indice);
         try
         {
-            var r = await UiOps.RunAsync(() => Service.ConfirmarTareaAsync(m.IdMensaje, indice), "No se pudo hacer la tarea");
+            var r = await UiOps.RunAsync(() => Service.ConfirmarTareaAsync(m.IdMensaje, indice, default, AlAvanzar), "No se pudo hacer la tarea");
             if (!r.Success) { _feedback = r.Feedback; return; }
             m.Herramientas[indice].Tarea = r.Value;
             if (r.Value!.Estado == ConsultasIaTareaDto.Hecha)
                 _feedback = AppUiMessage.Success("Tarea hecha", r.Value.Resultado ?? "Listo.");
         }
-        finally { _tareaEnCurso = null; }
+        finally { _tareaEnCurso = null; _avance = string.Empty; }
+    }
+
+    private void AlAvanzar(int van, int son)
+    {
+        if (son < 20) return;
+        _avance = $"Van {van:N0} de {son:N0}. Podés seguir usando el sistema mientras tanto, sin cerrar esta pestaña.";
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DeshacerTareaAsync(ConsultasIaMensajeDto m, int indice)
+    {
+        if (_tareaEnCurso is not null) return;
+        _tareaEnCurso = ClaveTarea(m, indice);
+        try
+        {
+            var r = await UiOps.RunAsync(() => Service.DeshacerTareaAsync(m.IdMensaje, indice), "No se pudo deshacer");
+            if (!r.Success) { _feedback = r.Feedback; return; }
+            m.Herramientas[indice].Tarea = r.Value;
+            _feedback = AppUiMessage.Success("Se deshizo", r.Value!.Resultado ?? "Listo.");
+        }
+        finally { _tareaEnCurso = null; _tareaADeshacer = null; }
     }
 
     private async Task DescartarTareaAsync(ConsultasIaMensajeDto m, int indice)
@@ -1272,6 +1405,7 @@
                 {
                     await Service.BorrarAsync(id);
                     if (_actual?.IdConversacion == id) { _actual = null; _mensajes = []; }
+                    if (CharlaBurbuja.IdConversacion == id) CharlaBurbuja.IdConversacion = null;
                 }
             }, "No se pudo borrar");
             if (!r.Success) _feedback = r.Feedback;

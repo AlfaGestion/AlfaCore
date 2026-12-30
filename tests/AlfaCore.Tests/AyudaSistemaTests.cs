@@ -76,6 +76,6 @@ public sealed class AyudaSistemaTests
     {
         var p = AlfaCore.Services.ConsultasIa.ConsultasIaService.PromptSistema(true, new DateTime(2026, 12, 4), null);
         Assert.Contains("buscar_ayuda_sistema", p);
-        Assert.Contains("primero cómo se hace en AlfaCore", p);
+        Assert.Contains("explicá cómo se hace en AlfaCore", p);
     }
 }

@@ -89,4 +89,13 @@ public interface IArticulosService
     /// utilidad. El aumento % no se permite en modo Retail (los precios de venta salen de las listas).</summary>
     Task<ArticuloLoteResultado> AplicarLoteAsync(ArticuloLoteRequest request, CancellationToken ct = default)
         => throw new NotSupportedException();
+
+    /// <summary>Saca artículos recién creados por error (deshacer un alta): solo los que nada usa todavía. Los rubros creados
+    /// con ellos también, si quedaron vacíos.</summary>
+    Task<ArticuloDeshacerResultado> EliminarSinUsoAsync(IReadOnlyCollection<string> codigos, IReadOnlyCollection<string> rubrosCreados, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    /// <summary>Costo, utilidad y los 8 precios actuales, para poder volver atrás un cambio.</summary>
+    Task<IReadOnlyList<ArticuloPreciosFoto>> GetPreciosFotoAsync(IReadOnlyCollection<string> codigos, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ArticuloPreciosFoto>>([]);
 }

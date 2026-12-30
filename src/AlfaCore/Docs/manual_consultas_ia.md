@@ -25,7 +25,13 @@ Las preguntas de ejemplo que aparecen al empezar dependen del rubro de tu negoci
 
 ### Preguntar cómo se usa el sistema
 
-También podés preguntar cómo se hace algo: «¿cómo cargo un cheque?», «¿dónde anulo una factura?». La IA te explica los pasos y en qué menú está, según los manuales de AlfaCore. Si tu empresa usa también el programa **Alfa Gestión**, busca además en la base de conocimientos de Alfa Gestión: si la tarea se puede hacer en los dos, primero te explica cómo es en AlfaCore y al final cómo es en Alfa Gestión. Al final de la respuesta dice de dónde sacó la información. Si no hay documentación de esa tarea, te lo dice en lugar de inventar pasos.
+También podés preguntar cómo se hace algo: «¿cómo cargo un cheque?», «¿dónde anulo una factura?». La IA te explica los pasos y en qué menú está, según los manuales de AlfaCore. Si tu empresa usa también el programa **Alfa Gestión**, busca además en la base de conocimientos de Alfa Gestión: si la tarea se puede hacer en los dos, primero te explica cómo es en AlfaCore y al final cómo es en Alfa Gestión. Si no hay documentación de esa tarea, te lo dice en lugar de inventar pasos.
+
+Debajo de esas respuestas hay botones:
+
+- [[bi:stars]] **Llevame a la pantalla**: abre la pantalla y marca cada botón que hay que tocar. La charla sigue en la burbuja de Alfi, no se pierde.
+- [[bi:list-ol]] **Ver los pasos**: muestra la explicación completa sin salir de la consulta.
+- [[bi:book]] **Abrir el manual**: abre el manual en ese tema.
 
 ### Copiar o exportar una respuesta
 
@@ -49,6 +55,18 @@ Si tu usuario no tiene el permiso **Ve costos y márgenes**, las columnas de cos
 
 Si tu usuario tiene el permiso **Hace tareas** y acceso a **Artículos**, el asistente puede prepararte trabajo sobre los artículos. **Nunca lo hace solo:** arma una vista previa y deja la tarea en pantalla, debajo de la respuesta, con los botones **Confirmar** y **Descartar**. Hasta que no tocás **Confirmar**, no cambia nada.
 
+Con acceso a las otras pantallas también crea tickets, clientes, oportunidades y plantillas de WhatsApp. Los **recordatorios** son personales y los crea en el momento: «recordame mañana a las 9 llamar a Carlos».
+
+Al empezar una consulta, en **También hago cosas por vos**, están las tareas que podés pedir. Tocá una y completá el texto que queda escrito.
+
+### Deshacer una tarea
+
+Debajo de una tarea hecha aparece [[bi:arrow-counterclockwise]] **Deshacer** durante 24 horas. Sirve para las altas de artículos, los cambios de precios, la forma de pago de un cliente, los recordatorios y los cambios de estado, prioridad o asignación de un ticket.
+
+- Un artículo que ya figura en ventas, compras, stock u otros datos no se borra: te dice cuáles quedaron.
+- Un precio que alguien cambió después no se toca.
+- Las altas de clientes, proveedores y oportunidades, los tickets nuevos y sus notas no se pueden deshacer desde el chat.
+
 ### Cambiar precios
 
 Por ejemplo: «aumentá 8% los precios del rubro Harinas», «subí 5% el costo y los precios de la marca X», «poné utilidad 40% a los artículos de Bebidas», con redondeo a 10 o a 100 si lo pedís.
@@ -68,7 +86,9 @@ Por ejemplo: «cargame estos artículos: harina 000 x 25 kg costo 18000, azúcar
 - Si un rubro o una unidad no existen, te avisa que se van a crear. Si falta el rubro o el precio, lo marca para que lo completes.
 - Al **Confirmar**, se dan de alta en todas las listas de precios. Si alguno falla, el resto se graba igual y te dice cuál no.
 
-Hasta 100 artículos por vez. La tarea preparada vale 24 horas: después hay que pedirla de nuevo.
+Dictados por chat, hasta 100 artículos por vez. **Para cargas grandes**, hasta 5.000 filas: adjuntá el Excel con [[bi:paperclip]], o copiá las filas en Excel y pegalas en la caja, y escribí «dame de alta estos artículos». Conviene que la primera fila tenga los títulos (Código, Descripción, Rubro, Precio). Mientras graba se ve cuántos van; no cierres la pestaña hasta que termine.
+
+La tarea preparada vale 24 horas: después hay que pedirla de nuevo.
 
 ### Preparar un presupuesto
 

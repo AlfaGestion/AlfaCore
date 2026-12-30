@@ -33,7 +33,8 @@ public sealed class AsistenteTipsTests
         Assert.Equal("clientes-arca", primero?.Clave);
         var segundo = AyudaTips.Elegir("/clientes", ["clientes-arca"], "", 2, Hoy, true, true);
         Assert.Equal("clientes-excel", segundo?.Clave);
-        Assert.Equal("ia-datos", AyudaTips.Elegir("/clientes", ["clientes-arca", "clientes-excel"], "", 2, Hoy, true, true)?.Clave);
+        Assert.Equal("recordatorios", AyudaTips.Elegir("/clientes", ["clientes-arca", "clientes-excel"], "", 2, Hoy, true, true)?.Clave);
+        Assert.Equal("ia-datos", AyudaTips.Elegir("/clientes", ["clientes-arca"], "", 2, Hoy, true, false)?.Clave);
     }
 
     [Fact]
@@ -54,6 +55,23 @@ public sealed class AsistenteTipsTests
     }
 
     [Fact]
+    public void CuandoYaVioTodos_RepiteElMasViejoCadaUnaSemana()
+    {
+        var vistos = AyudaTips.DePantalla("/clientes", true, true).Select(t => t.Clave).Reverse().ToArray();
+        Assert.Null(AyudaTips.Elegir("/clientes", vistos, "2026-12-14", 1, Hoy, true, true));
+        Assert.Equal(vistos[0], AyudaTips.Elegir("/clientes", vistos, "2026-12-09", 1, Hoy, true, true)?.Clave);
+    }
+
+    [Fact]
+    public void ElTicketSoloSeOfreceAQuienVeTickets()
+    {
+        Assert.DoesNotContain(AyudaTips.DePantalla("/clientes", true, true, []), t => t.Clave == "tickets-crear");
+        Assert.DoesNotContain(AlfaCore.Services.ConsultasIa.AlfiCapacidades.Para(true, []), c => c.Ruta.Length > 0);
+        Assert.Contains(AlfaCore.Services.ConsultasIa.AlfiCapacidades.Para(true, []), c => c.Titulo == "Crear un recordatorio");
+        Assert.Empty(AlfaCore.Services.ConsultasIa.AlfiCapacidades.Para(false, []));
+    }
+
+    [Fact]
     public void LosDatosDeInicioSoloVanEnInicio()
     {
         Assert.Contains(AyudaTips.DePantalla("https://x/ALFANET/106", false, false), t => t.Clave == "inicio-buscador");
@@ -65,7 +83,7 @@ public sealed class AsistenteTipsTests
     {
         var porDefecto = AsistenteAyudaService.Desde(new Dictionary<string, string>());
         Assert.True(porDefecto.TipsHabilitados);
-        Assert.Equal(2, porDefecto.TipsCadaDias);
+        Assert.Equal(1, porDefecto.TipsCadaDias);
         var cargada = AsistenteAyudaService.Desde(new Dictionary<string, string>
         {
             [AsistenteAyudaService.ClaveTipsHabilitados] = "N",

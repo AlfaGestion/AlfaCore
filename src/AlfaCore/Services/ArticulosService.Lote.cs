@@ -53,6 +53,9 @@ public sealed partial class ArticulosService
                 }
                 request.Codigos = valores.Keys.ToList();
             }
+            var restaurar = (accionPedida == ArticuloLoteAcciones.Restaurar ? request.Anteriores ?? [] : [])
+                .GroupBy(f => f.Codigo.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            if (accionPedida == ArticuloLoteAcciones.Restaurar) request.Codigos = restaurar.Keys.ToList();
             var codigos = request.Codigos
                 .Select(c => (c ?? string.Empty).Trim())
                 .Where(c => c.Length > 0)
@@ -88,6 +91,10 @@ public sealed partial class ArticulosService
                 case ArticuloLoteAcciones.Valores:
                     if (retail && valores.Values.Any(v => v.Precio is not null))
                         throw new InvalidOperationException("En modo Retail los precios de venta salen de las listas de precios: desde Artículos solo se puede cambiar el costo. Usa Listas de precios.");
+                    break;
+                case ArticuloLoteAcciones.Restaurar:
+                    if (codigos.Any(c => !restaurar.ContainsKey(c)))
+                        throw new InvalidOperationException("Faltan los precios anteriores de algun articulo.");
                     break;
                 case ArticuloLoteAcciones.Utilidad:
                     if (request.Utilidad < 0 || request.Utilidad > 10000)
@@ -188,6 +195,18 @@ public sealed partial class ArticulosService
                             }, tx, cancellationToken: token));
                             break;
                         }
+                        case ArticuloLoteAcciones.Restaurar:
+                        {
+                            var f = restaurar[codigo];
+                            await cn.ExecuteAsync(new CommandDefinition("""
+                                UPDATE dbo.V_MA_ARTICULOS
+                                SET COSTO = @Costo, UTILIDAD = @Utilidad, PRECIO1 = @P1, PRECIO2 = @P2, PRECIO3 = @P3, PRECIO4 = @P4,
+                                    PRECIO5 = @P5, PRECIO6 = @P6, PRECIO7 = @P7, PRECIO8 = @P8, DesdeTrigger = 0
+                                WHERE IDARTICULO = @IdArticulo;
+                                """, new { art.IdArticulo, f.Costo, Utilidad = (double)f.Utilidad, f.P1, f.P2, f.P3, f.P4, f.P5, f.P6, f.P7, f.P8 },
+                                tx, cancellationToken: token));
+                            break;
+                        }
                         case ArticuloLoteAcciones.Utilidad:
                         {
                             if (art.Costo <= 0)
@@ -229,13 +248,13 @@ public sealed partial class ArticulosService
                             break;
                     }
                     resultado.Actualizados++;
-                    if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores)
+                    if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores or ArticuloLoteAcciones.Restaurar)
                         cambiaronValor.Add(codigo);
                 }
             }
 
             // Aumento y utilidad cambian precios: con PreciosArticulosPorBorrador=SI van al borrador (el costo sí se graba).
-            if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores)
+            if (accion is ArticuloLoteAcciones.Aumento or ArticuloLoteAcciones.Utilidad or ArticuloLoteAcciones.Valores or ArticuloLoteAcciones.Restaurar)
             {
                 var retenido = await RetenerPreciosArticulosAsync(cn, tx, codigos, UsuarioQueGraba(), ProcesarAsync, token);
                 resultado.PreciosAlBorrador = retenido.AlBorrador;

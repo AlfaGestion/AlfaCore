@@ -65,6 +65,7 @@ public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorio
         if (t.Length == 0) throw new InvalidOperationException("Falta qué hay que recordar.");
         var cuando = FechaHora(fecha, hora);
         if (cuando <= DateTime.Now) throw new InvalidOperationException("Esa hora ya pasó: decime una fecha y hora futuras.");
+        long id = 0;
         var datos = new List<(string, string)> { ("Recordatorio", t), ("Cuándo", Texto(cuando)) };
         return Task.FromResult(new AccionPreparada
         {
@@ -72,9 +73,10 @@ public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorio
             Datos = datos,
             Hacer = async c =>
             {
-                await recordatorios.CrearAsync(t, cuando, charla?.IdConversacion, c);
+                id = await recordatorios.CrearAsync(t, cuando, charla?.IdConversacion, c);
                 return $"Listo: te lo recuerdo el {Texto(cuando)}.";
-            }
+            },
+            Reversa = () => id > 0 ? ("cancelar_recordatorio", new { id }) : null
         });
     }
 
@@ -95,7 +97,9 @@ public sealed class RecordatoriosAccionesAlfi(IRecordatoriosService recordatorio
             {
                 await recordatorios.CancelarAsync(r.IdRecordatorio, c);
                 return "Listo: cancelé el recordatorio.";
-            }
+            },
+            Reversa = () => r.FechaHora > DateTime.Now
+                ? ("crear_recordatorio", new { texto = r.Texto, fecha = r.FechaHora.ToString("yyyy-MM-dd"), hora = r.FechaHora.ToString("HH:mm") }) : null
         };
     }
 

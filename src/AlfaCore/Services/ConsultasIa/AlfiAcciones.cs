@@ -37,6 +37,9 @@ public sealed class AccionPreparada
     public List<string> Avisos { get; init; } = [];
     /// <summary>Hace la acción y devuelve el texto de resultado ("Listo: ..."). Solo se llama al confirmar.</summary>
     public required Func<CancellationToken, Task<string>> Hacer { get; init; }
+    /// <summary>La acción contraria, para el botón «Deshacer» (2026-12-30): nombre de otra acción y sus argumentos. Se pide después
+    /// de <see cref="Hacer"/> (ahí ya se conoce, por ejemplo, el número del recordatorio creado). Null: no se puede deshacer.</summary>
+    public Func<(string Accion, object Argumentos)?>? Reversa { get; init; }
 }
 
 /// <summary>Una acción leída de su atributo y de la firma del método.</summary>
@@ -191,6 +194,7 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
                 llamada.Tarea.Estado = ConsultasIaTareaDto.Hecha;
                 llamada.Tarea.Resultado = hecho;
                 llamada.Tarea.FechaHecha = DateTime.Now;
+                llamada.Tarea.Deshacer = Contraria(a);
                 return (JsonSerializer.Serialize(new
                 {
                     resultado = "hecho",
@@ -229,8 +233,19 @@ public sealed class AlfiAcciones(IServiceProvider servicios)
         if (!accesos.PuedeRuta(def.Ruta))
             throw new InvalidOperationException("Tu usuario no tiene acceso a la pantalla donde se hace eso.");
         var a = await ArmarAsync(def, Parsear(tarea.ArgumentosAccion), ct);
-        return await a.Hacer(ct);
+        var hecho = await a.Hacer(ct);
+        tarea.Deshacer = Contraria(a);
+        return hecho;
     }
+
+    private static ConsultasIaDeshacerDto? Contraria(AccionPreparada a) => a.Reversa?.Invoke() is { } r
+        ? new ConsultasIaDeshacerDto { Accion = r.Accion, ArgumentosAccion = JsonSerializer.Serialize(r.Argumentos) } : null;
+
+    /// <summary>Vuelve atrás una acción hecha con la acción contraria: pasa por los mismos controles que cualquier otra.</summary>
+    public Task<string> DeshacerAsync(ConsultasIaTareaDto tarea, ConsultasIaAccesos accesos, CancellationToken ct) =>
+        tarea.Deshacer is { Accion: { Length: > 0 } accion } d
+            ? EjecutarAsync(new ConsultasIaTareaDto { Tipo = ConsultasIaTareaDto.TipoAccion, Accion = accion, ArgumentosAccion = d.ArgumentosAccion }, accesos, ct)
+            : throw new InvalidOperationException("Esta tarea no se puede deshacer.");
 
     private static JsonElement Parsear(string? json)
     {

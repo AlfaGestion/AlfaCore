@@ -33,7 +33,8 @@ public sealed class CobranzaAccionesAlfi(ReclamoSaldosService reclamos)
             {
                 await reclamos.GuardarFormaPagoAsync(nuevo, c);
                 return "Listo: la forma de pago quedó guardada. Ya se completa sola en el recordatorio de saldo.";
-            }
+            },
+            Reversa = () => actual.Length > 0 ? (CargarFormaPago, new { texto = actual }) : null
         };
     }
 

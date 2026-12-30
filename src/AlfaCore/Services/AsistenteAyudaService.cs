@@ -71,7 +71,7 @@ public sealed class AsistenteAyudaService(ISessionService sessionService,IConfig
     internal const string RutasOcultasPorDefecto="=/conversaciones";
     internal const string ClaveTipsHabilitados="AYUDA_TIPS_HABILITADOS";
     internal const string ClaveTipsCadaDias="AYUDA_TIPS_CADA_DIAS";
-    internal const int TipsCadaDiasPorDefecto=2;
+    internal const int TipsCadaDiasPorDefecto=1;
 
 
     private string ConnectionString => TenantConnectionGuard.Resolve(sessionService,configuration,appMode,"Ayuda");

@@ -62,7 +62,10 @@ public interface IConsultasIaService
     Task<ConsultasIaEmailResultado> ConfirmarEmailAsync(int idMensaje, ConsultasIaEnvioEmailDto envio, CancellationToken ct = default);
 
     /// <summary>Asistente IA: hace la tarea preparada en esa respuesta (índice de la herramienta en el mensaje). Devuelve la tarea actualizada.</summary>
-    Task<ConsultasIaTareaDto> ConfirmarTareaAsync(int idMensaje, int indice, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <param name="alAvanzar">Cuántos lleva y cuántos son, para mostrarlo en una carga grande.</param>
+    Task<ConsultasIaTareaDto> ConfirmarTareaAsync(int idMensaje, int indice, CancellationToken ct = default, Action<int, int>? alAvanzar = null) => throw new NotSupportedException();
+    /// <summary>Vuelve atrás una tarea hecha que se pueda deshacer (<see cref="ConsultasIaTareaDto.SePuedeDeshacer"/>).</summary>
+    Task<ConsultasIaTareaDto> DeshacerTareaAsync(int idMensaje, int indice, CancellationToken ct = default) => throw new NotSupportedException();
     Task<ConsultasIaTareaDto> DescartarTareaAsync(int idMensaje, int indice, CancellationToken ct = default) => throw new NotSupportedException();
     /// <summary>Descarta el email que preparó la IA (no se manda).</summary>
     Task DescartarEmailAsync(int idMensaje, CancellationToken ct = default);
@@ -100,6 +103,8 @@ public sealed partial class ConsultasIaService(
     private const string Modulo = "ConsultasIA";
     internal const int MaxRondas = 6;
     internal const int MaxLargoPregunta = 2000;
+    /// <summary>Lo que deja escribir o pegar la caja: una lista pegada de Excel se toma como planilla y un texto largo como archivo de texto.</summary>
+    public const int MaxLargoCaja = 400_000;
     private const int MensajesDeContexto = 6;
     private static readonly string[] Colores = ["#4f9efa", "#f0a04b", "#5cc8a8", "#c792ea", "#ff8a80", "#e6c84f"];
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
@@ -324,7 +329,19 @@ public sealed partial class ConsultasIaService(
         var texto = (pregunta ?? string.Empty).Trim();
         if (texto.Length == 0 && planilla is not null) texto = "¿Qué puedo hacer con esta planilla?";
         if (texto.Length == 0) throw new InvalidOperationException("Escribí tu consulta.");
-        if (texto.Length > MaxLargoPregunta) throw new InvalidOperationException($"La consulta es muy larga (máximo {MaxLargoPregunta} caracteres).");
+        if (planilla is null && ConsultasIaPlanilla.DesdeTextoPegado(texto) is { } pegado)
+        {
+            planilla = pegado.Planilla;
+            texto = pegado.Texto.Length > 0 ? pegado.Texto : "Te pegué esta lista.";
+        }
+        if (texto.Length > MaxLargoPregunta)
+        {
+            if (planilla is not null || texto.Length > ConsultasIaPlanilla.MaxTexto)
+                throw new InvalidOperationException("Es un texto muy largo para mandarlo por acá. Adjuntalo con el clip, como Excel o como archivo de texto.");
+            planilla = ConsultasIaPlanilla.DeTexto(texto);
+            var renglon = texto.Split('\n')[0].Trim();
+            texto = renglon.Length > 200 ? renglon[..200] + "…" : renglon;
+        }
 
         // Cuánto tarda cada paso (2026-12-17: un "Hola" tardó casi un minuto en producción y la IA había contestado en 1-2 s).
         var etapas = new ConsultasIaEtapas();
@@ -409,10 +426,11 @@ public sealed partial class ConsultasIaService(
         etapas.Marca("quien");
         // Las acciones (recordatorios) anotan en esta charla lo que pase después.
         if (servicios.GetService<ConsultasIaCharlaActual>() is { } charla) charla.IdConversacion = idConv;
+        tareas?.EmpezarPregunta();
         var resultado = await ConversarAsync(apiKey, modelo, texto, historial, permisos.VeCostos, email, negocio, $"u:{usuarioActual} c:{idConv}", ct,
             conPresupuesto ? presupuestos : null, conArticulos ? tareas : null, conArticulos && permisos.HaceTareas, planilla,
             cuentas.Alguno ? clientes : null, cuentas, conCrm ? crm : null, accesos, quien, permisos.HaceTareas, alEscribir,
-            await UbicacionAsync(rutaActual, ct));
+            await UbicacionAsync(rutaActual, ct), AdjuntoDeLaCharla(idConv, planilla));
         sw.Stop();
         etapas.Marca("ia");
         var creditos = await CreditosAsync(resultado.ModeloUsado ?? modelo, resultado.Entrada, resultado.Cacheada, resultado.Salida, ct);
@@ -450,6 +468,27 @@ public sealed partial class ConsultasIaService(
         etapas.Marca("grabar");
         await AvisarSiTardoAsync(etapas, mensaje.IdMensaje);
         return new ConsultasIaRespuestaDto(idConv, mensaje);
+    }
+
+    // Lo adjunto queda a mano mientras sigue la charla (2026-12-30): si Alfi preguntaba qué columna era cada dato, al contestarle
+    // ya no tenía la planilla y había que adjuntarla de nuevo. Un PDF o una foto van enteros a la IA: se repiten solo un par de veces.
+    private const int CharlasConAdjunto = 3, VecesUnArchivo = 2;
+    private readonly List<(int IdConversacion, ConsultasIaPlanilla Adjunto, int Quedan)> _adjuntos = [];
+
+    internal ConsultasIaPlanilla? AdjuntoDeLaCharla(int idConversacion, ConsultasIaPlanilla? nuevo)
+    {
+        var i = _adjuntos.FindIndex(a => a.IdConversacion == idConversacion);
+        if (nuevo is not null)
+        {
+            if (i >= 0) _adjuntos.RemoveAt(i);
+            _adjuntos.Add((idConversacion, nuevo, nuevo.EsTabla ? int.MaxValue : VecesUnArchivo));
+            if (_adjuntos.Count > CharlasConAdjunto) _adjuntos.RemoveAt(0);
+            return null;
+        }
+        if (i < 0) return null;
+        var (_, adjunto, quedan) = _adjuntos[i];
+        if (quedan <= 1) _adjuntos.RemoveAt(i); else _adjuntos[i] = (idConversacion, adjunto, quedan - 1);
+        return adjunto;
     }
 
     /// <summary>Lo que tarda cada paso queda en el log; si la respuesta tardó mucho, también en AUX_ERR (como aviso).</summary>
@@ -726,8 +765,10 @@ public sealed partial class ConsultasIaService(
         bool veCostos, EmailEnPrompt email, string? negocio, string referencia, CancellationToken ct, IConsultasIaPresupuestoService? presupuestos = null,
         IConsultasIaTareasService? tareas = null, bool conTareas = false, ConsultasIaPlanilla? planilla = null, ConsultasIaClientesTareas? clientes = null,
         ConsultasIaClientesTareas.Permitidos? cuentas = null, ConsultasIaCrmTareas? crm = null, ConsultasIaAccesos? accesos = null, string? quien = null,
-        bool conAcciones = false, Action<string>? alEscribir = null, string? ubicacion = null)
+        bool conAcciones = false, Action<string>? alEscribir = null, string? ubicacion = null, ConsultasIaPlanilla? adjuntoAnterior = null)
     {
+        var yaEstaba = planilla is null && adjuntoAnterior is not null;
+        planilla ??= adjuntoAnterior;
         var acciones = conAcciones ? servicios.GetService<AlfiAcciones>() : null;
         cuentas = clientes is null ? new ConsultasIaClientesTareas.Permitidos(false, false) : cuentas ?? new ConsultasIaClientesTareas.Permitidos(true, false);
         accesos ??= await AccesosAsync(ct);
@@ -744,7 +785,7 @@ public sealed partial class ConsultasIaService(
         }
         // Al final y no en las instrucciones: cambia de una pregunta a otra (y así el proveedor reutiliza lo anterior).
         if (PromptUbicacion(ubicacion) is { } donde) mensajes.Add(new JsonObject { ["role"] = "system", ["content"] = donde });
-        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = ContenidoUsuario(pregunta, planilla) });
+        mensajes.Add(new JsonObject { ["role"] = "user", ["content"] = ContenidoUsuario(pregunta, planilla, yaEstaba) });
 
         var llamadas = new List<ConsultasIaLlamadaDto>();
         int entrada = 0, cacheada = 0, salida = 0;
@@ -1074,10 +1115,10 @@ public sealed partial class ConsultasIaService(
     }
 
     /// <summary>El mensaje del usuario para la IA: el texto, la planilla resumida, o el PDF / la foto adjuntos enteros para que los lea.</summary>
-    internal static JsonNode ContenidoUsuario(string pregunta, ConsultasIaPlanilla? planilla)
+    internal static JsonNode ContenidoUsuario(string pregunta, ConsultasIaPlanilla? planilla, bool yaEstaba = false)
     {
         if (planilla is null) return JsonValue.Create(pregunta)!;
-        var texto = pregunta + "\n\n" + planilla.ParaLaIa();
+        var texto = pregunta + "\n\n" + planilla.ParaLaIa(yaEstaba);
         if (planilla.Archivo is not { } bytes) return JsonValue.Create(texto)!;
         var dataUri = $"data:{planilla.Mime};base64,{Convert.ToBase64String(bytes)}";
         return new JsonArray
@@ -1105,13 +1146,18 @@ public sealed partial class ConsultasIaService(
         if (!string.IsNullOrWhiteSpace(negocio))
             sb.AppendLine(negocio.Trim() + " Tenelo en cuenta para entender las preguntas y lo que conviene destacar, pero los datos salen siempre de las herramientas.");
         sb.AppendLine("Reglas:");
+        // 2026-12-30 (Evelyn): las respuestas eran largas; el detalle ya está en la tabla, en la vista previa o en los botones.
+        sb.AppendLine("- Respondé corto y al grano: empezá por la respuesta, sin saludar, sin repetir la pregunta y sin despedidas ni ofrecimientos generales al final. " +
+                      "Decí cada cosa una sola vez. Si el usuario quiere más detalle, lo pide.");
+        sb.AppendLine("- Si en lo que devolvió una herramienta ves algo que le conviene saber y no preguntó (deuda vencida, algo sin stock, un precio menor que el costo), " +
+                      "advertíselo en una línea.");
         sb.AppendLine("- Todo número sale de una herramienta. Nunca inventes ni estimes datos; si no alcanza con las herramientas, decilo.");
         sb.AppendLine("- Para un cliente, proveedor o artículo puntual, buscá primero su código con buscar_clientes / buscar_proveedores / buscar_articulos. " +
                       "Si hay varios parecidos y no queda claro cuál es, preguntá.");
         sb.AppendLine("- Los importes de ventas son netos de IVA, en pesos, con las notas de crédito restando.");
         sb.AppendLine("- Si una herramienta devuelve 'Advertencias', mencionalas: pueden afectar la confiabilidad del resultado.");
         sb.AppendLine("- El usuario ve debajo de tu respuesta la tabla completa de cada herramienta. No la copies entera: resumí lo importante " +
-                      "(totales, los mayores, variaciones) en 2 a 5 oraciones.");
+                      "(totales, los mayores, variaciones) en 1 a 3 oraciones.");
         sb.AppendLine("- Cada tabla tiene debajo el botón 'Exportar a Excel', que baja todas sus filas. Si el usuario pide un Excel, una planilla, " +
                       "un archivo o el listado completo, traé los datos con la herramienta que corresponda (para listados completos usá top = 1000) " +
                       "y decile que lo baje con 'Exportar a Excel' debajo de la tabla. Nunca digas que no podés dar un Excel.");
@@ -1120,11 +1166,11 @@ public sealed partial class ConsultasIaService(
                       "Importes con formato argentino: $ 1.234.567,89.");
         sb.AppendLine("- Si la pregunta no es sobre los datos de la empresa ni sobre cómo usar el sistema, explicá brevemente qué tipo de consultas podés responder.");
         sb.AppendLine("- Si preguntan cómo se hace algo en el sistema (cómo cargo, dónde está, cómo anulo, para qué sirve una pantalla), usá buscar_ayuda_sistema " +
-                      "(podés llamarla de nuevo con otras palabras si no encontrás nada). Respondé con pasos breves SOLO según lo que devuelve: " +
-                      "no inventes menús, botones ni procedimientos. Cada opción y documento dice su sistema: 'AlfaCore' (la web, donde está el usuario) " +
-                      "o 'Alfa Gestión' (el programa de escritorio). Si la tarea está en los dos, explicá primero cómo se hace en AlfaCore y al final " +
-                      "agregá una nota corta de cómo es en Alfa Gestión. Si solo está en Alfa Gestión, decí que se hace desde el programa Alfa Gestión " +
-                      "y en qué menú. Usá 'como_llegar' o el camino de menú para decir dónde está. Al final nombrá la fuente (el manual o la base de conocimientos). " +
+                      "(podés llamarla de nuevo con otras palabras si no encontrás nada). Respondé con los pasos del caso más común, numerados, de una línea cada uno y no más de 6, SOLO según lo que devuelve: " +
+                      "no inventes menús, botones ni procedimientos. Las variantes, requisitos y excepciones se dejan afuera, salvo una que le impida hacerlo (en una línea). Cada opción y documento dice su sistema: 'AlfaCore' (la web, donde está el usuario) " +
+                      "o 'Alfa Gestión' (el programa de escritorio). Si la tarea está en los dos, explicá cómo se hace en AlfaCore y cerrá con " +
+                      "una sola línea con el camino de menú en Alfa Gestión. Si solo está en Alfa Gestión, decí que se hace desde el programa Alfa Gestión " +
+                      "y en qué menú. Usá 'como_llegar' o el camino de menú para decir dónde está. No nombres el manual ni la fuente: debajo tiene botones para que lo lleves, ver todos los pasos y abrir el manual. " +
                       "Si no hay documentación de esa tarea, decilo y sugerí consultar a soporte de ALFA NET; no la armes con partes de otros temas. " +
                       $"Si respondiste con un documento de AlfaCore que tiene 'id', terminá con una línea aparte {ConsultasIaFuenteAyuda.Ejemplo} con el id del documento " +
                       "que explica la tarea (el usuario no la ve: con eso le ofrecemos que lo guíen en pantalla). Si no usaste ninguno, no la pongas.");
@@ -1162,8 +1208,8 @@ public sealed partial class ConsultasIaService(
         sb.AppendLine(ConsultasIaCrmTareas.Reglas(crm));
         if (acciones) sb.AppendLine(AlfiAcciones.ReglasPrompt);
         // 2026-12-16 (Evelyn): si piden algo que no está entre las tareas, que lo diga claro y diga dónde se hace.
-        sb.AppendLine("- Solo hacés las tareas que tenés como herramientas. Si te piden hacer o cargar algo que no podés (por ejemplo, facturar, cobrar, " +
-                      "anular o borrar), decilo claro al principio: \"Eso no lo puedo hacer yo\", y explicá dónde lo hace el usuario: buscalo con " +
+        sb.AppendLine("- Solo hacés las tareas que tenés como herramientas. Si te piden hacer o cargar algo que no podés (por ejemplo, facturar, cobrar " +
+                      "o anular), decilo claro al principio: \"Eso no lo puedo hacer yo\", y explicá dónde lo hace el usuario: buscalo con " +
                       "buscar_ayuda_sistema y decí el camino del menú y los pasos. Nunca digas que lo hiciste ni lo simules.");
         sb.AppendLine("- Para contar artículos o ver cuántos hay por rubro, sin precio o sin costo, usá resumen_articulos (si está disponible).");
         return sb.ToString();
@@ -1342,7 +1388,8 @@ public sealed partial class ConsultasIaService(
         if (tareas.Count == 0) return respuesta;
         var estados = tareas.Select(t => $"\"{t.Resumen}\": " + t.Estado switch
         {
-            ConsultasIaTareaDto.Hecha => "YA SE HIZO (el usuario confirmó)",
+            ConsultasIaTareaDto.Hecha => "YA SE HIZO (el usuario confirmó)" + (t.SePuedeDeshacer ? "; tiene el botón «Deshacer»" : ""),
+            ConsultasIaTareaDto.Deshecha => "se hizo y después el usuario la deshizo",
             ConsultasIaTareaDto.Descartada => "el usuario la descartó",
             ConsultasIaTareaDto.Fallida => "falló",
             _ => "sigue sin confirmar (no la vuelvas a preparar salvo que la pida de nuevo)"

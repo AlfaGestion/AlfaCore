@@ -44,7 +44,8 @@ public sealed class TicketsAccionesAlfi(ITicketsService tickets, IAppUserSession
                 if (!string.IsNullOrWhiteSpace(nota))
                     await tickets.AddNoteAsync(new TicketNotaRequest { IdTicket = t.IdTicket, Texto = nota.Trim(), UsuarioAccion = Usuario }, c);
                 return $"Listo: el ticket {numero} quedó en '{nuevo.Nombre}'.";
-            }
+            },
+            Reversa = () => string.IsNullOrWhiteSpace(t.CodigoEstado) ? null : ("cambiar_estado_ticket", new { numero, estado = t.CodigoEstado.Trim() })
         };
     }
 
@@ -79,7 +80,8 @@ public sealed class TicketsAccionesAlfi(ITicketsService tickets, IAppUserSession
             {
                 await tickets.QuickUpdateAsync(new TicketQuickUpdateRequest { IdTicket = t.IdTicket, IdTecnico = nuevo?.IdTecnico ?? "", UsuarioAccion = Usuario }, c);
                 return nuevo is null ? $"Listo: el ticket {numero} quedó sin asignar." : $"Listo: el ticket {numero} quedó asignado a {nuevo.Nombre}.";
-            }
+            },
+            Reversa = () => ("asignar_ticket", new { numero, tecnico = Vacio(t.IdTecnico, "nadie") })
         };
     }
 
@@ -110,7 +112,8 @@ public sealed class TicketsAccionesAlfi(ITicketsService tickets, IAppUserSession
             {
                 await tickets.QuickUpdateAsync(new TicketQuickUpdateRequest { IdTicket = t.IdTicket, Prioridad = nueva, UsuarioAccion = Usuario }, c);
                 return $"Listo: el ticket {numero} quedó con prioridad {Prioridad(nueva)}.";
-            }
+            },
+            Reversa = () => ("cambiar_prioridad_ticket", new { numero, prioridad = Prioridad(t.Prioridad) })
         };
     }
 
@@ -168,7 +171,10 @@ public sealed class TicketsAccionesAlfi(ITicketsService tickets, IAppUserSession
             {
                 await tickets.SetSeguimientoAsync(new TicketSeguimientoRequest { IdTicket = t.IdTicket, Fecha = cuando, UsuarioAccion = Usuario }, c);
                 return cuando is null ? $"Listo: el ticket {numero} ya no tiene recordatorio." : $"Listo: el ticket {numero} vuelve a la cola el {cuando:dd/MM/yyyy HH:mm}.";
-            }
+            },
+            Reversa = () => t.FechaSeguimiento is DateTime antes && antes > DateTime.Now
+                ? ("recordar_ticket", new { numero, fecha = antes.ToString("yyyy-MM-dd"), hora = antes.ToString("H:mm") })
+                : cuando is null ? null : ("recordar_ticket", new { numero })
         };
     }
 

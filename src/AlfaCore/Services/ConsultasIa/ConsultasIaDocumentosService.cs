@@ -460,6 +460,8 @@ public sealed class ConsultasIaDocumentosService(
 
     internal sealed record DatosCuentaLeidos(string Cuit, string Dni, string RazonSocial, string Mail, string Telefono);
 
+    private static readonly JsonSerializerOptions SinNulos = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
     private async Task<DatosCuentaLeidos> LeerDatosCuentaAsync(IReadOnlyList<(string Nombre, string Mime, byte[] Bytes)> partes, bool esCliente, CancellationToken ct)
     {
         var apiKey = (Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? string.Empty).Trim();
@@ -482,9 +484,12 @@ public sealed class ConsultasIaDocumentosService(
                 ? new { type = "file", file = new { filename = p.Nombre, file_data = dataUri } }
                 : new { type = "image_url", image_url = new { url = dataUri, detail = "high" } });
         }
+        // El mismo modelo que Alfi (2026-12-30: había quedado en uno anterior).
+        var modelo = Environment.GetEnvironmentVariable("OPENAI_MODEL")?.Trim() is { Length: > 0 } m ? m : ConsultasIaConfigService.ModeloPorDefecto;
         var pedido = new
         {
-            model = Environment.GetEnvironmentVariable("OPENAI_MODEL")?.Trim() is { Length: > 0 } m ? m : "gpt-4o-mini",
+            model = modelo,
+            reasoning_effort = ConversacionAsistenteService.EsfuerzoRazonamiento(modelo),
             response_format = new { type = "json_object" },
             messages = new[] { new { role = "user", content = contenido } }
         };
@@ -492,7 +497,7 @@ public sealed class ConsultasIaDocumentosService(
         http.Timeout = TimeSpan.FromSeconds(90);
         using var mensaje = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
         mensaje.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        mensaje.Content = new StringContent(JsonSerializer.Serialize(pedido), Encoding.UTF8, "application/json");
+        mensaje.Content = new StringContent(JsonSerializer.Serialize(pedido, SinNulos), Encoding.UTF8, "application/json");
         using var resp = await http.SendAsync(mensaje, ct);
         var cuerpo = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)

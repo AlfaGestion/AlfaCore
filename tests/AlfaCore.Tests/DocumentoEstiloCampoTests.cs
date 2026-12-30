@@ -72,7 +72,7 @@ public class DocumentoEstiloCampoTests
         }, tituloDocumento: "NOTA DE PEDIDO");
 
         Assert.Contains("Entrega: 31/12/2026 13:30", html);
-        Assert.Contains("font-size:14pt;">Entrega:", html);
+        Assert.Contains("font-size:14pt;\">Entrega:", html);
 
         cliente.VisibleFields.Remove("FechaEntrega");
         html = new DocumentRenderer().RenderCotizacion(definicion, new CotizacionDocumentData

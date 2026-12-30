@@ -117,8 +117,13 @@ Primera fase de tareas, sobre artículos. Script `2026-12-09-001__asistente_ia_t
 | Pantalla | `Components/Pages/ConsultasIa.razor` (`TareaPreparada`) | Tarjeta bajo la vista previa con **Confirmar** / **Descartar**; cerrada muestra el resultado y un acceso al borrador de precios o a Artículos. |
 
 - **Cambio de precios:** arma un `ArticuloLoteRequest` con los códigos exactos de la vista previa y lo ejecuta con `ArticulosService.AplicarLoteAsync` (respeta borrador de precios, fórmulas, Retail, redondeo). La vista previa usa el mismo cálculo (`ArticuloLoteCalculo`). Sin "Ve costos" no se ofrece tocar el costo ni la utilidad.
-- **Alta de artículos:** hasta 100 por tarea. Saltea los que ya existen (código de barras o descripción exacta), resuelve rubro y unidad por código o descripción (si no existen, `SaveAsync` los crea y se avisa), numera siguiendo el prefijo del rubro y graba con `SaveAsync` en todas las listas.
-- **No hace:** facturas, cobros, asientos ni bajas.
+- **Alta de artículos:** hasta 100 por tarea dictadas por chat; por planilla o lista pegada (`ConsultasIaPlanilla`), hasta 5.000. Saltea los que ya existen (código de barras o descripción exacta), resuelve rubro y unidad por código o descripción (si no existen, `SaveAsync` los crea y se avisa), numera siguiendo el prefijo del rubro y graba con `SaveAsync` en todas las listas.
+- **Deshacer (30-12-2026):** `DeshacerTareaAsync`, hasta 24 h después de hecha (`ConsultasIaTareaDto.SePuedeDeshacer`), con los mismos controles que confirmar. Lo necesario para volver atrás se guarda en la tarea (`ConsultasIaDeshacerDto`). Artículos: `ArticulosService.EliminarSinUsoAsync`, que no borra un código que figure en otra tabla. Precios: acción por lote `Restaurar`, que saltea los que cambiaron después. Acciones de Alfi: cada una declara su `Reversa` en `AccionPreparada`; sin ella no aparece el botón.
+- **Avance:** `ConfirmarTareaAsync` recibe `alAvanzar` (van, son). Medido contra la base de pruebas: 1.200 artículos en unos 75 segundos.
+- **Archivo recordado:** la planilla adjunta sigue disponible para las preguntas siguientes de la misma charla (`AdjuntoDeLaCharla`), solo en memoria.
+- **«Llevame a la pantalla» desde el módulo completo:** `AlfiAvisos.PedirGuia` le pasa a la burbuja la charla y la guía; la burbuja trae los mensajes con `GetMensajesAsync` y la sigue ahí. Si la burbuja está apagada, el botón solo navega.
+- **Qué se ofrece:** `AlfiCapacidades`, una sola lista para la bienvenida y la burbuja, filtrada por permiso y menú.
+- **No hace:** facturas, cobros, asientos ni bajas (salvo deshacer un alta propia sin uso).
 - Pruebas: `AsistenteIaTareasTests`.
 - Próximas fases: recetas/fórmulas, notas de pedido, avisos.
 

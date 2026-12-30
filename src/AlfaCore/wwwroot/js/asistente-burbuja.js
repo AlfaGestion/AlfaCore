@@ -366,6 +366,7 @@
             await new Promise(r => setTimeout(r, ms || 1800));
             return errores().some(e => e.matches(CASILLA_EN_ROJO) || !erroresAntes.includes(e));
         },
+        pantallaAncha() { return window.innerWidth >= 900; },
         bajar(el) { if (el && el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); },
         abrirVentana(url) { window.open(url, "_blank", "noopener"); },
         // Recordatorio vencido (2026-12-17): Alfi se mueve, suena un "ding" y, si la pestaña no está a la vista,

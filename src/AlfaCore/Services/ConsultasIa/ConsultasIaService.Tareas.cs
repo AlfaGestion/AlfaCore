@@ -16,7 +16,7 @@ public sealed partial class ConsultasIaService
     /// <summary>Una tarea preparada hace más de este tiempo no se confirma: los precios o los códigos pudieron cambiar.</summary>
     internal static readonly TimeSpan VigenciaTarea = TimeSpan.FromHours(24);
 
-    public async Task<ConsultasIaTareaDto> ConfirmarTareaAsync(int idMensaje, int indice, CancellationToken ct = default)
+    public async Task<ConsultasIaTareaDto> ConfirmarTareaAsync(int idMensaje, int indice, CancellationToken ct = default, Action<int, int>? alAvanzar = null)
     {
         await ControlarModuloAsync(ct);
         var permisos = await config.GetPermisosAsync(ct);
@@ -37,6 +37,7 @@ public sealed partial class ConsultasIaService
                 {
                     ConsultasIaTareaDto.Hecha => "Esta tarea ya se hizo.",
                     ConsultasIaTareaDto.EnCurso => "Esta tarea ya se está haciendo.",
+                    ConsultasIaTareaDto.Deshecha => "Esta tarea se deshizo. Pedísela de nuevo al asistente.",
                     _ => "Esta tarea se descartó."
                 });
             if (DateTime.Now - fila.FechaHora > VigenciaTarea)
@@ -52,7 +53,7 @@ public sealed partial class ConsultasIaService
                 // Acción genérica (etapa 2): se vuelve a controlar la pantalla con los permisos de ahora y se rearma con los datos de ahora.
                 ? await (servicios.GetService<AlfiAcciones>() ?? throw new InvalidOperationException("Las acciones del Asistente IA no están disponibles."))
                     .EjecutarAsync(tarea, await AccesosAsync(ct), ct)
-                : await (tareas ?? throw new InvalidOperationException("Las tareas del Asistente IA no están disponibles.")).EjecutarAsync(tarea, ct);
+                : await (tareas ?? throw new InvalidOperationException("Las tareas del Asistente IA no están disponibles.")).EjecutarAsync(tarea, ct, alAvanzar);
             tarea.Estado = ConsultasIaTareaDto.Hecha;
             tarea.FechaHecha = DateTime.Now;
             tarea.HechaPor = Usuario;
@@ -77,6 +78,64 @@ public sealed partial class ConsultasIaService
         await using (var cn = await AbrirAsync(CancellationToken.None))
             await GuardarTareasAsync(cn, null, idMensaje, llamadas, CancellationToken.None);
         return tarea;
+    }
+
+    /// <summary>Vuelve atrás una tarea hecha (2026-12-30), con el mismo bloqueo que al confirmar y los permisos de este momento.</summary>
+    public async Task<ConsultasIaTareaDto> DeshacerTareaAsync(int idMensaje, int indice, CancellationToken ct = default)
+    {
+        await ControlarModuloAsync(ct);
+        var permisos = await config.GetPermisosAsync(ct);
+        if (!permisos.PuedeUsar || !permisos.HaceTareas)
+            throw new InvalidOperationException("Tu usuario no tiene permiso para que el Asistente IA haga tareas. Pedíselo a quien administra el sistema (Asistente IA > Configuración).");
+        ConsultasIaTareaDto tarea;
+        List<ConsultasIaLlamadaDto> llamadas;
+        await using (var cn = await AbrirAsync(ct))
+        await using (var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct))
+        {
+            var fila = await LeerMensajeConTareasAsync(cn, tx, idMensaje, ct);
+            llamadas = fila.Llamadas;
+            tarea = TareaEn(llamadas, indice);
+            if (!tarea.SePuedeDeshacer)
+                throw new InvalidOperationException(tarea.Estado switch
+                {
+                    ConsultasIaTareaDto.Deshecha => "Esta tarea ya se deshizo.",
+                    ConsultasIaTareaDto.EnCurso => "Esta tarea se está haciendo o deshaciendo.",
+                    ConsultasIaTareaDto.Hecha when tarea.Deshacer is not null => "Pasó más de un día: ya no se puede deshacer desde acá.",
+                    _ => "Esta tarea no se puede deshacer."
+                });
+            tarea.Estado = ConsultasIaTareaDto.EnCurso;
+            await GuardarTareasAsync(cn, tx, idMensaje, llamadas, ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var antes = tarea.Resultado;
+        InvalidOperationException? motivo = null;
+        try
+        {
+            tarea.Resultado = tarea.Tipo == ConsultasIaTareaDto.TipoAccion
+                ? "Se deshizo. " + await (servicios.GetService<AlfiAcciones>() ?? throw new InvalidOperationException("Las acciones del Asistente IA no están disponibles."))
+                    .DeshacerAsync(tarea, await AccesosAsync(ct), ct)
+                : await (servicios.GetService<IConsultasIaTareasService>() ?? throw new InvalidOperationException("Las tareas del Asistente IA no están disponibles.")).DeshacerAsync(tarea, ct);
+            tarea.Estado = ConsultasIaTareaDto.Deshecha;
+            tarea.Deshacer = null;
+            await events.LogAuditAsync(Modulo, "DeshacerTarea", "CONSULTAS_IA_MENSAJE", idMensaje.ToString(CultureInfo.InvariantCulture),
+                $"Tarea del Asistente IA deshecha por el usuario: {tarea.Resumen}", new { tarea.Tipo, tarea.Resumen, tarea.Resultado, Usuario }, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // Sigue hecha: se puede volver a intentar.
+            tarea.Estado = ConsultasIaTareaDto.Hecha;
+            tarea.Resultado = antes;
+            motivo = ex switch
+            {
+                AppUserFacingException u => new InvalidOperationException(u.UserMessage),
+                InvalidOperationException i => i,
+                _ => new InvalidOperationException($"No se pudo deshacer (código {await events.LogErrorAsync(Modulo, "DeshacerTarea", ex, "No se pudo deshacer la tarea del Asistente IA.", new { idMensaje, indice, tarea.Tipo }, ct: CancellationToken.None)}).")
+            };
+        }
+        await using (var cn = await AbrirAsync(CancellationToken.None))
+            await GuardarTareasAsync(cn, null, idMensaje, llamadas, CancellationToken.None);
+        return motivo is null ? tarea : throw motivo;
     }
 
     public async Task<ConsultasIaTareaDto> DescartarTareaAsync(int idMensaje, int indice, CancellationToken ct = default)

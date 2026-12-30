@@ -136,7 +136,7 @@ Criterio aplicado:
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/ConsultasIa/ConsultasIaPlanilla.cs`
 - Propósito: planilla (xlsx, xls o csv) adjunta al Asistente IA o a la burbuja para que haga una tarea con todas sus filas ("dame de alta estos artículos").
-- Datos que usa: el archivo, solo en memoria durante la pregunta (no se guarda). Busca la fila de títulos (la primera con dos celdas completas), descarta columnas vacías y toma hasta 1000 filas.
+- Datos que usa: el archivo, solo en memoria durante la pregunta (no se guarda). Busca la fila de títulos (la primera con dos celdas completas), descarta columnas vacías y toma hasta 5.000 filas. `DesdeTextoPegado` arma lo mismo con filas copiadas de Excel y pegadas en el chat.
 - Observaciones: a la IA le llegan solo los títulos y 8 filas de muestra (`ParaLaIa`); ella dice qué columna es cada dato (`preparar_alta_articulos_planilla`) y `ConsultasIaTareasService.PrepararAltaDesdePlanillaAsync` arma la tarea con todas las filas, leyendo los artículos de la base una sola vez: los que ya existen (mismo código, código de barras o descripción) no se tocan y se listan aparte. Se graba recién con «Confirmar», con las mismas rutinas que la pantalla de Artículos y el permiso del usuario. `Numero` entiende "1.234,50", "1,234.50" y "1.500" (mil quinientos); las celdas numéricas con tres decimales justos llegan con un cero de más para no confundirse. Con el módulo, la burbuja del Asistente Alfa usa este mismo chat (`IConsultasIaService`), y la respuesta sacada del manual deja una marca `[[fuente:id]]` (`ConsultasIaFuenteAyuda`) que la pantalla oculta y con la que la burbuja ofrece «Guiame». Pruebas: `AsistenteIaPlanillaTests`, y `AsistenteIaPlanillaIntegracionTests` contra una base de pruebas (opt-in).
 
 ### ConsultasIaClientesTareas
@@ -161,7 +161,23 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiAvisos.cs`
 - Propósito: que una pantalla le pida a Alfi avisar que falta un dato y, si se puede, cargarlo por chat. La burbuja muestra el aviso; al confirmar la tarea dispara `TareaHecha` y la pantalla vuelve a leer sus datos.
 - Datos que usa: ninguno propio; es estado de la sesión (scoped). El dato lo graba la acción de Alfi que corresponda (ej. `CobranzaAccionesAlfi`), sin pasar por la IA: anda también sin el Asistente IA.
-- Observaciones: lo usan el envío y la programación de plantillas en Conversaciones y la pantalla Plantillas (`ParaPlantilla`). Lo descartado con «Ahora no» no se repite en la sesión. Llamar a `Quitar()` al cerrar la pantalla. Pruebas: `AlfiAvisosTests`.
+- Observaciones: lo usan el envío y la programación de plantillas en Conversaciones y la pantalla Plantillas (`ParaPlantilla`). Lo descartado con «Ahora no» no se repite en la sesión. Llamar a `Quitar()` al cerrar la pantalla. También lleva a la burbuja la guía y la charla del módulo completo (`PedirGuia`, `PedirManual`). Pruebas: `AlfiAvisosTests`.
+
+### AlfiCapacidades
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ConsultasIa/AlfiCapacidades.cs`
+- Propósito: lista única de las tareas que Alfi ofrece con un toque en la bienvenida del Asistente IA y en la burbuja (recordatorio, ticket, artículos, precios, cliente, presupuesto, oportunidad, plantilla).
+- Datos que usa: catálogo estático, el permiso "Hace tareas" y el menú del usuario.
+- Observaciones: el texto queda escrito en la caja para completar, no se envía solo. Sumar acá cada tarea nueva de Alfi. Pruebas: `AsistenteTipsTests`.
+
+### ArticulosService.Deshacer
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/ArticulosService.Deshacer.cs`
+- Propósito: partial de `ArticulosService`. `EliminarSinUsoAsync` saca artículos recién dados de alta que no figuran en ninguna otra tabla (y los rubros que creó esa carga); `GetPreciosFotoAsync` guarda los precios antes de un cambio para poder restaurarlos.
+- Datos que usa: `V_MA_ARTICULOS`, `S_TA_EQUIV`, `V_MA_PRECIOS`, `V_MA_PRECIOS_BORRADOR`, `V_TA_RUBROS`; revisa todas las tablas con `IdArticulo`.
+- Observaciones: es solo para deshacer una tarea de Alfi, no una baja general. Ante la duda no borra y devuelve el código en `EnUso`. Pruebas: `AsistenteIaCargaMasivaTests` (opt-in, base de pruebas).
 
 ### AlfiAcciones
 
@@ -255,7 +271,7 @@ Criterio aplicado:
 
 - Tipo: Service
 - Ubicación: `src/AlfaCore/Services/AyudaTips.cs`
-- Propósito: los "¿Sabías que…?" de la burbuja por pantalla (texto corto, explicación y guía opcional), cuáles le sirven al usuario (con o sin Asistente IA / tareas) y cuál mostrar ahora (`Elegir`: uno no visto, respetando los días de espera).
+- Propósito: los "¿Sabías que…?" de la burbuja por pantalla (texto corto, explicación y guía opcional), cuáles le sirven al usuario (con o sin Asistente IA / tareas) y cuál mostrar ahora (`Elegir`: uno no visto, respetando los días de espera; si ya los vio todos, repite el más viejo a los 7 días).
 - Datos que usa: ninguno propio; las guías de `AyudaGuias` y el menú del usuario (para ofrecer «Empezar»).
 - Observaciones: sólo cosas que el sistema hace hoy y figuran en los manuales; si cambia una pantalla, revisar el texto. `AsistenteTipsTests` verifica que cada ruta y cada guía existan.
 

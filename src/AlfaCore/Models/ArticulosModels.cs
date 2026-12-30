@@ -302,6 +302,8 @@ public static class ArticuloLoteAcciones
     public const string DestinoPreparacion = "destino";
     /// <summary>Costo y/o precio de venta puntual por artículo (ver ArticuloLoteRequest.Valores), p. ej. desde una planilla.</summary>
     public const string Valores = "valores";
+    /// <summary>Volver costo, utilidad y precios a los de una foto anterior (ver ArticuloLoteRequest.Anteriores): deshacer un cambio.</summary>
+    public const string Restaurar = "restaurar";
 }
 
 /// <summary>Sobre que se aplica el aumento por porcentaje.</summary>
@@ -328,6 +330,31 @@ public sealed class ArticuloLoteRequest
     public decimal Utilidad { get; set; }
     /// <summary>Acción Valores: el costo y/o el precio de venta nuevo de cada artículo (null = no se toca).</summary>
     public List<ArticuloLoteValor> Valores { get; set; } = [];
+    /// <summary>Acción Restaurar: los valores a los que vuelve cada artículo.</summary>
+    public List<ArticuloPreciosFoto>? Anteriores { get; set; }
+}
+
+/// <summary>Costo, utilidad y precios de un artículo en un momento (2026-12-30, para deshacer un cambio de precios).</summary>
+public sealed record ArticuloPreciosFoto
+{
+    public string Codigo { get; set; } = string.Empty;
+    public decimal Costo { get; set; }
+    public decimal Utilidad { get; set; }
+    public decimal P1 { get; set; }
+    public decimal P2 { get; set; }
+    public decimal P3 { get; set; }
+    public decimal P4 { get; set; }
+    public decimal P5 { get; set; }
+    public decimal P6 { get; set; }
+    public decimal P7 { get; set; }
+    public decimal P8 { get; set; }
+}
+
+/// <summary>Resultado de deshacer un alta de artículos: cuántos se sacaron y cuáles quedan porque ya se usaron.</summary>
+public sealed class ArticuloDeshacerResultado
+{
+    public int Eliminados { get; set; }
+    public List<string> EnUso { get; } = [];
 }
 
 public sealed class ArticuloLoteValor

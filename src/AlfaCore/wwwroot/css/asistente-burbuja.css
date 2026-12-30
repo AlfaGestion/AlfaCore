@@ -182,6 +182,8 @@
     border: 1px solid color-mix(in srgb, var(--asis-azul) 40%, transparent);
     background: color-mix(in srgb, var(--asis-azul) 8%, transparent); color: inherit;
 }
+.asis-chip .bi, .asis-link .bi { margin-right: 4px; }
+.asis-aviso--guia > .asis-link { margin: 0 14px 10px; }
 .asis-chip:hover { background: color-mix(in srgb, var(--asis-azul) 16%, transparent); }
 
 .asis-msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; }

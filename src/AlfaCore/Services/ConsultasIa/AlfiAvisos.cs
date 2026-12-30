@@ -11,6 +11,9 @@ public sealed record AlfiAviso(string Clave, string Texto, string Pedido = "", s
     public bool SePuedeCargar => Pedido.Length > 0;
 }
 
+/// <summary>Guía pedida desde el módulo completo: la charla que hay que seguir en la burbuja y la guía a empezar.</summary>
+public sealed record AlfiGuiaPedida(int IdConversacion, AyudaGuia Guia);
+
 /// <summary>
 /// Puente entre las pantallas y la burbuja de Alfi (2026-12-30, pedido de Evelyn: que Alfi avise qué dato falta y lo cargue por chat).
 /// La pantalla avisa, la burbuja lo muestra y, al confirmarse una tarea, la pantalla vuelve a leer sus datos. Una por sesión (scoped).
@@ -25,6 +28,16 @@ public sealed class AlfiAvisos
     public event Action<AlfiAviso>? ChatPedido;
     /// <summary>Alfi guardó un dato o hizo una tarea: lo que faltaba puede estar cargado.</summary>
     public event Action? TareaHecha;
+
+    /// <summary>En el módulo completo tocaron «Llevame a la pantalla» o «Abrir el manual»: lo hace la burbuja, con esa misma charla.</summary>
+    public event Action<AlfiGuiaPedida>? GuiaPedida;
+    public event Action<AyudaFuente>? ManualPedido;
+
+    /// <summary>La burbuja está habilitada para guiar; si no, el módulo completo solo lleva a la pantalla.</summary>
+    public bool PuedeGuiar => GuiaPedida is not null;
+
+    public void PedirGuia(AlfiGuiaPedida pedido) => GuiaPedida?.Invoke(pedido);
+    public void PedirManual(AyudaFuente fuente) => ManualPedido?.Invoke(fuente);
 
     /// <summary>La burbuja está en pantalla para atender <see cref="PedirChat"/>.</summary>
     public bool Disponible => ChatPedido is not null;

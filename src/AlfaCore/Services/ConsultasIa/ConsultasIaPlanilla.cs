@@ -7,16 +7,17 @@ namespace AlfaCore.Services.ConsultasIa;
 /// <summary>
 /// Planilla adjunta al Asistente IA (2026-12-15): "dame de alta todos estos artículos" con un Excel. Se lee entera en el
 /// servidor; a la IA le llegan solo los títulos y unas filas de muestra para que diga qué columna es cada dato, y la
-/// tarea se arma con todas las filas. La planilla vive solo durante la pregunta: lo que queda en el historial es la tarea
-/// con la vista previa.
+/// tarea se arma con todas las filas. Queda en memoria mientras sigue la charla (2026-12-30: si la IA preguntaba qué columna era
+/// cada dato, al contestar ya no la tenía); lo que queda en el historial es la tarea con la vista previa.
 /// </summary>
 public sealed class ConsultasIaPlanilla
 {
     public const int MaxBytes = 10 * 1024 * 1024;
-    public const int MaxFilas = 1000;
+    public const int MaxFilas = 5000;
     /// <summary>Planillas y, desde 2026-12-16, también PDF, fotos y texto: la IA los lee y pasa los datos por las herramientas del chat.</summary>
     public const string Acepta = ".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp,.txt";
-    private const int MaxTexto = 20000;
+    /// <summary>Hasta dónde se lee un texto largo, adjunto o pegado en el chat.</summary>
+    public const int MaxTexto = 20000;
     private const int FilasMuestra = 8;
     private const int MaxColumnas = 60;
 
@@ -82,38 +83,73 @@ public sealed class ConsultasIaPlanilla
 
         foreach (var (hoja, filas) in hojas)
         {
-            var inicio = filas.FindIndex(f => f.Count(c => c.Length > 0) >= 2);
-            if (inicio < 0) continue;
-            var encabezado = filas[inicio];
-            var ancho = filas.Skip(inicio).Max(f => f.Count);
-            var usadas = Enumerable.Range(0, ancho)
-                .Where(i => (i < encabezado.Count && encabezado[i].Length > 0) || filas.Skip(inicio + 1).Any(f => i < f.Count && f[i].Length > 0)).ToList();
-            var columnas = new List<string>();
-            foreach (var i in usadas)
-            {
-                var titulo = i < encabezado.Count && encabezado[i].Length > 0 ? encabezado[i] : $"Columna {Letra(i)}";
-                var n = 2;
-                var unico = titulo;
-                while (columnas.Contains(unico, StringComparer.OrdinalIgnoreCase)) unico = $"{titulo} ({n++})";
-                columnas.Add(unico);
-            }
-            var datos = filas.Skip(inicio + 1)
-                .Select(f => (IReadOnlyList<string>)usadas.Select(i => i < f.Count ? f[i] : string.Empty).ToList())
-                .Where(f => f.Any(c => c.Length > 0)).ToList();
-            if (datos.Count == 0) continue;
-            return new ConsultasIaPlanilla
-            {
-                Nombre = Path.GetFileName(nombre), Hoja = hoja, Columnas = columnas,
-                Filas = datos.Take(MaxFilas).ToList(), Recortada = datos.Count > MaxFilas
-            };
+            if (Armar(Path.GetFileName(nombre), hoja, filas) is { } planilla) return planilla;
         }
         throw new InvalidOperationException("La planilla no tiene datos: tiene que tener una fila de títulos y debajo una fila por cada registro.");
     }
 
+    /// <summary>
+    /// Filas copiadas de Excel y pegadas en el chat (vienen separadas con tabulaciones): se tratan como una planilla adjunta.
+    /// Devuelve lo que el usuario escribió alrededor y la planilla, o null si el texto no es una tabla.
+    /// </summary>
+    public static (string Texto, ConsultasIaPlanilla Planilla)? DesdeTextoPegado(string? texto)
+    {
+        var lineas = (texto ?? string.Empty).ReplaceLineEndings("\n").Split('\n');
+        if (lineas.Count(l => l.Contains('\t')) < 2) return null;
+        var filas = lineas.Where(l => l.Contains('\t')).Select(l => l.Split('\t').Take(MaxColumnas).Select(c => c.Trim().Trim('"').Trim()).ToList()).ToList();
+        var resto = string.Join("\n", lineas.Where(l => !l.Contains('\t'))).Trim();
+        return Armar("lista pegada", string.Empty, filas) is { } p ? (resto, p) : null;
+    }
+
+    /// <summary>Un texto largo pegado en el chat que no es una tabla: la IA lo lee como un archivo de texto adjunto.</summary>
+    public static ConsultasIaPlanilla DeTexto(string texto) => new() { Nombre = "texto pegado", TextoLibre = texto.Length > MaxTexto ? texto[..MaxTexto] : texto };
+
+    /// <summary>
+    /// La fila de títulos es la primera con dos o más celdas, salvo que más abajo haya una con el doble de celdas y todas de
+    /// texto (arriba suele ir el nombre del proveedor o la fecha). Si esa fila ya trae números en la misma columna que la
+    /// siguiente, el archivo no tiene títulos: es el primer renglón y no se puede perder.
+    /// </summary>
+    private static ConsultasIaPlanilla? Armar(string nombre, string hoja, List<List<string>> filas)
+    {
+        static int Llenas(List<string> f) => f.Count(c => c.Length > 0);
+        var inicio = filas.FindIndex(f => Llenas(f) >= 2);
+        if (inicio < 0) return null;
+        for (var i = inicio + 1; i < Math.Min(filas.Count - 1, inicio + 15); i++)
+            if (Llenas(filas[i]) >= Llenas(filas[inicio]) * 2 && !filas[i].Any(EsNumero)) { inicio = i; break; }
+        if (inicio + 1 < filas.Count && filas[inicio].Where((c, i) => EsNumero(c) && i < filas[inicio + 1].Count && EsNumero(filas[inicio + 1][i])).Any())
+            filas.Insert(inicio, []);
+        var encabezado = filas[inicio];
+        var ancho = filas.Skip(inicio).Max(f => f.Count);
+        var usadas = Enumerable.Range(0, ancho)
+            .Where(i => (i < encabezado.Count && encabezado[i].Length > 0) || filas.Skip(inicio + 1).Any(f => i < f.Count && f[i].Length > 0)).ToList();
+        var columnas = new List<string>();
+        foreach (var i in usadas)
+        {
+            var titulo = i < encabezado.Count && encabezado[i].Length > 0 ? encabezado[i] : $"Columna {Letra(i)}";
+            var n = 2;
+            var unico = titulo;
+            while (columnas.Contains(unico, StringComparer.OrdinalIgnoreCase)) unico = $"{titulo} ({n++})";
+            columnas.Add(unico);
+        }
+        var datos = filas.Skip(inicio + 1)
+            .Select(f => (IReadOnlyList<string>)usadas.Select(i => i < f.Count ? f[i] : string.Empty).ToList())
+            .Where(f => f.Any(c => c.Length > 0)).ToList();
+        if (datos.Count == 0) return null;
+        return new ConsultasIaPlanilla
+        {
+            Nombre = nombre, Hoja = hoja, Columnas = columnas,
+            Filas = datos.Take(MaxFilas).ToList(), Recortada = datos.Count > MaxFilas
+        };
+    }
+
+    private static bool EsNumero(string celda) => celda.Any(char.IsDigit) && celda.All(c => char.IsDigit(c) || c is '.' or ',' or '$' or ' ' or '-' or '%');
+
     /// <summary>Lo que ve la IA: títulos y algunas filas de muestra, nunca la planilla entera.</summary>
-    public string ParaLaIa()
+    /// <param name="yaEstaba">La adjuntó en un mensaje anterior de la misma charla.</param>
+    public string ParaLaIa(bool yaEstaba = false)
     {
         var sb = new StringBuilder();
+        if (yaEstaba) sb.AppendLine("[Esto lo adjuntó en un mensaje anterior de la charla y lo seguís teniendo. Usalo solo si el último mensaje se refiere a eso; no se lo pidas de nuevo.]");
         if (!EsTabla)
         {
             sb.Append($"[El usuario adjuntó el archivo \"{Nombre}\" ({Descripcion}). ");
