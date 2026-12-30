@@ -587,6 +587,10 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             progress?.Report(2);
             var legacy = UsaMapeoLegacy(detail.Profile);
             var articles = await GetMasterArticlesAsync(detail.Profile.ProviderAccount, token, legacy);
+            // Índices por clave: con una lista completa (miles de filas) no se compara cada fila contra todos los artículos.
+            var porId = articles.GroupBy(a => a.ArticleId.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            var porCodigo = articles.Where(a => NormalizeCode(a.ProviderCode).Length > 0).GroupBy(a => NormalizeCode(a.ProviderCode)).ToDictionary(g => g.Key, g => g.ToList());
+            var porBarra = articles.Where(a => a.Barcode.Trim().TrimStart('0').Length > 0).GroupBy(a => a.Barcode.Trim().TrimStart('0'), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
             var factors = articles.GroupBy(a => a.ArticleId.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().UnitFactor, StringComparer.OrdinalIgnoreCase);
             progress?.Report(5);
 
@@ -598,7 +602,16 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             {
                 token.ThrowIfCancellationRequested();
                 var row = detail.Rows[i];
-                var candidates = BuildCandidates(row, articles, preferredProviderAccount: detail.Profile.ProviderAccount, useLegacyKeys: legacy);
+                IReadOnlyList<MasterArticleMatch> universo = articles;
+                if (legacy)
+                {
+                    var hits = new List<MasterArticleMatch>();
+                    if (row.InternalCodeRead.Trim().Length > 0 && porId.TryGetValue(row.InternalCodeRead.Trim(), out var h1)) hits.AddRange(h1);
+                    if (NormalizeCode(row.ProviderCodeRead) is { Length: > 0 } nc && porCodigo.TryGetValue(nc, out var h2)) hits.AddRange(h2);
+                    if (row.BarcodeRead.Trim().TrimStart('0') is { Length: > 0 } nb && porBarra.TryGetValue(nb, out var h3)) hits.AddRange(h3);
+                    universo = [.. hits.DistinctBy(a => a.ArticleId)];
+                }
+                var candidates = BuildCandidates(row, universo, preferredProviderAccount: detail.Profile.ProviderAccount, useLegacyKeys: legacy);
                 // Como Interface_Art, una lista con sentencia solo toca artículos que coinciden por clave (código, barra, asociado):
                 // la descripción parecida queda como candidato manual y no se propone sola.
                 var best = legacy ? candidates.FirstOrDefault(c => IsExactMatch(c.MatchType)) : candidates.FirstOrDefault();
@@ -1008,7 +1021,7 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                     var filasDeshechas = await cn.ExecuteAsync(new CommandDefinition("""
                         UPDATE dbo.IA_Costos_Importacion_DET
                         SET Estado = 'CONFIRMADO', Aplicado = 0, FechaHoraAplicacion = NULL, UsuarioAplicacion = NULL,
-                            ResultadoAplicacion = 'DESHECHO', ErrorAplicacion = NULL
+                            ResultadoAplicacion = NULL, ErrorAplicacion = NULL
                         WHERE ID_CAB = @batchId AND Estado = 'APLICADO';
                         """, new { batchId }, tx, cancellationToken: token));
                     await CostosListaAplicador.MarcarTransmisionAnuladaAsync(cn, tx, transmisionAplicada, userName, token);
@@ -1100,7 +1113,7 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                                 Aplicado = 0,
                                 FechaHoraAplicacion = NULL,
                                 UsuarioAplicacion = NULL,
-                                ResultadoAplicacion = 'DESHECHO',
+                                ResultadoAplicacion = NULL,
                                 ErrorAplicacion = NULL
                             WHERE ID = @Id
                             """, cn, tx))
