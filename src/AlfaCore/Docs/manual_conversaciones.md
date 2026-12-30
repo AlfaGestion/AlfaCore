@@ -80,7 +80,7 @@ Al pasar el mouse por un mensaje aparecen botones chicos al costado:
 - [[bi:reply-fill]] **Responder citando**: tu respuesta sale citando ese mensaje. Para sacar la cita, tocá [[bi:x-lg]] arriba de la caja de respuesta.
 - [[bi:emoji-smile]] **Reaccionar**: elegí un emoji.
 - [[bi:stars]] **Consultar este mensaje con la IA**: la sugerencia de IA se arma sobre ese mensaje.
-- [[bi:display]] **Conectar por AnyDesk**: si el cliente mandó un código de AnyDesk, abre la conexión.
+- [[bi:display]] **Conectar por AnyDesk**: si el cliente mandó un código de AnyDesk, abre la conexión. Si la conversación tiene cliente, [[bi:floppy]] **Guardar** lleva el ID al panel **Equipos** para elegir en qué equipo del cliente guardarlo (o crear uno nuevo); queda también en la Mesa de Ayuda.
 - [[bi:flag-fill]] **Marcar pendiente** y [[bi:check-circle-fill]] **Marcar completada**: marcas internas que el cliente no ve.
 - En las respuestas del asistente de IA: [[bi:hand-thumbs-up]] **Esta respuesta del asistente estuvo bien** y [[bi:mortarboard]] **Enseñarle al asistente** (qué tendría que haber respondido).
 
@@ -138,6 +138,14 @@ Si el que escribe no está cargado, debajo de su nombre aparece **Sin identifica
 2. En el panel que se abre, tocá [[bi:building-add]] **Relacionar cliente** para vincularlo a un cliente que ya existe, o [[bi:person-plus-fill]] **Crear contacto** para darlo de alta.
 
 El panel **Contexto** también muestra los datos del cliente, su saldo, el abono y las observaciones. Para cambiar el nombre que se ve en la conversación, tocá [[bi:pencil-square]] (**Editar nombre**) al lado del nombre.
+
+## Equipos del cliente y conexión remota
+
+Si la conversación está relacionada con un cliente que tiene equipos cargados (Tickets → **Asistencia remota**), el panel de la derecha muestra la tarjeta **Equipos**, con el servidor principal primero.
+
+- Cada equipo tiene un botón por programa (**AnyDesk**, **RustDesk**, **TeamViewer**, **RDP**): abre el programa con el ID y deja la clave copiada para pegar con Ctrl+V. Queda registrado quién se conectó.
+- Tocá el nombre del equipo para ver los IDs y sus notas. **Ver los N equipos** muestra el resto.
+- [[bi:box-arrow-up-right]] **Abrir** lleva a Asistencia remota con el cliente elegido. Lo mismo hacen **Equipos y conexión** (junto a **Ver cliente**) y **Equipos del cliente** en el menú de acciones de la conversación.
 
 ## Crear un ticket desde la conversación
 

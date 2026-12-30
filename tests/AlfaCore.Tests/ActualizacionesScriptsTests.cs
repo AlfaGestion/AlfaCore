@@ -39,7 +39,10 @@ public sealed class ActualizacionesScriptsTests
         "2026-07-23-001", "2026-07-23-003",
         "2026-07-24-001", "2026-07-28-001", "2026-08-06-001", "2026-08-10-001", "2026-08-11-001", "2026-09-11-001",
         "2026-09-17-001", "2026-09-23-001", "2026-10-15-001", "2026-10-15-002", "2026-10-15-003", "2026-10-19-001",
-        "2026-10-22-002"
+        "2026-10-22-002",
+        // 2026-12-30: costos_importar_listas_transmision salió en b12071d7 con la 001 de Tickets > Asistencia remota y
+        // se renombró a 002 en 1c05c2da antes de desplegarse; queda en el historial.
+        "2026-12-30-001"
     };
 
     [Fact]

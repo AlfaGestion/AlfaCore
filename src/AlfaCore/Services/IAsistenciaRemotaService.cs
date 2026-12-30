@@ -16,6 +16,11 @@ public interface IAsistenciaRemotaService
     Task RegistrarConexionAsync(string codigo, string equipo, string programa, int? idTicket = null, CancellationToken ct = default);
 
     Task GuardarEquipoAsync(string codigo, AsistenciaRemotaEquipoEdicion edicion, CancellationToken ct = default);
+    /// <summary>
+    /// Guarda el ID de AnyDesk (por ejemplo, el que mandó el cliente por chat) en un equipo existente, o crea el
+    /// equipo si no existe. No toca el resto de los datos del equipo.
+    /// </summary>
+    Task AsignarIdAnyDeskAsync(string codigo, string equipo, string anyDeskId, CancellationToken ct = default);
     Task GuardarCredencialAsync(string codigo, string equipo, AsistenciaRemotaCredencialEdicion edicion, CancellationToken ct = default);
     Task BorrarCredencialAsync(string codigo, int idCredencial, CancellationToken ct = default);
 

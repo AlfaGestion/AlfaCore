@@ -2027,3 +2027,19 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: cifra y descifra claves con el key ring persistente de AlfaCore (Data Protection, propósito `AlfaCore.AsistenciaRemota.Credenciales.v1`); `DataProtectionEstado.LlavesPersistentes` bloquea el cifrado si las llaves quedaron en memoria.
 - Datos que usa: ninguno.
 - Observaciones: las llaves están en `App_Data/DataProtectionKeys` protegidas con DPAPI de la máquina: si se muda AlfaCore de servidor, las claves cifradas no se pueden leer (se vuelven a cifrar desde el formato VB6 mientras exista).
+
+### AsistenciaRemotaConector
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenciaRemotaConector.cs`
+- Propósito: conectarse a un equipo desde cualquier pantalla: pide la clave (registrada), la copia al portapapeles y abre AnyDesk/RustDesk/TeamViewer por su link; arma el .rdp y la ruta `/tickets/asistencia-remota?cliente=&equipo=&ticket=`.
+- Datos que usa: `IAsistenciaRemotaService`.
+- Observaciones: lo usan `TicketsAsistenciaRemota` y `AsistenciaRemotaEquiposPanel`. La clave nunca va dentro del link.
+
+### AsistenciaRemotaEquiposPanel
+
+- Tipo: Page
+- Ubicación: `src/AlfaCore/Components/Shared/AsistenciaRemotaEquiposPanel.razor`
+- Propósito: tarjeta «Equipos» del cliente con botones para conectarse y notas, y formulario para guardar un ID de AnyDesk recibido por chat en un equipo existente o nuevo.
+- Datos que usa: `IAsistenciaRemotaService`, `AsistenciaRemotaConector`, `IPermissionService`.
+- Observaciones: en el panel derecho de Conversaciones; no se muestra sin la opción `D010185-WEB-TICKETS-ASISREM` ni si el cliente no tiene equipos.

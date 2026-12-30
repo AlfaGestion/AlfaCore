@@ -1343,7 +1343,21 @@
                                                @onclick="CloseAnyDeskPrompt">
                                                 <i class="bi bi-display"></i> Conectar
                                             </a>
+                                            @if (!string.IsNullOrWhiteSpace(ClienteParaEquipos))
+                                            {
+                                                <button type="button" class="btn btn--ghost btn--sm" title="Guardar este ID en un equipo del cliente"
+                                                        @onclick="PrepararGuardarAnyDeskAsync">
+                                                    <i class="bi bi-floppy"></i> Guardar
+                                                </button>
+                                            }
                                         </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(ClienteParaEquipos))
+                                    {
+                                        <button type="button" role="menuitem" @onclick="() => RunMobileChatActionAsync(AbrirEquiposClienteAsync)">
+                                            <i class="bi bi-pc-display"></i>
+                                            <span>Equipos del cliente</span>
+                                        </button>
                                     }
                                     @if (CanAssignSelectedConversationToMe)
                                     {
@@ -2220,6 +2234,13 @@
                                                        @onclick="() => { if (!isReadingImage) CloseAnyDeskPrompt(); }">
                                                         <i class="bi @(isReadingImage ? "bi-hourglass-split" : "bi-display")"></i> Conectar
                                                     </a>
+                                                    @if (!isReadingImage && !string.IsNullOrWhiteSpace(ClienteParaEquipos))
+                                                    {
+                                                        <button type="button" class="btn btn--ghost btn--sm" title="Guardar este ID en un equipo del cliente"
+                                                                @onclick="PrepararGuardarAnyDeskAsync">
+                                                            <i class="bi bi-floppy"></i> Guardar
+                                                        </button>
+                                                    }
                                                 </div>
                                             }
                                         </div>
@@ -2738,6 +2759,9 @@
                                         <a class="ctx-link-button" href="@BuildClientRoute(cliente.Codigo)" target="_blank" rel="noopener noreferrer">
                                             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Ver cliente
                                         </a>
+                                        <a class="ctx-link-button" href="@AlfaCore.Services.AsistenciaRemotaConector.RutaPantalla(RouteContext, cliente.Codigo)" target="_blank" rel="noopener noreferrer" title="Tickets › Asistencia remota">
+                                            <i class="bi bi-display" aria-hidden="true"></i> Equipos y conexión
+                                        </a>
                                     </div>
                                 }
                             }
@@ -2752,6 +2776,9 @@
                                     <a class="ctx-link-button" href="@BuildClientRoute(_selectedConversation.ClienteCodigo)" target="_blank" rel="noopener noreferrer">
                                         <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Ver cliente
                                     </a>
+                                    <a class="ctx-link-button" href="@AlfaCore.Services.AsistenciaRemotaConector.RutaPantalla(RouteContext, _selectedConversation.ClienteCodigo)" target="_blank" rel="noopener noreferrer" title="Tickets › Asistencia remota">
+                                        <i class="bi bi-display" aria-hidden="true"></i> Equipos y conexión
+                                    </a>
                                 </div>
                             }
                             else
@@ -2760,6 +2787,10 @@
                                 <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi-building-add" OnClick="OpenRelacionarClienteModal">Relacionar cliente</AlfaButton>
                             }
                         </section>
+
+                        <AsistenciaRemotaEquiposPanel ClienteCodigo="@ClienteParaEquipos"
+                                                      AnyDeskIdPropuesto="@_anyDeskIdParaGuardar"
+                                                      OnPropuestaResuelta="() => _anyDeskIdParaGuardar = null" />
 
                         <section class="ctx-card">
                             <span class="ctx-card__label"><i class="bi bi-person" aria-hidden="true"></i> Contacto</span>
@@ -14384,6 +14415,34 @@
 
     private static string NormalizeAnyDeskId(string? rawId)
         => rawId is null ? string.Empty : new string(rawId.Where(char.IsDigit).ToArray());
+
+    // ---- Asistencia remota (2026-12-30): equipos del cliente en el panel lateral y guardar el ID de AnyDesk ----
+
+    private string? _anyDeskIdParaGuardar;
+
+    /// <summary>Cliente de la conversación para Asistencia remota: el primero asociado o el código de la conversación.</summary>
+    private string ClienteParaEquipos
+        => _selectedConversation is null
+            ? string.Empty
+            : (_selectedConversation.ClientesAsociados.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Codigo))?.Codigo
+               ?? _selectedConversation.ClienteCodigo ?? string.Empty).Trim();
+
+    private async Task AbrirEquiposClienteAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(ClienteParaEquipos))
+            await JS.InvokeVoidAsync("open", AlfaCore.Services.AsistenciaRemotaConector.RutaPantalla(RouteContext, ClienteParaEquipos), "_blank");
+    }
+
+    /// <summary>Lleva el ID tipeado o detectado al panel «Equipos» para elegir en qué equipo del cliente guardarlo.</summary>
+    private async Task PrepararGuardarAnyDeskAsync()
+    {
+        var id = NormalizeAnyDeskId(_anyDeskIdDraft);
+        if (id.Length == 0)
+            return;
+        CloseAnyDeskPrompt();
+        _anyDeskIdParaGuardar = id;
+        await SetSideTabAsync(SideTabs.Cliente);
+    }
 
     // ---- Enseñarle al asistente (2026-10-15): el equipo corrige una respuesta del asistente IA ----
 

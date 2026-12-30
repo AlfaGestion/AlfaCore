@@ -14,11 +14,21 @@
     align-items: start;
 }
 
-.asr-lado {
+/* .gd .panel-card trae overflow: hidden: el scroll lo hace la lista, no la tarjeta. */
+.asr-page .asr-lado {
     position: sticky;
     top: 8px;
-    max-height: calc(100vh - 160px);
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 210px);
+    min-height: 0;
+}
+
+.asr-page .asr-lado .asr-lista {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
 }
 
 .asr-lado__cabecera,
@@ -284,8 +294,8 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .asr-lado {
+    .asr-page .asr-lado {
         position: static;
-        max-height: 320px;
+        max-height: 360px;
     }
 }

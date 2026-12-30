@@ -286,6 +286,13 @@
                             <i class="bi bi-person-lines-fill"></i> Ver contacto
                         </a>
                     }
+                    @if (!_isNew && !string.IsNullOrWhiteSpace(_detail?.ClienteCodigo))
+                    {
+                        <a class="btn btn--ghost btn--sm" href="@AlfaCore.Services.AsistenciaRemotaConector.RutaPantalla(RouteContext, _detail.ClienteCodigo, null, _detail.IdTicket)"
+                           target="_blank" rel="noopener noreferrer" title="Tickets › Asistencia remota: equipos del cliente y cómo conectarse">
+                            <i class="bi bi-display"></i> Equipos y conexión
+                        </a>
+                    }
                 </div>
             </header>
 

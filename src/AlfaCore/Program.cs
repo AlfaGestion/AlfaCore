@@ -408,6 +408,7 @@ public class Program
         builder.Services.AddScoped<ITicketsService, TicketsService>();
         builder.Services.AddSingleton<IAsistenciaRemotaCifrado, AsistenciaRemotaCifrado>();
         builder.Services.AddScoped<IAsistenciaRemotaService, AsistenciaRemotaService>();
+        builder.Services.AddScoped<AsistenciaRemotaConector>();
         builder.Services.AddScoped<ITicketInformesService, TicketInformesService>();
         builder.Services.AddScoped<IInformeTrabajoDocumentService, InformeTrabajoDocumentService>();
         builder.Services.AddScoped<IPartesHorasService, PartesHorasService>();

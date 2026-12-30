@@ -136,7 +136,7 @@ En la pestaña **Asistencia remota** (barra de arriba) está todo lo necesario p
 - **Notas**: lo que se escribió sobre el equipo (usuarios, sistema operativo, SQL, red, puertos...).
 - **Historial de conexiones**: las órdenes de trabajo cargadas para ese equipo. Debajo, **Quién se conectó o vio claves desde AlfaCore**.
 
-La pantalla también se puede abrir con el cliente ya elegido: `/tickets/asistencia-remota?cliente=<código>` (y `&equipo=<nombre>`).
+La pantalla también se puede abrir con el cliente ya elegido: `/tickets/asistencia-remota?cliente=<código>` (y `&equipo=<nombre>`). Desde un ticket, [[bi:display]] **Equipos y conexión** (arriba, junto a **Ver chat**) la abre con el cliente del ticket y deja anotado el ticket en el registro de conexiones. En Conversaciones, los equipos del cliente se ven en el panel de la derecha.
 
 ### Conectarse a un equipo
 

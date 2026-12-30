@@ -9,6 +9,7 @@
 @inject AlfaCore.Services.IRouteContextService RouteContext
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject AsistenciaRemotaConector Conector
 @implements IDisposable
 
 <PageTitle>Asistencia remota | Alfa Gestión</PageTitle>
@@ -153,7 +154,7 @@
 @code {
     [SupplyParameterFromQuery(Name = "cliente")] public string? ClienteQuery { get; set; }
     [SupplyParameterFromQuery(Name = "equipo")] public string? EquipoQuery { get; set; }
-    [SupplyParameterFromQuery(Name = "ticket")] public int? TicketQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "ticket")] public long? TicketQuery { get; set; }
 
     private static readonly CultureInfo EsAr = CultureInfo.GetCultureInfo("es-AR");
     private PageHeaderConfig? _pageHeaderPublicado;
@@ -378,50 +379,7 @@
     {
         if (_cliente is null || _equipo is null)
             return;
-        var id = SoloId(_equipo.Id(programa));
-        if (id.Length == 0)
-            return;
-
-        var uri = programa switch
-        {
-            AsistenciaRemotaProgramas.AnyDesk => "anydesk:" + id,
-            AsistenciaRemotaProgramas.TeamViewer => "teamviewer10://control?device=" + Uri.EscapeDataString(id),
-            AsistenciaRemotaProgramas.RustDesk => "rustdesk://connection/new/" + Uri.EscapeDataString(id),
-            _ => string.Empty
-        };
-
-        var codigo = _cliente.Codigo;
-        var equipo = _equipo.Nombre;
-        var copiada = false;
-        if (_equipo.TieneClave(programa) && _permisos?.VerClaves == true)
-        {
-            var r = await UiOps.RunAsync(() => Svc.ObtenerClaveAsync(codigo, equipo, programa, AsistenciaRemotaAcciones.Conectar, TicketQuery), "No se pudo obtener la clave.");
-            if (!r.Success)
-            {
-                _feedback = r.Feedback;
-                return;
-            }
-
-            copiada = !string.IsNullOrEmpty(r.Value) && await PortapapelesAsync(r.Value);
-        }
-        else
-        {
-            await UiOps.RunAsync(() => Svc.RegistrarConexionAsync(codigo, equipo, programa, TicketQuery), "No se pudo registrar la conexión.");
-        }
-
-        try
-        {
-            await JS.InvokeVoidAsync("open", uri, "_self");
-        }
-        catch (JSException)
-        {
-            _feedback = Aviso($"No se pudo abrir {AsistenciaRemotaProgramas.Nombre(programa)}. ¿Está instalado en esta computadora?");
-            return;
-        }
-
-        _feedback = copiada
-            ? Exito($"Abriendo {AsistenciaRemotaProgramas.Nombre(programa)}. La clave quedó copiada: pegala con Ctrl+V cuando la pida.")
-            : null;
+        _feedback = await Conector.ConectarAsync(_cliente.Codigo, _equipo, programa, _permisos?.VerClaves == true, TicketQuery);
         await CargarRegistroAsync();
     }
 
@@ -429,9 +387,7 @@
     {
         if (_cliente is null || _equipo is null)
             return;
-        var codigo = _cliente.Codigo;
-        var equipo = _equipo.Nombre;
-        await UiOps.RunAsync(() => Svc.RegistrarConexionAsync(codigo, equipo, AsistenciaRemotaProgramas.EscritorioRemoto, TicketQuery), "No se pudo registrar la conexión.");
+        await Conector.RegistrarRdpAsync(_cliente.Codigo, _equipo, TicketQuery);
         await CargarRegistroAsync();
     }
 
@@ -457,7 +413,7 @@
             return null;
         var codigo = _cliente.Codigo;
         var equipo = _equipo.Nombre;
-        var r = await UiOps.RunAsync(() => Svc.ObtenerClaveAsync(codigo, equipo, programa, accion, TicketQuery), "No se pudo obtener la clave.");
+        var r = await UiOps.RunAsync(() => Svc.ObtenerClaveAsync(codigo, equipo, programa, accion, AsistenciaRemotaConector.TicketParaRegistro(TicketQuery)), "No se pudo obtener la clave.");
         if (!r.Success)
         {
             _feedback = r.Feedback;
@@ -502,29 +458,7 @@
     }
 
     private async Task CopiarAsync(string texto, string mensaje)
-        => _feedback = await PortapapelesAsync(texto) ? Exito(mensaje) : Aviso("No se pudo copiar al portapapeles. Usá «Ver» y copialo a mano.");
-
-    private async Task<bool> PortapapelesAsync(string texto)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
-            return true;
-        }
-        catch (JSException)
-        {
-            return false;
-        }
-    }
-
-    private static string ArchivoRdp(AsistenciaRemotaEquipoDto equipo)
-    {
-        var contenido = $"full address:s:{equipo.EscritorioRemoto.Trim()}\r\nadministrative session:i:1\r\nprompt for credentials:i:1\r\nscreen mode id:i:2\r\n";
-        return "data:application/x-rdp;charset=utf-8," + Uri.EscapeDataString(contenido);
-    }
-
-    private static string NombreArchivoRdp(AsistenciaRemotaEquipoDto equipo)
-        => new string(equipo.Nombre.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray()) + ".rdp";
+        => _feedback = await Conector.CopiarAsync(texto) ? Exito(mensaje) : Aviso("No se pudo copiar al portapapeles. Usá «Ver» y copialo a mano.");
 
     // ------------------------------------------------------------ edición de equipo
 
@@ -751,7 +685,7 @@
                             <button type="button" class="asr-icono" title="Copiar dirección" @onclick='() => CopiarAsync(equipo.EscritorioRemoto, "Dirección copiada.")'><i class="bi bi-copy"></i></button>
                         </div>
                         <div class="asr-conexion__clave"><span class="asr-muted">Se descarga un archivo .rdp: abrilo para conectar.</span></div>
-                        <a class="btn btn--primary btn--sm asr-conexion__conectar" href="@ArchivoRdp(equipo)" download="@NombreArchivoRdp(equipo)" @onclick="RegistrarRdpAsync">
+                        <a class="btn btn--primary btn--sm asr-conexion__conectar" href="@AsistenciaRemotaConector.ArchivoRdp(equipo)" download="@AsistenciaRemotaConector.NombreArchivoRdp(equipo)" @onclick="RegistrarRdpAsync">
                             <i class="bi bi-box-arrow-up-right"></i> Conectar
                         </a>
                     </div>
@@ -974,7 +908,7 @@
         return lista.Count == 0 ? "Sin conexiones" : string.Join(" · ", lista);
     }
 
-    private static string SoloId(string? id) => new((id ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray());
+    private static string SoloId(string? id) => AsistenciaRemotaConector.SoloId(id);
 
     private static string NombreAccion(string accion) => accion switch
     {
@@ -986,6 +920,6 @@
         _ => accion
     };
 
-    private static AppUiMessage Exito(string mensaje) => new() { Severity = AppUiFeedbackSeverity.Success, Message = mensaje };
-    private static AppUiMessage Aviso(string mensaje) => new() { Severity = AppUiFeedbackSeverity.Warning, Message = mensaje };
+    private static AppUiMessage Exito(string mensaje) => AsistenciaRemotaConector.Exito(mensaje);
+    private static AppUiMessage Aviso(string mensaje) => AsistenciaRemotaConector.Aviso(mensaje);
 }

@@ -1,0 +1,254 @@
+@* Equipos del cliente con botón para conectarse, para el panel lateral de Conversaciones (y donde haga falta).
+   Usa el mismo servicio, permisos y registro que Tickets > Asistencia remota. Si el usuario no tiene la pantalla
+   habilitada no muestra nada; si el cliente no tiene equipos, solo lo dice cuando hay un ID para guardar. *@
+@using AlfaCore.Services
+@inject IAsistenciaRemotaService Svc
+@inject IAppUiOperationService UiOps
+@inject IPermissionService Permisos
+@inject IRouteContextService RouteContext
+@inject AsistenciaRemotaConector Conector
+
+@if (_habilitado && !string.IsNullOrWhiteSpace(ClienteCodigo) && (_cargando || _equipos.Count > 0 || PropuestaActiva))
+{
+    <section class="ctx-card asrp">
+        <div class="asrp__cabecera">
+            <span class="ctx-card__label"><i class="bi bi-display" aria-hidden="true"></i> Equipos</span>
+            <a class="asrp__abrir" href="@AsistenciaRemotaConector.RutaPantalla(RouteContext, ClienteCodigo!, _abierto, IdTicket)" target="_blank" rel="noopener noreferrer" title="Abrir Asistencia remota">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Abrir
+            </a>
+        </div>
+
+        <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+        @if (_cargando)
+        {
+            <p class="ctx-muted">Cargando equipos…</p>
+        }
+        else
+        {
+            @if (PropuestaActiva)
+            {
+                <div class="asrp__propuesta">
+                    <span>Guardar el AnyDesk <code>@AnyDeskIdPropuesto</code> en:</span>
+                    <select class="asrp__select" value="@_destino" @onchange="e => _destino = e.Value?.ToString() ?? string.Empty">
+                        <option value="">— Equipo nuevo —</option>
+                        @foreach (var e in _equipos)
+                        {
+                            <option value="@e.Nombre">@e.Nombre@(string.IsNullOrWhiteSpace(e.AnyDeskId) ? "" : $" (hoy {e.AnyDeskId})")</option>
+                        }
+                    </select>
+                    @if (string.IsNullOrEmpty(_destino))
+                    {
+                        <input class="asrp__input" type="text" maxlength="20" placeholder="Nombre del equipo (hasta 20)" value="@_nombreNuevo"
+                               @oninput="e => _nombreNuevo = e.Value?.ToString() ?? string.Empty" />
+                    }
+                    <div class="asrp__botones">
+                        <button type="button" class="btn btn--primary btn--sm" disabled="@_guardando" @onclick="GuardarPropuestaAsync"><i class="bi bi-floppy"></i> Guardar</button>
+                        <button type="button" class="btn btn--ghost btn--sm" disabled="@_guardando" @onclick="DescartarPropuestaAsync">Cancelar</button>
+                    </div>
+                </div>
+            }
+
+            @if (_equipos.Count == 0)
+            {
+                <p class="ctx-muted">El cliente todavía no tiene equipos cargados.</p>
+            }
+
+            <ul class="asrp__lista">
+                @foreach (var e in Visibles)
+                {
+                    var equipo = e;
+                    var abierto = equipo.Nombre == _abierto;
+                    <li class="asrp__equipo @(equipo.EsServidorPrincipal ? "is-servidor" : null)">
+                        <button type="button" class="asrp__nombre" @onclick="() => _abierto = abierto ? null : equipo.Nombre" title="Ver notas">
+                            <i class="bi @(abierto ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                            @if (equipo.EsServidorPrincipal)
+                            {
+                                <i class="bi bi-hdd-stack" title="Servidor principal" aria-hidden="true"></i>
+                            }
+                            <span>@equipo.Nombre</span>
+                        </button>
+                        <div class="asrp__conexiones">
+                            @foreach (var p in Programas)
+                            {
+                                var programa = p;
+                                if (string.IsNullOrWhiteSpace(equipo.Id(programa)))
+                                {
+                                    continue;
+                                }
+                                <button type="button" class="btn btn--secondary btn--sm asrp__conectar" title="Conectar por @AsistenciaRemotaProgramas.Nombre(programa) (@equipo.Id(programa))"
+                                        @onclick="() => ConectarAsync(equipo, programa)">
+                                    <i class="bi bi-display" aria-hidden="true"></i> @Corto(programa)
+                                </button>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(equipo.EscritorioRemoto))
+                            {
+                                <a class="btn btn--secondary btn--sm asrp__conectar" href="@AsistenciaRemotaConector.ArchivoRdp(equipo)" download="@AsistenciaRemotaConector.NombreArchivoRdp(equipo)"
+                                   title="Escritorio remoto (@equipo.EscritorioRemoto)" @onclick="() => Conector.RegistrarRdpAsync(ClienteCodigo!, equipo, IdTicket)">
+                                    <i class="bi bi-pc-display" aria-hidden="true"></i> RDP
+                                </a>
+                            }
+                        </div>
+                        @if (abierto)
+                        {
+                            <dl class="asrp__ids">
+                                @foreach (var p in Programas)
+                                {
+                                    if (!string.IsNullOrWhiteSpace(equipo.Id(p)))
+                                    {
+                                        <div><dt>@AsistenciaRemotaProgramas.Nombre(p)</dt><dd><code>@equipo.Id(p)</code></dd></div>
+                                    }
+                                }
+                                @if (!string.IsNullOrWhiteSpace(equipo.EscritorioRemoto))
+                                {
+                                    <div><dt>Escritorio remoto</dt><dd><code>@equipo.EscritorioRemoto</code></dd></div>
+                                }
+                            </dl>
+                            @if (string.IsNullOrWhiteSpace(equipo.Notas))
+                            {
+                                <p class="ctx-muted">Sin notas.</p>
+                            }
+                            else
+                            {
+                                <pre class="asrp__notas">@equipo.Notas</pre>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+
+            @if (_equipos.Count > MaxVisibles)
+            {
+                <button type="button" class="asrp__mas" @onclick="() => _verTodos = !_verTodos">
+                    @(_verTodos ? "Ver menos" : $"Ver los {_equipos.Count} equipos")
+                </button>
+            }
+        }
+    </section>
+}
+
+@code {
+    private const int MaxVisibles = 4;
+    private static readonly string[] Programas = [AsistenciaRemotaProgramas.AnyDesk, AsistenciaRemotaProgramas.RustDesk, AsistenciaRemotaProgramas.TeamViewer];
+
+    [Parameter] public string? ClienteCodigo { get; set; }
+    [Parameter] public long? IdTicket { get; set; }
+
+    /// <summary>ID de AnyDesk recibido (por ejemplo, en un mensaje) para guardarlo en un equipo del cliente.</summary>
+    [Parameter] public string? AnyDeskIdPropuesto { get; set; }
+    [Parameter] public EventCallback OnPropuestaResuelta { get; set; }
+
+    private bool _habilitado;
+    private bool _permisosLeidos;
+    private bool _puedeVerClaves;
+    private string? _cargado;
+    private bool _cargando;
+    private bool _verTodos;
+    private bool _guardando;
+    private string? _abierto;
+    private string _destino = string.Empty;
+    private string _nombreNuevo = string.Empty;
+    private string? _propuestaPreparada;
+    private List<AsistenciaRemotaEquipoDto> _equipos = [];
+    private AppUiMessage? _feedback;
+
+    private bool PropuestaActiva => !string.IsNullOrWhiteSpace(AnyDeskIdPropuesto);
+
+    private IEnumerable<AsistenciaRemotaEquipoDto> Visibles
+        => _verTodos ? _equipos : _equipos.Take(MaxVisibles);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_permisosLeidos)
+        {
+            _permisosLeidos = true;
+            try
+            {
+                _habilitado = await Permisos.HasAccessAsync("D010185-WEB-TICKETS-ASISREM");
+                _puedeVerClaves = _habilitado && await Permisos.HasAccessAsync(PermisosWebCatalogo.AsistenciaRemotaClaves);
+            }
+            catch
+            {
+                _habilitado = false;
+            }
+        }
+
+        if (!_habilitado)
+            return;
+
+        var codigo = (ClienteCodigo ?? string.Empty).Trim();
+        if (codigo != _cargado)
+        {
+            _cargado = codigo;
+            _equipos = [];
+            _abierto = null;
+            _verTodos = false;
+            _feedback = null;
+            if (codigo.Length > 0)
+                await CargarAsync(codigo);
+        }
+
+        if (PropuestaActiva && _propuestaPreparada != AnyDeskIdPropuesto)
+        {
+            _propuestaPreparada = AnyDeskIdPropuesto;
+            var ya = _equipos.FirstOrDefault(e => AsistenciaRemotaConector.SoloId(e.AnyDeskId) == AsistenciaRemotaConector.SoloId(AnyDeskIdPropuesto));
+            _destino = ya?.Nombre ?? string.Empty;
+            _nombreNuevo = string.Empty;
+        }
+    }
+
+    private async Task CargarAsync(string codigo)
+    {
+        _cargando = true;
+        // Sin aviso de error: el panel es un complemento y no debe ensuciar la conversación.
+        var r = await UiOps.RunAsync(() => Svc.GetClienteAsync(codigo), "No se pudieron leer los equipos del cliente.");
+        _cargando = false;
+        if (codigo != _cargado)
+            return;
+        _equipos = r.Success && r.Value is not null
+            ? r.Value.Equipos.OrderByDescending(e => e.EsServidorPrincipal).ThenBy(e => e.Nombre, StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+    }
+
+    private async Task ConectarAsync(AsistenciaRemotaEquipoDto equipo, string programa)
+        => _feedback = await Conector.ConectarAsync(ClienteCodigo!, equipo, programa, _puedeVerClaves, IdTicket);
+
+    private async Task GuardarPropuestaAsync()
+    {
+        var nombre = string.IsNullOrEmpty(_destino) ? _nombreNuevo.Trim() : _destino;
+        if (nombre.Length == 0)
+        {
+            _feedback = AsistenciaRemotaConector.Aviso("Poné el nombre del equipo nuevo.");
+            return;
+        }
+
+        _guardando = true;
+        var codigo = ClienteCodigo!.Trim();
+        var id = AnyDeskIdPropuesto!;
+        var r = await UiOps.RunAsync(() => Svc.AsignarIdAnyDeskAsync(codigo, nombre, id), "No se pudo guardar el ID.");
+        _guardando = false;
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        await CargarAsync(codigo);
+        _abierto = nombre;
+        _feedback = AsistenciaRemotaConector.Exito($"AnyDesk guardado en «{nombre}». La Mesa de Ayuda ya lo ve.");
+        _propuestaPreparada = null;
+        await OnPropuestaResuelta.InvokeAsync();
+    }
+
+    private async Task DescartarPropuestaAsync()
+    {
+        _propuestaPreparada = null;
+        await OnPropuestaResuelta.InvokeAsync();
+    }
+
+    private static string Corto(string programa) => programa switch
+    {
+        AsistenciaRemotaProgramas.TeamViewer => "TeamViewer",
+        _ => AsistenciaRemotaProgramas.Nombre(programa)
+    };
+}

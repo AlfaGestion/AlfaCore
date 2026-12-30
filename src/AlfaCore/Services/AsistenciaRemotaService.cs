@@ -322,6 +322,30 @@ public sealed class AsistenciaRemotaService(
             return true;
         }, "No se pudo grabar el equipo.", ct);
 
+    public async Task AsignarIdAnyDeskAsync(string codigo, string equipo, string anyDeskId, CancellationToken ct = default)
+    {
+        var id = AsistenciaRemotaConector.SoloId(anyDeskId);
+        if (id.Length == 0)
+            throw new InvalidOperationException("Falta el ID de AnyDesk.");
+        var nombre = (equipo ?? string.Empty).Trim();
+        var cliente = await GetClienteAsync(codigo, ct) ?? throw new InvalidOperationException("No se encontró el cliente.");
+        var existente = cliente.Equipos.FirstOrDefault(e => AsistenciaRemotaFormatoLegacy.MismoNombre(e.Nombre, nombre));
+        var edicion = existente is null
+            ? new AsistenciaRemotaEquipoEdicion { Nombre = nombre, AnyDeskId = id }
+            : new AsistenciaRemotaEquipoEdicion
+            {
+                NombreOriginal = existente.Nombre,
+                Nombre = existente.Nombre,
+                EsServidorPrincipal = existente.EsServidorPrincipal,
+                NombreServidor = existente.NombreServidor,
+                TeamViewerId = existente.TeamViewerId,
+                AnyDeskId = id,
+                RustDeskId = existente.RustDeskId,
+                EscritorioRemoto = existente.EscritorioRemoto
+            };
+        await GuardarEquipoAsync(codigo, edicion, ct);
+    }
+
     public Task GuardarCredencialAsync(string codigo, string equipo, AsistenciaRemotaCredencialEdicion edicion, CancellationToken ct = default)
         => LoggedAsync("GuardarCredencial", async token =>
         {
