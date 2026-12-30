@@ -615,6 +615,22 @@ Criterio aplicado:
 - Datos que usa: `V_Ta_InterODBC`, `VT_PROVEEDORES`, `IA_Costos_Importacion_CAB`, `IA_Costos_Importacion_DET`, `IA_Costos_Actualizacion_Hist`, `V_MA_ARTICULOS`
 - Observaciones: escribe auditoría funcional con `IAppEventService`; además guarda archivos fuente en `App_Data/CostosImports`. Al aplicar costos llama a `ArticulosService.PropagarCostosAsync` (cascada de fórmulas).
 
+### CostosListaLegacy (ListaSentencia, ListaArchivo, CostoListaProveedor)
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CostosListaLegacy.cs`
+- Propósito: rutinas puras del importador de listas (port de Interface_Art): lee la sentencia `Select [F1] as ART_CODIGOPROV ... from [Hoja$]` que guarda `V_Ta_InterODBC`, lee el archivo (.xlsx/.xls/.csv/.txt) como matriz conservando las posiciones de columna, extrae filas (código, barra, descripción, precio con el descuento de la lista) y calcula el costo retail desde el precio de lista (CorrigeCosto: impuestos, descuentos 1-9, recargos, seguro).
+- Datos que usa: ninguno (no toca la base).
+- Observaciones: tests en `tests/AlfaCore.Tests/CostosListaLegacyTests.cs`. Equivalencias y decisiones: `docs/gestion/INTERFACE_ART_EQUIVALENCIAS.md`.
+
+### CostosListaAplicador
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/CostosListaAplicador.cs`
+- Propósito: aplica una lista al maestro como Interface_Art: precio del proveedor en COSTO o PRECIO1..8 (`ClasePrecioListaProv`), costo/seguro retail (`RETAIL`), margen de las listas de venta (`RespetarMKUP`, `ClasePrecioVenta`), factor de unidad de compra (`S_TA_EQUIV`, `UD_CPRA`), número de transmisión (`MV_Transmisiones`), foto previa (`V_MV_PreciosSnapshot`) y novedad (`V_MV_PreciosProvHis`); restaura desde la foto para anular exacto.
+- Datos que usa: `V_MA_ARTICULOS`, `V_MA_PRECIOS`, `S_TA_EQUIV`, `MV_Transmisiones`, `V_MV_PreciosSnapshot`, `V_MV_PreciosProvHis`, `TA_CONFIGURACION`
+- Observaciones: siempre dentro de la transacción del llamador; actualiza artículo por artículo (la base bloquea UPDATE masivos de precios). Solo se usa con perfiles que tienen sentencia. Sin altas ni listas de compra todavía.
+
 ### CostosModels
 
 - Tipo: DTO
@@ -645,7 +661,7 @@ Criterio aplicado:
 - Ubicación: `src/AlfaCore/Components/Pages/CostosNueva.razor`
 - Propósito: inicia una nueva importación de costos desde archivo estructurado.
 - Datos que usa: `ICostosService`
-- Observaciones: admite `.xlsx`, `.csv` y `.txt` según el texto visible en la UI.
+- Observaciones: admite `.xlsx`, `.xls`, `.csv` y `.txt` según el texto visible en la UI.
 
 ### CostosLoteDetalle
 

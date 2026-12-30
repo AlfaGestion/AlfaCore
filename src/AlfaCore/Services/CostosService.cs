@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using AlfaCore.Models;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.VisualBasic.FileIO;
 using System.Globalization;
@@ -39,7 +40,8 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 ISNULL(CamposClave, ''),
                 ISNULL(Notas, ''),
                 ISNULL(SoloAlta, 0),
-                ISNULL(SoloModificacion, 0)
+                ISNULL(SoloModificacion, 0),
+                CONVERT(nvarchar(max), ISNULL(Sentencia, N''))
             FROM dbo.V_Ta_InterODBC
             ORDER BY Proveedor
             """;
@@ -64,7 +66,8 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                     KeyFields = rd.GetString(8),
                     Notes = rd.GetString(9),
                     OnlyAdd = rd.GetBoolean(10),
-                    OnlyModify = rd.GetBoolean(11)
+                    OnlyModify = rd.GetBoolean(11),
+                    Statement = rd.GetString(12)
                 });
             }
 
@@ -342,8 +345,8 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 ?? throw new InvalidOperationException("Perfil de importación no encontrado.");
 
             var extension = Path.GetExtension(originalFileName).ToLowerInvariant();
-            if (extension is not ".xlsx" and not ".csv" and not ".txt")
-                throw new InvalidOperationException("Por ahora el módulo web soporta Excel, CSV y TXT. PDF/imagen queda para la siguiente etapa.");
+            if (!ListaArchivo.Extensiones.Contains(extension))
+                throw new InvalidOperationException("Por ahora el módulo web soporta Excel (.xlsx/.xls), CSV y TXT. PDF/imagen queda para la siguiente etapa.");
 
             progress?.Report(2);
             Directory.CreateDirectory(_importsPath);
@@ -355,12 +358,51 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             }
 
             progress?.Report(8);
-            var rows = extension == ".xlsx"
-                ? ReadXlsxRows(storedPath, profile.SheetName, forcedPriceColIndex)
-                : ReadDelimitedRows(storedPath, forcedPriceColIndex);
+            List<CostosImportedRowDto> rows;
+            var mapeo = ListaSentencia.Parsear(profile.Statement);
+            if (mapeo is not null)
+            {
+                // Lista configurada en Alfa Gestión: las columnas salen de la sentencia, no de los encabezados.
+                decimal descuento;
+                await using (var cnCfg = new SqlConnection(ConnectionString))
+                {
+                    await cnCfg.OpenAsync(token);
+                    descuento = await CostosListaAplicador.LeerDescuentoListaAsync(cnCfg, null, profile.ProviderName, token);
+                }
+                var hoja = !string.IsNullOrWhiteSpace(profile.SheetName) ? profile.SheetName : mapeo.Hoja;
+                var matriz = ListaArchivo.LeerMatriz(storedPath, hoja);
+                rows = [.. ListaSentencia.Extraer(mapeo, matriz, descuento).Select(f => new CostosImportedRowDto
+                {
+                    RowNumber = f.Fila,
+                    ProviderCode = f.CodigoProveedor,
+                    Description = string.IsNullOrWhiteSpace(f.Descripcion) ? (f.CodigoProveedor.Length > 0 ? f.CodigoProveedor : f.CodigoBarra) : f.Descripcion,
+                    CostPrice = f.Precio,
+                    RawPrice = f.PrecioOriginal,
+                    SourceSheet = hoja,
+                    RawValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["provider_code"] = f.CodigoProveedor,
+                        ["description"] = f.Descripcion,
+                        ["cost_price"] = f.PrecioOriginal,
+                        ["barcode"] = f.CodigoBarra,
+                        ["internal_code"] = f.CodigoInterno,
+                        ["list_discount"] = descuento.ToString(CultureInfo.InvariantCulture)
+                    }
+                })];
+                if (rows.Count == 0)
+                    throw new InvalidOperationException($"No se encontraron filas con precio en la hoja «{hoja}». Revisá la hoja y las columnas de la lista {profile.ProviderName}.");
+            }
+            else
+            {
+                rows = extension == ".xlsx"
+                    ? ReadXlsxRows(storedPath, profile.SheetName, forcedPriceColIndex)
+                    : extension == ".xls"
+                        ? ParseMatrix([.. ListaArchivo.LeerMatriz(storedPath, profile.SheetName).Select(r => r.ToList())], profile.SheetName, forcedPriceColIndex)
+                        : ReadDelimitedRows(storedPath, forcedPriceColIndex);
 
-            if (rows.Count == 0)
-                throw new InvalidOperationException("No se pudieron detectar filas válidas con descripción y costo.");
+                if (rows.Count == 0)
+                    throw new InvalidOperationException("No se pudieron detectar filas válidas con descripción y costo.");
+            }
 
             progress?.Report(18);
             var batchNotes = !string.IsNullOrWhiteSpace(notesOverride) ? notesOverride : profile.Notes;
@@ -429,7 +471,8 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 ISNULL(d.AlertaDetalle, ''),
                 ISNULL(d.DecisionUsuario, ''),
                 ISNULL(d.ResultadoAplicacion, ''),
-                ISNULL(d.ErrorAplicacion, '')
+                ISNULL(d.ErrorAplicacion, ''),
+                ISNULL(CONVERT(nvarchar(max), d.JsonFilaOriginal), '')
             FROM dbo.IA_Costos_Importacion_DET d
             LEFT JOIN dbo.V_MA_ARTICULOS a
                 ON a.IDARTICULO = d.IdArticulo
@@ -496,7 +539,9 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                     AlertDetail = rd.GetString(14),
                     Decision = rd.GetString(15),
                     ApplyResult = rd.GetString(16),
-                    ApplyError = rd.GetString(17)
+                    ApplyError = rd.GetString(17),
+                    BarcodeRead = JsonValue(rd.GetString(18), "barcode"),
+                    InternalCodeRead = JsonValue(rd.GetString(18), "internal_code")
                 });
             }
         }
@@ -540,7 +585,9 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 throw new InvalidOperationException("El lote no tiene perfil asociado.");
 
             progress?.Report(2);
-            var articles = await GetMasterArticlesAsync(detail.Profile.ProviderAccount, token);
+            var legacy = UsaMapeoLegacy(detail.Profile);
+            var articles = await GetMasterArticlesAsync(detail.Profile.ProviderAccount, token, legacy);
+            var factors = articles.GroupBy(a => a.ArticleId.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().UnitFactor, StringComparer.OrdinalIgnoreCase);
             progress?.Report(5);
 
             await using var cn = new SqlConnection(ConnectionString);
@@ -551,9 +598,15 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             {
                 token.ThrowIfCancellationRequested();
                 var row = detail.Rows[i];
-                var candidates = BuildCandidates(row, articles, preferredProviderAccount: detail.Profile.ProviderAccount);
-                var best = candidates.FirstOrDefault();
-                var alert = BuildVariationAlert(best?.CurrentCost, row.CostRead);
+                var candidates = BuildCandidates(row, articles, preferredProviderAccount: detail.Profile.ProviderAccount, useLegacyKeys: legacy);
+                // Como Interface_Art, una lista con sentencia solo toca artículos que coinciden por clave (código, barra, asociado):
+                // la descripción parecida queda como candidato manual y no se propone sola.
+                var best = legacy ? candidates.FirstOrDefault(c => IsExactMatch(c.MatchType)) : candidates.FirstOrDefault();
+                // El precio de la lista viene por la unidad de compra del artículo: se lleva a su unidad base.
+                var newCost = best is not null && row.CostRead.HasValue && legacy && factors.TryGetValue(best.ArticleId.Trim(), out var factor)
+                    ? Math.Round(row.CostRead.Value * factor, 4, MidpointRounding.AwayFromZero)
+                    : row.CostRead;
+                var alert = BuildVariationAlert(best?.CurrentCost, newCost);
 
                 const string sql = """
                 UPDATE dbo.IA_Costos_Importacion_DET
@@ -579,14 +632,14 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 cmd.Parameters.AddWithValue("@IdArticulo", (object?)best?.ArticleId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@DescripcionArticulo", (object?)best?.Description ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@CostoActual", (object?)best?.CurrentCost ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@CostoNuevo", (object?)row.CostRead ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@CostoNuevo", (object?)newCost ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@TipoMatch", (object?)best?.MatchType ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ScoreMatch", best?.Score ?? 0d);
                 cmd.Parameters.AddWithValue("@CoincidenciaCodigoProveedor", best?.ProviderCodeHit ?? false);
                 cmd.Parameters.AddWithValue("@ScoreDescripcion", best?.DescriptionScore ?? 0d);
                 cmd.Parameters.AddWithValue("@AlertaVariacion", !string.IsNullOrWhiteSpace(alert));
                 cmd.Parameters.AddWithValue("@AlertaDetalle", (object?)NullIfEmpty(alert) ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@VariacionPct", (object?)VariationPct(best?.CurrentCost, row.CostRead) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@VariacionPct", (object?)VariationPct(best?.CurrentCost, newCost) ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@BatchId", batchId);
                 cmd.Parameters.AddWithValue("@FilaOrigen", row.RowNumber);
                 await cmd.ExecuteNonQueryAsync(token);
@@ -626,10 +679,11 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
         if (row is null)
             return [];
 
+        var legacy = UsaMapeoLegacy(detail.Profile);
         var articles = string.IsNullOrWhiteSpace(searchTerm)
-            ? await GetMasterArticlesAsync(detail.Profile.ProviderAccount, ct)
+            ? await GetMasterArticlesAsync(detail.Profile.ProviderAccount, ct, legacy)
             : await SearchCandidateArticlesAsync(detail.Profile.ProviderAccount, searchTerm, includeFallback, ct);
-        return BuildCandidates(row, articles, allowLooseMatches: !string.IsNullOrWhiteSpace(searchTerm), searchTerm, detail.Profile.ProviderAccount);
+        return BuildCandidates(row, articles, allowLooseMatches: !string.IsNullOrWhiteSpace(searchTerm), searchTerm, detail.Profile.ProviderAccount, legacy);
     }
 
     public async Task ConfirmRowAsync(int batchId, int rowNumber, string? articleId, string userName, CancellationToken ct = default)
@@ -651,6 +705,11 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
 
             await using var cn = new SqlConnection(ConnectionString);
             await cn.OpenAsync(token);
+            // Lista con sentencia: el precio viene por la unidad de compra y se lleva a la unidad base del artículo elegido.
+            var newCostValue = row.CostRead;
+            if (row.CostRead.HasValue && UsaMapeoLegacy(detail.Profile)
+                && await CostosListaAplicador.LeerArticuloAsync(cn, null, chosen.ArticleId, false, token) is { } chosenArticle)
+                newCostValue = Math.Round(row.CostRead.Value * chosenArticle.FactorUnidad, 4, MidpointRounding.AwayFromZero);
             const string sql = """
             UPDATE dbo.IA_Costos_Importacion_DET
             SET
@@ -671,11 +730,11 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             await using (var cmd = new SqlCommand(sql, cn))
             {
                 cmd.Parameters.AddWithValue("@Usuario", userName);
-                cmd.Parameters.AddWithValue("@Manual", !string.Equals(chosen.MatchType, "provider_code_exact", StringComparison.OrdinalIgnoreCase));
+                cmd.Parameters.AddWithValue("@Manual", !IsExactMatch(chosen.MatchType));
                 cmd.Parameters.AddWithValue("@IdArticulo", chosen.ArticleId);
                 cmd.Parameters.AddWithValue("@DescripcionArticulo", chosen.Description);
                 cmd.Parameters.AddWithValue("@CostoActual", (object?)chosen.CurrentCost ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@CostoNuevo", (object?)row.CostRead ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@CostoNuevo", (object?)newCostValue ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@TipoMatch", chosen.MatchType == "manual" ? "manual" : chosen.MatchType);
                 cmd.Parameters.AddWithValue("@ScoreMatch", chosen.Score);
                 cmd.Parameters.AddWithValue("@BatchId", batchId);
@@ -763,6 +822,23 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 var errors = 0;
                 var costosCambiados = new List<string>();
 
+                // Lista con sentencia (Interface_Art): se aplica como en Alfa Gestión, con foto previa para anular exacto.
+                var legacy = UsaMapeoLegacy(detail.Profile);
+                CostosListaAplicador.Configuracion? legacyCfg = null;
+                var transmision = 0;
+                if (legacy)
+                {
+                    legacyCfg = await CostosListaAplicador.LeerConfiguracionAsync(cn, tx, token);
+                    transmision = await cn.ExecuteScalarAsync<int?>(new CommandDefinition(
+                        "SELECT Transmision FROM dbo.IA_Costos_Importacion_CAB WHERE ID = @batchId;", new { batchId }, tx, cancellationToken: token)) ?? 0;
+                    if (transmision == 0)
+                    {
+                        transmision = await CostosListaAplicador.CrearTransmisionAsync(cn, tx, userName, detail.Batch.SourceFileName, detail.Batch.ProviderName, token);
+                        await cn.ExecuteAsync(new CommandDefinition(
+                            "UPDATE dbo.IA_Costos_Importacion_CAB SET Transmision = @transmision WHERE ID = @batchId;", new { transmision, batchId }, tx, cancellationToken: token));
+                    }
+                }
+
                 foreach (var row in rowsToApply)
                 {
                     try
@@ -781,6 +857,28 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                             markConfirmed.Parameters.AddWithValue("@Usuario", userName);
                             markConfirmed.Parameters.AddWithValue("@Id", row.DetailId);
                             await markConfirmed.ExecuteNonQueryAsync(token);
+                        }
+
+                        if (legacy && legacyCfg is not null)
+                        {
+                            var article = await CostosListaAplicador.LeerArticuloAsync(cn, tx, row.ArticleId, true, token);
+                            if (article is null)
+                            {
+                                await MarkDetailAppliedAsync(row.DetailId, userName, "ERROR", "No se encontró el artículo a actualizar.", false, cn, tx, token);
+                                errors++;
+                                continue;
+                            }
+
+                            var applied = await CostosListaAplicador.AplicarAsync(cn, tx, legacyCfg, article, row.CostRead!.Value * article.FactorUnidad, transmision, userName, DateTime.Today, token);
+                            await MarkDetailAppliedAsync(row.DetailId, userName, applied.Cambio ? "OK" : "SIN_CAMBIO", null, true, cn, tx, token);
+                            await InsertHistoryRowAsync(detail, row, applied.CostoAnterior, applied.CostoNuevo, userName, cn, tx, token);
+                            if (applied.Cambio)
+                            {
+                                if (applied.CostoNuevo != applied.CostoAnterior) costosCambiados.Add(row.ArticleId);
+                                updated++;
+                            }
+                            else same++;
+                            continue;
                         }
 
                         var currentCost = await GetCurrentArticleCostAsync(row.ArticleId, cn, tx, token);
@@ -831,6 +929,8 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 var status = errors > 0
                     ? (updated > 0 || same > 0 ? "APLICADA_PARCIAL" : "ERROR")
                     : "APLICADA";
+                if (legacy && transmision > 0)
+                    await CostosListaAplicador.CerrarTransmisionAsync(cn, tx, transmision, updated, rowsToApply.Count, token);
 
                 await using (var cmd = new SqlCommand("""
                 UPDATE dbo.IA_Costos_Importacion_CAB
@@ -899,6 +999,41 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
 
             try
             {
+                // Aplicación con foto previa (lista con sentencia): se vuelve exactamente a lo que había, maestro y listas.
+                var transmisionAplicada = await cn.ExecuteScalarAsync<int?>(new CommandDefinition(
+                    "SELECT Transmision FROM dbo.IA_Costos_Importacion_CAB WHERE ID = @batchId;", new { batchId }, tx, cancellationToken: token)) ?? 0;
+                if (transmisionAplicada > 0)
+                {
+                    var restaurados = await CostosListaAplicador.RestaurarDesdeFotoAsync(cn, tx, transmisionAplicada, token);
+                    var filasDeshechas = await cn.ExecuteAsync(new CommandDefinition("""
+                        UPDATE dbo.IA_Costos_Importacion_DET
+                        SET Estado = 'CONFIRMADO', Aplicado = 0, FechaHoraAplicacion = NULL, UsuarioAplicacion = NULL,
+                            ResultadoAplicacion = 'DESHECHO', ErrorAplicacion = NULL
+                        WHERE ID_CAB = @batchId AND Estado = 'APLICADO';
+                        """, new { batchId }, tx, cancellationToken: token));
+                    await CostosListaAplicador.MarcarTransmisionAnuladaAsync(cn, tx, transmisionAplicada, userName, token);
+                    await cn.ExecuteAsync(new CommandDefinition("""
+                        UPDATE dbo.IA_Costos_Importacion_CAB
+                        SET Estado = 'EN_REVISION', Transmision = NULL, TotalActualizadas = 0, TotalErrores = 0
+                        WHERE ID = @batchId;
+                        """, new { batchId }, tx, cancellationToken: token));
+                    var cascadaFoto = restaurados.Count == 0
+                        ? new ArticuloCascadaResultado()
+                        : await ArticulosService.PropagarCostosAsync(cn, tx, restaurados, userName, token);
+                    await tx.CommitAsync(token);
+                    await _appEvents.LogAuditAsync("Costos", "UndoLastApply", "IA_Costos_Importacion_CAB", batchId.ToString(CultureInfo.InvariantCulture), "Se anuló la aplicación del lote desde la foto previa.",
+                        new { batchId, userName, transmisionAplicada, articulos = restaurados.Count, filasDeshechas, productosRecalculados = cascadaFoto.Cambios.Count }, token);
+                    return new CostosUndoResultDto
+                    {
+                        BatchId = batchId,
+                        Reverted = restaurados.Count,
+                        Errors = 0,
+                        Status = "EN_REVISION",
+                        ProductosRecalculados = cascadaFoto.Cambios.Count,
+                        PreciosAlBorrador = cascadaFoto.AlBorrador && cascadaFoto.Cambios.Count > 0
+                    };
+                }
+
                 var rows = new List<(int DetailId, string ArticleId, decimal? PreviousCost)>();
                 await using (var cmd = new SqlCommand("""
                     SELECT
@@ -1225,6 +1360,10 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 ms.Position = 0;
                 matrix = ReadXlsxMatrix(ms, preferredSheet);
             }
+            else if (extension == ".xls")
+            {
+                matrix = [.. ListaArchivo.LeerMatriz(content, extension, preferredSheet).Select(r => r.ToList())];
+            }
             else
             {
                 matrix = ReadDelimitedMatrix(content);
@@ -1485,40 +1624,60 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             throw new InvalidOperationException("El código de proveedor no existe. Podés dejarlo vacío o elegir uno válido desde la búsqueda.");
     }
 
-    private async Task<List<MasterArticleMatch>> GetMasterArticlesAsync(string providerAccount, CancellationToken ct)
+    private sealed class MasterRow
     {
-        const string sql = """
-            SELECT
-                ISNULL(IDARTICULO, ''),
-                ISNULL(IDARTICULO, ''),
-                ISNULL(DESCRIPCION, ''),
-                COSTO,
-                ISNULL(CodigoArtProveedor, ''),
-                ISNULL(CUENTAPROVEEDOR, '')
-            FROM dbo.V_MA_ARTICULOS
-            WHERE (@CuentaProveedor = '' OR ISNULL(CUENTAPROVEEDOR, '') = @CuentaProveedor)
-            """;
+        public string ArticleId { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal? CurrentCost { get; set; }
+        public string ProviderCode { get; set; } = string.Empty;
+        public string ProviderAccount { get; set; } = string.Empty;
+        public string Barcode { get; set; } = string.Empty;
+        public double UnitFactor { get; set; } = 1d;
+    }
 
-        var items = new List<MasterArticleMatch>();
+    private async Task<List<MasterArticleMatch>> GetMasterArticlesAsync(string providerAccount, CancellationToken ct, bool withAssociated = false)
+    {
         await using var cn = new SqlConnection(ConnectionString);
         await cn.OpenAsync(ct);
-        await using var cmd = new SqlCommand(sql, cn);
-        cmd.Parameters.AddWithValue("@CuentaProveedor", providerAccount);
-        await using var rd = await cmd.ExecuteReaderAsync(ct);
-        while (await rd.ReadAsync(ct))
+        var cols = (await cn.QueryAsync<string>(new CommandDefinition(
+            "SELECT UPPER(name) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.V_MA_ARTICULOS');", cancellationToken: ct))).ToHashSet();
+
+        var account = (providerAccount ?? string.Empty).Trim();
+        var accounts = new List<string> { account };
+        if (withAssociated && account.Length > 0)
         {
-            items.Add(new MasterArticleMatch
-            {
-                ArticleId = rd.GetString(0),
-                ArticleCode = rd.GetString(1),
-                Description = rd.GetString(2),
-                CurrentCost = rd.IsDBNull(3) ? null : rd.GetDecimal(3),
-                ProviderCode = rd.GetString(4),
-                ProviderAccount = rd.GetString(5)
-            });
+            // Proveedores asociados (hasta 3) que comparten el código de artículo: ProveedoresAsociados_<cuenta> en TA_CONFIGURACION.
+            var key = "ProveedoresAsociados_" + account;
+            var cfg = await ConfiguracionSql.LeerAsync(cn, null, [key], ct);
+            accounts.AddRange(ConfiguracionSql.Valor(cfg, key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
-        return items;
+        var barcode = cols.Contains("CODIGOBARRA") ? "ISNULL(a.CODIGOBARRA, '')" : "''";
+        var factor = cols.Contains("UD_CPRA") && cols.Contains("IDUNIDAD") ? CostosListaAplicador.SqlFactorUnidad : "CONVERT(float, 1)";
+        var rows = await cn.QueryAsync<MasterRow>(new CommandDefinition($"""
+            SELECT
+                ISNULL(a.IDARTICULO, '') ArticleId,
+                ISNULL(a.DESCRIPCION, '') Description,
+                a.COSTO CurrentCost,
+                ISNULL(a.CodigoArtProveedor, '') ProviderCode,
+                ISNULL(a.CUENTAPROVEEDOR, '') ProviderAccount,
+                {barcode} Barcode,
+                {factor} UnitFactor
+            FROM dbo.V_MA_ARTICULOS a
+            WHERE (@Todas = 1 OR LTRIM(RTRIM(ISNULL(a.CUENTAPROVEEDOR, ''))) IN @Cuentas)
+            """, new { Todas = account.Length == 0, Cuentas = accounts.Select(x => x.Trim()).Distinct().ToArray() }, cancellationToken: ct));
+
+        return [.. rows.Select(r => new MasterArticleMatch
+        {
+            ArticleId = r.ArticleId,
+            ArticleCode = r.ArticleId,
+            Description = r.Description,
+            CurrentCost = r.CurrentCost,
+            ProviderCode = r.ProviderCode,
+            ProviderAccount = r.ProviderAccount,
+            Barcode = r.Barcode,
+            UnitFactor = r.UnitFactor > 0 ? (decimal)r.UnitFactor : 1m
+        })];
     }
 
     private async Task<List<MasterArticleMatch>> SearchCandidateArticlesAsync(string providerAccount, string searchTerm, bool includeFallback, CancellationToken ct)
@@ -1574,7 +1733,7 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
         return items;
     }
 
-    private static IReadOnlyList<CostosMatchCandidateDto> BuildCandidates(CostosBatchDetailRowDto row, IReadOnlyList<MasterArticleMatch> articles, bool allowLooseMatches = false, string? searchTerm = null, string? preferredProviderAccount = null)
+    private static IReadOnlyList<CostosMatchCandidateDto> BuildCandidates(CostosBatchDetailRowDto row, IReadOnlyList<MasterArticleMatch> articles, bool allowLooseMatches = false, string? searchTerm = null, string? preferredProviderAccount = null, bool useLegacyKeys = false)
     {
         var importedCode = NormalizeCode(row.ProviderCodeRead);
         var importedDesc = NormalizeText(row.DescriptionRead);
@@ -1592,12 +1751,32 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
             var providerHit = !string.IsNullOrWhiteSpace(importedCode)
                 && !string.IsNullOrWhiteSpace(articleCode)
                 && importedCode == articleCode;
-            var providerScope = string.Equals(article.ProviderAccount, preferredProviderAccount, StringComparison.OrdinalIgnoreCase);
+            var providerScope = string.Equals(article.ProviderAccount?.Trim(), preferredProviderAccount?.Trim(), StringComparison.OrdinalIgnoreCase);
+            var idHit = useLegacyKeys && !string.IsNullOrWhiteSpace(row.InternalCodeRead)
+                && string.Equals(article.ArticleId.Trim(), row.InternalCodeRead.Trim(), StringComparison.OrdinalIgnoreCase);
+            var barcodeHit = useLegacyKeys && !string.IsNullOrWhiteSpace(row.BarcodeRead) && !string.IsNullOrWhiteSpace(article.Barcode)
+                && string.Equals(article.Barcode.Trim().TrimStart('0'), row.BarcodeRead.Trim().TrimStart('0'), StringComparison.OrdinalIgnoreCase);
 
-            if (providerHit)
+            if (idHit)
+            {
+                score = 100;
+                matchType = "article_code";
+            }
+            else if (providerHit && (providerScope || !useLegacyKeys))
             {
                 score = 100;
                 matchType = "provider_code_exact";
+            }
+            else if (barcodeHit)
+            {
+                score = 98;
+                matchType = "barcode";
+            }
+            else if (providerHit)
+            {
+                // Artículo de un proveedor asociado que comparte el código: se actualiza sin cambiarle la titularidad.
+                score = 97;
+                matchType = "provider_code_associated";
             }
             else if (descScore >= 55)
             {
@@ -1605,12 +1784,12 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
                 matchType = "description_fuzzy";
             }
 
-            if (providerHit)
+            if (matchType == "provider_code_exact")
             {
                 score += Math.Min(12, descScore * 0.12);
             }
 
-            if (!string.IsNullOrWhiteSpace(matchType) && !providerHit)
+            if (!string.IsNullOrWhiteSpace(matchType) && matchType is not ("provider_code_exact" or "article_code" or "barcode" or "provider_code_associated"))
                 score = Math.Max(0, Math.Min(99, score));
 
             var searchHit = string.IsNullOrWhiteSpace(normalizedSearch)
@@ -1647,12 +1826,23 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
         }
 
         return results
-            .OrderByDescending(r => string.Equals(r.MatchType, "provider_code_exact", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => MatchRank(r.MatchType))
             .ThenBy(r => r.SearchScope)
             .ThenByDescending(r => r.Score)
             .Take(25)
             .ToList();
     }
+
+    private static int MatchRank(string matchType) => matchType switch
+    {
+        "article_code" => 0,
+        "provider_code_exact" => 1,
+        "barcode" => 2,
+        "provider_code_associated" => 3,
+        _ => 4
+    };
+
+    private static bool IsExactMatch(string matchType) => matchType is "article_code" or "provider_code_exact" or "barcode" or "provider_code_associated";
 
     private static string BuildVariationAlert(decimal? previousCost, decimal? newCost)
     {
@@ -1860,8 +2050,25 @@ public sealed class CostosService(IConfiguration configuration, ISessionService 
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    private static string JsonValue(string json, string key)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return string.Empty;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? string.Empty : string.Empty;
+        }
+        catch (JsonException) { return string.Empty; }
+    }
+
+    /// <summary>El perfil trae la sentencia de Interface_Art: la lista se lee y se aplica como en Alfa Gestión.</summary>
+    private static bool UsaMapeoLegacy(CostosProfileDto? profile) => profile is not null && ListaSentencia.Parsear(profile.Statement) is not null;
+
     private sealed class MasterArticleMatch
     {
+        public decimal UnitFactor { get; init; } = 1m;
+        public string Barcode { get; init; } = string.Empty;
         public string ArticleId { get; init; } = string.Empty;
         public string ArticleCode { get; init; } = string.Empty;
         public string Description { get; init; } = string.Empty;

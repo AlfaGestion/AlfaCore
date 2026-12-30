@@ -14,6 +14,8 @@ public sealed class CostosProfileDto
     public string Notes { get; init; } = string.Empty;
     public bool OnlyAdd { get; init; }
     public bool OnlyModify { get; init; }
+    /// <summary>Sentencia de lectura de la lista (alias ART_*), la misma que usa Interface_Art.</summary>
+    public string Statement { get; init; } = string.Empty;
 }
 
 public sealed class CostosProviderLookupDto
@@ -71,6 +73,8 @@ public sealed class CostosBatchDetailRowDto
     public string Decision { get; init; } = string.Empty;
     public string ApplyResult { get; init; } = string.Empty;
     public string ApplyError { get; init; } = string.Empty;
+    public string BarcodeRead { get; init; } = string.Empty;
+    public string InternalCodeRead { get; init; } = string.Empty;
 
     public bool HasChosenArticle => !string.IsNullOrWhiteSpace(ArticleId);
     public bool CanBeChecked => HasChosenArticle && !string.Equals(Status, "DESCARTADO", StringComparison.OrdinalIgnoreCase);
