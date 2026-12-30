@@ -97,7 +97,7 @@ else
             <div class="filters-grid costos-lote__filters">
                 <div class="field">
                     <label class="field__label">Filtro</label>
-                    <select class="field__control" @bind="_statusFilter">
+                    <select class="field__control" @bind="_statusFilter" @bind:after="ReiniciarTope">
                         <option value="todos">Todos (@_detail.Rows.Count)</option>
                         <option value="confirmado">Elegidas (@CountRows("CONFIRMADO"))</option>
                         <option value="matcheado">Matcheadas (@CountRows("MATCHEADO"))</option>
@@ -109,7 +109,7 @@ else
                 </div>
                 <div class="field">
                     <label class="field__label">Buscar</label>
-                    <input class="field__control" @bind="_searchText" @bind:event="oninput" placeholder="Código, descripción, código proveedor SQL o artículo..." />
+                    <input class="field__control" @bind="_searchText" @bind:event="oninput" @bind:after="ReiniciarTope" placeholder="Código, descripción, código proveedor SQL o artículo..." />
                 </div>
             </div>
 
@@ -140,7 +140,7 @@ else
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var row in FilteredRows)
+                            @foreach (var row in _filasVisibles)
                             {
                                 <tr class="@BuildRowClass(row)">
                                     <td class="costos-lote__check-cell">
@@ -192,6 +192,13 @@ else
                             }
                         </tbody>
                     </table>
+                    @if (_totalFiltradas > _filasVisibles.Count)
+                    {
+                        <div class="costos-lote__more">
+                            Mostrando @_filasVisibles.Count de @_totalFiltradas filas (usá el filtro o el buscador para acotar).
+                            <button type="button" class="btn btn--ghost" @onclick="MostrarMasFilas">Mostrar @FilasPorPagina más</button>
+                        </div>
+                    }
                 </div>
             </div>
         </section>
@@ -329,6 +336,23 @@ else
     private bool _sortDescending = true;
     private bool _showCandidatesModal;
     private AlfaCore.Models.AppUiMessage? _feedback;
+
+    // Con listas de miles de filas pintar todo cuelga el navegador: se muestra un tope y se amplía a pedido.
+    private const int FilasPorPagina = 300;
+    private int _filasTope = FilasPorPagina;
+    private int _totalFiltradas;
+    private List<CostosBatchDetailRowDto> _filasVisibles => FilasVisibles();
+
+    private List<CostosBatchDetailRowDto> FilasVisibles()
+    {
+        var todas = FilteredRows;
+        _totalFiltradas = todas.Count;
+        return todas.Count > _filasTope ? todas.GetRange(0, _filasTope) : todas;
+    }
+
+    private void ReiniciarTope() => _filasTope = FilasPorPagina;
+
+    private void MostrarMasFilas() => _filasTope += FilasPorPagina;
 
     private List<CostosBatchDetailRowDto> FilteredRows =>
         SortRows((_detail?.Rows ?? [])
