@@ -1987,3 +1987,27 @@ No se identificaron stored procedures invocados directamente desde el código ac
 - Propósito: calcula los pedidos internos entre sectores de una nota de pedido (qué sector le prepara qué a otro según las fórmulas, con packs y unidades), agrupa por ruta y arma el motivo por el que un sector no puede cerrar.
 - Datos que usa: ninguno (sin acceso a datos).
 - Observaciones: el estado (enviado/recibido) se guarda desde `PedidoSectorService` en `PROD_PEDIDO_INTERNO` (update `2026-12-17-101`); probado en `tests/AlfaCore.Tests/PedidoInternoCalculoTests.cs`.
+
+### AsistenciaRemotaService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenciaRemotaService.cs`
+- Propósito: Tickets > Asistencia remota: equipos de cada cliente (IDs de AnyDesk/TeamViewer/RustDesk, Escritorio remoto, notas, servidor principal), historial de OT por equipo, claves cifradas, credenciales adicionales y registro de quién se conectó o vio una clave.
+- Datos que usa: `TA_CONFIGURACION` (`CONN_`, `CONNTEXT_`, `CONNTEXTRTF_`, `<cuenta>_NOMBRESERVER`, `RUTA_DOCUMENTOS_`, compartidos con la Mesa de Ayuda VB6), `VT_CLIENTES`, `V_MV_CPTE`/`V_MV_CPTETAREAS`/`V_MV_STATUS` (OT con MATRICULA = equipo), `ASIS_CREDENCIALES`, `ASIS_CONEXIONES_LOG` (update `2026-12-30-001`).
+- Observaciones: graba con UPDLOCK sobre las filas del cliente. `ASISREM_CLAVES_SOLO_CIFRADAS = 1` deja de escribir las claves en texto plano en `CONN_` (activar cuando el VB6 las lea desde AlfaCore). Permisos `D010185-WEB-ASISREM-CLAVES` y `D010185-WEB-ASISREM-ADMIN`.
+
+### AsistenciaRemotaFormatoLegacy
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenciaRemotaFormatoLegacy.cs`
+- Propósito: lee y escribe el formato de conexiones de la Mesa de Ayuda VB6 (`nombre¦team;clave¦any;clave¦rust;clave¦ip;`, notas separadas por Chr(254)) y pasa texto plano a RTF legible por el RichTextBox del VB6.
+- Datos que usa: ninguno (sin acceso a datos).
+- Observaciones: probado en `tests/AlfaCore.Tests/AsistenciaRemotaFormatoLegacyTests.cs`.
+
+### AsistenciaRemotaCifrado
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/AsistenciaRemotaCifrado.cs`
+- Propósito: cifra y descifra claves con el key ring persistente de AlfaCore (Data Protection, propósito `AlfaCore.AsistenciaRemota.Credenciales.v1`); `DataProtectionEstado.LlavesPersistentes` bloquea el cifrado si las llaves quedaron en memoria.
+- Datos que usa: ninguno.
+- Observaciones: las llaves están en `App_Data/DataProtectionKeys` protegidas con DPAPI de la máquina: si se muda AlfaCore de servidor, las claves cifradas no se pueden leer (se vuelven a cifrar desde el formato VB6 mientras exista).

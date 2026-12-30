@@ -1,0 +1,991 @@
+@page "/tickets/asistencia-remota"
+@page "/{idweb}/{idbase:int}/tickets/asistencia-remota"
+@using AlfaCore.Models
+@using System.Globalization
+@using AlfaCore.Services
+@inject AlfaCore.Services.IAsistenciaRemotaService Svc
+@inject AlfaCore.Services.IAppUiOperationService UiOps
+@inject AlfaCore.Services.IPageHeaderService PageHeader
+@inject AlfaCore.Services.IRouteContextService RouteContext
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Asistencia remota | Alfa Gestión</PageTitle>
+
+<div class="gd-page gd gd-legacy asr-page">
+    <header class="gd-header">
+        <div>
+            <h2>Asistencia remota<AlfaInfoTip>Los equipos de cada cliente y todo lo necesario para conectarse: IDs de AnyDesk, TeamViewer y RustDesk, Escritorio remoto, notas y claves. Son los mismos datos que se cargan en la Mesa de Ayuda. Las claves se guardan cifradas y cada vez que alguien ve, copia o usa una queda registrado.</AlfaInfoTip></h2>
+        </div>
+    </header>
+
+    <AlfaNotification Message="@_feedback" OnDismiss="() => _feedback = null" />
+
+    @if (_permisos is { CifradoDisponible: false })
+    {
+        <p class="asr-aviso"><i class="bi bi-exclamation-triangle"></i> El almacén cifrado no está disponible en este servidor: las claves nuevas y las credenciales adicionales no se pueden guardar hasta que se resuelva (falta la actualización de la base o las llaves de cifrado no se guardan en disco).</p>
+    }
+
+    <div class="asr-layout">
+        <aside class="panel-card asr-lado">
+            @if (_cliente is null || _mostrarResultados)
+            {
+                <h3 class="panel-card__title">@(string.IsNullOrWhiteSpace(_busquedaAplicada) ? "Atendidos en los últimos 30 días" : "Clientes encontrados")</h3>
+                @if (_buscando)
+                {
+                    <AlfaEmptyState Loading="true" Title="Buscando..." />
+                }
+                else if (_clientes.Count == 0)
+                {
+                    <AlfaEmptyState Kind="AlfaEmptyStateKind.NoResults" Title="Sin clientes" Message="Buscá el cliente por nombre o código en el buscador de arriba." />
+                }
+                else
+                {
+                    <ul class="asr-lista">
+                        @foreach (var c in _clientes)
+                        {
+                            var item = c;
+                            <li>
+                                <button type="button" class="asr-lista__item @(item.Codigo == _cliente?.Codigo ? "is-active" : null)" @onclick="() => ElegirClienteAsync(item.Codigo)">
+                                    <span class="asr-lista__titulo">@item.RazonSocial</span>
+                                    <span class="asr-lista__meta">@item.Codigo · @(item.Equipos == 1 ? "1 equipo" : $"{item.Equipos} equipos")</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+            else
+            {
+                <div class="asr-lado__cabecera">
+                    <h3 class="panel-card__title">Equipos</h3>
+                    <button type="button" class="btn btn--ghost btn--sm" @onclick="VerResultados" title="Volver a la lista de clientes"><i class="bi bi-arrow-left"></i> Clientes</button>
+                </div>
+                @if (_cliente.Equipos.Count == 0)
+                {
+                    <AlfaEmptyState Title="Sin equipos" Message="Este cliente todavía no tiene conexiones cargadas. Usá «Nuevo equipo»." />
+                }
+                else
+                {
+                    <ul class="asr-lista">
+                        @foreach (var e in _cliente.Equipos)
+                        {
+                            var item = e;
+                            <li>
+                                <button type="button" class="asr-lista__item @(item.Nombre == _equipo?.Nombre ? "is-active" : null) @(item.EsServidorPrincipal ? "is-servidor" : null)"
+                                        disabled="@(_edicion is not null)" @onclick="() => ElegirEquipoAsync(item.Nombre)">
+                                    <span class="asr-lista__titulo">
+                                        @if (item.EsServidorPrincipal)
+                                        {
+                                            <i class="bi bi-hdd-stack" title="Servidor principal"></i>
+                                        }
+                                        @item.Nombre
+                                    </span>
+                                    <span class="asr-lista__meta">@ProgramasCargados(item)</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </aside>
+
+        <section class="asr-principal">
+            @if (_cargandoCliente)
+            {
+                <AlfaEmptyState Loading="true" Title="Cargando cliente..." />
+            }
+            else if (_cliente is null)
+            {
+                <AlfaEmptyState Title="Elegí un cliente" Message="Buscalo arriba por nombre o código, o tocá uno de la lista." />
+            }
+            else
+            {
+                <section class="panel-card asr-cliente">
+                    <div class="asr-cliente__titulo">
+                        <strong>@_cliente.RazonSocial</strong>
+                        <span class="asr-muted">@_cliente.Codigo</span>
+                    </div>
+                    <div class="asr-cliente__datos">
+                        @if (!string.IsNullOrWhiteSpace(_cliente.Contacto))
+                        {
+                            <span><i class="bi bi-person"></i> @_cliente.Contacto</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_cliente.Telefono))
+                        {
+                            <span><i class="bi bi-telephone"></i> @_cliente.Telefono</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_cliente.Celular))
+                        {
+                            <span><i class="bi bi-phone"></i> @_cliente.Celular</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_cliente.Mail))
+                        {
+                            <a href="mailto:@_cliente.Mail"><i class="bi bi-envelope"></i> @_cliente.Mail</a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_cliente.RutaDocumentos))
+                        {
+                            <button type="button" class="asr-link" title="Copiar la carpeta de documentos del cliente" @onclick='() => CopiarAsync(_cliente.RutaDocumentos, "Carpeta copiada.")'>
+                                <i class="bi bi-folder2-open"></i> @_cliente.RutaDocumentos
+                            </button>
+                        }
+                    </div>
+                </section>
+
+                @if (_edicion is not null)
+                {
+                    @RenderEdicion()
+                }
+                else if (_equipo is null)
+                {
+                    <AlfaEmptyState Title="Elegí un equipo" Message="Tocá un equipo de la lista para ver cómo conectarte." />
+                }
+                else
+                {
+                    @RenderEquipo(_equipo)
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "cliente")] public string? ClienteQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "equipo")] public string? EquipoQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "ticket")] public int? TicketQuery { get; set; }
+
+    private static readonly CultureInfo EsAr = CultureInfo.GetCultureInfo("es-AR");
+    private PageHeaderConfig? _pageHeaderPublicado;
+    private string _headerSnapshot = string.Empty;
+    private AppUiMessage? _feedback;
+    private AsistenciaRemotaPermisos? _permisos;
+
+    private string _busqueda = string.Empty;
+    private string _busquedaAplicada = string.Empty;
+    private bool _buscando;
+    private bool _mostrarResultados = true;
+    private List<AsistenciaRemotaClienteResumenDto> _clientes = [];
+
+    private bool _cargandoCliente;
+    private AsistenciaRemotaClienteDto? _cliente;
+    private AsistenciaRemotaEquipoDto? _equipo;
+    private List<AsistenciaRemotaHistorialDto> _historial = [];
+    private List<AsistenciaRemotaRegistroDto> _registro = [];
+    private readonly Dictionary<string, string> _clavesVisibles = new();
+
+    private EdicionEquipo? _edicion;
+    private bool _grabando;
+    private bool _cifrando;
+    private CredencialForm? _credencial;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var permisos = await UiOps.RunAsync(() => Svc.GetPermisosAsync(), "No se pudieron leer los permisos.");
+        _permisos = permisos.Success ? permisos.Value : new AsistenciaRemotaPermisos(false, false, false, false);
+        if (!permisos.Success)
+            _feedback = permisos.Feedback;
+
+        if (!string.IsNullOrWhiteSpace(ClienteQuery))
+        {
+            await ElegirClienteAsync(ClienteQuery.Trim());
+            if (!string.IsNullOrWhiteSpace(EquipoQuery) && _cliente is not null)
+                await ElegirEquipoAsync(EquipoQuery.Trim());
+        }
+
+        await BuscarAsync(mostrar: _cliente is null);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        var snapshot = HeaderSnapshot();
+        if (firstRender || snapshot != _headerSnapshot)
+        {
+            _headerSnapshot = snapshot;
+            UpdatePageHeader();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(PageHeader.Current, _pageHeaderPublicado))
+            PageHeader.Clear();
+    }
+
+    private string HeaderSnapshot()
+        => $"{_cliente?.Codigo}|{_equipo?.Nombre}|{_edicion is not null}|{_grabando}|{_cifrando}|{_buscando}|{_busqueda}|{_permisos?.CifrarExistentes}";
+
+    private void UpdatePageHeader()
+    {
+        var acciones = new List<PageHeaderAction>();
+        if (_edicion is not null)
+        {
+            acciones.Add(new PageHeaderAction
+            {
+                Key = "grabar", Label = "Grabar", Icon = "bi-floppy", Style = PageHeaderActionStyle.Primary,
+                Priority = PageHeaderActionPriority.Essential, Busy = _grabando, Disabled = _grabando,
+                OnClick = () => InvokeAsync(GrabarEquipoAsync)
+            });
+            acciones.Add(new PageHeaderAction
+            {
+                Key = "cancelar", Label = "Cancelar", Icon = "bi-x-lg", Style = PageHeaderActionStyle.Ghost,
+                Priority = PageHeaderActionPriority.Essential, Disabled = _grabando,
+                OnClick = () => InvokeAsync(() => { _edicion = null; StateHasChanged(); })
+            });
+        }
+        else
+        {
+            if (_cliente is not null)
+            {
+                acciones.Add(new PageHeaderAction
+                {
+                    Key = "nuevo", Label = "Nuevo equipo", Icon = "bi-plus-lg", Style = PageHeaderActionStyle.Primary,
+                    Priority = PageHeaderActionPriority.Essential,
+                    OnClick = () => InvokeAsync(() => { IniciarEdicion(null); StateHasChanged(); })
+                });
+                if (_equipo is not null)
+                    acciones.Add(new PageHeaderAction
+                    {
+                        Key = "editar", Label = "Editar", Icon = "bi-pencil", Style = PageHeaderActionStyle.Secondary,
+                        Priority = PageHeaderActionPriority.Essential,
+                        OnClick = () => InvokeAsync(() => { IniciarEdicion(_equipo); StateHasChanged(); })
+                    });
+                acciones.Add(new PageHeaderAction
+                {
+                    Key = "recargar", Label = "Recargar", Icon = "bi-arrow-clockwise", Style = PageHeaderActionStyle.Ghost,
+                    Priority = PageHeaderActionPriority.Normal,
+                    OnClick = () => InvokeAsync(async () => { await RecargarClienteAsync(); StateHasChanged(); })
+                });
+            }
+
+            if (_permisos?.CifrarExistentes == true)
+                acciones.Add(new PageHeaderAction
+                {
+                    Key = "cifrar", Label = "Cifrar claves cargadas", Icon = "bi-shield-lock", Style = PageHeaderActionStyle.Ghost,
+                    Priority = PageHeaderActionPriority.Normal, Busy = _cifrando, Disabled = _cifrando,
+                    Title = "Pasa al almacén cifrado las claves cargadas desde la Mesa de Ayuda",
+                    OnClick = () => InvokeAsync(CifrarExistentesAsync)
+                });
+        }
+
+        PageHeader.Set(_pageHeaderPublicado = new PageHeaderConfig
+        {
+            Title = "Asistencia remota",
+            ModuleKey = "tickets",
+            ShellMode = PageHeaderShellMode.AlfaDesignPilot,
+            TopNavigationItems = AlfaCore.Services.ModuleTopNavPresets.BuildTickets(RouteContext, Nav, "asistenciaremota"),
+            Search = new PageHeaderSearchConfig
+            {
+                Placeholder = "Cliente: nombre o código",
+                Text = _busqueda,
+                Disabled = _edicion is not null,
+                OnTextChanged = texto => { _busqueda = texto ?? string.Empty; return Task.CompletedTask; },
+                OnSearch = () => InvokeAsync(async () => { await BuscarAsync(mostrar: true); StateHasChanged(); })
+            },
+            Actions = acciones
+        });
+    }
+
+    // ------------------------------------------------------------ navegación
+
+    private async Task BuscarAsync(bool mostrar)
+    {
+        _buscando = true;
+        _busquedaAplicada = _busqueda.Trim();
+        var r = await UiOps.RunAsync(() => Svc.BuscarClientesAsync(_busquedaAplicada), "No se pudieron buscar los clientes.");
+        _buscando = false;
+        if (r.Success && r.Value is not null)
+            _clientes = r.Value;
+        else
+            _feedback = r.Feedback;
+        if (mostrar)
+            _mostrarResultados = true;
+    }
+
+    private void VerResultados() => _mostrarResultados = true;
+
+    private async Task ElegirClienteAsync(string codigo)
+    {
+        _cargandoCliente = true;
+        _equipo = null;
+        _edicion = null;
+        _clavesVisibles.Clear();
+        var r = await UiOps.RunAsync(() => Svc.GetClienteAsync(codigo), "No se pudo leer el cliente.");
+        _cargandoCliente = false;
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        _cliente = r.Value;
+        if (_cliente is null)
+        {
+            _feedback = Aviso("No se encontró el cliente " + codigo + ".");
+            return;
+        }
+
+        _mostrarResultados = false;
+        var servidor = _cliente.Equipos.FirstOrDefault(e => e.EsServidorPrincipal) ?? (_cliente.Equipos.Count == 1 ? _cliente.Equipos[0] : null);
+        if (servidor is not null)
+            await ElegirEquipoAsync(servidor.Nombre);
+    }
+
+    private async Task RecargarClienteAsync()
+    {
+        if (_cliente is null)
+            return;
+        var equipo = _equipo?.Nombre;
+        await ElegirClienteAsync(_cliente.Codigo);
+        if (equipo is not null && _cliente?.Equipos.Any(e => e.Nombre == equipo) == true)
+            await ElegirEquipoAsync(equipo);
+    }
+
+    private async Task ElegirEquipoAsync(string nombre)
+    {
+        if (_cliente is null)
+            return;
+        _equipo = _cliente.Equipos.FirstOrDefault(e => string.Equals(e.Nombre, nombre, StringComparison.OrdinalIgnoreCase));
+        _clavesVisibles.Clear();
+        _credencial = null;
+        _historial = [];
+        _registro = [];
+        if (_equipo is null)
+            return;
+
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        var h = await UiOps.RunAsync(() => Svc.GetHistorialAsync(codigo, equipo), "No se pudo leer el historial.");
+        if (h.Success && h.Value is not null)
+            _historial = h.Value;
+        await CargarRegistroAsync();
+    }
+
+    private async Task CargarRegistroAsync()
+    {
+        if (_cliente is null || _equipo is null)
+            return;
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        var r = await UiOps.RunAsync(() => Svc.GetRegistroAsync(codigo, equipo), "No se pudo leer el registro.");
+        if (r.Success && r.Value is not null)
+            _registro = r.Value;
+    }
+
+    // ------------------------------------------------------------ conexión y claves
+
+    private async Task ConectarAsync(string programa)
+    {
+        if (_cliente is null || _equipo is null)
+            return;
+        var id = SoloId(_equipo.Id(programa));
+        if (id.Length == 0)
+            return;
+
+        var uri = programa switch
+        {
+            AsistenciaRemotaProgramas.AnyDesk => "anydesk:" + id,
+            AsistenciaRemotaProgramas.TeamViewer => "teamviewer10://control?device=" + Uri.EscapeDataString(id),
+            AsistenciaRemotaProgramas.RustDesk => "rustdesk://connection/new/" + Uri.EscapeDataString(id),
+            _ => string.Empty
+        };
+
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        var copiada = false;
+        if (_equipo.TieneClave(programa) && _permisos?.VerClaves == true)
+        {
+            var r = await UiOps.RunAsync(() => Svc.ObtenerClaveAsync(codigo, equipo, programa, AsistenciaRemotaAcciones.Conectar, TicketQuery), "No se pudo obtener la clave.");
+            if (!r.Success)
+            {
+                _feedback = r.Feedback;
+                return;
+            }
+
+            copiada = !string.IsNullOrEmpty(r.Value) && await PortapapelesAsync(r.Value);
+        }
+        else
+        {
+            await UiOps.RunAsync(() => Svc.RegistrarConexionAsync(codigo, equipo, programa, TicketQuery), "No se pudo registrar la conexión.");
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("open", uri, "_self");
+        }
+        catch (JSException)
+        {
+            _feedback = Aviso($"No se pudo abrir {AsistenciaRemotaProgramas.Nombre(programa)}. ¿Está instalado en esta computadora?");
+            return;
+        }
+
+        _feedback = copiada
+            ? Exito($"Abriendo {AsistenciaRemotaProgramas.Nombre(programa)}. La clave quedó copiada: pegala con Ctrl+V cuando la pida.")
+            : null;
+        await CargarRegistroAsync();
+    }
+
+    private async Task RegistrarRdpAsync()
+    {
+        if (_cliente is null || _equipo is null)
+            return;
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        await UiOps.RunAsync(() => Svc.RegistrarConexionAsync(codigo, equipo, AsistenciaRemotaProgramas.EscritorioRemoto, TicketQuery), "No se pudo registrar la conexión.");
+        await CargarRegistroAsync();
+    }
+
+    private async Task VerClaveAsync(string programa)
+    {
+        if (_clavesVisibles.Remove(programa))
+            return;
+        var clave = await PedirClaveAsync(programa, AsistenciaRemotaAcciones.VerClave);
+        if (clave is not null)
+            _clavesVisibles[programa] = clave;
+    }
+
+    private async Task CopiarClaveAsync(string programa)
+    {
+        var clave = await PedirClaveAsync(programa, AsistenciaRemotaAcciones.CopiarClave);
+        if (clave is not null)
+            await CopiarAsync(clave, "Clave copiada.");
+    }
+
+    private async Task<string?> PedirClaveAsync(string programa, string accion)
+    {
+        if (_cliente is null || _equipo is null)
+            return null;
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        var r = await UiOps.RunAsync(() => Svc.ObtenerClaveAsync(codigo, equipo, programa, accion, TicketQuery), "No se pudo obtener la clave.");
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return null;
+        }
+
+        await CargarRegistroAsync();
+        return r.Value ?? string.Empty;
+    }
+
+    private async Task VerCredencialAsync(int id)
+    {
+        var key = "C" + id;
+        if (_clavesVisibles.Remove(key))
+            return;
+        var clave = await PedirCredencialAsync(id, AsistenciaRemotaAcciones.VerClave);
+        if (clave is not null)
+            _clavesVisibles[key] = clave;
+    }
+
+    private async Task CopiarCredencialAsync(int id)
+    {
+        var clave = await PedirCredencialAsync(id, AsistenciaRemotaAcciones.CopiarClave);
+        if (clave is not null)
+            await CopiarAsync(clave, "Clave copiada.");
+    }
+
+    private async Task<string?> PedirCredencialAsync(int id, string accion)
+    {
+        if (_cliente is null)
+            return null;
+        var codigo = _cliente.Codigo;
+        var r = await UiOps.RunAsync(() => Svc.ObtenerClaveCredencialAsync(codigo, id, accion), "No se pudo obtener la clave.");
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return null;
+        }
+
+        await CargarRegistroAsync();
+        return r.Value ?? string.Empty;
+    }
+
+    private async Task CopiarAsync(string texto, string mensaje)
+        => _feedback = await PortapapelesAsync(texto) ? Exito(mensaje) : Aviso("No se pudo copiar al portapapeles. Usá «Ver» y copialo a mano.");
+
+    private async Task<bool> PortapapelesAsync(string texto)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
+            return true;
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    private static string ArchivoRdp(AsistenciaRemotaEquipoDto equipo)
+    {
+        var contenido = $"full address:s:{equipo.EscritorioRemoto.Trim()}\r\nadministrative session:i:1\r\nprompt for credentials:i:1\r\nscreen mode id:i:2\r\n";
+        return "data:application/x-rdp;charset=utf-8," + Uri.EscapeDataString(contenido);
+    }
+
+    private static string NombreArchivoRdp(AsistenciaRemotaEquipoDto equipo)
+        => new string(equipo.Nombre.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray()) + ".rdp";
+
+    // ------------------------------------------------------------ edición de equipo
+
+    private sealed class EdicionEquipo
+    {
+        public string NombreOriginal { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public bool EsServidorPrincipal { get; set; }
+        public string NombreServidor { get; set; } = string.Empty;
+        public string TeamViewerId { get; set; } = string.Empty;
+        public string AnyDeskId { get; set; } = string.Empty;
+        public string RustDeskId { get; set; } = string.Empty;
+        public string EscritorioRemoto { get; set; } = string.Empty;
+        public Dictionary<string, string> Claves { get; } = new();
+        public HashSet<string> Quitar { get; } = [];
+        public Dictionary<string, bool> TeniaClave { get; } = new();
+        public string Notas { get; set; } = string.Empty;
+        public string NotasOriginales { get; set; } = string.Empty;
+        public bool NotasConFormato { get; set; }
+    }
+
+    private void IniciarEdicion(AsistenciaRemotaEquipoDto? equipo)
+    {
+        _edicion = new EdicionEquipo();
+        if (equipo is not null)
+        {
+            _edicion.NombreOriginal = equipo.Nombre;
+            _edicion.Nombre = equipo.Nombre;
+            _edicion.EsServidorPrincipal = equipo.EsServidorPrincipal;
+            _edicion.NombreServidor = equipo.NombreServidor;
+            _edicion.TeamViewerId = equipo.TeamViewerId;
+            _edicion.AnyDeskId = equipo.AnyDeskId;
+            _edicion.RustDeskId = equipo.RustDeskId;
+            _edicion.EscritorioRemoto = equipo.EscritorioRemoto;
+            _edicion.Notas = equipo.Notas;
+            _edicion.NotasOriginales = equipo.Notas;
+            _edicion.NotasConFormato = equipo.NotasConFormato;
+            foreach (var p in AsistenciaRemotaProgramas.ConClave)
+                _edicion.TeniaClave[p] = equipo.TieneClave(p);
+        }
+    }
+
+    private async Task GrabarEquipoAsync()
+    {
+        if (_cliente is null || _edicion is null || _grabando)
+            return;
+        var e = _edicion;
+        string? Clave(string programa)
+            => e.Quitar.Contains(programa) ? string.Empty
+               : e.Claves.TryGetValue(programa, out var v) && !string.IsNullOrEmpty(v) ? v : null;
+
+        var dto = new AsistenciaRemotaEquipoEdicion
+        {
+            NombreOriginal = e.NombreOriginal,
+            Nombre = e.Nombre,
+            EsServidorPrincipal = e.EsServidorPrincipal,
+            NombreServidor = e.NombreServidor,
+            TeamViewerId = e.TeamViewerId,
+            AnyDeskId = e.AnyDeskId,
+            RustDeskId = e.RustDeskId,
+            EscritorioRemoto = e.EscritorioRemoto,
+            ClaveTeamViewer = Clave(AsistenciaRemotaProgramas.TeamViewer),
+            ClaveAnyDesk = Clave(AsistenciaRemotaProgramas.AnyDesk),
+            ClaveRustDesk = Clave(AsistenciaRemotaProgramas.RustDesk),
+            Notas = e.Notas,
+            NotasModificadas = !string.Equals(e.Notas.Replace("\r\n", "\n"), e.NotasOriginales.Replace("\r\n", "\n"), StringComparison.Ordinal)
+        };
+
+        _grabando = true;
+        var codigo = _cliente.Codigo;
+        var r = await UiOps.RunAsync(() => Svc.GuardarEquipoAsync(codigo, dto), "No se pudo grabar el equipo.");
+        _grabando = false;
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        _edicion = null;
+        await ElegirClienteAsync(codigo);
+        await ElegirEquipoAsync(dto.Nombre.Trim());
+        _feedback = Exito("Equipo grabado. La Mesa de Ayuda ya ve los cambios.");
+    }
+
+    // ------------------------------------------------------------ credenciales adicionales
+
+    private sealed class CredencialForm
+    {
+        public int IdCredencial { get; set; }
+        public string Descripcion { get; set; } = string.Empty;
+        public string Usuario { get; set; } = string.Empty;
+        public string Clave { get; set; } = string.Empty;
+    }
+
+    private async Task GrabarCredencialAsync()
+    {
+        if (_cliente is null || _equipo is null || _credencial is null)
+            return;
+        var f = _credencial;
+        var dto = new AsistenciaRemotaCredencialEdicion
+        {
+            IdCredencial = f.IdCredencial,
+            Descripcion = f.Descripcion,
+            Usuario = f.Usuario,
+            Clave = string.IsNullOrEmpty(f.Clave) ? null : f.Clave
+        };
+        var codigo = _cliente.Codigo;
+        var equipo = _equipo.Nombre;
+        var r = await UiOps.RunAsync(() => Svc.GuardarCredencialAsync(codigo, equipo, dto), "No se pudo grabar la credencial.");
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        _credencial = null;
+        await RecargarClienteAsync();
+        _feedback = Exito("Credencial grabada (cifrada).");
+    }
+
+    private async Task BorrarCredencialAsync(AsistenciaRemotaCredencialDto c)
+    {
+        if (_cliente is null)
+            return;
+        var ok = await JS.InvokeAsync<bool>("confirm", $"¿Borrar la credencial «{c.Descripcion}»?");
+        if (!ok)
+            return;
+        var codigo = _cliente.Codigo;
+        var r = await UiOps.RunAsync(() => Svc.BorrarCredencialAsync(codigo, c.IdCredencial), "No se pudo borrar la credencial.");
+        if (!r.Success)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        await RecargarClienteAsync();
+    }
+
+    // ------------------------------------------------------------ cifrar claves cargadas
+
+    private async Task CifrarExistentesAsync()
+    {
+        if (_cifrando)
+            return;
+        var ok = await JS.InvokeAsync<bool>("confirm",
+            "Se van a copiar al almacén cifrado todas las claves de AnyDesk, TeamViewer y RustDesk cargadas desde la Mesa de Ayuda. La Mesa de Ayuda sigue funcionando igual. ¿Continuar?");
+        if (!ok)
+            return;
+        _cifrando = true;
+        StateHasChanged();
+        var r = await UiOps.RunAsync(() => Svc.CifrarClavesExistentesAsync(), "No se pudieron cifrar las claves.");
+        _cifrando = false;
+        if (!r.Success || r.Value is null)
+        {
+            _feedback = r.Feedback;
+            return;
+        }
+
+        var v = r.Value;
+        _feedback = Exito($"Listo: {v.ClavesCifradas} clave(s) nuevas cifradas de {v.Clientes} cliente(s); {v.YaCifradas} ya estaban cifradas."
+                          + (v.QuitadasDelFormatoViejo ? " También se quitaron del formato viejo." : string.Empty));
+        await RecargarClienteAsync();
+    }
+
+    // ------------------------------------------------------------ render
+
+    private RenderFragment RenderEquipo(AsistenciaRemotaEquipoDto equipo) => __builder =>
+    {
+        <section class="panel-card asr-equipo">
+            <div class="asr-equipo__titulo">
+                <h3 class="panel-card__title">@equipo.Nombre</h3>
+                @if (equipo.EsServidorPrincipal)
+                {
+                    <span class="asr-badge asr-badge--servidor"><i class="bi bi-hdd-stack"></i> Servidor principal@(string.IsNullOrWhiteSpace(equipo.NombreServidor) ? "" : ": " + equipo.NombreServidor)</span>
+                }
+            </div>
+
+            <div class="asr-conexiones">
+                @foreach (var programa in new[] { AsistenciaRemotaProgramas.AnyDesk, AsistenciaRemotaProgramas.RustDesk, AsistenciaRemotaProgramas.TeamViewer })
+                {
+                    var p = programa;
+                    var id = equipo.Id(p);
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        continue;
+                    }
+                    <div class="asr-conexion">
+                        <div class="asr-conexion__programa">@AsistenciaRemotaProgramas.Nombre(p)</div>
+                        <div class="asr-conexion__id">
+                            <code>@id</code>
+                            <button type="button" class="asr-icono" title="Copiar ID" @onclick='() => CopiarAsync(SoloId(id), "ID copiado.")'><i class="bi bi-copy"></i></button>
+                        </div>
+                        <div class="asr-conexion__clave">
+                            @if (!equipo.TieneClave(p))
+                            {
+                                <span class="asr-muted">Sin clave cargada</span>
+                            }
+                            else if (_permisos?.VerClaves != true)
+                            {
+                                <span class="asr-muted">Clave cargada (sin permiso para verla)</span>
+                            }
+                            else
+                            {
+                                <code class="asr-clave">@(_clavesVisibles.TryGetValue(p, out var visible) ? visible : "••••••••")</code>
+                                <button type="button" class="asr-icono" title="@(_clavesVisibles.ContainsKey(p) ? "Ocultar" : "Ver clave")" @onclick="() => VerClaveAsync(p)"><i class="bi @(_clavesVisibles.ContainsKey(p) ? "bi-eye-slash" : "bi-eye")"></i></button>
+                                <button type="button" class="asr-icono" title="Copiar clave" @onclick="() => CopiarClaveAsync(p)"><i class="bi bi-key"></i></button>
+                                @if (equipo.ClavesCifradas.Contains(p))
+                                {
+                                    <span class="asr-badge" title="Guardada en el almacén cifrado"><i class="bi bi-shield-lock"></i> cifrada</span>
+                                }
+                            }
+                        </div>
+                        <button type="button" class="btn btn--primary btn--sm asr-conexion__conectar" @onclick="() => ConectarAsync(p)">
+                            <i class="bi bi-box-arrow-up-right"></i> Conectar
+                        </button>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(equipo.EscritorioRemoto))
+                {
+                    <div class="asr-conexion">
+                        <div class="asr-conexion__programa">Escritorio remoto</div>
+                        <div class="asr-conexion__id">
+                            <code>@equipo.EscritorioRemoto</code>
+                            <button type="button" class="asr-icono" title="Copiar dirección" @onclick='() => CopiarAsync(equipo.EscritorioRemoto, "Dirección copiada.")'><i class="bi bi-copy"></i></button>
+                        </div>
+                        <div class="asr-conexion__clave"><span class="asr-muted">Se descarga un archivo .rdp: abrilo para conectar.</span></div>
+                        <a class="btn btn--primary btn--sm asr-conexion__conectar" href="@ArchivoRdp(equipo)" download="@NombreArchivoRdp(equipo)" @onclick="RegistrarRdpAsync">
+                            <i class="bi bi-box-arrow-up-right"></i> Conectar
+                        </a>
+                    </div>
+                }
+                @if (string.IsNullOrWhiteSpace(equipo.AnyDeskId) && string.IsNullOrWhiteSpace(equipo.TeamViewerId)
+                     && string.IsNullOrWhiteSpace(equipo.RustDeskId) && string.IsNullOrWhiteSpace(equipo.EscritorioRemoto))
+                {
+                    <p class="asr-muted">Este equipo no tiene IDs de conexión cargados.</p>
+                }
+            </div>
+        </section>
+
+        <section class="panel-card">
+            <h3 class="panel-card__title">Notas<AlfaInfoTip>Lo que se escribió en la Mesa de Ayuda sobre este equipo (usuarios, sistema operativo, SQL, red, puertos...). Conviene pasar las claves que haya acá a «Credenciales adicionales», que se guardan cifradas.</AlfaInfoTip></h3>
+            @if (string.IsNullOrWhiteSpace(equipo.Notas))
+            {
+                <p class="asr-muted">Sin notas.</p>
+            }
+            else
+            {
+                <pre class="asr-notas">@equipo.Notas</pre>
+            }
+        </section>
+
+        <section class="panel-card">
+            <div class="asr-seccion__cabecera">
+                <h3 class="panel-card__title">Credenciales adicionales<AlfaInfoTip>Usuario de Windows, de SQL, del router, de la VPN... Se guardan solo en AlfaCore y cifradas: no quedan en texto plano en la base.</AlfaInfoTip></h3>
+                @if (_permisos?.VerClaves == true && _permisos.CifradoDisponible && _credencial is null)
+                {
+                    <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _credencial = new CredencialForm()"><i class="bi bi-plus-lg"></i> Agregar</button>
+                }
+            </div>
+            @if (equipo.Credenciales.Count == 0 && _credencial is null)
+            {
+                <p class="asr-muted">No hay credenciales adicionales.</p>
+            }
+            else if (equipo.Credenciales.Count > 0)
+            {
+                <table class="asr-tabla">
+                    <thead><tr><th>Descripción</th><th>Usuario</th><th>Clave</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in equipo.Credenciales)
+                        {
+                            var cred = c;
+                            var key = "C" + cred.IdCredencial;
+                            <tr>
+                                <td>@cred.Descripcion</td>
+                                <td><code>@cred.Usuario</code></td>
+                                <td>
+                                    @if (_permisos?.VerClaves == true && cred.TieneClave)
+                                    {
+                                        <code class="asr-clave">@(_clavesVisibles.TryGetValue(key, out var vis) ? vis : "••••••••")</code>
+                                        <button type="button" class="asr-icono" title="Ver clave" @onclick="() => VerCredencialAsync(cred.IdCredencial)"><i class="bi @(_clavesVisibles.ContainsKey(key) ? "bi-eye-slash" : "bi-eye")"></i></button>
+                                        <button type="button" class="asr-icono" title="Copiar clave" @onclick="() => CopiarCredencialAsync(cred.IdCredencial)"><i class="bi bi-key"></i></button>
+                                    }
+                                </td>
+                                <td class="asr-tabla__acciones">
+                                    @if (_permisos?.VerClaves == true && _permisos.CifradoDisponible)
+                                    {
+                                        <button type="button" class="asr-icono" title="Editar" @onclick="() => _credencial = new CredencialForm { IdCredencial = cred.IdCredencial, Descripcion = cred.Descripcion, Usuario = cred.Usuario }"><i class="bi bi-pencil"></i></button>
+                                        <button type="button" class="asr-icono" title="Borrar" @onclick="() => BorrarCredencialAsync(cred)"><i class="bi bi-trash"></i></button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            @if (_credencial is not null)
+            {
+                <div class="asr-form asr-form--credencial">
+                    <AlfaInput Label="Descripción" Value="@_credencial.Descripcion" ValueChanged="v => _credencial!.Descripcion = v ?? string.Empty" MaxLength="100" Placeholder="Usuario de Windows, SQL sa, Router..." />
+                    <AlfaInput Label="Usuario" Value="@_credencial.Usuario" ValueChanged="v => _credencial!.Usuario = v ?? string.Empty" MaxLength="150" autocomplete="off" />
+                    <AlfaInput Label="Clave" Type="password" Value="@_credencial.Clave" ValueChanged="v => _credencial!.Clave = v ?? string.Empty"
+                               Placeholder="@(_credencial.IdCredencial > 0 ? "(sin cambios)" : string.Empty)" autocomplete="new-password" />
+                    <div class="asr-form__botones">
+                        <button type="button" class="btn btn--primary btn--sm" data-f2="true" @onclick="GrabarCredencialAsync"><i class="bi bi-floppy"></i> Grabar credencial</button>
+                        <button type="button" class="btn btn--ghost btn--sm" @onclick="() => _credencial = null">Cancelar</button>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section class="panel-card">
+            <h3 class="panel-card__title">Historial de conexiones<AlfaInfoTip>Las órdenes de trabajo de la Mesa de Ayuda cargadas para este equipo.</AlfaInfoTip></h3>
+            @if (_historial.Count == 0)
+            {
+                <p class="asr-muted">Sin órdenes de trabajo para este equipo.</p>
+            }
+            else
+            {
+                <div class="asr-tabla-scroll">
+                    <table class="asr-tabla">
+                        <thead><tr><th>Fecha</th><th>Detalle</th><th>Asunto</th><th>Técnico</th><th>Estado</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in _historial)
+                            {
+                                <tr>
+                                    <td class="asr-nowrap">@(h.Fecha?.ToString("dd/MM/yyyy HH:mm", EsAr))</td>
+                                    <td>@h.Detalle</td>
+                                    <td>@h.Asunto</td>
+                                    <td>@h.Tecnico</td>
+                                    <td>@h.Estado</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <details class="asr-registro">
+                <summary>Quién se conectó o vio claves desde AlfaCore (@_registro.Count)</summary>
+                @if (_registro.Count == 0)
+                {
+                    <p class="asr-muted">Todavía no hay registros.</p>
+                }
+                else
+                {
+                    <table class="asr-tabla">
+                        <thead><tr><th>Fecha</th><th>Usuario</th><th>Qué hizo</th><th>Programa</th><th>Detalle</th></tr></thead>
+                        <tbody>
+                            @foreach (var g in _registro)
+                            {
+                                <tr>
+                                    <td class="asr-nowrap">@g.FechaHora.ToString("dd/MM/yyyy HH:mm", EsAr)</td>
+                                    <td>@g.Usuario</td>
+                                    <td>@NombreAccion(g.Accion)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(g.Programa) ? "" : AsistenciaRemotaProgramas.Nombre(g.Programa))</td>
+                                    <td>@g.Detalle</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </details>
+        </section>
+    };
+
+    private RenderFragment RenderEdicion() => __builder =>
+    {
+        var e = _edicion!;
+        var nuevo = string.IsNullOrEmpty(e.NombreOriginal);
+        <section class="panel-card">
+            <h3 class="panel-card__title">@(nuevo ? "Nuevo equipo" : "Editar " + e.NombreOriginal)</h3>
+            <div class="asr-form">
+                <AlfaInput Label="Nombre de la conexión" Value="@e.Nombre" ValueChanged="v => e.Nombre = v ?? string.Empty" MaxLength="20" Disabled="@(!nuevo)"
+                           HelpText="@(nuevo ? "Hasta 20 caracteres (es el nombre que se usa en las OT)." : "Para renombrar usá la Mesa de Ayuda.")" />
+                <div class="asr-form__servidor">
+                    <AlfaCheckbox Value="@e.EsServidorPrincipal" ValueChanged="v => e.EsServidorPrincipal = v == true">Servidor principal (o tiene la base de datos)</AlfaCheckbox>
+                    @if (e.EsServidorPrincipal)
+                    {
+                        <AlfaInput Label="Nombre del servidor" Value="@e.NombreServidor" ValueChanged="v => e.NombreServidor = v ?? string.Empty" MaxLength="100" Placeholder="SERVER01" />
+                    }
+                </div>
+            </div>
+            <div class="asr-form asr-form--programas">
+                @foreach (var programa in new[] { AsistenciaRemotaProgramas.AnyDesk, AsistenciaRemotaProgramas.RustDesk, AsistenciaRemotaProgramas.TeamViewer })
+                {
+                    var p = programa;
+                    var tenia = e.TeniaClave.GetValueOrDefault(p);
+                    <div class="asr-form__programa">
+                        <strong>@AsistenciaRemotaProgramas.Nombre(p)</strong>
+                        <AlfaInput Label="ID" Value="@IdEdicion(e, p)" ValueChanged="v => SetIdEdicion(e, p, v)" MaxLength="60" autocomplete="off" />
+                        @if (_permisos?.VerClaves == true)
+                        {
+                            <AlfaInput Label="Clave" Type="password" Value="@(e.Claves.GetValueOrDefault(p) ?? string.Empty)" ValueChanged="v => e.Claves[p] = v ?? string.Empty"
+                                       Placeholder="@(tenia ? "(sin cambios)" : "(sin clave)")" Disabled="@e.Quitar.Contains(p)" autocomplete="new-password" />
+                            @if (tenia)
+                            {
+                                <AlfaCheckbox Value="@e.Quitar.Contains(p)" ValueChanged="v => { if (v == true) e.Quitar.Add(p); else e.Quitar.Remove(p); }">Quitar la clave</AlfaCheckbox>
+                            }
+                        }
+                    </div>
+                }
+                <div class="asr-form__programa">
+                    <strong>Escritorio remoto</strong>
+                    <AlfaInput Label="IP o nombre del equipo" Value="@e.EscritorioRemoto" ValueChanged="v => e.EscritorioRemoto = v ?? string.Empty" MaxLength="100" autocomplete="off" />
+                </div>
+            </div>
+            <label class="asr-form__notas">
+                <span>Notas</span>
+                <textarea rows="12" @bind="e.Notas" @bind:event="oninput" placeholder="Usuarios, sistema operativo, versión de SQL, datos de la red, puertos..."></textarea>
+            </label>
+            @if (e.NotasConFormato)
+            {
+                <p class="asr-muted"><i class="bi bi-info-circle"></i> Estas notas tienen formato (negritas, colores) en la Mesa de Ayuda. Si las cambiás acá, quedan como texto simple.</p>
+            }
+            @if (_permisos is { SoloCifradas: false })
+            {
+                <p class="asr-muted"><i class="bi bi-shield-lock"></i> Las claves se guardan cifradas en AlfaCore y, mientras la Mesa de Ayuda las siga usando, también en su formato de siempre.</p>
+            }
+        </section>
+    };
+
+    private static string IdEdicion(EdicionEquipo e, string programa) => programa switch
+    {
+        AsistenciaRemotaProgramas.AnyDesk => e.AnyDeskId,
+        AsistenciaRemotaProgramas.TeamViewer => e.TeamViewerId,
+        AsistenciaRemotaProgramas.RustDesk => e.RustDeskId,
+        _ => string.Empty
+    };
+
+    private static void SetIdEdicion(EdicionEquipo e, string programa, string? valor)
+    {
+        valor ??= string.Empty;
+        switch (programa)
+        {
+            case AsistenciaRemotaProgramas.AnyDesk: e.AnyDeskId = valor; break;
+            case AsistenciaRemotaProgramas.TeamViewer: e.TeamViewerId = valor; break;
+            case AsistenciaRemotaProgramas.RustDesk: e.RustDeskId = valor; break;
+        }
+    }
+
+    private static string ProgramasCargados(AsistenciaRemotaEquipoDto e)
+    {
+        var lista = new List<string>();
+        if (!string.IsNullOrWhiteSpace(e.AnyDeskId)) lista.Add("AnyDesk");
+        if (!string.IsNullOrWhiteSpace(e.RustDeskId)) lista.Add("RustDesk");
+        if (!string.IsNullOrWhiteSpace(e.TeamViewerId)) lista.Add("TeamViewer");
+        if (!string.IsNullOrWhiteSpace(e.EscritorioRemoto)) lista.Add("Escritorio remoto");
+        return lista.Count == 0 ? "Sin conexiones" : string.Join(" · ", lista);
+    }
+
+    private static string SoloId(string? id) => new((id ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray());
+
+    private static string NombreAccion(string accion) => accion switch
+    {
+        AsistenciaRemotaAcciones.Conectar => "Se conectó",
+        AsistenciaRemotaAcciones.VerClave => "Vio la clave",
+        AsistenciaRemotaAcciones.CopiarClave => "Copió la clave",
+        AsistenciaRemotaAcciones.Grabar => "Grabó",
+        AsistenciaRemotaAcciones.Cifrar => "Cifró claves",
+        _ => accion
+    };
+
+    private static AppUiMessage Exito(string mensaje) => new() { Severity = AppUiFeedbackSeverity.Success, Message = mensaje };
+    private static AppUiMessage Aviso(string mensaje) => new() { Severity = AppUiFeedbackSeverity.Warning, Message = mensaje };
+}

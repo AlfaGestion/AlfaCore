@@ -126,6 +126,45 @@ En la pestaña **Seguimiento** (barra de arriba) está el tablero de la mesa de 
 
 [[bi:list-ul]] **Ir a la lista** (arriba a la izquierda) vuelve a la mesa de ayuda.
 
+## Asistencia remota
+
+En la pestaña **Asistencia remota** (barra de arriba) está todo lo necesario para conectarse a los equipos de un cliente. Son los mismos datos que se cargan en la Mesa de Ayuda: lo que se graba en un lado se ve en el otro.
+
+- Buscá el cliente por nombre o código en el buscador de arriba (Enter). Sin buscar, la lista muestra los clientes atendidos en los últimos 30 días.
+- A la izquierda quedan los **Equipos** del cliente; el servidor principal aparece en azul con [[bi:hdd-stack]] y se abre solo. [[bi:arrow-left]] **Clientes** vuelve a la lista de clientes.
+- Arriba se ven los datos del cliente: contacto, teléfonos, mail y la carpeta de documentos (tocala para copiarla).
+- **Notas**: lo que se escribió sobre el equipo (usuarios, sistema operativo, SQL, red, puertos...).
+- **Historial de conexiones**: las órdenes de trabajo cargadas para ese equipo. Debajo, **Quién se conectó o vio claves desde AlfaCore**.
+
+La pantalla también se puede abrir con el cliente ya elegido: `/tickets/asistencia-remota?cliente=<código>` (y `&equipo=<nombre>`).
+
+### Conectarse a un equipo
+
+Cada programa cargado (AnyDesk, RustDesk, TeamViewer) tiene su tarjeta con el ID y la clave.
+
+- [[bi:box-arrow-up-right]] **Conectar** abre el programa en esta computadora con ese ID y deja la clave copiada: pegala con Ctrl+V cuando el programa la pida. La primera vez el navegador pregunta si puede abrir el programa.
+- En **Escritorio remoto**, **Conectar** descarga un archivo .rdp: abrilo para conectarte.
+- [[bi:copy]] copia el ID, [[bi:eye]] muestra la clave y [[bi:key]] la copia.
+- Cada vez que alguien se conecta, ve o copia una clave queda registrado con su usuario, la fecha y la hora. Ver las claves requiere el permiso **Ver claves de asistencia remota**.
+
+### Cargar o modificar un equipo
+
+[[bi:plus-lg]] **Nuevo equipo** o [[bi:pencil]] **Editar** (arriba a la izquierda). Al terminar, [[bi:floppy]] **Grabar** (o F2).
+
+- **Nombre de la conexión**: hasta 20 caracteres, es el que se usa en las órdenes de trabajo. Para renombrar un equipo usá la Mesa de Ayuda.
+- **Servidor principal**: marcalo si el equipo es el servidor o tiene la base de datos, y poné el nombre del servidor.
+- En cada programa, el **ID** y la **Clave**. Si dejás la clave vacía no cambia; **Quitar la clave** la borra.
+- **Notas**: si tenían formato (negritas, colores) en la Mesa de Ayuda y las cambiás acá, quedan como texto simple.
+- Las claves se guardan cifradas. En los IDs y las claves no se puede usar «;», «¦» ni saltos de línea.
+
+### Credenciales adicionales
+
+Para guardar usuario y clave de Windows, SQL, el router, la VPN, etc. Se guardan solo cifradas (no quedan en texto plano en la base). Tocá [[bi:plus-lg]] **Agregar**, completá **Descripción**, **Usuario** y **Clave**, y **Grabar credencial**. Conviene pasar acá las claves que estén escritas en las notas.
+
+### Cifrar las claves ya cargadas
+
+[[bi:shield-lock]] **Cifrar claves cargadas** (arriba) copia al almacén cifrado todas las claves de AnyDesk, TeamViewer y RustDesk que se cargaron desde la Mesa de Ayuda. La Mesa de Ayuda sigue funcionando igual. Lo puede usar quien tenga el permiso **Cifrar claves de asistencia remota** (el administrador del sistema lo tiene).
+
 ## Configuración de tickets
 
 En la pestaña **Configuración** (barra de arriba). Al terminar, tocá [[bi:floppy]] **Guardar configuración**, arriba a la izquierda.

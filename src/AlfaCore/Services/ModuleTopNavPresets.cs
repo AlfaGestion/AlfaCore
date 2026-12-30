@@ -157,6 +157,7 @@ public static class ModuleTopNavPresets
         [
             ("mesadeayuda", "Mesa de ayuda", "/tickets"),
             ("seguimiento", "Seguimiento", "/tickets/seguimiento"),
+            ("asistenciaremota", "Asistencia remota", "/tickets/asistencia-remota"),
             ("configuracion", "Configuración", "/tickets/configuracion")
         ]);
 

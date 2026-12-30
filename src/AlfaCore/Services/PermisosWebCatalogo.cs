@@ -67,6 +67,12 @@ public static class PermisosWebCatalogo
     public const string ArticulosEtiquetas = "D010115-WEB-ETIQUETAS";
     public const string ArticulosEtiquetasConfigurar = "D010115-WEB-ETIQUETAS-CONFIG";
 
+    /// <summary>Tickets &gt; Asistencia remota: ver y copiar las claves de los equipos de los clientes.</summary>
+    public const string AsistenciaRemotaClaves = "D010185-WEB-ASISREM-CLAVES";
+
+    /// <summary>Tickets &gt; Asistencia remota: pasar al almacén cifrado las claves cargadas desde la Mesa de Ayuda VB6.</summary>
+    public const string AsistenciaRemotaCifrar = "D010185-WEB-ASISREM-ADMIN";
+
     /// <summary>Franja "Hoy" del Inicio: ventas, cobranzas, efectivo en caja y artículos para reponer.</summary>
     public const string ResumenDelDia = "DTABLEROS-WEB-RESUMEN-DIA";
 
@@ -86,6 +92,12 @@ public static class PermisosWebCatalogo
             Explicito: true, PermisoWebAlmacen.Explicitos),
         new(ConsultasIaClaves.Configurar, ConsultasIaClaves.Modulo, "Configurar Asistente IA",
             "Quién puede usar el Asistente IA, qué ve cada uno y su tope de créditos. Se da solo si se tilda (o si el usuario es administrador del sistema).",
+            Explicito: true, PermisoWebAlmacen.Explicitos),
+        new(AsistenciaRemotaClaves, "D010185-WEB-TICKETS-ASISREM", "Ver claves de asistencia remota",
+            "Ver y copiar las claves de los equipos de los clientes en Tickets → Asistencia remota. Cada vez que se ve o copia una clave queda registrado.",
+            Explicito: false, PermisoWebAlmacen.Tareas),
+        new(AsistenciaRemotaCifrar, "D010185-WEB-TICKETS-ASISREM", "Cifrar claves de asistencia remota",
+            "Pasar al almacén cifrado las claves ya cargadas desde la Mesa de Ayuda. Se da solo si se tilda (o si el usuario es administrador del sistema).",
             Explicito: true, PermisoWebAlmacen.Explicitos),
         new(ConversacionesPlantillas, Conversaciones, "Plantillas de WhatsApp",
             "Crear, editar y mandar a aprobar plantillas de WhatsApp.",

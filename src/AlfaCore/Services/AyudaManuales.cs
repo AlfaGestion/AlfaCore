@@ -176,6 +176,7 @@ public static class AyudaManuales
         ("/calendario/reuniones","calendario","Reservas desde el link público (reuniones y capacitaciones)"),
         ("/calendario","calendario","Ver el calendario y crear un evento"),
         ("/tickets/seguimiento","tickets","Seguimiento de tickets"),
+        ("/tickets/asistencia-remota","tickets","Asistencia remota"),
         ("/tickets/configuracion","tickets","Configuración de tickets"),
         ("/tickets","tickets","La mesa de ayuda"),
         ("/informes/novedades","informes","Escribir un comunicado (Informes → Comunicados)"),

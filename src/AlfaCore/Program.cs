@@ -406,6 +406,8 @@ public class Program
         builder.Services.AddScoped<ICompanyBrandingService, CompanyBrandingService>();
         builder.Services.AddScoped<ICotizacionesService, CotizacionesService>();
         builder.Services.AddScoped<ITicketsService, TicketsService>();
+        builder.Services.AddSingleton<IAsistenciaRemotaCifrado, AsistenciaRemotaCifrado>();
+        builder.Services.AddScoped<IAsistenciaRemotaService, AsistenciaRemotaService>();
         builder.Services.AddScoped<ITicketInformesService, TicketInformesService>();
         builder.Services.AddScoped<IInformeTrabajoDocumentService, InformeTrabajoDocumentService>();
         builder.Services.AddScoped<IPartesHorasService, PartesHorasService>();
@@ -4372,6 +4374,8 @@ builder.Services.AddScoped<AlfaCore.Services.ConsultasIa.AlfiCharlaBurbuja>();
             dataProtection.PersistKeysToFileSystem(carpeta);
             if (OperatingSystem.IsWindows())
                 dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
+            DataProtectionEstado.LlavesPersistentes = true;
+            DataProtectionEstado.RutaLlaves = carpeta.FullName;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
