@@ -215,6 +215,22 @@ public interface IMetaWhatsAppManagementClient
     Task<string?> GetWabaPrimaryFundingIdAsync(string wabaId, string accessToken, string graphVersion, CancellationToken ct = default)
         => throw new NotSupportedException("Este cliente de administración de Meta no admite consultar el método de pago.");
 
+    /// <summary>GET /{phoneNumberId}: nombre visible, su revisión en Meta y si el número también se usa en la app del celular.</summary>
+    Task<WhatsAppPerfilNumeroDto> GetPhoneProfileInfoAsync(string phoneNumberId, string accessToken, string graphVersion, CancellationToken ct = default)
+        => throw new NotSupportedException("Este cliente de administración de Meta no admite el perfil de WhatsApp.");
+
+    /// <summary>GET /{phoneNumberId}/whatsapp_business_profile: perfil que ven los clientes.</summary>
+    Task<WhatsAppPerfilDto> GetBusinessProfileAsync(string phoneNumberId, string accessToken, string graphVersion, CancellationToken ct = default)
+        => throw new NotSupportedException("Este cliente de administración de Meta no admite el perfil de WhatsApp.");
+
+    /// <summary>POST /{phoneNumberId}/whatsapp_business_profile con los campos indicados (nombres de Meta).</summary>
+    Task UpdateBusinessProfileAsync(string phoneNumberId, IReadOnlyDictionary<string, object> campos, string accessToken, string graphVersion, CancellationToken ct = default)
+        => throw new NotSupportedException("Este cliente de administración de Meta no admite el perfil de WhatsApp.");
+
+    /// <summary>Sube un archivo a Meta y devuelve su identificador (handle).</summary>
+    Task<string> UploadFileAsync(byte[] bytes, string fileName, string fileType, string accessToken, string graphVersion, CancellationToken ct = default)
+        => throw new NotSupportedException("Este cliente de administración de Meta no admite subir archivos.");
+
     /// <summary>
     /// POST /{phoneNumberId}/smb_app_data { messaging_product:"whatsapp", sync_type:"history"|"smb_app_state_sync" }.
     /// Sólo soporta esos dos sync_type. Nunca expone token/PIN/AppSecret -- únicamente captura request_id

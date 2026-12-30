@@ -171,6 +171,22 @@ Criterio aplicado:
 - Datos que usa: `CONV_PLANTILLAS` y Meta, siempre por `IConversacionesService`; clave `CONV_PLANTILLAS_INICIALES_AUTO` (grupo CONVERSACIONES, script `2026-12-29-002`).
 - Observaciones: se puede repetir (no duplica; reintenta los borradores sin enviar). Lo usan el botón «Crear plantillas básicas», Alfi (`crear_plantilla_whatsapp`, `crear_plantillas_basicas_whatsapp`, con confirmación; `ver_plantillas_whatsapp` solo lee) y el alta de un número por Embedded Signup (`PlantillasInicialesDisparador`, en segundo plano, solo si la cuenta no tiene plantillas propias y no es una reconexión). Los textos usan variables por nombre (`{{contact.name}}`, `{{libre:ejemplo}}`, `{empresa}`) y `PlantillasInicialesCatalogo.Compilar` las pasa al formato de Meta y valida. El nombre de la persona sale siempre de `PlantillaNombre.Valor` (`Models/PlantillaNombre.cs`): nunca el teléfono ni "Consumidor Final"; sin nombre, "qué tal" si es un saludo o vacío para pedirlo. Avisa si falta la forma de pago (`FaltaFormaPagoAsync`), que Alfi carga con `cargar_forma_de_pago` (`CobranzaAccionesAlfi` → `ReclamoSaldosService.GuardarFormaPagoAsync`). Pruebas: `PlantillasInicialesTests`.
 
+### WhatsAppPerfilService
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/WhatsAppPerfilService.cs` (reglas: `src/AlfaCore/Models/WhatsAppPerfilReglas.cs`; pantalla: `ConversacionesConfigPerfilWhatsApp.razor`)
+- Propósito: lee y cambia en Meta el perfil de empresa de un número de WhatsApp (foto, categoría, frase corta, descripción, dirección, correo y links).
+- Datos que usa: solo Meta (`/{phone}/whatsapp_business_profile`), con la credencial de `IWhatsAppRuntimeCredentialResolver`. No guarda copia en la base.
+- Observaciones: manda solo los campos que cambiaron y después relee. Los números con coexistence (`is_on_biz_app`) quedan de solo lectura porque Meta no admite cambiarlos por la API. Pruebas: `WhatsAppPerfilTests`.
+
+### MetaSubidaArchivos
+
+- Tipo: Service
+- Ubicación: `src/AlfaCore/Services/MetaSubidaArchivos.cs`
+- Propósito: única rutina para subir un archivo a Meta por la Resumable Upload API; devuelve el identificador (handle). La usan el encabezado de las plantillas y la foto del perfil.
+- Datos que usa: Meta (`/app`, `/{app-id}/uploads`, `/upload:...`).
+- Observaciones: el id de la app sale de la propia credencial; no hace falta configurarlo.
+
 ### WhatsAppNumeroParaChat
 
 - Tipo: DTO

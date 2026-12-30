@@ -223,6 +223,22 @@ Si ya usás WhatsApp Business en el celular de tu empresa, podés vincular ese m
 
 Si no ves **Conectar WhatsApp**, verificá que estés en la empresa correcta y que tengas permiso para configurar Conversaciones. Si la opción sigue sin aparecer, Meta no te deja completar el proceso o preferís que te acompañemos, contactá a soporte de ALFA NET por tu canal habitual. Indicá la empresa, el paso en el que te quedaste y el mensaje que aparece. Ingresá los códigos de verificación únicamente donde te los pida WhatsApp o Meta durante el proceso.
 
+## Cambiar el perfil de WhatsApp
+
+El perfil es lo que ven tus clientes cuando tocan el nombre de tu empresa en el chat: foto, categoría, frase corta, descripción, dirección, correo y links. Para cambiarlo necesitás el permiso **Configurar Conversaciones** o ser administrador del sistema.
+
+1. Entrá a **Conversaciones → Configuración → Canales → WhatsApp** y elegí el número.
+2. En **Perfil de WhatsApp**, tocá **Editar perfil**.
+3. Completá los datos. A la derecha ves una vista previa.
+4. Para la foto, tocá **Elegir foto** y buscá una imagen JPG o PNG. Conviene que sea cuadrada, porque WhatsApp la muestra en un círculo.
+5. Tocá **Guardar** o presioná **F2**. El cambio se publica en WhatsApp en ese momento.
+
+- **Instagram y Facebook.** Poné la dirección de tu página en uno de los dos links, por ejemplo **www.instagram.com/tuempresa**. WhatsApp admite hasta dos links.
+- **Nombre visible.** Se muestra con su estado (**Pendiente**, **Aprobado** o **Rechazado**), pero se cambia en Meta, que tiene que aprobarlo.
+- **Frase corta.** Una vez cargada, WhatsApp no permite dejarla vacía.
+
+Si el número también se usa en la app WhatsApp Business del celular, Meta no deja cambiar el perfil desde AlfaCore. En ese caso no aparece **Editar perfil**: cambialo en el celular, desde el perfil de empresa de WhatsApp Business.
+
 ## Activación de chip y configuración de WhatsApp Business
 
 Seguí estos pasos desde el celular en el que vas a usar el chip nuevo para preparar el número de WhatsApp de tu empresa.

@@ -92,6 +92,63 @@ public sealed class MetaWhatsAppManagementClient(
         return fundingId.Length > 0 ? fundingId : null;
     }
 
+    public async Task<WhatsAppPerfilNumeroDto> GetPhoneProfileInfoAsync(string phoneNumberId, string accessToken, string graphVersion, CancellationToken ct = default)
+    {
+        var id = RequiredMetaId(phoneNumberId, nameof(phoneNumberId));
+        using var request = CreateRuntimeRequest(HttpMethod.Get, $"{id}?fields=display_phone_number,verified_name,name_status,is_on_biz_app", accessToken, graphVersion);
+        using var document = await SendJsonAsync(request, ct);
+        var root = document.RootElement;
+        return new(GetString(root, "display_phone_number"), GetString(root, "verified_name"), GetString(root, "name_status"), GetBool(root, "is_on_biz_app"));
+    }
+
+    public async Task<WhatsAppPerfilDto> GetBusinessProfileAsync(string phoneNumberId, string accessToken, string graphVersion, CancellationToken ct = default)
+    {
+        var id = RequiredMetaId(phoneNumberId, nameof(phoneNumberId));
+        using var request = CreateRuntimeRequest(HttpMethod.Get,
+            $"{id}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical", accessToken, graphVersion);
+        using var document = await SendJsonAsync(request, ct);
+        if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array || data.GetArrayLength() == 0)
+            return new WhatsAppPerfilDto();
+
+        var perfil = data[0];
+        var sitios = perfil.TryGetProperty("websites", out var websites) && websites.ValueKind == JsonValueKind.Array
+            ? websites.EnumerateArray().Where(static w => w.ValueKind == JsonValueKind.String).Select(static w => w.GetString() ?? string.Empty).ToArray()
+            : [];
+        return new WhatsAppPerfilDto
+        {
+            Info = GetString(perfil, "about"),
+            Descripcion = GetString(perfil, "description"),
+            Direccion = GetString(perfil, "address"),
+            Correo = GetString(perfil, "email"),
+            Categoria = GetString(perfil, "vertical"),
+            Sitio1 = sitios.ElementAtOrDefault(0) ?? string.Empty,
+            Sitio2 = sitios.ElementAtOrDefault(1) ?? string.Empty,
+            FotoUrl = GetString(perfil, "profile_picture_url")
+        };
+    }
+
+    public async Task UpdateBusinessProfileAsync(string phoneNumberId, IReadOnlyDictionary<string, object> campos, string accessToken, string graphVersion, CancellationToken ct = default)
+    {
+        var id = RequiredMetaId(phoneNumberId, nameof(phoneNumberId));
+        using var request = CreateRuntimeRequest(HttpMethod.Post, $"{id}/whatsapp_business_profile", accessToken, graphVersion);
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(new Dictionary<string, object>(campos) { ["messaging_product"] = "whatsapp" }), System.Text.Encoding.UTF8, "application/json");
+        await SendSuccessAsync(request, ct);
+    }
+
+    public Task<string> UploadFileAsync(byte[] bytes, string fileName, string fileType, string accessToken, string graphVersion, CancellationToken ct = default)
+        => MetaSubidaArchivos.SubirAsync(httpClientFactory.CreateClient("MetaEmbeddedSignupManagement"),
+            BuildGraphUri(string.Empty, graphVersion).ToString(), accessToken, bytes, fileName, fileType, ct);
+
+    // Con la credencial ya resuelta del número (Embedded Signup o manual), no con una referencia del vault.
+    private HttpRequestMessage CreateRuntimeRequest(HttpMethod method, string relativePath, string accessToken, string graphVersion)
+    {
+        var token = (accessToken ?? string.Empty).Trim();
+        if (token.Length == 0)
+            throw new MetaWhatsAppManagementException("META_AUTH_EXPIRED", false, true, "La credencial de Meta no está disponible.");
+        return CreateAbsoluteRequest(method, BuildGraphUri(relativePath, graphVersion).ToString(), token);
+    }
+
     public async Task<IReadOnlyList<MetaWabaAsset>> DiscoverWabasAsync(string businessId, WhatsAppCredentialReference tokenReference, CancellationToken ct = default)
     {
         var normalizedBusinessId = RequiredMetaId(businessId, nameof(businessId));

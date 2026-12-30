@@ -1,0 +1,37 @@
+.wa-perfil { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--alfa-border-default, #333640); border-radius: 8px; background: var(--alfa-bg-surface-raised, #1d2026); }
+.wa-perfil__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wa-perfil__header h3 { margin: 0; color: var(--alfa-text-primary, #f5f5f7); font-size: 15px; line-height: 1.4; font-weight: 600; }
+.wa-perfil__header p, .wa-perfil__estado { margin: 0; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; line-height: 1.5; }
+.wa-perfil__resumen { display: flex; align-items: flex-start; gap: 20px; }
+.wa-perfil__foto { flex: 0 0 auto; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: var(--alfa-bg-input, #15171c); }
+.wa-perfil__foto--vacia { display: inline-flex; align-items: center; justify-content: center; color: var(--alfa-text-secondary, #a6abb5); font-size: 32px; }
+.wa-perfil__datos { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
+.wa-perfil__datos .is-ancho { grid-column: 1 / -1; }
+.wa-perfil__datos dt { margin-bottom: 3px; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; }
+.wa-perfil__datos dd { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--alfa-text-primary, #f5f5f7); font-size: 13px; line-height: 1.45; }
+.wa-perfil__valor { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.wa-perfil__vacio { color: var(--alfa-text-secondary, #a6abb5); }
+
+.wa-perfil-edicion { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: start; }
+.wa-perfil-edicion__campos { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wa-perfil-foto { display: flex; align-items: center; gap: 16px; }
+.wa-perfil-foto p { margin: 6px 0 0; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; line-height: 1.45; }
+.wa-perfil-foto__boton { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; overflow: hidden; border: 1px solid var(--alfa-border-default, #333640); border-radius: 6px; color: var(--alfa-text-primary, #f5f5f7); font-size: 13px; font-weight: 600; cursor: pointer; }
+.wa-perfil-foto__boton:focus-within { outline: 2px solid var(--alfa-accent, #4f8cff); outline-offset: 2px; }
+.wa-perfil-foto__boton.is-disabled { opacity: .55; cursor: default; }
+.wa-perfil-foto__boton ::deep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
+.wa-perfil-texto { display: flex; flex-direction: column; gap: 6px; }
+.wa-perfil-texto label { color: var(--alfa-text-secondary, #a6abb5); font-size: 13px; font-weight: 500; }
+.wa-perfil-texto textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--alfa-border-default, #333640); border-radius: 6px; background: var(--alfa-bg-input, #15171c); color: var(--alfa-text-primary, #f5f5f7); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; }
+.wa-perfil-texto span { align-self: flex-end; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; }
+.wa-perfil-previa { position: sticky; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border: 1px solid var(--alfa-border-default, #333640); border-radius: 8px; color: var(--alfa-text-secondary, #a6abb5); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
+.wa-perfil-previa__titulo { align-self: flex-start; }
+.wa-perfil-previa strong { color: var(--alfa-text-primary, #f5f5f7); font-size: 15px; }
+.wa-perfil-previa p { align-self: stretch; margin: 8px 0 0; color: var(--alfa-text-primary, #f5f5f7); text-align: left; white-space: pre-line; }
+.wa-perfil-previa ul { align-self: stretch; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
+.wa-perfil-previa li { display: flex; gap: 8px; }
+
+@media (max-width: 760px) {
+    .wa-perfil-edicion, .wa-perfil__datos { grid-template-columns: 1fr; }
+    .wa-perfil__resumen { flex-direction: column; }
+}

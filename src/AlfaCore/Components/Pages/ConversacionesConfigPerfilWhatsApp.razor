@@ -1,0 +1,317 @@
+@* Perfil de empresa que ven los clientes en WhatsApp: se lee y se guarda directo en Meta. *@
+@using AlfaCore.Models
+@inject AlfaCore.Services.IWhatsAppPerfilService PerfilSvc
+@inject AlfaCore.Services.IAppUiOperationService UiOps
+@implements IDisposable
+
+<div class="wa-perfil" data-ayuda="perfil-whatsapp">
+    <div class="wa-perfil__header">
+        <div>
+            <h3>Perfil de WhatsApp</h3>
+            <p>Lo que ven tus clientes al tocar tu nombre en el chat.</p>
+        </div>
+        @if (_vista?.SePuedeEditar == true)
+        {
+            <AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-pencil" OnClick="AbrirEdicion">Editar perfil</AlfaButton>
+        }
+    </div>
+
+    @if (_aviso is not null)
+    {
+        <AlfaFeedbackPanel Message="@_aviso" OnDismiss="@(() => _aviso = null)" />
+    }
+
+    @if (_cargando)
+    {
+        <p class="wa-perfil__estado" aria-live="polite">Trayendo el perfil desde Meta...</p>
+    }
+    else if (_error is not null)
+    {
+        <AlfaFeedbackPanel Message="@_error" Dismissible="false" />
+        <div><AlfaButton Variant="AlfaButtonVariant.Secondary" Size="AlfaSize.Sm" Icon="bi bi-arrow-clockwise" OnClick="_ => CargarAsync()">Reintentar</AlfaButton></div>
+    }
+    else if (_vista is { } vista)
+    {
+        @if (vista.Numero.UsaAppDelCelular)
+        {
+            <AlfaFeedbackPanel Dismissible="false"
+                               Message="@AppUiMessage.Info("Este perfil se cambia desde el celular", "El número también se usa en la app WhatsApp Business y, en ese caso, Meta no deja cambiar el perfil desde otro sistema. En el celular: WhatsApp Business → Herramientas para la empresa → Perfil de empresa.")" />
+        }
+        <div class="wa-perfil__resumen">
+            @Foto(vista.Perfil?.FotoUrl)
+            <dl class="wa-perfil__datos">
+                <div>
+                    <dt>Nombre visible</dt>
+                    <dd>
+                        @Valor(vista.Numero.NombreVisible)
+                        @if (EstadoNombre(vista.Numero.EstadoNombre) is { } estado)
+                        {
+                            <AlfaTag Tone="@estado.Tono">@estado.Texto</AlfaTag>
+                        }
+                    </dd>
+                </div>
+                @if (vista.Perfil is { } perfil)
+                {
+                    <div><dt>Categoría</dt><dd>@Valor(WhatsAppPerfilReglas.NombreCategoria(perfil.Categoria))</dd></div>
+                    <div><dt>Frase corta</dt><dd>@Valor(perfil.Info)</dd></div>
+                    <div><dt>Correo</dt><dd>@Valor(perfil.Correo)</dd></div>
+                    <div class="is-ancho"><dt>Descripción</dt><dd>@Valor(perfil.Descripcion)</dd></div>
+                    <div><dt>Dirección</dt><dd>@Valor(perfil.Direccion)</dd></div>
+                    <div><dt>Links</dt><dd>@Valor(string.Join("\n", new[] { perfil.Sitio1, perfil.Sitio2 }.Where(s => s.Length > 0)))</dd></div>
+                }
+            </dl>
+        </div>
+        <p class="wa-perfil__estado">El nombre visible se cambia en Meta, que tiene que aprobarlo.</p>
+    }
+</div>
+
+<AlfaDialog Open="@_editando"
+            Title="Editar perfil de WhatsApp"
+            Description="Los cambios se publican en WhatsApp al guardar."
+            Size="AlfaDialogSize.Lg"
+            Loading="@_guardando"
+            CloseOnBackdrop="false"
+            ErrorMessage="@_errorEdicion"
+            OnClose="Cerrar">
+    <ChildContent>
+        <div class="wa-perfil-edicion">
+            <div class="wa-perfil-edicion__campos">
+                <div class="wa-perfil-foto">
+                    @Foto(_fotoPrevia ?? _borrador.FotoUrl)
+                    <div>
+                        <label class="wa-perfil-foto__boton @(_guardando || _leyendoFoto ? "is-disabled" : null)">
+                            <i class="bi bi-image" aria-hidden="true"></i> @(_leyendoFoto ? "Cargando foto..." : "Elegir foto")
+                            <InputFile OnChange="ElegirFotoAsync" accept="image/jpeg,image/png" disabled="@(_guardando || _leyendoFoto)" />
+                        </label>
+                        <p>JPG o PNG. Conviene cuadrada, de 640 × 640: WhatsApp la muestra en un círculo.</p>
+                    </div>
+                </div>
+                <AlfaSelect Label="Categoría" Value="@_borrador.Categoria" Options="Categorias" Placeholder="Sin elegir" Disabled="@_guardando"
+                            ValueChanged="@(v => _borrador = _borrador with { Categoria = v ?? string.Empty })" />
+                <AlfaInput Label="Frase corta" Value="@_borrador.Info" MaxLength="@WhatsAppPerfilReglas.MaxInfo" Disabled="@_guardando"
+                           Placeholder="Ej: Atendemos de lunes a viernes de 9 a 18"
+                           ValueChanged="@(v => _borrador = _borrador with { Info = v ?? string.Empty })" />
+                <div class="wa-perfil-texto">
+                    <label for="@_idDescripcion">Descripción</label>
+                    <textarea id="@_idDescripcion" rows="4" maxlength="@WhatsAppPerfilReglas.MaxDescripcion" disabled="@_guardando"
+                              @bind="Descripcion" @bind:event="oninput"></textarea>
+                    <span>@_borrador.Descripcion.Length/@WhatsAppPerfilReglas.MaxDescripcion</span>
+                </div>
+                <AlfaInput Label="Dirección" Value="@_borrador.Direccion" MaxLength="@WhatsAppPerfilReglas.MaxDireccion" Disabled="@_guardando"
+                           ValueChanged="@(v => _borrador = _borrador with { Direccion = v ?? string.Empty })" />
+                <AlfaInput Label="Correo electrónico" Type="email" Value="@_borrador.Correo" MaxLength="@WhatsAppPerfilReglas.MaxCorreo" Disabled="@_guardando"
+                           ValueChanged="@(v => _borrador = _borrador with { Correo = v ?? string.Empty })" />
+                <AlfaInput Label="Link 1" Value="@_borrador.Sitio1" MaxLength="@WhatsAppPerfilReglas.MaxSitio" Disabled="@_guardando"
+                           Placeholder="www.tuempresa.com.ar"
+                           ValueChanged="@(v => _borrador = _borrador with { Sitio1 = v ?? string.Empty })" />
+                <AlfaInput Label="Link 2" Value="@_borrador.Sitio2" MaxLength="@WhatsAppPerfilReglas.MaxSitio" Disabled="@_guardando"
+                           Placeholder="www.instagram.com/tuempresa"
+                           HelpText="Podés usar los links para tu sitio web, Instagram o Facebook. WhatsApp admite dos."
+                           ValueChanged="@(v => _borrador = _borrador with { Sitio2 = v ?? string.Empty })" />
+            </div>
+            <aside class="wa-perfil-previa" aria-label="Vista previa">
+                <span class="wa-perfil-previa__titulo">Vista previa</span>
+                @Foto(_fotoPrevia ?? _borrador.FotoUrl)
+                <strong>@_vista?.Numero.NombreVisible</strong>
+                <span>@_vista?.Numero.Telefono</span>
+                @if (_borrador.Descripcion.Trim().Length > 0) { <p>@_borrador.Descripcion</p> }
+                <ul>
+                    @if (WhatsAppPerfilReglas.NombreCategoria(_borrador.Categoria) is { Length: > 0 } categoria) { <li><i class="bi bi-shop" aria-hidden="true"></i>@categoria</li> }
+                    @if (_borrador.Direccion.Trim().Length > 0) { <li><i class="bi bi-geo-alt" aria-hidden="true"></i>@_borrador.Direccion</li> }
+                    @if (_borrador.Correo.Trim().Length > 0) { <li><i class="bi bi-envelope" aria-hidden="true"></i>@_borrador.Correo</li> }
+                    @foreach (var sitio in new[] { _borrador.Sitio1, _borrador.Sitio2 }.Where(s => s.Trim().Length > 0))
+                    {
+                        <li><i class="bi bi-globe" aria-hidden="true"></i>@sitio</li>
+                    }
+                    @if (_borrador.Info.Trim().Length > 0) { <li><i class="bi bi-info-circle" aria-hidden="true"></i>@_borrador.Info</li> }
+                </ul>
+            </aside>
+        </div>
+    </ChildContent>
+    <Footer>
+        <AlfaButton Variant="AlfaButtonVariant.Ghost" Disabled="@_guardando" OnClick="Cerrar">Cancelar</AlfaButton>
+        <AlfaButton data-f2="true" Variant="AlfaButtonVariant.Primary" Icon="bi bi-check2" Loading="@_guardando"
+                    Disabled="@(_leyendoFoto || !HayCambios)" OnClick="_ => GuardarAsync()">Guardar</AlfaButton>
+    </Footer>
+</AlfaDialog>
+
+@code {
+    private static readonly IReadOnlyList<AlfaSelectOption> Categorias =
+        WhatsAppPerfilReglas.Categorias.Select(c => new AlfaSelectOption(c.Codigo, c.Nombre)).ToArray();
+
+    private const long MaxFotoOriginalBytes = 25 * 1024 * 1024;
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly string _idDescripcion = $"wa-perfil-desc-{Guid.NewGuid():N}";
+    private WhatsAppPerfilVistaDto? _vista;
+    private WhatsAppPerfilDto _original = new();
+    private WhatsAppPerfilDto _borrador = new();
+    private WhatsAppPerfilFoto? _foto;
+    private string? _fotoPrevia;
+    private AppUiMessage? _error;
+    private AppUiMessage? _aviso;
+    private string? _errorEdicion;
+    private bool _cargando = true;
+    private bool _editando;
+    private bool _guardando;
+    private bool _leyendoFoto;
+
+    /// <summary>Usar con @key por número: el perfil se carga una sola vez, al mostrarse.</summary>
+    [Parameter, EditorRequired] public ConversacionWhatsAppNumeroDto Numero { get; set; } = default!;
+    [Parameter, EditorRequired] public int BaseActiva { get; set; }
+
+    private string Descripcion
+    {
+        get => _borrador.Descripcion;
+        set => _borrador = _borrador with { Descripcion = value ?? string.Empty };
+    }
+
+    private bool HayCambios => _foto is not null
+        || WhatsAppPerfilReglas.Cambios(_original, WhatsAppPerfilReglas.Normalizar(_borrador)).Count > 0;
+
+    // Sin esperar en OnInitializedAsync: Meta puede tardar y el resto de la pantalla no depende de esto.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            _ = InvokeAsync(CargarAsync);
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        _error = null;
+        StateHasChanged();
+        var result = await UiOps.RunAsync(() => PerfilSvc.GetAsync(BaseActiva, Numero, _cts.Token), "No se pudo mostrar el perfil");
+        if (_cts.IsCancellationRequested)
+            return;
+        _cargando = false;
+        if (result.Success)
+            _vista = result.Value;
+        else
+            _error = result.Feedback;
+        StateHasChanged();
+    }
+
+    private void AbrirEdicion()
+    {
+        if (_vista?.Perfil is not { } perfil)
+            return;
+        _original = WhatsAppPerfilReglas.Normalizar(perfil);
+        _borrador = _original;
+        _foto = null;
+        _fotoPrevia = null;
+        _errorEdicion = null;
+        _aviso = null;
+        _editando = true;
+    }
+
+    private void Cerrar()
+    {
+        if (!_guardando)
+            _editando = false;
+    }
+
+    private async Task ElegirFotoAsync(InputFileChangeEventArgs e)
+    {
+        _errorEdicion = null;
+        _leyendoFoto = true;
+        try
+        {
+            // Primero el contenido real: con un archivo que no es imagen, el navegador no avisa al achicar y se queda esperando.
+            var inicio = new byte[8];
+            await using (var original = e.File.OpenReadStream(MaxFotoOriginalBytes, _cts.Token))
+                await original.ReadAtLeastAsync(inicio, inicio.Length, throwOnEndOfStream: false, _cts.Token);
+            if (WhatsAppPerfilReglas.TipoFoto(inicio) is not { } tipo)
+            {
+                _errorEdicion = "La foto tiene que ser una imagen JPG o PNG.";
+                return;
+            }
+
+            // El navegador la achica antes de mandarla: la foto de un celular pesa varios MB.
+            var reducida = await e.File.RequestImageFileAsync(tipo, 640, 640).AsTask().WaitAsync(TimeSpan.FromSeconds(15), _cts.Token);
+            using var memoria = new MemoryStream();
+            await using (var stream = reducida.OpenReadStream(WhatsAppPerfilReglas.MaxFotoBytes, _cts.Token))
+                await stream.CopyToAsync(memoria, _cts.Token);
+            var contenido = memoria.ToArray();
+            if (WhatsAppPerfilReglas.TipoFoto(contenido) is not { } tipoReal)
+            {
+                _errorEdicion = "La foto tiene que ser una imagen JPG o PNG.";
+                return;
+            }
+
+            _foto = new WhatsAppPerfilFoto(contenido, tipoReal == "image/png" ? "perfil.png" : "perfil.jpg");
+            _fotoPrevia = $"data:{tipoReal};base64,{Convert.ToBase64String(contenido)}";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _errorEdicion = "No se pudo leer la foto. Probá con otra imagen JPG o PNG de menos de 25 MB.";
+        }
+        finally
+        {
+            _leyendoFoto = false;
+        }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_guardando || !HayCambios)
+            return;
+        if (WhatsAppPerfilReglas.Validar(_original, WhatsAppPerfilReglas.Normalizar(_borrador)) is { } problema)
+        {
+            _errorEdicion = problema;
+            return;
+        }
+
+        _guardando = true;
+        _errorEdicion = null;
+        StateHasChanged();
+        // Sin el token de la pantalla: si se cierra en el medio, el guardado en Meta termina igual y queda auditado.
+        var result = await UiOps.RunAsync(() => PerfilSvc.GuardarAsync(BaseActiva, Numero, _original, _borrador, _foto), "No se pudo guardar el perfil");
+        _guardando = false;
+        if (_cts.IsCancellationRequested)
+            return;
+        if (!result.Success || result.Value is not { } guardado)
+        {
+            _errorEdicion = result.Feedback is { } f ? (f.HasCode ? $"{f.Message} Código: {f.Code}" : f.Message) : "No se pudo guardar el perfil.";
+            return;
+        }
+
+        _editando = false;
+        if (guardado.Vista is null)
+        {
+            await CargarAsync();
+            _aviso = AppUiMessage.Success("Perfil guardado", "Los cambios se guardaron en WhatsApp.");
+            StateHasChanged();
+            return;
+        }
+
+        _vista = guardado.Vista;
+        _aviso = guardado.SinReflejar.Count == 0
+            ? AppUiMessage.Success("Perfil guardado", "Los cambios ya están en WhatsApp. La foto puede tardar unos minutos en verse.")
+            : AppUiMessage.Warning("Perfil enviado a Meta", $"Meta recibió los cambios, pero todavía no los muestra en: {string.Join(", ", guardado.SinReflejar)}.",
+                "Volvé a entrar en unos minutos para ver si se actualizó.");
+    }
+
+    private static (string Texto, AlfaTagTone Tono)? EstadoNombre(string estado) => estado.ToUpperInvariant() switch
+    {
+        "APPROVED" or "AVAILABLE_WITHOUT_REVIEW" => ("Aprobado", AlfaTagTone.Success),
+        "PENDING_REVIEW" => ("Pendiente", AlfaTagTone.Warning),
+        "DECLINED" => ("Rechazado", AlfaTagTone.Danger),
+        "EXPIRED" => ("Vencido", AlfaTagTone.Warning),
+        _ => null
+    };
+
+    private static RenderFragment Valor(string? texto) => string.IsNullOrWhiteSpace(texto)
+        ? @<span class="wa-perfil__vacio">Sin cargar</span>
+        : @<span class="wa-perfil__valor">@texto</span>;
+
+    private static RenderFragment Foto(string? url) => string.IsNullOrWhiteSpace(url)
+        ? @<span class="wa-perfil__foto wa-perfil__foto--vacia"><i class="bi bi-person" aria-hidden="true"></i></span>
+        : @<img class="wa-perfil__foto" src="@url" alt="Foto del perfil" />;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

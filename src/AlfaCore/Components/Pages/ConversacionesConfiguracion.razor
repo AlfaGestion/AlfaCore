@@ -441,6 +441,10 @@ else
                             }
                         </dl>
                     </div>
+                    @if (selectedNumero.EsDeMeta && SessionSvc.GetActiveSession()?.BaseId is > 0 and var idBasePerfil)
+                    {
+                        <ConversacionesConfigPerfilWhatsApp @key="selectedNumero.IdNumero" Numero="selectedNumero" BaseActiva="idBasePerfil" />
+                    }
                     @if (GetUsoMeta(selectedNumero) is { } usoMeta)
                     {
                         var metodoPago = GetMetodoPago(selectedNumero);

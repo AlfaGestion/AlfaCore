@@ -14707,59 +14707,12 @@ public sealed partial class ConversacionesService(
         };
     }
 
-    // Resumable Upload API de Meta: 1) abrir sesión en /{app-id}/uploads, 2) subir los bytes con
-    // file_offset 0; devuelve el "h" (handle) que pide example.header_handle al crear la plantilla.
-    // El app id se obtiene del propio token (GET /app), así no hace falta configurarlo aparte.
-    private async Task<string> UploadTemplateSampleAsync(ConversacionWhatsAppConfigDto config, byte[] bytes, string fileName, string mimeType, CancellationToken ct)
+    private Task<string> UploadTemplateSampleAsync(ConversacionWhatsAppConfigDto config, byte[] bytes, string fileName, string mimeType, CancellationToken ct)
     {
-        var fileType = NormalizeOutgoingMime(mimeType, fileName, "DOCUMENT");
-        var token = config.AccessToken.Trim();
         var client = httpClientFactory.CreateClient();
         client.Timeout = MetaSendTimeout;
-
-        string appId;
-        using (var appRequest = new HttpRequestMessage(HttpMethod.Get, $"https://graph.facebook.com/{config.ApiVersion}/app"))
-        {
-            appRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            using var appResponse = await client.SendAsync(appRequest, ct);
-            var appBody = await appResponse.Content.ReadAsStringAsync(ct);
-            if (!appResponse.IsSuccessStatusCode)
-                throw new HttpRequestException($"Meta devolvi\u00f3 {(int)appResponse.StatusCode} al identificar la app para subir el documento de ejemplo: {appBody}");
-            using var appDoc = JsonDocument.Parse(appBody);
-            appId = appDoc.RootElement.TryGetProperty("id", out var idElement) ? idElement.GetString() ?? string.Empty : string.Empty;
-            if (string.IsNullOrWhiteSpace(appId))
-                throw new InvalidOperationException("Meta no devolvi\u00f3 la app asociada a la credencial de WhatsApp.");
-        }
-
-        string sessionId;
-        var sessionUrl = $"https://graph.facebook.com/{config.ApiVersion}/{appId}/uploads"
-            + $"?file_name={Uri.EscapeDataString(fileName)}&file_length={bytes.Length}&file_type={Uri.EscapeDataString(fileType)}";
-        using (var sessionRequest = new HttpRequestMessage(HttpMethod.Post, sessionUrl))
-        {
-            sessionRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            using var sessionResponse = await client.SendAsync(sessionRequest, ct);
-            var sessionBody = await sessionResponse.Content.ReadAsStringAsync(ct);
-            if (!sessionResponse.IsSuccessStatusCode)
-                throw new HttpRequestException($"Meta devolvi\u00f3 {(int)sessionResponse.StatusCode} al abrir la subida del documento de ejemplo: {sessionBody}");
-            using var sessionDoc = JsonDocument.Parse(sessionBody);
-            sessionId = sessionDoc.RootElement.TryGetProperty("id", out var sid) ? sid.GetString() ?? string.Empty : string.Empty;
-            if (string.IsNullOrWhiteSpace(sessionId))
-                throw new InvalidOperationException("Meta no devolvi\u00f3 la sesi\u00f3n de subida del documento de ejemplo.");
-        }
-
-        using var uploadRequest = new HttpRequestMessage(HttpMethod.Post, $"https://graph.facebook.com/{config.ApiVersion}/{sessionId}");
-        uploadRequest.Headers.TryAddWithoutValidation("Authorization", $"OAuth {token}");
-        uploadRequest.Headers.TryAddWithoutValidation("file_offset", "0");
-        uploadRequest.Content = new ByteArrayContent(bytes);
-        using var uploadResponse = await client.SendAsync(uploadRequest, ct);
-        var uploadBody = await uploadResponse.Content.ReadAsStringAsync(ct);
-        if (!uploadResponse.IsSuccessStatusCode)
-            throw new HttpRequestException($"Meta devolvi\u00f3 {(int)uploadResponse.StatusCode} al subir el documento de ejemplo: {uploadBody}");
-        using var uploadDoc = JsonDocument.Parse(uploadBody);
-        var handle = uploadDoc.RootElement.TryGetProperty("h", out var h) ? h.GetString() ?? string.Empty : string.Empty;
-        if (string.IsNullOrWhiteSpace(handle))
-            throw new InvalidOperationException("Meta no devolvi\u00f3 el identificador del documento de ejemplo.");
-        return handle;
+        return MetaSubidaArchivos.SubirAsync(client, $"https://graph.facebook.com/{config.ApiVersion}", config.AccessToken, bytes,
+            fileName, NormalizeOutgoingMime(mimeType, fileName, "DOCUMENT"), ct);
     }
 
     /// <summary>PDF mínimo válido (una página con un texto) para el ejemplo del encabezado documento.</summary>
