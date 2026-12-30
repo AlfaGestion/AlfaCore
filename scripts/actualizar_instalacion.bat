@@ -228,20 +228,44 @@ echo.
 echo.
 echo Copiando binarios y archivos de la aplicacion...
 echo ^(se listan solo los archivos que cambian; por red puede tardar, no esta colgado^)
-echo [%TIME%] inicio de la copia principal
+rem Reintentos: con app_offline.htm IIS tarda a veces mas de lo esperado en liberar AlfaCore.dll/.exe/.pdb
+rem (30/12/2026 fallo con codigo 11 y el sitio quedo apagado). Cada intento copia solo lo que falta.
+set "COPY_TRY=0"
+set "COPY_MAX_TRIES=5"
+set "COPY_RETRY_WAIT=20"
+
+:copia_principal
+set /a COPY_TRY+=1
+echo [%TIME%] inicio de la copia principal ^(intento %COPY_TRY% de %COPY_MAX_TRIES%^)
 robocopy "%SOURCE_DIR_FULL%" "%DEST_DIR_FULL%" /E /COPY:DAT /DCOPY:DAT /R:2 /W:1 /NDL /NJH /NP /XD "%SOURCE_DIR_FULL%\App_Data" "%SOURCE_DIR_FULL%\wwwroot\uploads" /XF "appsettings.json" "appsettings.Production.json" ".env" "web.config" "*.log"
 set "ROOT_COPY_EXIT=%ERRORLEVEL%"
 echo [%TIME%] fin de la copia principal ^(codigo %ROOT_COPY_EXIT%; 0-7 es correcto^)
 
-if %ROOT_COPY_EXIT% GEQ 8 (
+if %ROOT_COPY_EXIT% LSS 8 goto :copia_principal_ok
+if %COPY_TRY% GEQ %COPY_MAX_TRIES% goto :copia_principal_fallo
+
+echo.
+echo Quedaron archivos sin copiar ^(codigo %ROOT_COPY_EXIT%^). Lo habitual es que IIS o el servicio
+echo todavia no hayan liberado las DLL. Reintento en %COPY_RETRY_WAIT% segundos ^(solo lo que falta^)...
+set /a COPY_PING=COPY_RETRY_WAIT+1
+"%SystemRoot%\System32\ping.exe" -n %COPY_PING% 127.0.0.1 >nul
+goto :copia_principal
+
+:copia_principal_fallo
+echo.
+echo La copia principal fallo con codigo %ROOT_COPY_EXIT% despues de %COPY_TRY% intentos.
+echo Revisa permisos, archivos bloqueados o la ruta destino.
+echo Importante: la instalacion puede haber quedado con archivos mezclados.
+echo No inicies el sitio/servicio hasta repetir la actualizacion completa.
+if "%APP_OFFLINE%"=="1" (
   echo.
-  echo La copia principal fallo con codigo %ROOT_COPY_EXIT%.
-  echo Revisa permisos, archivos bloqueados o la ruta destino.
-  echo Importante: la instalacion puede haber quedado con archivos mezclados.
-  echo No inicies el sitio/servicio hasta repetir la actualizacion completa.
-  pause
-  exit /b %ROOT_COPY_EXIT%
+  echo OJO: el sitio de IIS SIGUE APAGADO ^(app_offline.htm en %DEST_DIR_FULL%^).
+  echo Repeti la actualizacion con /nopublish; si no queres actualizar, borra app_offline.htm para encenderlo.
 )
+pause
+exit /b %ROOT_COPY_EXIT%
+
+:copia_principal_ok
 
 rem Copiar solo codigo Python; nunca purgar carpetas ni copiar datos locales de App_Data.
 for %%F in (extractos tarjetas) do (
