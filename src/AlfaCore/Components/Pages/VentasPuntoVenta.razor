@@ -7000,9 +7000,15 @@
 
         return new Promise(resolve => {
             window.setTimeout(() => {
-                frame.contentWindow.focus();
-                frame.contentWindow.print();
+                // Resolver antes de abrir el diálogo nativo. Si el operador lo cancela,
+                // Blazor no queda esperando la ventana del navegador ni lo informa como error.
                 resolve(true);
+                try {
+                    frame.contentWindow.focus();
+                    frame.contentWindow.print();
+                } catch (e) {
+                    console.warn("alfaPosPrintHtml", e);
+                }
             }, 180);
         });
     };
@@ -13612,6 +13618,10 @@
             if (!impreso)
                 _npPrintError = $"No se encontró el visor de impresión de la nota de pedido {comprobante}.";
         }
+        catch (OperationCanceledException)
+        {
+            _npPrintError = null;
+        }
         catch (Exception ex)
         {
             Logger.LogError(ex, "No se pudo imprimir la nota de pedido {IdComprobante}.", comprobante);
@@ -13633,6 +13643,10 @@
             if (!impreso)
                 _error = $"La nota de pedido {comprobante} se actualizó, pero no se encontró el visor de impresión.";
         }
+        catch (OperationCanceledException)
+        {
+            _error = null;
+        }
         catch (Exception ex)
         {
             Logger.LogError(ex, "No se pudo imprimir la nota de pedido editada {IdComprobante}.", comprobante);
@@ -13653,6 +13667,10 @@
             var impreso = await Js.InvokeAsync<bool>("alfaPosPrintHtml", "pos-np-print-frame", html);
             if (!impreso)
                 _npPrintError = "No se encontró el visor de impresión del ticket de producción.";
+        }
+        catch (OperationCanceledException)
+        {
+            _npPrintError = null;
         }
         catch (Exception ex)
         {
