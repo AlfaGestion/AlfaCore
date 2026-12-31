@@ -984,12 +984,12 @@
             <p class="document-designer__hint">Activá los campos que querés mostrar dentro del recuadro del cliente. La fecha se imprime con día y hora.</p>
             <div class="document-designer__settings-grid">
                 <label>Tamaño teléfono (pt)
-                    <input type="number" min="6" max="24" value="@(telefonoStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetTelefonoFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
+                    <input type="number" min="6" max="24" value="@(telefonoStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetTelefonoFontSizeAsync(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
                 </label>
                 @if (EsNotaPedido)
                 {
                     <label>Tamaño entrega (pt)
-                        <input type="number" min="6" max="24" value="@(entregaStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetEntregaFontSize(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
+                        <input type="number" min="6" max="24" value="@(entregaStyle.FontSizePt?.ToString() ?? string.Empty)" @onchange="args => SetEntregaFontSizeAsync(block, args)" disabled="@IsTemplateReadOnly" placeholder="Del bloque" />
                     </label>
                 }
             </div>
@@ -1047,11 +1047,25 @@
     private static void SetFieldFontSize(DocumentBlockDefinition block, string field, ChangeEventArgs args)
         => GetFieldStyle(block, field).FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;
 
-    private static void SetEntregaFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
-        => SetFieldFontSize(block, "FechaEntrega", args);
+    private async Task SetEntregaFontSizeAsync(DocumentBlockDefinition block, ChangeEventArgs args)
+    {
+        SetFieldFontSize(block, "FechaEntrega", args);
+        await RefreshPreviewAfterStyleChangeAsync();
+    }
 
-    private static void SetTelefonoFontSize(DocumentBlockDefinition block, ChangeEventArgs args)
-        => SetFieldFontSize(block, "Telefono", args);
+    private async Task SetTelefonoFontSizeAsync(DocumentBlockDefinition block, ChangeEventArgs args)
+    {
+        SetFieldFontSize(block, "Telefono", args);
+        await RefreshPreviewAfterStyleChangeAsync();
+    }
+
+    private async Task RefreshPreviewAfterStyleChangeAsync()
+    {
+        if (_previewHtml is null)
+            return;
+
+        await PreviewAsync();
+    }
 
     private static void SetColumnFontSize(DocumentItemColumnDefinition column, ChangeEventArgs args)
         => column.FontSizePt = decimal.TryParse(args.Value?.ToString(), out var v) && v > 0 ? v : null;

@@ -440,17 +440,19 @@ public sealed class DocumentRenderer : IDocumentRenderer
                     clienteValues.Add((string.IsNullOrWhiteSpace(data.Cliente.DocumentoTipoDescripcion) ? "Documento" : data.Cliente.DocumentoTipoDescripcion) + ": " + data.Cliente.DocumentoNumero);
                 if (Shows(fields, "CondicionIva")) AddIf(clienteValues, data.Cliente.CondicionIvaDescripcion);
                 if (Shows(fields, "Domicilio")) AddIf(clienteValues, string.Join(", ", new[] { data.Cliente.Domicilio, data.Cliente.Localidad }.Where(x => !string.IsNullOrWhiteSpace(x))));
-                if (Shows(fields, "Telefono")) AddIf(clienteValues, data.Cliente.Telefono);
                 if (Shows(fields, "Email")) AddIf(clienteValues, data.Cliente.Email);
                 AppendMuted(sb, clienteValues);
+                if (Shows(fields, "Telefono") && !string.IsNullOrWhiteSpace(data.Cliente.Telefono))
+                    sb.Append("<div class=\"muted\"><span").Append(FieldFontSize(block, "Telefono")).Append(">Teléfono: ")
+                        .Append(E(data.Cliente.Telefono)).Append("</span></div>");
                 if (string.Equals(data.Comprobante.Tc, "NP", StringComparison.OrdinalIgnoreCase)
                     && Shows(fields, "FechaEntrega"))
                 {
                     var entrega = data.Comprobante.FechaEntrega is { } fecha
                         ? fecha.ToString("dd/MM/yyyy HH:mm", CulturaAr)
                         : "Sin informar";
-                    sb.Append("<div class=\"muted\">Fecha entrega: ")
-                        .Append(E(entrega)).Append("</div>");
+                    sb.Append("<div class=\"muted\"><span").Append(FieldFontSize(block, "FechaEntrega"))
+                        .Append(">Fecha entrega: ").Append(E(entrega)).Append("</span></div>");
                 }
                 sb.Append("</section>");
                 break;

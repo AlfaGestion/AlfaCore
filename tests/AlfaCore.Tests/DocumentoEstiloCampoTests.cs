@@ -71,15 +71,15 @@ public class DocumentoEstiloCampoTests
             Comprobante = new() { Numero = "0001", Fecha = new DateTime(2026, 12, 30), FechaEntrega = new DateTime(2026, 12, 31, 13, 30, 0) }
         }, tituloDocumento: "NOTA DE PEDIDO");
 
-        Assert.Contains("Entrega: 31/12/2026 13:30", html);
-        Assert.Contains("font-size:14pt;\">Entrega:", html);
+        Assert.Contains("Fecha entrega: 31/12/2026 13:30", html);
+        Assert.Contains("font-size:14pt;\">Fecha entrega:", html);
 
         cliente.VisibleFields.Remove("FechaEntrega");
         html = new DocumentRenderer().RenderCotizacion(definicion, new CotizacionDocumentData
         {
             Comprobante = new() { Numero = "0001", Fecha = new DateTime(2026, 12, 30), FechaEntrega = new DateTime(2026, 12, 31, 13, 30, 0) }
         }, tituloDocumento: "NOTA DE PEDIDO");
-        Assert.DoesNotContain("Entrega: 31/12/2026 13:30", html);
+        Assert.DoesNotContain("Fecha entrega: 31/12/2026 13:30", html);
     }
 
     [Fact]
