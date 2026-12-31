@@ -4047,7 +4047,7 @@ public sealed partial class PuntoVentaService(
         if (esProforma && (!usaProforma || !verProformaUsuario))
             return DefaultTc;
 
-        return comprobante is "FC" or "NC" or "FP" or "NCFP" ? comprobante : DefaultTc;
+        return comprobante is "FC" or "NC" or "FP" or "NCFP" or "RM" ? comprobante : DefaultTc;
     }
 
     private async Task<string> TryReadConfigValueAsync(SqlConnection cn, string clave, CancellationToken ct)

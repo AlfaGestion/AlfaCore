@@ -10861,7 +10861,7 @@
             Marcar("contexto");
             await CargarComprobantesAutorizadosAsync();
             // Las notas de crédito (NC / NCFP) son excepciones: nunca arrancan seleccionadas, se piden desde el menú.
-            _tipoComprobanteSeleccionado = FacturaPorDefecto();
+            _tipoComprobanteSeleccionado = ComprobanteInicialPorDefecto();
             if (!UsuarioTieneComprobante(_tipoComprobanteSeleccionado))
                 _tipoComprobanteSeleccionado = PrimerComprobanteHabilitado();
             Marcar("permisos");
@@ -14353,6 +14353,15 @@
         if (habitual == PuntoVentaComprobanteKeys.Proforma && UsuarioTieneComprobante(PuntoVentaComprobanteKeys.Factura))
             return PuntoVentaComprobanteKeys.Factura;
         return habitual;
+    }
+
+    private string ComprobanteInicialPorDefecto()
+    {
+        if (string.Equals(_context?.TipoComprobanteDefault?.Trim(), PuntoVentaComprobanteKeys.Remito, StringComparison.OrdinalIgnoreCase)
+            && UsuarioTieneComprobante(PuntoVentaComprobanteKeys.Remito))
+            return PuntoVentaComprobanteKeys.Remito;
+
+        return FacturaPorDefecto();
     }
 
     private string PrimerComprobanteHabilitado()
