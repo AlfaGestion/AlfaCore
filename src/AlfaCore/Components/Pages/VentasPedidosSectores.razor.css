@@ -5,6 +5,7 @@
 .pedsec-controles { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .pedsec-campo { padding: .4rem .7rem; border: 1px solid var(--alfa-border-default); border-radius: 8px; background: var(--alfa-bg-input); color: var(--alfa-text-primary); }
 .pedsec-campo--grande { font-size: 1.1rem; min-width: 22rem; }
+.pedsec-campo--buscar { min-width: 20rem; }
 .pedsec-btn { padding: .4rem .85rem; border: 1px solid var(--alfa-border-default); border-radius: 8px; background: var(--alfa-bg-surface); color: var(--alfa-text-primary); cursor: pointer; }
 .pedsec-btn--fuerte { background: var(--alfa-text-primary); color: var(--alfa-bg-surface); border-color: transparent; font-weight: 600; }
 .pedsec-btn:disabled { opacity: .55; cursor: default; }
@@ -23,6 +24,7 @@
 .pedsec-chip { display: inline-block; margin: 0 .25rem .25rem 0; padding: .1rem .6rem; border-radius: 999px; border: 1px solid var(--alfa-border-default); font-size: .8rem; background: var(--alfa-bg-surface); }
 .pedsec-chip.is-ok { background: color-mix(in srgb, var(--alfa-warning) 25%, var(--alfa-bg-surface)); }
 .pedsec-chip.is-reunido { background: color-mix(in srgb, var(--alfa-success) 25%, var(--alfa-bg-surface)); }
+.pedsec-chip.is-sin-sector { background: color-mix(in srgb, var(--alfa-warning) 35%, var(--alfa-bg-surface)); border-color: var(--alfa-warning); }
 .pedsec-buscar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
 .pedsec-buscar label, .pedsec-form label, .pedsec-pedido > label { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; color: var(--alfa-text-secondary); }
 .pedsec-pedido { background: var(--alfa-bg-surface); border: 1px solid var(--alfa-border-default); border-radius: 10px; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .6rem; }

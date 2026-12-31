@@ -35,6 +35,12 @@
                 <option value="">Todos los sectores</option>
                 @foreach (var s in Sectores) { <option value="@s">@s</option> }
             </select>
+            <input type="search" class="pedsec-campo pedsec-campo--buscar" aria-label="Buscar pedido" placeholder="Pedido, cliente, teléfono o artículo" @bind="_buscar" @bind:event="oninput" />
+            <select class="pedsec-campo" aria-label="Ordenar pedidos" @bind="_orden">
+                <option value="@OrdenHoraEntrega">Hora de entrega</option>
+                <option value="@OrdenNumeroPedido">Número de pedido</option>
+                <option value="@OrdenSectorHora">Sector y hora de entrega</option>
+            </select>
         </div>
     </div>
 
@@ -61,7 +67,10 @@
     private bool _camara, _arrancarCamara;
     private Tab _tab = Tab.Comandas;
     private DateTime _fecha = DateTime.Today;
-    private string _turno = "", _sector = "", _aviso = "", _empresa = "";
+    private const string OrdenHoraEntrega = "hora";
+    private const string OrdenNumeroPedido = "numero";
+    private const string OrdenSectorHora = "sector";
+    private string _turno = "", _sector = "", _buscar = "", _orden = OrdenHoraEntrega, _aviso = "", _empresa = "";
     private IReadOnlyList<PedidoSectorPedido>? _pedidos;
     private IReadOnlyList<PedidoInternoRuta> _rutas = [];
     private AppUiMessage? _feedback;
@@ -75,15 +84,64 @@
     private int _bultos = 1;
     private readonly Dictionary<string, string> _ultimaUbicacion = new(StringComparer.CurrentCultureIgnoreCase);
 
-    private List<string> Sectores => (_pedidos ?? []).SelectMany(p => p.Partes.Select(x => x.Sector)).Distinct(StringComparer.CurrentCultureIgnoreCase).OrderBy(x => x).ToList();
+    private List<string> Sectores => (_pedidos ?? [])
+        .SelectMany(p => p.Partes.Select(x => x.Sector))
+        .Distinct(StringComparer.CurrentCultureIgnoreCase)
+        .OrderBy(PedidoSectorCalculo.EsSectorSinAsignar)
+        .ThenBy(x => x, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
 
-    /// <summary>Pedidos del turno elegido; con un sector elegido, solo los que tienen algo para preparar ahí.</summary>
-    private IEnumerable<PedidoSectorPedido> Visibles => (_pedidos ?? [])
-        .Where(p => _turno.Length == 0 || p.Turno == _turno)
-        .Where(p => _sector.Length == 0 || p.Partes.Any(x => string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)));
+    /// <summary>Pedidos filtrados por turno, sector y búsqueda, en el orden elegido para la visualización.</summary>
+    private IEnumerable<PedidoSectorPedido> Visibles
+    {
+        get
+        {
+            var visibles = (_pedidos ?? [])
+                .Where(p => _turno.Length == 0 || p.Turno == _turno)
+                .Where(p => _sector.Length == 0 || p.Partes.Any(x => string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase)))
+                .Where(CoincideBusqueda);
+
+            return _orden switch
+            {
+                OrdenNumeroPedido => visibles
+                    .OrderBy(p => p.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(p => p.Id),
+                OrdenSectorHora => visibles
+                    .OrderBy(p => p.Partes.FirstOrDefault()?.Sector ?? "", StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(p => p.FechaEntrega ?? DateTime.MaxValue)
+                    .ThenBy(p => p.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(p => p.Id),
+                _ => visibles
+                    .OrderBy(p => p.FechaEntrega ?? DateTime.MaxValue)
+                    .ThenBy(p => p.IdComprobante, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(p => p.Id)
+            };
+        }
+    }
 
     private IEnumerable<PedidoSectorParte> PartesVisibles(PedidoSectorPedido p)
         => p.Partes.Where(x => _sector.Length == 0 || string.Equals(x.Sector, _sector, StringComparison.CurrentCultureIgnoreCase));
+
+    private bool TieneArticulosSinSector => Visibles.Any(p => p.Partes.Any(x => PedidoSectorCalculo.EsSectorSinAsignar(x.Sector)));
+    private int CantidadLineasSinSector => Visibles
+        .SelectMany(p => p.Partes)
+        .Where(x => PedidoSectorCalculo.EsSectorSinAsignar(x.Sector))
+        .Sum(x => x.Lineas.Count);
+
+    private bool CoincideBusqueda(PedidoSectorPedido p)
+    {
+        var texto = _buscar.Trim();
+        if (texto.Length == 0) return true;
+        return Contiene(p.IdComprobante, texto)
+            || Contiene(p.Cliente, texto)
+            || Contiene(p.Telefono, texto)
+            || Contiene(p.Observaciones, texto)
+            || p.Partes.Any(parte => Contiene(parte.Sector, texto)
+                || parte.Lineas.Any(linea => Contiene(linea.Articulo, texto) || Contiene(linea.Descripcion, texto)));
+    }
+
+    private static bool Contiene(string? valor, string texto)
+        => (valor ?? "").Contains(texto, StringComparison.CurrentCultureIgnoreCase);
 
     protected override void OnInitialized()
     {
@@ -201,6 +259,10 @@
                 Imprimir comandas @(_sector.Length > 0 ? $"de {_sector}" : "de todos los sectores")
             </button>
         </div>
+        @if (TieneArticulosSinSector)
+        {
+            <p class="pedsec-aviso">Hay @CantidadLineasSinSector artículo(s) sin sector asignado. Se muestran e imprimen en «@PedidoSectorCalculo.SectorSinAsignar»; asigná un sector de producción para poder cerrarlos.</p>
+        }
         @if (!Visibles.Any()) { <AlfaEmptyState Kind="AlfaEmptyStateKind.NoData" Title="No hay pedidos para preparar" Message="Probá con otra fecha, turno o sector." /> }
         else
         {
@@ -216,13 +278,13 @@
                         <td>
                             @foreach (var s in PartesVisibles(p))
                             {
-                                <span class="pedsec-chip @(s.Reunido ? "is-reunido" : s.Terminado ? "is-ok" : "")" title="@(s.Terminado ? $"{s.Cierre!.Bultos} bulto(s) · {s.Cierre.Ubicacion}" : "Pendiente")">@s.Sector</span>
+                                <span class="pedsec-chip @(PedidoSectorCalculo.EsSectorSinAsignar(s.Sector) ? "is-sin-sector" : s.Reunido ? "is-reunido" : s.Terminado ? "is-ok" : "")" title="@(PedidoSectorCalculo.EsSectorSinAsignar(s.Sector) ? "Falta asignar el sector de producción" : s.Terminado ? $"{s.Cierre!.Bultos} bulto(s) · {s.Cierre.Ubicacion}" : "Pendiente")">@s.Sector</span>
                             }
                             @if (p.Partes.Count == 0) { <small>Sin sector: nada para preparar</small> }
                         </td>
                         <td class="pedsec-acc">
                             @if (p.Partes.Count > 0) { <button type="button" class="pedsec-btn" disabled="@_busy" @onclick="() => ImprimirPedidoAsync(p)">Imprimir</button> }
-                            @if (p.Partes.Count > 0) { <button type="button" class="pedsec-btn" @onclick="() => AbrirCierre(p.IdComprobante)">Cerrar sector</button> }
+                            @if (p.Partes.Any(x => !PedidoSectorCalculo.EsSectorSinAsignar(x.Sector))) { <button type="button" class="pedsec-btn" @onclick="() => AbrirCierre(p.IdComprobante)">Cerrar sector</button> }
                         </td>
                     </tr>
                 }
@@ -319,7 +381,7 @@
                 @if (p.Observaciones.Length > 0) { <p class="pedsec-obs">@p.Observaciones</p> }
                 <label>Sector que prepara
                     <select class="pedsec-campo" value="@_sectorCierre" @onchange="e => ElegirSector(e.Value?.ToString() ?? string.Empty)">
-                        @foreach (var s in p.Partes) { <option value="@s.Sector">@s.Sector @(s.Reunido ? "· reunido" : s.Terminado ? "· terminado" : "")</option> }
+                        @foreach (var s in p.Partes) { <option value="@s.Sector">@s.Sector @(PedidoSectorCalculo.EsSectorSinAsignar(s.Sector) ? "· configurar sector" : s.Reunido ? "· reunido" : s.Terminado ? "· terminado" : "")</option> }
                     </select>
                 </label>
                 @if (parte is not null)
@@ -327,7 +389,8 @@
                     <ul class="pedsec-lineas">
                         @foreach (var l in parte.Lineas) { <li><b>@Num(l.Cantidad) @Unidad(l.Unidad)</b> · @l.Descripcion</li> }
                     </ul>
-                    @if (parte.Reunido) { <p class="pedsec-aviso">Los bultos de @parte.Sector ya fueron reunidos.</p> }
+                    @if (PedidoSectorCalculo.EsSectorSinAsignar(parte.Sector)) { <p class="pedsec-aviso">Estos artículos no tienen sector de producción asignado. Configurá el sector del artículo para poder preparar y cerrar la comanda.</p> }
+                    else if (parte.Reunido) { <p class="pedsec-aviso">Los bultos de @parte.Sector ya fueron reunidos.</p> }
                     else
                     {
                         <div class="pedsec-form">

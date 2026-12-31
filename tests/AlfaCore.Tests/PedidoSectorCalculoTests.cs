@@ -42,7 +42,7 @@ public sealed class PedidoSectorCalculoTests
         => Assert.Equal(valido, PedidoSectorCalculo.ValidarCierre(bultos, ubicacion, operario) is null);
 
     [Fact]
-    public void Partes_agrupaPorSector_enElOrdenConfigurado_yUnPackFiguraEnCadaSector()
+    public void Partes_agrupaPorSector_enElOrdenConfigurado_yConservaLasLineasSinSector()
     {
         var lineas = new[]
         {
@@ -51,9 +51,9 @@ public sealed class PedidoSectorCalculoTests
             new PedidoLineaTablero { Articulo = "GAS", Descripcion = "Gaseosa", Cantidad = 1, Sectores = [] },
         };
         var partes = PedidoSectorCalculo.Partes(lineas, ["Panaderia", "Sandwicheria", "Cocina", "Armado de boxes"]);
-        Assert.Equal(["Sandwicheria", "Cocina", "Armado de boxes"], partes.Select(x => x.Sector));
+        Assert.Equal(["Sandwicheria", "Cocina", "Armado de boxes", "Sin sector"], partes.Select(x => x.Sector));
         Assert.Equal("BOX", partes[1].Lineas.Single().Articulo);
-        Assert.DoesNotContain(partes.SelectMany(x => x.Lineas), x => x.Articulo == "GAS");
+        Assert.Contains(partes[^1].Lineas, x => x.Articulo == "GAS");
     }
 
     [Fact]

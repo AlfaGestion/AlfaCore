@@ -200,6 +200,8 @@ public sealed class PedidoSectorService(
             throw new CargaComprobantesReglaException("Usá el número completo del pedido.");
         var parte = pedido.Partes.FirstOrDefault(x => string.Equals(x.Sector, sector.Trim(), StringComparison.CurrentCultureIgnoreCase))
             ?? throw new CargaComprobantesReglaException($"Ese pedido no tiene nada para preparar en {sector}.");
+        if (PedidoSectorCalculo.EsSectorSinAsignar(parte.Sector))
+            throw new CargaComprobantesReglaException("Hay artículos sin sector asignado. Configurá el sector de producción del artículo antes de cerrar la comanda.");
         return (pedido, parte);
     }
 

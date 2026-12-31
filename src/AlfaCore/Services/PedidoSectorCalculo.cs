@@ -8,6 +8,10 @@ public static class PedidoSectorCalculo
     public const string PrefijoQr = "ALFACORE|NP|";
     public const int HoraCorteTurnoPorDefecto = 13;
     public const string TurnoManana = "Mañana", TurnoTarde = "Tarde", TurnoSinHora = "Sin hora";
+    public const string SectorSinAsignar = "Sin sector";
+
+    public static bool EsSectorSinAsignar(string? sector)
+        => string.Equals(sector?.Trim(), SectorSinAsignar, StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>Texto del QR de una comanda: identifica pedido y sector. Se lee con cualquier lector que escriba como teclado.</summary>
     public static string TextoQr(string idComprobante, string sector) => $"{PrefijoQr}{idComprobante.Trim()}|{sector.Trim()}";
@@ -46,13 +50,25 @@ public static class PedidoSectorCalculo
     {
         var partes = new Dictionary<string, PedidoSectorParte>(StringComparer.CurrentCultureIgnoreCase);
         foreach (var l in lineas)
-            foreach (var s in l.Sectores.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.CurrentCultureIgnoreCase))
+        {
+            var sectores = l.Sectores
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            if (sectores.Count == 0) sectores.Add(SectorSinAsignar);
+
+            foreach (var s in sectores)
             {
                 if (!partes.TryGetValue(s, out var p)) partes[s] = p = new PedidoSectorParte { Sector = s };
                 p.Lineas.Add(new PedidoSectorLinea { Articulo = l.Articulo, Descripcion = l.Descripcion, Cantidad = l.Cantidad, Unidad = l.Unidad });
             }
+        }
         int Posicion(string s) { var i = ordenSectores.ToList().FindIndex(x => string.Equals(x, s, StringComparison.CurrentCultureIgnoreCase)); return i < 0 ? int.MaxValue : i; }
-        return partes.Values.OrderBy(p => Posicion(p.Sector)).ThenBy(p => p.Sector, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return partes.Values
+            .OrderBy(p => EsSectorSinAsignar(p.Sector))
+            .ThenBy(p => Posicion(p.Sector))
+            .ThenBy(p => p.Sector, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     /// <summary>Ordena las comandas por el primer sector de preparación y, dentro de él, por hora de retiro.</summary>

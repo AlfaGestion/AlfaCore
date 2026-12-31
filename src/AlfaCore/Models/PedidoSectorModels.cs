@@ -29,7 +29,7 @@ public sealed class PedidoSectorParte
     public bool Reunido => Cierre?.Reunido == true;
 }
 
-/// <summary>Un pedido (NP) abierto con sus partes por sector. Las líneas sin sector (bebidas, por ejemplo) no se preparan y no aparecen.</summary>
+/// <summary>Un pedido (NP) abierto con sus partes por sector. Las líneas sin sector aparecen en la parte «Sin sector» para no perderlas.</summary>
 public sealed class PedidoSectorPedido
 {
     public int Id { get; set; }
